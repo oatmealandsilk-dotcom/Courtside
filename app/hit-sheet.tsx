@@ -152,7 +152,7 @@ function Start({ hit, me }: { hit: HitRequest; me: ID }) {
     setBusy(false);
     if (!said.ok) { refused(said.why); return; }
     haptics.commit();
-    leave('/live-session');
+    leave('/hit-clock');
   };
   return (
     <Sheet title="Start your hit" line={whereWhen(hit)}>

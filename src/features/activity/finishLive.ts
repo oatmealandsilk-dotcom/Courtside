@@ -35,30 +35,33 @@ export function openLiveLog(how: 'push' | 'replace' = 'push') {
 export function finishLive(
   s: LiveSession,
   actions: Pick<LiveSessionActions, 'finishLiveSession' | 'resumeLiveSession' | 'discardLiveSession'> & Partial<Pick<LiveSessionActions, 'tieLiveSession'> & Pick<HitPlaysActions, 'playHit'>>,
-  { open = () => openLiveLog(), openHit, onDiscard }: { open?: () => void; /** Once a hit's clock is logged. */ openHit?: (hit: ID) => void; onDiscard?: () => void } = {},
+  { open = () => openLiveLog(), openHit, onDiscard, onStay, alone }: { open?: () => void; /** Once a hit's clock is logged. */ openHit?: (hit: ID) => void; onDiscard?: () => void; /** It wasn't ended after all: they keep going, or it didn't save. */ onStay?: () => void; /** A hit's clock, on its own page (app/hit-clock): true for End, false for End for all. */ alone?: boolean } = {},
 ) {
+  // A hit's clock is ended on its own page, where it is said for whom: End, or End for all.
+  if (s.hitId && alone === undefined) { router.push('/hit-clock'); return; }
   if (tooShort(s)) {
     confirm({
       look: 'today',
       title: 'That was under 5 minutes',
-      message: 'Sessions count from 5 minutes.',
+      message: s.hitId && !s.startedBy ? 'Sessions count from 5 minutes. Discarding stops the clock for everyone in the hit.' : 'Sessions count from 5 minutes.',
       confirmLabel: 'Discard',
       destructive: true,
       cancelLabel: 'Keep going',
-      onCancel: () => actions.resumeLiveSession(),
+      onCancel: () => { actions.resumeLiveSession(); onStay?.(); },
       onConfirm: () => { actions.discardLiveSession(); onDiscard?.(); },
     });
     return;
   }
   if (liveState(s) !== 'finished') actions.finishLiveSession();
-  // A hit's clock: Finish logs the hit for everyone in it, then says so (app/good-hit).
+  // A hit's clock: logged for everyone in it, or with End for you alone, then says so (app/good-hit).
   if (s.hitId && actions.playHit) {
     const hit = s.hitId;
-    void actions.playHit(hit, { minutes: liveMinutes(s) }).then((said) => {
+    void actions.playHit(hit, { minutes: liveMinutes(s), alone }).then((said) => {
       if (said.ok) { if (openHit) openHit(hit); else router.push(goodHit(hit)); return; }
       // Not a hit you can log any more (called off, left, over a week ago): the usual log, for you alone.
       if (said.why === 'off' || said.why === 'called_off' || said.why === 'nobody_joined' || said.why === 'not_in_hit' || said.why === 'too_late') { actions.tieLiveSession?.({}); open(); return; }
-      showToast({ title: 'That didn’t save', body: 'Your time is kept. Tap Log it to try again.', icon: 'alert-circle-outline', long: true });
+      onStay?.();
+      showToast({ title: 'That didn’t save', body: 'Your time is kept. Try again.', icon: 'alert-circle-outline', long: true });
     });
     return;
   }

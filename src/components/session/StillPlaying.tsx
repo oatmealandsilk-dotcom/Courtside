@@ -4,6 +4,7 @@ import { usePathname } from 'expo-router';
 
 import { isBusy } from '@/components/HitFollowUp';
 import type { LiveSession } from '@/data/types';
+import { livePage } from '@/features/hits/plays';
 import { finishLive } from '@/features/activity/finishLive';
 import { elapsedMs, hoursWords, livePlace, plannedEnd, stillPlayingAt } from '@/features/activity/liveSession';
 import { planStillPlaying } from '@/features/activity/stillPlaying';
@@ -74,7 +75,7 @@ export function StillPlaying({ enabled }: { enabled: boolean }) {
 
   const due = at !== null && now >= at;
   // The live page counts as asked (opened from the alert, say): its clock and Finish are right there.
-  useEffect(() => { if (due && pathname === '/live-session') actions.keepGoingLiveSession(); }, [due, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (due && (pathname === '/live-session' || pathname === '/hit-clock')) actions.keepGoingLiveSession(); }, [due, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   // Never over a page where someone is writing or posting, nor the live page itself (the same pages "How was the hit?" waits for).
   const clear = enabled && curtainDown && !touring && !isBusy(pathname);
   const showing = useRef(false);
@@ -100,7 +101,7 @@ export function StillPlaying({ enabled }: { enabled: boolean }) {
         // "3h 5m · Alder Park": short enough for the note's one line beside its two buttons.
         body: place ? `${duration(Math.floor(elapsedMs(s) / 60_000))} · ${place}` : `${duration(Math.floor(elapsedMs(s) / 60_000))} on the clock`,
         icon: 'stopwatch-outline',
-        href: '/live-session',
+        href: livePage(s),
         secondary: { label: 'Keep going', onPress: () => actions.keepGoingLiveSession() },
         action: {
           label: 'Finish',

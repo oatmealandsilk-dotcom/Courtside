@@ -4952,7 +4952,8 @@ export const remote = {
     return ((data ?? []) as HitPlayRow[]).map(toHitPlay);
   },
   /** "Yes, we played", Finish hit and the clock's Finish: logs it for you and everyone in it but `absent`. */
-  hitPlayed: (hit: ID, minutes: number, day: string, absent: ID[]) => hitPlayCall('hit_played', { hit, mins: minutes, on_day: day, absent }),
+  /** `alone`: End, for you only; the clock runs on for the others. */
+  hitPlayed: (hit: ID, minutes: number, day: string, absent: ID[], alone = false) => hitPlayCall('hit_played', { hit, mins: minutes, on_day: day, absent, just_me: alone }),
   hitNotPlayed: (hit: ID) => hitPlayCall('hit_not_played', { hit }),
   /** Starts the hit's clock, or answers with the one already going. */
   startHitClock: (hit: ID, minutes: number | null) => hitPlayCall('start_hit_clock', { hit, mins: minutes }),

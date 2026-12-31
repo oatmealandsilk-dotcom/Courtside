@@ -3,7 +3,7 @@ import { brandBoxShadow } from '@/theme/fillMode';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Reanimated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
-import { router, useIsFocused } from 'expo-router';
+import { Redirect, router, useIsFocused } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -16,16 +16,14 @@ import { Submit, formBody } from '@/components/sheet/SheetForm';
 import { BrandWash } from '@/components/ui';
 import { KIND_LABEL } from '@/features/activity/format';
 import { finishLive, openLiveLog } from '@/features/activity/finishLive';
-import { checkInPlan, clockText, elapsedMs, livePlace, liveState, plannedEnd, seenShort, spokenClock, startClock, startWords, useLiveNow } from '@/features/activity/liveSession';
+import { checkInPlan, clockText, elapsedMs, livePlace, liveState, seenShort, spokenClock, startWords, useLiveNow } from '@/features/activity/liveSession';
 import { seenByOnMap, yesFirst } from '@/features/players/mapPrivacy';
-import { goodHit, matesOf, namesInWords } from '@/features/hits/plays';
 import { confirm } from '@/lib/confirm';
-import { duration } from '@/lib/format';
 import { appleLocationFirst, appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import { buttonShape, colors, font, lift, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
+import { buttonShape, colors, font, lift, pageIsDark, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 // Why it didn't go through is said when it is tried, in the app's own note, so the row stays one line.
@@ -45,7 +43,7 @@ const refusedNote = (why: string) => showToast({ title: 'Only you can see this s
 export default function LiveSessionPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
-  const { liveSession: live, liveSessionRead, hitRequests, myPastHits, users, blockedIds, blockedMeIds, actions, currentUser, currentUserId, courtNow, courtFacts, locationEnabled, mapLive, mapVisibility, teenMap } = useApp();
+  const { liveSession: live, liveSessionRead, actions, currentUser, currentUserId, courtNow, courtFacts, locationEnabled, mapLive, mapVisibility, teenMap } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
   // Discarded: its clock stays while the page slides away, not "No session going" under the finger that threw it out.
@@ -53,7 +51,7 @@ export default function LiveSessionPage() {
   if (live) last.current = live;
   const s = live ?? (closeSignal ? last.current : live);
   // Once the page is gone: the log sheet (Finish, Log it), Start (none going), or back where it was opened.
-  const next = useRef<'log' | 'start' | { hit: string } | null>(null);
+  const next = useRef<'log' | 'start' | null>(null);
   const [contentH, setContentH] = useState(0);
   const [asking, setAsking] = useState(false);
   // While Apple's own location question is up (Show friends on an iPhone, never asked): a second tap starts nothing more.
@@ -91,11 +89,13 @@ export default function LiveSessionPage() {
   const focused = useIsFocused();
 
   const dismissed = () => {
-    if (next.current && typeof next.current === 'object') router.replace(goodHit(next.current.hit));
-    else if (next.current === 'log') openLiveLog('replace');
+    if (next.current === 'log') openLiveLog('replace');
     else if (next.current === 'start') router.replace('/start-session');
     else goBack();
   };
+
+  // A hit's clock has its own full screen (Dec 31): an older link here, or a session just tied to its hit, goes to it.
+  if (live?.hitId && !closeSignal) return <Redirect href="/hit-clock" />;
 
   // Opened cold (a reload on this page) before the phone's copy is read: a moment's wait.
   if (!s) {
@@ -116,12 +116,6 @@ export default function LiveSessionPage() {
 
   const ms = elapsedMs(s, now);
   const where = livePlace(s);
-  // A hit's clock (Dec 31): one for everyone in it, with whose it is, and when it stops by itself.
-  const hit = s.hitId ? [...hitRequests, ...myPastHits].find((h) => h.id === s.hitId) : undefined;
-  const mates = hit ? matesOf(hit, currentUserId, [...blockedIds, ...blockedMeIds]).map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n) : [];
-  const starter = s.startedBy ? users.find((u) => u.id === s.startedBy)?.name.split(' ')[0] ?? 'Someone in it' : null;
-  const ends = plannedEnd(s);
-  const share = s.plannedMinutes ? Math.min(1, ms / (s.plannedMinutes * 60_000)) : 0;
   // Who can see you: you are checked in at the court (Location off ends that), or only you, and why.
   const here = !!s.court && !!courtNow[s.court.id]?.youHere && state !== 'finished';
   const seenBy = seenByOnMap(mapLive, currentUser, teenMap, mapVisibility);
@@ -159,11 +153,11 @@ export default function LiveSessionPage() {
   };
 
   // Finish (Log it, once finished): the "Log it" composer once this page has slid away; under five minutes, a question instead.
-  const finish = () => finishLive(s, actions, { open: () => { next.current = 'log'; close(); }, openHit: (hit) => { next.current = { hit }; close(); }, onDiscard: close });
+  const finish = () => finishLive(s, actions, { open: () => { next.current = 'log'; close(); }, onDiscard: close });
   const discard = () => confirm({
     title: 'Discard this session?',
     // (Only while they do: with "Only you can see this" right under it, it said friends saw you: sweep Dec 30.)
-    message: s.hitId && !s.startedBy ? 'The clock stops for everyone in the hit. The time won’t be logged.' : seen.shared ? 'The time won’t be logged, and friends stop seeing you here.' : 'The time won’t be logged.',
+    message: seen.shared ? 'The time won’t be logged, and friends stop seeing you here.' : 'The time won’t be logged.',
     confirmLabel: 'Discard',
     destructive: true,
     look: 'today',
@@ -173,7 +167,7 @@ export default function LiveSessionPage() {
   const status = state === 'finished' ? 'FINISHED' : state === 'paused' ? 'PAUSED' : 'LIVE';
   return (
     <DragSheet fitContent active={focused} closeSignal={closeSignal} onDismissed={dismissed} peekFraction={0.86} contentHeight={contentH || undefined}
-      header={<Header title={mates.length ? `Hit with ${mates.length > 2 ? `${mates.length} others` : namesInWords(mates)}` : where || 'Your session'} eyebrow={status} running={state === 'running'} onClose={close} />}>
+      header={<Header title={where || 'Your session'} eyebrow={status} running={state === 'running'} onClose={close} />}>
       <ScrollView contentContainerStyle={[formBody, styles.body]} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {/* The clock, in the session box's colours: the card a logged session gets, still running. */}
         <View
@@ -185,26 +179,14 @@ export default function LiveSessionPage() {
           <CardWash look={look} radius={corner(28)} />
           <CourtLines color={look.lines} />
           <View style={styles.boxTop}>
-            <Text style={[styles.boxEyebrow, { color: look.eyebrow }]} numberOfLines={2}>{starter ? `${starter} started it at ${startWords(s, now)}` : `${s.hitId ? 'Hit' : KIND_LABEL[s.kind]} · started ${startWords(s, now)}`}</Text>
+            <Text style={[styles.boxEyebrow, { color: look.eyebrow }]} numberOfLines={2}>{`${KIND_LABEL[s.kind]} · started ${startWords(s, now)}`}</Text>
             <LayoutAnimationConfig skipEntering>{state === 'running' ? null : <Reanimated.View entering={FadeIn.duration(180)} style={[styles.boxPill, { backgroundColor: look.pillFill }]}><Text style={[styles.boxPillText, { color: look.pillInk }]}>{state === 'paused' ? 'Paused' : 'Finished'}</Text></Reanimated.View>}</LayoutAnimationConfig>
           </View>
           <View>
             <Reanimated.Text style={[styles.clock, ms >= 10 * 3600_000 && styles.clockLong, { color: look.figure }, { opacity: state === 'paused' ? 0.55 : 1 }, CLOCK_EASE]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{clockText(ms)}</Reanimated.Text>
-            {s.plannedMinutes ? <View style={[styles.track, { backgroundColor: withAlpha(look.figure, 0.16) }]}><View style={[styles.trackOn, { backgroundColor: look.figure, width: `${Math.round(share * 1000) / 10}%` }]} /></View> : null}
             <Text style={[styles.boxUnder, { color: look.muted }]}>{state === 'finished' ? 'on court' : state === 'paused' ? 'on court so far' : 'on court, and counting'}</Text>
           </View>
         </View>
-
-        {/* A hit's length: when the clock stops by itself, and more of it. */}
-        {s.hitId && s.plannedMinutes && state !== 'finished' ? (
-          <View style={styles.seen}>
-            <View style={styles.seenIcon}><Ionicons name="time-outline" size={15} color={colors.textMuted} /></View>
-            <Text style={[styles.seenLine, styles.seenShared]} numberOfLines={2}>{ends ? `Stops at ${startClock({ startedAt: new Date(ends).toISOString() })}` : `Stops at ${duration(s.plannedMinutes)}`}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Add 15 minutes" hitSlop={6} onPress={() => { void actions.setHitClock(Math.min(600, s.plannedMinutes! + 15)).then((ok) => { if (!ok) showToast({ title: 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }); }} style={({ pressed }) => [styles.tryPill, pressed && styles.pressed]}>
-              <Text style={styles.tryText} numberOfLines={1}>Add 15m</Text>
-            </Pressable>
-          </View>
-        ) : null}
 
         {/* Who can see you playing, in one row: a few words, and one button only when a tap can change it. */}
         <View style={styles.seen}>
@@ -291,9 +273,6 @@ const styleDefinitions = StyleSheet.create({
   boxEyebrow: { ...typography.smallStrong, flex: 1 },
   // A fixed size that fits the box up to '10:00:00' (sessions stop at 10 hours). Shrink-to-fit drew it as a dot on iPhone (Oct 7, owner).
   clock: { ...font('600'), fontSize: 60, lineHeight: 68, letterSpacing: -1.5, fontVariant: ['tabular-nums'], marginTop: spacing.sm, alignSelf: 'stretch' },
-  // How much of a hit's length is gone.
-  track: { height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 6, marginBottom: 10 },
-  trackOn: { height: 6, borderRadius: 3 },
   // Ten hours and more (one left running): a figure longer, so a little smaller, or the seconds were cut on a narrow phone.
   clockLong: { fontSize: 48 },
   // Clear of the faint court along the foot of the box.

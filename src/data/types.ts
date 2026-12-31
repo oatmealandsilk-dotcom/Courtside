@@ -1865,7 +1865,7 @@ export interface HitPlay {
   by?: ID;
   /** Your session of it. */
   sessionId?: ID;
-  /** Somebody in it said you played. */
+  /** Somebody ended it for everyone, or each of you ended your own. */
   finished: boolean;
   clock?: { startedAt: string; /** None: no limit. */ minutes?: number; endedAt?: string; by?: ID };
 }

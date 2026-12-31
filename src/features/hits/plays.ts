@@ -21,6 +21,9 @@ export const goodHit = (hit: ID) => `/good-hit?hit=${encodeURIComponent(hit)}` a
 /** Its sheet: 'ask' "Did you hit with Mira?", 'finish' the same while it is on, 'start' the clock and how long, 'after' how long it was and a note. */
 export const hitSheet = (hit: ID, step: 'ask' | 'finish' | 'start' | 'after') => `/hit-sheet?hit=${encodeURIComponent(hit)}&step=${step}` as const;
 
+/** The page of the clock going on this phone: a hit's fills the screen (app/hit-clock), any other session's is its sheet. */
+export const livePage = (live: LiveSession | null | undefined) => (live?.hitId ? '/hit-clock' as const : '/live-session' as const);
+
 /** This phone's own marks (followUp.markAsked): a hit's clock you put away, and the note that a hit was logged for you, shown. */
 export const leftClock = (hit: ID) => `clock:${hit}`;
 export const toldLogged = (hit: ID) => `logged:${hit}`;
@@ -33,14 +36,14 @@ export const inHit = (h: HitRequest, me: ID | null): boolean => !!me && !h.cance
 export const hitBegun = (h: Pick<HitRequest, 'startsAt'>, now = Date.now()) => earliestStart(h.startsAt) <= now;
 /** The clock can be started: from half an hour before to three hours after the start, or all day for Anytime. */
 export const clockOpen = (h: Pick<HitRequest, 'startsAt'>, now = Date.now()) => now >= earliestStart(h.startsAt) - EARLY && now <= Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3 * HOUR);
-/** A clock that is going: not stopped, its length not up, and nobody said the hit is finished. */
-export const clockGoing = (p: HitPlay | undefined, now = Date.now()): boolean => !!p?.clock && !p.clock.endedAt && !p.finished
+/** A clock that is going for you: not stopped, its length not up, the hit not finished, and you haven't ended yours. */
+export const clockGoing = (p: HitPlay | undefined, now = Date.now()): boolean => !!p?.clock && !p.clock.endedAt && !p.finished && p.said !== 'yes'
   && (!p.clock.minutes || now < Date.parse(p.clock.startedAt) + p.clock.minutes * 60_000);
 /** You said it didn't happen, or someone said you didn't come: its clock is not yours. */
 export const notMine = (p: HitPlay | undefined) => p?.said === 'no' || p?.said === 'out';
 /** The hit a session started now would be: on at a set time (never Anytime, which is all day), not finished, and yours. */
 export const hitOnNow = (hits: HitRequest[], plays: Record<ID, HitPlay>, me: ID | null, now = Date.now()) =>
-  hits.find((h) => inHit(h, me) && !isAnytime(h.startsAt) && clockOpen(h, now) && !plays[h.id]?.finished && !notMine(plays[h.id]));
+  hits.find((h) => inHit(h, me) && !isAnytime(h.startsAt) && clockOpen(h, now) && !plays[h.id]?.finished && plays[h.id]?.said !== 'yes' && !notMine(plays[h.id]));
 
 /** The moment this many minutes after a hit's set start (none for Anytime), for a clock. */
 export const lateIn = (h: Pick<HitRequest, 'startsAt'>, minutes: number): string | undefined => {
@@ -56,7 +59,7 @@ export const finishable = (h: HitRequest, plays: Record<ID, HitPlay>, me: ID | n
 export const stillOn = (hits: HitRequest[], plays: Record<ID, HitPlay>, me: ID | null, now = Date.now()): HitRequest[] =>
   hits.filter((h) => finishable(h, plays, me, now) && now >= Date.parse(h.startsAt) + HOUR);
 /** Finish it from a list or the Session sheet: this phone's own clock, when it runs, or its sheet, so a stray tap never ends a hit. */
-export const finishWay = (hit: ID, live: LiveSession | null | undefined) => (live?.hitId === hit ? '/live-session' as const : hitSheet(hit, 'finish'));
+export const finishWay = (hit: ID, live: LiveSession | null | undefined) => (live?.hitId === hit ? '/hit-clock' as const : hitSheet(hit, 'finish'));
 
 /** What a hit's own page offers someone in it, now. */
 export type HitStep = 'start' | 'finish' | 'done' | null;

@@ -14,7 +14,8 @@
 --      after the hit began are all the same session. Two people who played different lengths each keep their own.
 --   3. "No, it didn't happen" counts for the person saying it: what someone else's word saved for them is taken away again,
 --      and nobody's word saves it for them after that. Deleting the session from the log says the same.
---   4. One clock for a hit: whoever starts it, starts it for everyone in the hit. Finish stops it and logs the hit.
+--   4. One clock for a hit: whoever starts it, starts it for everyone in the hit. End for all stops it and logs the hit;
+--      End logs it for the one tapping alone, and the clock runs on for the others until the last of them ends.
 --   5. Nothing is posted, and nobody outside the hit is told anything. The others in it get one phone alert ("Your hit is
 --      logged"). Someone who may not see a player in the hit (a block, the under-18 rules) neither logs for them nor hears
 --      of them: that player is asked on their own phone.
@@ -58,6 +59,8 @@ create table if not exists public.hit_plays (
   said    text not null check (said in ('yes', 'logged', 'out', 'no')),
   said_by uuid references public.profiles (id) on delete set null,
   at      timestamptz not null default now(),
+  -- End, not End for all: a yes for yourself, with the hit still on for the others.
+  alone   boolean not null default false,
   primary key (hit_id, user_id)
 );
 create index if not exists hit_plays_user on public.hit_plays (user_id);
@@ -239,6 +242,15 @@ begin
   return s.id;
 end $$;
 
+-- Finished: someone said so for everyone, or each of them has ended their own.
+create or replace function private.hit_finished(hit uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.hit_plays p where p.hit_id = hit and p.said = 'yes' and not p.alone)
+      or (exists (select 1 from public.hit_plays p where p.hit_id = hit and p.said = 'yes')
+          and not exists (select 1 from (select h.author_id as id from public.hit_requests h where h.id = hit union select j.user_id from public.hit_joins j where j.hit_id = hit) x
+                           where not exists (select 1 from public.hit_plays p where p.hit_id = hit and p.user_id = x.id)));
+$$;
+
 -- A hit as you may see it: your own word on it, its clock, whether it is finished.
 create or replace function private.hit_play_row(h public.hit_requests, me uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
@@ -247,7 +259,7 @@ language sql stable security definer set search_path = public as $$
     'said', p.said,
     'by', case when p.said = 'logged' and private.hit_mate(h.id, p.said_by) then p.said_by end,
     'session', (select s.id from public.practice_sessions s where s.user_id = me and s.hit_id = h.id),
-    'finished', exists (select 1 from public.hit_plays y where y.hit_id = h.id and y.said = 'yes'),
+    'finished', private.hit_finished(h.id),
     'clock', case when c.hit_id is not null then jsonb_build_object('at', c.started_at, 'minutes', c.minutes, 'ended', c.ended_at,
       'by', case when c.started_by = me or private.hit_mate(h.id, c.started_by) then c.started_by end) end))
   from (select 1) one
@@ -257,7 +269,8 @@ $$;
 
 -- ------------------------------------------------------------------ 3. what the app calls
 -- "Yes, we played", Finish hit, and the clock's Finish. `on_day`: the day on the caller's own calendar. `absent`: who didn't come.
-create or replace function public.hit_played(hit uuid, mins int, on_day date default null, absent uuid[] default '{}')
+-- `just_me` (End, on the clock): logged for the caller alone; the clock runs on for the others until the last one ends.
+create or replace function public.hit_played(hit uuid, mins int, on_day date default null, absent uuid[] default '{}', just_me boolean default false)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
@@ -297,9 +310,9 @@ begin
   loop
     if who.id = me then
       perform private.log_hit_for(h, me, true, m, d, t0, t1, case when just_two then (select private.first_name(x.id) from (select h.author_id as id union select j.user_id from public.hit_joins j where j.hit_id = hit) x where private.hit_mate(hit, x.id) limit 1) end);
-      insert into public.hit_plays (hit_id, user_id, said) values (hit, me, 'yes')
-        on conflict (hit_id, user_id) do update set said = 'yes', said_by = null, at = now();
-    elsif private.hit_mate(hit, who.id) and private.hit_mate_back(hit, who.id) and not exists (select 1 from public.hit_plays where hit_id = hit and user_id = who.id) then
+      insert into public.hit_plays (hit_id, user_id, said, alone) values (hit, me, 'yes', coalesce(just_me, false))
+        on conflict (hit_id, user_id) do update set said = 'yes', said_by = null, at = now(), alone = excluded.alone and (hit_plays.alone or hit_plays.said <> 'yes');
+    elsif not coalesce(just_me, false) and private.hit_mate(hit, who.id) and private.hit_mate_back(hit, who.id) and not exists (select 1 from public.hit_plays where hit_id = hit and user_id = who.id) then
       if who.id = any (coalesce(absent, '{}')) then
         insert into public.hit_plays (hit_id, user_id, said, said_by) values (hit, who.id, 'out', me);
       else
@@ -314,7 +327,7 @@ begin
       end if;
     end if;
   end loop;
-  update public.hit_clocks set ended_at = now() where hit_id = hit and ended_at is null;
+  update public.hit_clocks set ended_at = now() where hit_id = hit and ended_at is null and private.hit_finished(hit);
 
   for who in select unnest(told) as id loop
     -- chr(8217) is the curly apostrophe, written so it survives any copy and paste.
@@ -344,6 +357,8 @@ begin
     insert into public.hit_plays (hit_id, user_id, said) values (hit, me, 'no')
       on conflict (hit_id, user_id) do update set said = 'no', said_by = null, at = now();
   end if;
+  -- The last one still on its clock: it stops.
+  update public.hit_clocks set ended_at = now() where hit_id = hit and ended_at is null and private.hit_finished(hit);
   return private.hit_play_row(h, me);
 end $$;
 
@@ -360,7 +375,7 @@ begin
   if h.id is null or not private.in_hit(hit, me) then raise exception 'not_in_hit'; end if;
   if h.cancelled then raise exception 'called_off'; end if;
   if not exists (select 1 from public.hit_joins where hit_id = hit) then raise exception 'nobody_joined'; end if;
-  if exists (select 1 from public.hit_plays where hit_id = hit and said = 'yes') then raise exception 'finished'; end if;
+  if private.hit_finished(hit) or exists (select 1 from public.hit_plays where hit_id = hit and user_id = me and said = 'yes') then raise exception 'finished'; end if;
   if now() < private.hit_from(h.starts_at) - interval '30 minutes' then raise exception 'not_yet'; end if;
   if now() > private.hit_until(h.starts_at) then raise exception 'too_late'; end if;
   insert into public.hit_clocks (hit_id, started_by, minutes) values (hit, me, case when mins is not null then least(greatest(mins, 15), 600) end)
@@ -402,12 +417,12 @@ language sql stable security definer set search_path = public as $$
      and (exists (select 1 from public.hit_plays p where p.hit_id = h.id) or exists (select 1 from public.hit_clocks c where c.hit_id = h.id));
 $$;
 
-revoke all on function private.in_hit(uuid, uuid), private.first_name(uuid), private.hit_from(timestamptz), private.hit_until(timestamptz), private.hit_mate(uuid, uuid), private.hit_mate_back(uuid, uuid),
+revoke all on function private.in_hit(uuid, uuid), private.first_name(uuid), private.hit_from(timestamptz), private.hit_until(timestamptz), private.hit_mate(uuid, uuid), private.hit_mate_back(uuid, uuid), private.hit_finished(uuid),
   private.log_hit_for(public.hit_requests, uuid, boolean, int, date, timestamptz, timestamptz, text), private.hit_play_row(public.hit_requests, uuid)
   from public, anon, authenticated;
-revoke all on function public.hit_played(uuid, int, date, uuid[]), public.hit_not_played(uuid), public.start_hit_clock(uuid, int),
+revoke all on function public.hit_played(uuid, int, date, uuid[], boolean), public.hit_not_played(uuid), public.start_hit_clock(uuid, int),
   public.set_hit_clock(uuid, int), public.drop_hit_clock(uuid), public.my_hit_plays() from public, anon;
-grant execute on function public.hit_played(uuid, int, date, uuid[]), public.hit_not_played(uuid), public.start_hit_clock(uuid, int),
+grant execute on function public.hit_played(uuid, int, date, uuid[], boolean), public.hit_not_played(uuid), public.start_hit_clock(uuid, int),
   public.set_hit_clock(uuid, int), public.drop_hit_clock(uuid), public.my_hit_plays() to authenticated;
 
 -- ------------------------------------------------------------------ 4. someone else's word is not you doing something

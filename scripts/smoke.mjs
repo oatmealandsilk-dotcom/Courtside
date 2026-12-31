@@ -3601,6 +3601,39 @@ const STEPS = [
     expect: [{ text: 'Finish your hit' }, { text: 'Start something else' }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true"); },
   },
+  {
+    // The clock of a hit fills the screen (Dec 31, Robert: "it should be a big screen ... with the timer in the middle and
+    // a small way to go back into the app"), with a way back to it, End, and End for all, which asks first.
+    name: 'hit-clock',
+    title: 'The full-screen timer of a hit: back to the app, back to the timer, and End for all asks first',
+    async run(page) {
+      await page.goto('/hit-request/hit-demo-now?as=you&hits=on');
+      await page.waitFor({ text: 'Start the clock instead' }, 45000);
+      await page.tap({ text: 'Start the clock instead' });
+      await page.waitFor({ text: 'Start your hit' }, 20000);
+      await page.tap({ text: 'Start the clock' });
+      await page.waitFor({ text: 'End for all' }, 20000);
+      await page.tap({ label: 'Back to app. The clock keeps going' });
+      await page.gone({ text: 'End for all' });
+      await page.tap({ label: 'Back to timer' });
+      await page.waitFor({ text: 'End for all' }, 20000);
+      // Forty minutes in, as a session under five is only ever asked about.
+      await page.eval("(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('courtside-live-session')); const s = JSON.parse(localStorage.getItem(k)); const back = (o) => { if (o && typeof o === 'object') for (const f of Object.keys(o)) { if (f === 'startedAt') o[f] = new Date(Date.parse(o[f]) - 2400000).toISOString(); else back(o[f]); } }; back(s); localStorage.setItem(k, JSON.stringify(s)); return true; })()");
+      // Opened again: its clock comes up by itself.
+      await page.goto('/profile?as=you');
+      await page.waitFor({ text: 'End for all' }, 45000);
+      await page.tap({ text: 'End for all' });
+      await page.waitFor({ text: 'End for everyone?' }, 20000);
+      await page.tap({ text: 'Keep playing' });
+      await page.gone({ text: 'End for everyone?' });
+    },
+    expect: [{ text: 'Hit with Mira' }, { label: 'End for you only' }, { text: 'End for all' }],
+    after: async (page) => {
+      await page.tap({ label: 'End for you only' });
+      await page.waitFor({ text: /^Good hit, / }, 20000);
+      await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true");
+    },
+  },
   // A video on a post (Dec 14, owner: "Videos on post should not display thumbnail they should display first frame and
   // immediately play"): with the demo's clips that have real video in them (?clips=1, only for this step), the Feed's
   // first one is its first kept frame, never its cover or the part cut off it, and moves by itself, silent, with no play

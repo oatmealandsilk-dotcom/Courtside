@@ -34,8 +34,8 @@ export interface HitPlaysActions {
   /** Asks the server afresh, and brings in any session it logged for you. */
   /** Handed back too, as the state on screen is a moment behind. Null: it couldn't be asked. */
   loadHitPlays: () => Promise<Record<ID, HitPlay> | null>;
-  /** "Yes, we played", Finish hit, the clock's Finish: for you and everyone in it but `absent`. */
-  playHit: (hitId: ID, input?: { minutes?: number; absent?: ID[] }) => Promise<PlaySaid>;
+  /** "Yes, we played", Finish hit, End for all: for you and everyone in it but `absent`. `alone` (End): for you only, and the clock runs on for the others. */
+  playHit: (hitId: ID, input?: { minutes?: number; absent?: ID[]; alone?: boolean }) => Promise<PlaySaid>;
   /** "No, it didn't happen", "I wasn't there": for you alone. */
   hitDidntHappen: (hitId: ID) => Promise<PlaySaid>;
   /** Starts the hit's clock, or joins the one going. `minutes` null: no limit. */
@@ -111,7 +111,7 @@ export function useHitPlays<S extends HitPlaysState & Reads>(
   }, [stateRef, setState, live]);
 
   /** The demo's own server: the same rules, for you alone (nobody else's phone is there to hear). */
-  const demoPlay = useCallback((me: ID, h: HitRequest, minutes: number): HitPlay => {
+  const demoPlay = useCallback((me: ID, h: HitRequest, minutes: number, alone: boolean): HitPlay => {
     const s = stateRef.current;
     const was = s.hitPlays[h.id];
     const mates = matesOf(h, me, s.blockedIds);
@@ -121,12 +121,12 @@ export function useHitPlays<S extends HitPlaysState & Reads>(
       id: was?.sessionId ?? `ses-hit-${h.id}`, userId: me, day: playDay(h, was), minutes, kind: h.format === 'hit' ? 'practice' : 'match', hitId: h.id,
       ...(first ? { opponent: first } : {}), ...(place ? { note: `At ${place}` } : {}), ...(isMapCourtId(h.place.id) ? { courtId: h.place.id } : {}), createdAt: new Date().toISOString(),
     };
-    const play: HitPlay = { ...was, hitId: h.id, said: 'yes', by: undefined, sessionId: session.id, finished: true, ...(was?.clock ? { clock: { ...was.clock, endedAt: was.clock.endedAt ?? new Date().toISOString() } } : {}) };
+    const play: HitPlay = { ...was, hitId: h.id, said: 'yes', by: undefined, sessionId: session.id, finished: !alone, ...(was?.clock && !alone ? { clock: { ...was.clock, endedAt: was.clock.endedAt ?? new Date().toISOString() } } : {}) };
     setState((prev) => ({ ...prev, hitPlays: { ...prev.hitPlays, [h.id]: play }, sessions: prev.sessions.some((x) => x.id === session.id) ? prev.sessions : [session, ...prev.sessions] }));
     return play;
   }, [stateRef, setState]);
 
-  const playHit = useCallback(async (hitId: ID, input: { minutes?: number; absent?: ID[] } = {}): Promise<PlaySaid> => {
+  const playHit = useCallback(async (hitId: ID, input: { minutes?: number; absent?: ID[]; alone?: boolean } = {}): Promise<PlaySaid> => {
     const me = stateRef.current.currentUserId;
     const h = hitOf(hitId);
     const going = stateRef.current.liveSession;
@@ -137,8 +137,8 @@ export function useHitPlays<S extends HitPlaysState & Reads>(
     const day = playDay(h ?? { startsAt: mine!.startedAt }, play);
     turn.current += 1;
     let said: HitPlay;
-    if (!live(me, hitId)) { if (!h) return { ok: false, why: 'not_in_hit' }; said = demoPlay(me, h, minutes); } else {
-      const got = await remote.hitPlayed(hitId, minutes, day, input.absent ?? []).catch(() => 'other' as const);
+    if (!live(me, hitId)) { if (!h) return { ok: false, why: 'not_in_hit' }; said = demoPlay(me, h, minutes, !!input.alone); } else {
+      const got = await remote.hitPlayed(hitId, minutes, day, input.absent ?? [], !!input.alone).catch(() => 'other' as const);
       if (typeof got === 'string') return { ok: false, why: got };
       said = got;
       await place(me, got);

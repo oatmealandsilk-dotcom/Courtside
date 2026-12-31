@@ -14,6 +14,7 @@ import { NavBar, useNavBarPrepare } from './NavBar';
 import { setInstantExit } from '@/features/navigation/instantExit';
 import { UploadBar } from '@/components/UploadBar';
 import { LiveBar } from '@/components/session/LiveBar';
+import { TimerTab } from '@/components/session/TimerTab';
 import { StillPlaying } from '@/components/session/StillPlaying';
 import { WarmCurtain } from '@/components/WarmCurtain';
 import { TourOverlay } from '@/components/TourOverlay';
@@ -24,7 +25,7 @@ import { Toast } from './Toast';
 import { MessageBanner } from './MessageBanner';
 import { AutoLogAsk } from './AutoLogAsk';
 import { HitClock } from './HitClock';
-import { HitFollowUp } from './HitFollowUp';
+import { HitFollowUp, isBusy } from './HitFollowUp';
 import { RouteTransition } from './RouteTransition';
 import { useResponsive } from '@/lib/useResponsive';
 import { getPendingTab, setPendingTab, subscribePendingTab } from '@/features/navigation/pendingTab';
@@ -379,7 +380,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // hide it everywhere.
   // The full map (owner, Oct 8: "without the feed community profile etc.") runs without it too:
   // the map fills the screen and its own Back (or the edge swipe) leaves it.
-  const phoneOnlyHide = ['/map', '/group-week', '/team-practice', '/schedule-practice', '/compose', '/edit-post', '/post-photos', '/group-memory', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/book-lesson', '/lesson', '/lesson-hours', '/add-lesson', '/invite', '/share-app', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/hit-sheet', '/good-hit', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
+  const phoneOnlyHide = ['/map', '/group-week', '/team-practice', '/schedule-practice', '/compose', '/edit-post', '/post-photos', '/group-memory', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/book-lesson', '/lesson', '/lesson-hours', '/add-lesson', '/invite', '/share-app', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/hit-sheet', '/good-hit', '/hit-clock', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
   // The page the phone's bar sits over: the one on show, or, while a page that takes the bar away is
   // up (the Create box and a clip's comments among them, which leave the bar under them), the one it
   // was over. The quiet pill turns dark over a clip only on the Feed itself (TabBarLooks): a page
@@ -510,6 +511,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // A session you started and haven't logged (Oct 6): its bar rides above the tab bar wherever the bar
   // is, never over a sheet, a composer or the live page itself, nor on a clip's comments stage or under the tutorial.
   const liveBarOn = !!liveSession && liveSession.userId === currentUserId && showNav && !barOnStage && !phoneOnlyHide && !SHEETS.has(pathname) && !tourOpen && curtainDown;
+  // A hit's clock, on a page without that bar (a chat, the full map): a small tab at the side leads back to it. Never
+  // over a page where someone is writing or posting, a sheet, or the clock itself.
+  const timerTabOn = !!liveSession?.hitId && liveSession.userId === currentUserId && !liveBarOn && !showNav && !tourOpen && curtainDown
+    && !SHEETS.has(pathname) && !OWN_SHEETS.has(pathname) && (!isBusy(pathname) || pathname.startsWith('/messages') || pathname.endsWith('/reel'));
   // As the opening curtain lifts, the page under it settles from a touch large
   // and low into place, on the curtain's own curve (see WarmCurtain), so the
   // logo leaving and the app arriving are one motion. On the phone only: in a
@@ -721,6 +726,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Reanimated.View>
     ) : null}
     {liveBarOn && isPhone ? <LiveBar phone /> : null}
+    {timerTabOn ? <TimerTab lower={pathname === '/map'} /> : null}
     {/* A new message drops in at the top, over the bar too; never on the pages the app keeps to themselves. */}
     <MessageBanner enabled={(!SIM_DRIVER || simBanners) && !!currentUserId && !hideEverywhere && !onSplash && !detour} />
     {/* "How was the hit?", once, after a hit you played; only for a set-up account, never on the pages the app keeps to themselves. */}

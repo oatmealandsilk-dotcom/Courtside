@@ -17,7 +17,7 @@ import { StartButton, type StartPhase } from '@/components/session/StartButton';
 import { formBody } from '@/components/sheet/SheetForm';
 import type { CourtAccess, LiveSession, TaggedCourt } from '@/data/types';
 import { LIVE_KINDS, checkInPlan, liveState, seenLine } from '@/features/activity/liveSession';
-import { hitSheet } from '@/features/hits/plays';
+import { hitSheet, livePage } from '@/features/hits/plays';
 import { useHitOn } from '@/features/hits/useYourHits';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { openPlacePicker } from '@/features/places/picker';
@@ -243,7 +243,7 @@ function StartSession() {
   const far = miles !== null && miles >= 0.15 ? formatMiles(miles) : '';
   const quiet = [why, far].filter(Boolean).join(' · ');
 
-  if (goingAtOpen) return <Redirect href="/live-session" />;
+  if (goingAtOpen) return <Redirect href={livePage(liveSession)} />;
   if (toLogAtOpen) return <Redirect href={{ pathname: '/compose', params: { live: '1' } }} />;
   return (
     <DragSheet fitContent active={focused} closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={0.9} waitForFit contentHeight={contentH || undefined}

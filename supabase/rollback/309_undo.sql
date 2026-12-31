@@ -35,10 +35,10 @@ begin
   return new;
 end $$;
 revoke all on function public.guard_session_court() from public, anon, authenticated;
-drop function if exists public.hit_played(uuid, int, date, uuid[]), public.hit_not_played(uuid), public.start_hit_clock(uuid, int),
+drop function if exists public.hit_played(uuid, int, date, uuid[], boolean), public.hit_not_played(uuid), public.start_hit_clock(uuid, int),
   public.set_hit_clock(uuid, int), public.drop_hit_clock(uuid), public.my_hit_plays();
 drop function if exists private.log_hit_for(public.hit_requests, uuid, boolean, int, date, timestamptz, timestamptz, text), private.first_name(uuid),
-  private.hit_play_row(public.hit_requests, uuid), private.hit_mate(uuid, uuid), private.hit_mate_back(uuid, uuid), private.in_hit(uuid, uuid), private.hit_from(timestamptz), private.hit_until(timestamptz),
+  private.hit_play_row(public.hit_requests, uuid), private.hit_mate(uuid, uuid), private.hit_mate_back(uuid, uuid), private.hit_finished(uuid), private.in_hit(uuid, uuid), private.hit_from(timestamptz), private.hit_until(timestamptz),
   private.guard_hit_session(), private.hit_session_gone();
 drop table if exists public.hit_clocks, public.hit_plays;
 alter table public.practice_sessions drop column if exists hit_auto, drop column if exists hit_id;

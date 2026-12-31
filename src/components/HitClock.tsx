@@ -16,6 +16,10 @@ import { useApp } from '@/store/AppContext';
 const LOOK_MS = 60_000;
 /** A moment after the way is clear, as "How was the hit?" waits. */
 const SETTLE_MS = 2500;
+/** Away this long, coming back counts as opening the app; and for this long after it, its clock may open by itself. */
+const AWAY_MS = 60_000;
+const CAME_MS = 20_000;
+const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** A hit logged for you longer ago than this is old news: no note. */
 const NEWS_MS = 48 * 3_600_000;
 
@@ -69,7 +73,17 @@ export function HitClock({ enabled }: { enabled: boolean }) {
       if (!play) { if (live.startedBy) actions.endLiveSession(); return; }
       // Finished by someone else (your session of it is in your log), or its starter threw it away.
       // (Finished without you in it: your time stays on your own clock, for you to log.)
-      if (state !== 'finished' && ((play.finished && play.sessionId) || (live.startedBy && (!play.clock || notMine(play))))) { actions.endLiveSession(); return; }
+      if (state !== 'finished' && ((play.finished && play.sessionId) || (live.startedBy && (!play.clock || notMine(play))))) {
+        // Ended for all of you while its page is up: straight on to "Good hit".
+        if (play.finished && play.sessionId && pathname === '/hit-clock') {
+          const id = live.hitId;
+          setMarks((was) => new Set([...(was ?? []), toldLogged(id)]));
+          void markAsked(me, [toldLogged(id)]);
+          router.replace(goodHit(id));
+        }
+        actions.endLiveSession();
+        return;
+      }
       if (clockGoing(play) && state !== 'finished') actions.tieLiveSession({ hitId: live.hitId, plannedMinutes: play.clock?.minutes, startedBy: live.startedBy });
       return;
     }
@@ -85,6 +99,27 @@ export function HitClock({ enabled }: { enabled: boolean }) {
     const h = hits.find((x) => inHit(x, me) && clockGoing(hitPlays[x.id]) && !notMine(hitPlays[x.id]) && !marks.has(leftClock(x.id)));
     if (h) void readAsked(me).then((now) => { if (!now?.has(leftClock(h.id))) void actions.startLiveSession(clockFor(h, hitPlays[h.id].clock!, me)); });
   }); // Every pass: each of these is a no-op once done.
+
+  // The app opened, or come back to after a minute away, with your hit still on: its clock fills the screen, with End on it
+  // (Dec 31, Robert: "when you finish and open the app the timer still running and it says end"). Once each time, and only
+  // over one of the tabs: anywhere else you came back to something, and the timer is one tap away.
+  const cameAt = useRef<number | null>(Date.now());
+  const leftAt = useRef(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') { if (!leftAt.current) leftAt.current = Date.now(); return; }
+      if (leftAt.current && Date.now() - leftAt.current > AWAY_MS) { cameAt.current = Date.now(); setTick((n) => n + 1); }
+      leftAt.current = 0;
+    });
+    return () => sub.remove();
+  }, []);
+  const showClock = enabled && settled && !touring && TABS.has(pathname) && !!live?.hitId;
+  useEffect(() => {
+    if (pathname === '/hit-clock') cameAt.current = null;
+    if (!showClock || cameAt.current === null || Date.now() - cameAt.current > CAME_MS) return;
+    cameAt.current = null;
+    router.push('/hit-clock');
+  });
 
   // A clock with a length stops by itself, whenever the app is next open.
   const ends = plannedEnd(live);
@@ -111,7 +146,7 @@ export function HitClock({ enabled }: { enabled: boolean }) {
           // Someone else's clock says nothing about you: it stops here, and you are asked.
           if (me) await markAsked(me, [leftClock(hitId), hitId]);
           actions.endLiveSession();
-          if (clearRef.current || pathRef.current === '/live-session') (pathRef.current === '/live-session' ? router.replace : router.push)(hitSheet(hitId, 'ask'));
+          if (clearRef.current || pathRef.current === '/hit-clock') (pathRef.current === '/hit-clock' ? router.replace : router.push)(hitSheet(hitId, 'ask'));
           else showToast({ title: 'That’s time', body: 'Did you play? Tap to log it.', icon: 'hit', look: 'hit', href: hitSheet(hitId, 'ask'), action: { label: 'Log it', onPress: () => router.push(hitSheet(hitId, 'ask')) } });
           return;
         }
@@ -120,7 +155,7 @@ export function HitClock({ enabled }: { enabled: boolean }) {
         // (Not saved: the clock is stopped at its length, and "Log it" on its bar tries again.)
         if (said.ok && me) {
           await markAsked(me, [toldLogged(hitId)]);
-          if (pathRef.current === '/live-session') router.replace(goodHit(hitId));
+          if (pathRef.current === '/hit-clock') router.replace(goodHit(hitId));
           else if (clearRef.current) router.push(goodHit(hitId));
           else showToast({ title: 'That’s time. Good hit', body: 'Your hit is logged.', icon: 'hit', look: 'hit', href: goodHit(hitId), action: { label: 'See it', onPress: () => router.push(goodHit(hitId)) } });
         }

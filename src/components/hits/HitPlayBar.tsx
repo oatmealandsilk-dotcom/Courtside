@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 
 import { Submit } from '@/components/sheet/SheetForm';
 import type { HitRequest } from '@/data/types';
-import { finishLive } from '@/features/activity/finishLive';
 import { liveState } from '@/features/activity/liveSession';
 import { clockGoing, clockOpen, goodHit, guessMinutes, hitSheet, hitStep } from '@/features/hits/plays';
 import { duration } from '@/lib/format';
@@ -29,14 +28,16 @@ export function HitPlayBar({ hit }: { hit: HitRequest }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 15_000); return () => clearInterval(t); }, []);
   const play = hitPlays[hit.id];
-  const step = hitPlaysOn ? hitStep(hit, play, me, Math.max(now, Date.now())) : null;
+  const onClock = liveSession?.hitId === hit.id && liveState(liveSession) !== 'finished';
+  // (Its clock is going here: never Start again, even before the server has answered.)
+  const step = hitPlaysOn && onClock ? 'finish' : hitPlaysOn ? hitStep(hit, play, me, Math.max(now, Date.now())) : null;
   if (!step) return null;
   const running = clockGoing(play);
-  const onClock = liveSession?.hitId === hit.id && liveState(liveSession) !== 'finished';
   const finish = async () => {
     if (busy) return;
-    // This phone's own clock knows its pauses, and asks when it has run under five minutes.
-    if (onClock && liveSession) { finishLive(liveSession, actions); return; }
+    // On this phone's own clock: its page, for End or End for all. On someone else's: asked first, as it ends theirs.
+    if (onClock) { router.push('/hit-clock'); return; }
+    if (running) { router.push(hitSheet(hit.id, 'finish')); return; }
     setBusy(true);
     const said = await actions.playHit(hit.id, { minutes: guessMinutes(hit, play) });
     setBusy(false);
@@ -56,9 +57,9 @@ export function HitPlayBar({ hit }: { hit: HitRequest }) {
   if (step === 'start') return <View style={styles.box}><Submit short label="Start the clock" onPress={() => router.push(hitSheet(hit.id, 'start'))} /></View>;
   return (
     <View style={styles.box}>
-      <Submit short label="Finish hit" busy={busy} busyLabel="Finishing…" onPress={() => { void finish(); }} />
-      {running && onClock ? <Quiet label="See the clock" onPress={() => router.push('/live-session')} />
-        : clockOpen(hit) && (running || !play?.clock) ? <Quiet label={running ? 'Join the clock' : 'Start the clock instead'} onPress={() => { if (running) void actions.startHitClock(hit.id, null).then((s) => { if (s.ok) router.push('/live-session'); }); else router.push(hitSheet(hit.id, 'start')); }} /> : null}
+      <Submit short label={onClock ? 'Back to timer' : 'Finish hit'} busy={busy} busyLabel="Finishing…" onPress={() => { void finish(); }} />
+      {onClock ? null
+        : clockOpen(hit) && (running || !play?.clock) ? <Quiet label={running ? 'Join the clock' : 'Start the clock instead'} onPress={() => { if (running) void actions.startHitClock(hit.id, null).then((s) => { if (s.ok) router.push('/hit-clock'); }); else router.push(hitSheet(hit.id, 'start')); }} /> : null}
     </View>
   );
 }
