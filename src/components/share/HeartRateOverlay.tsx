@@ -2,6 +2,8 @@ import React from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
 import { ShadedMark } from '@/components/share/ShadedMark';
+import { BrandMark } from '@/components/BrandMark';
+import type { CardLook } from '@/components/session/SessionCard';
 import type { SessionDetail } from '@/data/types';
 import { headSource } from '@/features/activity/format';
 import { postShare } from '@/features/activity/healthShare';
@@ -126,7 +128,8 @@ const DROP = 0.8;
 const TRACK = 'rgba(255,255,255,0.16)';
 
 /** A line of white words with both shadows: set twice, the tight edge over the wide one. */
-function Words({ children, style, shadow, u }: { children: string; style: StyleProp<TextStyle>; shadow: Shadow; u: number }) {
+function Words({ children, style, shadow, u, plain = false }: { children: string; style: StyleProp<TextStyle>; shadow: Shadow; u: number; /** Once, with no shadow. */ plain?: boolean }) {
+  if (plain) return <Text allowFontScaling={false} style={style}>{children}</Text>;
   return (
     <View>
       <Text allowFontScaling={false} style={[style, textShade(shadow.wide, u)]}>{children}</Text>
@@ -159,10 +162,12 @@ function Rings({ w, h, u }: { w: number; h: number; u: number }) {
 
 /* ------------------------------------------------------------------ the design */
 
-export function HeartRateOverlay({ hr, width }: { hr: HeartNumbers; width: number }) {
+export function HeartRateOverlay({ hr, width, look }: { hr: HeartNumbers; width: number; /** On CourtSide's own ground: that card's inks, and no shadows. */ look?: CardLook }) {
   const u = width / 360;
   const height = (width * 16) / 9;
-  const fills = zoneColors('story');
+  const fills = look ? look.zones : zoneColors('story');
+  const white = look ? look.ink : '#FFFFFF';
+  const plain = !!look;
   const zones = hr.zones;
   const top = Math.max(1, ...(zones ?? []));
   const trackW = (ROWS.width - ROWS.name - ROWS.minutes - 2 * ROWS.gap) * u;
@@ -174,16 +179,16 @@ export function HeartRateOverlay({ hr, width }: { hr: HeartNumbers; width: numbe
   const zoneWords = zones ? ` Heart rate zones: ${ZONE_NAMES.map((z) => { const m = zones[z.n - 1]; return `${z.name} ${m} ${m === 1 ? 'minute' : 'minutes'}`; }).join(', ')}.` : '';
   const spoken = `${hr.named ? `${hr.named}. ` : ''}${time}${kcal ? `, ${kcal} calories` : ''}.${zoneWords} ${beat.replace('bpm', 'beats a minute')}.`;
 
-  const valueStyle: TextStyle = { ...font('700'), color: '#FFFFFF', fontSize: HEAD.value * u, lineHeight: HEAD.value * 1.16 * u, letterSpacing: -0.012 * HEAD.value * u, textAlign: 'center' };
-  const labelStyle: TextStyle = { ...font('600'), color: '#FFFFFF', fontSize: HEAD.label * u, lineHeight: HEAD.label * 1.3 * u, textAlign: 'center' };
-  const small: TextStyle = { ...font('600'), color: '#FFFFFF', fontSize: ROWS.text * u, lineHeight: ROWS.text * 1.3 * u };
+  const valueStyle: TextStyle = { ...font('700'), color: look ? look.figure : white, fontSize: HEAD.value * u, lineHeight: HEAD.value * 1.16 * u, letterSpacing: -0.012 * HEAD.value * u, textAlign: 'center' };
+  const labelStyle: TextStyle = { ...font('600'), color: white, fontSize: HEAD.label * u, lineHeight: HEAD.label * 1.3 * u, textAlign: 'center' };
+  const small: TextStyle = { ...font('600'), color: white, fontSize: ROWS.text * u, lineHeight: ROWS.text * 1.3 * u };
   // The minutes a step bolder than the zones' names: the numbers are what is read.
   const num: TextStyle = { ...small, ...font('700'), fontVariant: ['tabular-nums'], textAlign: 'right' };
 
   const stat = (value: string, label: string) => (
     <View key={label} style={styles.centre}>
-      <Words style={labelStyle} shadow={SMALL} u={u}>{label}</Words>
-      <Words style={valueStyle} shadow={BIG} u={u}>{value}</Words>
+      <Words style={labelStyle} shadow={SMALL} u={u} plain={plain}>{label}</Words>
+      <Words style={valueStyle} shadow={BIG} u={u} plain={plain}>{value}</Words>
     </View>
   );
 
@@ -195,7 +200,7 @@ export function HeartRateOverlay({ hr, width }: { hr: HeartNumbers; width: numbe
           {stat(time, 'Time')}
           {kcal ? stat(kcal, 'Calories') : null}
         </View>
-        {hr.named ? <Words style={[small, { textAlign: 'center' }]} shadow={SMALL} u={u}>{hr.named}</Words> : null}
+        {hr.named ? <Words style={[small, { textAlign: 'center' }]} shadow={SMALL} u={u} plain={plain}>{hr.named}</Words> : null}
 
         {/* One row per zone, Peak at the top: its name, its bar on a faint track, its minutes. None without zones. */}
         {zones ? (
@@ -206,15 +211,15 @@ export function HeartRateOverlay({ hr, width }: { hr: HeartNumbers; width: numbe
             return (
               <View key={z.n} style={[styles.row, { height: ROWS.row * u, gap: ROWS.gap * u }]}>
                 <View style={[styles.end, { minWidth: ROWS.name * u }]}>
-                  <Words style={[small, { textAlign: 'right' }]} shadow={SMALL} u={u}>{z.name}</Words>
+                  <Words style={[small, { textAlign: 'right' }]} shadow={SMALL} u={u} plain={plain}>{z.name}</Words>
                 </View>
                 <View style={{ width: trackW, height: bar }}>
-                  {fillW ? <Rings w={fillW} h={bar} u={u} /> : null}
-                  <View style={[styles.bar, { width: trackW, height: bar, borderRadius: bar / 2, backgroundColor: TRACK }]} />
+                  {fillW && !plain ? <Rings w={fillW} h={bar} u={u} /> : null}
+                  <View style={[styles.bar, { width: trackW, height: bar, borderRadius: bar / 2, backgroundColor: look ? look.lines : TRACK }]} />
                   {fillW ? <View style={[styles.bar, { width: fillW, height: bar, borderRadius: bar / 2, backgroundColor: fills[z.n - 1] }]} /> : null}
                 </View>
                 <View style={[styles.end, { minWidth: ROWS.minutes * u }]}>
-                  <Words style={num} shadow={SMALL} u={u}>{`${m}m`}</Words>
+                  <Words style={num} shadow={SMALL} u={u} plain={plain}>{`${m}m`}</Words>
                 </View>
               </View>
             );
@@ -224,16 +229,16 @@ export function HeartRateOverlay({ hr, width }: { hr: HeartNumbers; width: numbe
 
         {/* The average and top heart rate, in the rows' size: under the bars, or straight under the time and calories without them. */}
         <View style={{ marginTop: (zones ? GAPS.beat : GAPS.bars) * u }}>
-          <Words style={[small, { textAlign: 'center' }]} shadow={SMALL} u={u}>{beat}</Words>
+          <Words style={[small, { textAlign: 'center' }]} shadow={SMALL} u={u} plain={plain}>{beat}</Words>
         </View>
 
         {/* The lockup, in the logo's bright colour with today's soft dark shadow, the same size as the
             Overlay's (Oct 9, owner: "lets just make it bigger more prominent"), so every format carries one logo. */}
         <View style={[styles.lockup, { gap: 8 * u, marginTop: GAPS.logo * u }]}>
-          <ShadedMark size={LOGO.mark * u} u={u} color={colors.brandBright} halo="dark" weight={1.5} sideWeight={1.05} />
+          {look ? <BrandMark size={LOGO.mark * u} color={look.figure} weight={1.5} /> : <ShadedMark size={LOGO.mark * u} u={u} color={colors.brandBright} halo="dark" weight={1.5} sideWeight={1.05} />}
           <Text
             allowFontScaling={false}
-            style={[styles.word, { fontSize: LOGO.word * u, lineHeight: LOGO.word * 1.2 * u, letterSpacing: -0.03 * LOGO.word * u, color: colors.brandBright }, textShade({ a: 0.55, dy: 0.8, r: 7 }, u)]}
+            style={[styles.word, { fontSize: LOGO.word * u, lineHeight: LOGO.word * 1.2 * u, letterSpacing: -0.03 * LOGO.word * u, color: look ? look.figure : colors.brandBright }, look ? null : textShade({ a: 0.55, dy: 0.8, r: 7 }, u)]}
           >
             CourtSide
           </Text>
