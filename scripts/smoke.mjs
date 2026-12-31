@@ -3748,7 +3748,7 @@ const STEPS = [
   },
   {
     // Dec 30 (owner: "schedule his next hit … in the + button like we got"): a new account's first page (features/dayOne)
-    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Not yet" offers four
+    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Not yet" offers
     // other things to start with.
     name: 'day-one',
     title: 'First login: the next hit behind the +, who it is with, and Not yet',
@@ -3776,7 +3776,7 @@ const STEPS = [
       await page.waitFor({ text: 'Who’s your next hit with?' }, 15000);
       await page.tap({ label: 'Create' });
       await page.tap({ label: 'Schedule a hit' });
-      await page.waitFor({ text: 'Players needed' }, 15000);
+      await page.waitFor({ text: 'Just hitting' }, 15000);
       await page.tap({ text: 'Schedule' });
       await page.waitFor({ text: 'Who’s it with?' }, 20000);
       await page.tap({ text: 'Nobody in mind? See who’s near' });
