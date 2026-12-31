@@ -561,11 +561,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [isGuest, pathname]);
   // A link that carried someone's handle or code (courtsidebase.com/?ref=… forwards here, Oct 17)
   // still credits them when this guest signs up, wherever it landed.
+  // Opened while logged in, it is not for whoever logs out and joins here next: it goes once the login is sure (one that
+  // turns out to have run out leaves a guest, who keeps it).
   useEffect(() => {
-    if (!isGuest || !landingRef) return;
-    void rememberReferrer(landingRef);
+    if (!landingRef) return;
+    if (isGuest) void rememberReferrer(landingRef);
+    else if (!currentUserId || !authResolved) return;
     landingRef = null;
-  }, [isGuest]);
+  }, [isGuest, currentUserId, authResolved]);
   // The gates — sign in, birthday, terms — are reached by one replace each,
   // with the app left mounted underneath. Swapping the whole app for a
   // redirect unmounted the navigator; when it came back on the page it had

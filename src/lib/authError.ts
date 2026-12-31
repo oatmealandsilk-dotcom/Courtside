@@ -42,7 +42,7 @@ export function clearAuthErrorAddress(): void {
 
 /** An emailed link's error, which has words of its own. */
 const fromEmail = (said: string) => /email link|otp/i.test(said);
-const linkedAlready = (said: string) => /already (linked|registered|exists)/i.test(said);
+const linkedAlready = (said: string) => /already (been )?(linked|registered|exists)/i.test(said);
 
 /**
  * Whether someone logged in needs to hear it. A Google login that failed with nothing more to say is not news to them: they

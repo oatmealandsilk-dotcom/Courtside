@@ -182,7 +182,7 @@ function useInvited(me: ID | null, ask: () => Promise<{ id?: ID; canSet: boolean
       // An invite link still to be claimed counts already, and one the server has answered about still does: it credits nobody
       // for an account over a day old, and whoever logs in to one from a friend's link must not meet the page with no Skip.
       // (And a friend's name they typed in setup, while its answer is still out.)
-      // Each of these is this account's own: a link used by one account here never counts for the next one made here.
+      // A link one account here has used never counts for the next one made here (one still to be claimed does).
       const [who, kept, came, typed] = await Promise.all([ask().catch(() => null), peekReferrer(), cameByLink(me), peekTyped(me)]);
       const link = !!kept || came || !!typed;
       if (!live) return;
