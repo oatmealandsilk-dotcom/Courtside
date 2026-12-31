@@ -3499,8 +3499,15 @@ const STEPS = [
     async run(page) {
       // (An earlier step may have been asked about this hit already, and nobody is asked twice on one device.)
       await page.eval("localStorage.removeItem('courtside-hit-asked:u-you'); true");
-      await openSignedIn(page, '/sign-in?hits=ask');
-      await page.waitFor({ text: 'Did you hit with Mira?' }, 30000);
+      // (Not openSignedIn: the question can open before Community is ever the page on top.)
+      const ASKED = { text: 'Did you hit with Mira?' };
+      await page.goto('/sign-in?hits=ask');
+      if ((await page.waitForAny([ASKED, { label: 'Log in' }], 45000)).index === 1) {
+        try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
+        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ASKED], 45000);
+        if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
+      }
+      await page.waitFor(ASKED, 30000);
       await page.tap({ text: 'Yes, we played' });
       await page.waitFor({ text: /^Good hit, / }, 20000);
     },
