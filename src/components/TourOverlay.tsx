@@ -17,7 +17,7 @@ import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { isPageDragging, isPageScrolling } from '@/features/navigation/swipeLock';
 import { LAST_BUTTON, PRACTISED, TOUR_STEPS, tourPageAt, type HoleShape, type TourSpot, type TourStep, type TourTargetId } from '@/features/tour/steps';
 import { DAY_ONE, NEXT_HIT_FIRST, isDayOneComing } from '@/features/dayOne/dayOne';
-import { PracticeUp } from '@/features/tour/PracticeUp';
+import { PRACTICE_LANDS_MS, PracticeUp } from '@/features/tour/PracticeUp';
 import { useTourHeld } from '@/features/tour/tourHold';
 import { useMapLead } from '@/features/tour/mapLead';
 import { TOUR_ON, hasSeenTour, isNewAccount, markTourSeen } from '@/features/tour/tourSeen';
@@ -526,6 +526,11 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const leadWords = (s: TourStep) => (lead && !(s === step && standIn && pageMeasured && !pageFound) ? s.byLead?.[lead] : undefined);
   // The first tip is tried, not only read: a tap on your own face (or anywhere) turns its ring on, as a practice nobody sees.
   const [practised, setPractised] = useState(false);
+  // The page lights up as the practice face lands on the map, and dims again for the next tip.
+  const landing = practised && step.key === 'map';
+  const lift = useSharedValue(0);
+  useEffect(() => { lift.value = landing ? withDelay(PRACTICE_LANDS_MS, withTiming(1, { duration: 260 })) : withTiming(0, { duration: 260 }); }, [landing, lift]);
+  const liftStyle = useAnimatedStyle(() => ({ opacity: 1 - 0.7 * lift.value }));
   const canPractise = !reader && layout === 'phone' && step.key === 'map' && !!pageFound && (lead === 'free' || lead === 'free-friends');
   const wordsFor = (s: TourStep) => (practised && s.key === 'map' ? PRACTISED : null) || (reader && s.screenReader) || leadWords(s) || s[layout] || s.phone;
 
@@ -927,7 +932,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
       haptics.promised(1);
       setPractised(true);
       // Long enough for the face to land on the map before a second tap counts.
-      landedAt.current = Date.now() + 700;
+      landedAt.current = Date.now() + PRACTICE_LANDS_MS;
       return false;
     }
     movedAt.current = Date.now();
@@ -1130,6 +1135,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
       {...webDialog}
       {...barDim(open ? dimAlpha : 0)}
     >
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, liftStyle]}>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}>
         <View style={[styles.region, pageRegion]}>
           {NO_SHADOW_DIM
@@ -1145,8 +1151,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
         <Animated.View style={[styles.hole, glow, barGlowStyle]} />
         <Animated.View style={[styles.ring, ringStyle]} />
       </Animated.View>
-
-      {practised && step.key === 'map' && pageHole ? <PracticeUp hole={pageHole} width={W} open={open} /> : null}
+      </Animated.View>
 
       {/* Stepped aside for a page turn, the card is out of sight, so its buttons don't answer either. */}
       <Animated.View style={[styles.cardWrap, { width: cardW, pointerEvents: waiting ? 'none' : 'auto' }, cardStyle]}>
@@ -1201,6 +1206,8 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
         </Animated.View>
       </Animated.View>
 
+      {/* Over the card: the face jumps past it, towards you. */}
+      {landing && pageHole ? <PracticeUp hole={pageHole} width={W} open={open} /> : null}
 
       {/* A hidden copy of every tip's words at the card's width, so the card knows each one's height before it shows it. */}
       <View pointerEvents="none" {...hidden} style={[styles.measurer, { width: innerW }]}>
