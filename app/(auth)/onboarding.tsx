@@ -1197,9 +1197,10 @@ function OnboardingSteps() {
     );
     // "Who invited you?" is a page over the court like the rest, so it moves off to show the court under it (Dec 28, owner:
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
+    // The court waits only where that question may still turn up: not once it is answered, nor for someone signed out.
     return (
       <View style={styles.root}>
-        <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown} returned={whoReturned} />
+        <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown && !whoAnswered && !isGuest} returned={whoReturned} />
       </View>
     );
   }
