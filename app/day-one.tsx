@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import { useSharedValue } from 'react-native-reanimated';
 import { Redirect, router } from 'expo-router';
 
 import { Press } from '@/components/Press';
@@ -11,6 +12,7 @@ import { DayOnePage } from '@/features/dayOne/DayOnePage';
 import { JoinedHit } from '@/features/dayOne/HitsPath';
 import { NearPage, NextHitScene } from '@/features/dayOne/NextHit';
 import { PeoplePath } from '@/features/dayOne/PeoplePath';
+import { SlideOver, SlideUnder } from '@/features/dayOne/SlideOver';
 import { START_HREF, goToStart } from '@/features/navigation/startTab';
 import { forced } from '@/features/noBoxes/demoForce';
 import * as haptics from '@/lib/haptics';
@@ -29,7 +31,7 @@ type Tile<K> = { key: K; label: string; photo: number };
 const NO_HIT: Tile<'ask' | 'post' | 'people'>[] = [
   { key: 'ask', label: 'Ask a question', photo: require('../assets/day-one/talk.webp') },
   { key: 'post', label: 'Make my first post', photo: require('../assets/day-one/memories.webp') },
-  { key: 'people', label: 'Meet tennis people', photo: require('../assets/day-one/people.webp') },
+  { key: 'people', label: 'Meet tennis people', photo: require('../assets/day-one/people-wide.webp') },
 ];
 
 /**
@@ -65,6 +67,10 @@ const ALREADY = isSupabaseConfigured || forced('day-one-in');
 function NextHitFirst({ me }: { me: ID }) {
   const { hitRequests, questions, posts, actions } = useApp();
   const focused = useIsFocused();
+  const styles = useThemedStyles(styleDefinitions);
+  // How far off the page over the court is, and the one over that: 1 is out of sight.
+  const first = useSharedValue(1);
+  const next = useSharedValue(1);
   const [stage, setStage] = useState<'plus' | 'who' | 'near' | 'planned' | 'none'>('plus');
   const [linked, setLinked] = useState(false);
   const [path, setPath] = useState<'people' | null>(null);
@@ -98,40 +104,48 @@ function NextHitFirst({ me }: { me: ID }) {
     } else setStage('none');
   }, [focused, hitRequests, questions, posts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const plus = (straight: boolean) => {
+  const plus = (straight: boolean, ask?: ID[]) => {
     actions.noteDayOne('hits');
     setTouched(true);
     before.current = new Set(own());
     covered.current = false;
-    router.push(straight ? '/hit-request/new' : '/compose');
+    router.push(ask?.length ? { pathname: '/hit-request/new', params: { ask: ask.join(','), audience: 'save_spot' } } : straight ? '/hit-request/new' : '/compose');
   };
   const go = (to: typeof stage) => { before.current = null; setTouched(true); setStage(to); };
   if (joinedFirst) return <JoinedHit hit={joinedFirst} onDone={done} />;
-  if (path === 'people') return <PeoplePath onBack={() => setPath(null)} onDone={done} />;
-  if (stage === 'near') return <NearPage mine={mine} onBack={() => go(mine ? 'who' : 'plus')} onDone={done} onNext={() => go(mine ? 'planned' : 'none')} />;
-  if (stage === 'none') {
-    return (
-      <Tiles
-        step="no-hit" title="No hit yet? Start here" lead="Pick one. Your next hit can wait." tiles={NO_HIT} onBack={() => go('plus')}
-        onPick={(key) => {
-          before.current = null;
-          actions.noteDayOne(key);
-          if (key === 'ask') done(() => router.push('/ask'));
-          else if (key === 'post') done(() => router.push('/compose'));
-          else setPath(key);
-        }}
-      />
-    );
-  }
-  // One court for all of it, so whoever is asked lands on the same one: only the words under it change.
+  // One court for all of it, so whoever is asked lands on the same one: only the words under it change. The rest slides over it.
   const hit = postedFirst ?? mine;
+  const second = !postedFirst && (stage === 'none' || stage === 'near');
   return (
-    <NextHitScene
-      stage={postedFirst ? 'planned' : hit && (stage === 'who' || stage === 'planned') ? stage : 'plus'} hit={hit} linked={linked} covered={!focused}
-      onPlus={plus} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')}
-      onSent={(by) => { if (by === 'link') setLinked(true); go('planned'); }} onNobody={() => go('near')} onLater={() => go('planned')}
-      onMore={() => { if (hit) setMineId(hit.id); go('who'); }} onDone={done}
-    />
+    <View style={styles.all}>
+      <SlideUnder x={first} away={second}>
+        <NextHitScene
+          stage={postedFirst ? 'planned' : hit && (stage === 'who' || stage === 'planned' || stage === 'near') ? (stage === 'near' ? 'who' : stage) : 'plus'} hit={hit} linked={linked} covered={!focused} away={second}
+          onPlus={plus} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')}
+          onSent={(by) => { if (by === 'link') setLinked(true); go('planned'); }} onNobody={() => go('near')} onLater={() => go('planned')}
+          onMore={() => { if (hit) setMineId(hit.id); go('who'); }} onDone={done}
+        />
+      </SlideUnder>
+      <SlideOver open={second} x={first}>
+        {stage === 'near' ? <NearPage mine={mine} onBack={() => go(mine ? 'who' : 'plus')} onDone={done} onNext={() => go(mine ? 'planned' : 'none')} /> : (
+          <SlideUnder x={next} away={!!path}>
+            <Tiles
+              step="no-hit" title="No hit yet? Start here" lead="Pick one. Your next hit can wait." tiles={NO_HIT} onBack={path ? undefined : () => go('plus')}
+              onPick={(key) => {
+                before.current = null;
+                actions.noteDayOne(key);
+                if (key === 'ask') done(() => router.push('/ask'));
+                else if (key === 'post') done(() => router.push('/compose'));
+                else setPath(key);
+              }}
+            />
+          </SlideUnder>
+        )}
+      </SlideOver>
+      <SlideOver open={second && !!path} x={next}>
+        <PeoplePath onBack={() => setPath(null)} onDone={done} />
+      </SlideOver>
+    </View>
   );
 }
 
@@ -156,12 +170,13 @@ function Tiles<K extends DayOneAnswer>({ step, title, lead, tiles, onPick, onBac
 }
 
 const styleDefinitions = StyleSheet.create({
+  all: { flex: 1, overflow: 'hidden', backgroundColor: colors.bg },
   wait: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center' },
   grid: { gap: spacing.xl },
   pair: { flexDirection: 'row', gap: 14 },
   tile: { flex: 1, minWidth: 0, gap: 9 },
   photo: { width: '100%', aspectRatio: 0.922, borderRadius: corner(14), backgroundColor: colors.surfaceAlt },
-  // A third on its own: across the row.
-  wide: { aspectRatio: 1.93 },
+  // A third on its own: across the row, in its photo's own shape so nobody in it is cut (owner, Dec 31).
+  wide: { aspectRatio: 2 },
   label: { ...typography.bodyStrong, color: colors.text },
 });

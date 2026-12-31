@@ -9,11 +9,20 @@ import { colors } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 
 const FACE = 46;
+/** The heading over the row, left uncovered, and the tip's card once practised, a little over. */
+const HEADING = 74;
+const CARD = 152;
 /** Half of what is seen of it, rim and all. */
 const R = FACE / 2 + 4.5;
 
 /** When it touches the map, from the tap: the page lights up then. */
 export const PRACTICE_LANDS_MS = 780;
+
+/** Where it is set down: on the map, with the tip's card under it pointing at it where there is room for both. */
+export function practiceSpot(hole: { y: number }, width: number): { x: number; y: number; /** The tip's card fits under it, over the row's own heading. */ under: boolean } {
+  const y = hole.y - HEADING - CARD - R - 14;
+  return y >= 130 ? { x: width * 0.6, y, under: true } : { x: width * 0.6, y: Math.max(150, Math.min(hole.y * 0.7, hole.y - 184)), under: false };
+}
 
 /**
  * The tutorial's practice of Up to hit: your face is lifted from the row and set down on the map, where friends would see it.
@@ -24,7 +33,7 @@ export function PracticeUp({ hole, width, open }: { /** The lit window round you
   const { currentUser } = useApp();
   const from = { x: hole.x + hole.w / 2, y: hole.y + Math.min(hole.w, hole.h) / 2 };
   // Clear of the town's name and who is there over it, and the tip's card under it.
-  const to = { x: width * 0.6, y: Math.max(150, Math.min(hole.y * 0.7, hole.y - 184)) };
+  const to = practiceSpot(hole, width);
   /** 0 up, 1 on the map. */
   const down = useSharedValue(0);
   const lit = useSharedValue(0);

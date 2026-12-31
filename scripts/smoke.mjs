@@ -3383,14 +3383,14 @@ const STEPS = [
       await page.waitFor({ text: 'Just practice. Nobody saw that one.' }, 15000);
       await sleep(1300);
       await page.tap({ label: 'Next tip' });
-      await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
+      await page.waitFor({ text: 'Swipe left for your Feed' }, 15000);
       await page.waitUntil(() => page.call(() => location.pathname === '/'), 15000, 'the pages to slide to the Feed');
       await sleep(900); // the tip holds its taps until its slide has played
       await page.tap({ label: 'Next tip' });
-      await page.waitFor({ text: 'Share your tennis' }, 15000);
+      await page.waitFor({ text: 'Start anything with +' }, 15000);
       await sleep(600);
       await page.tap({ label: 'Previous tip' });
-      await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
+      await page.waitFor({ text: 'Swipe left for your Feed' }, 15000);
       await sleep(1100);
       await page.tap({ label: 'Next tip' });
       await sleep(600);
@@ -3402,10 +3402,10 @@ const STEPS = [
   },
   {
     // Dec 30 (owner: "schedule his next hit … in the + button like we got"): a new account's first page (features/dayOne)
-    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Not yet" offers four
+    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Skip for now" offers
     // other things to start with.
     name: 'day-one',
-    title: 'First login: the next hit behind the +, who it is with, and Not yet',
+    title: 'First login: the next hit behind the +, who it is with, and Skip for now',
     async run(page) {
       const first = async () => {
         await page.goto('/discuss?as=you&tour=new');
@@ -3416,7 +3416,7 @@ const STEPS = [
         await page.waitUntil(() => page.call(() => location.pathname === '/day-one'), 15000, 'the first page to open');
       };
       await first();
-      await page.tap({ label: 'Not yet' });
+      await page.tap({ label: 'Skip for now' });
       await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       for (const [answer, there] of [
         ['Meet tennis people', /^Players (around|worth)/],
