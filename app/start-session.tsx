@@ -17,7 +17,8 @@ import { StartButton, type StartPhase } from '@/components/session/StartButton';
 import { formBody } from '@/components/sheet/SheetForm';
 import type { CourtAccess, LiveSession, TaggedCourt } from '@/data/types';
 import { LIVE_KINDS, checkInPlan, liveState, seenLine } from '@/features/activity/liveSession';
-import { hitOnNow, hitSheet } from '@/features/hits/plays';
+import { hitSheet } from '@/features/hits/plays';
+import { useHitOn } from '@/features/hits/useYourHits';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { openPlacePicker } from '@/features/places/picker';
 import { recentPlaces, warmRecentPlaces } from '@/features/places/recents';
@@ -97,12 +98,13 @@ const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'balance' } as unknown as 
 export default function StartSessionRoute() {
   const params = useLocalSearchParams<Record<string, string>>();
   const nudge = useSessionNudge(() => sessionHref('/start-session', params), params.nudged === '1');
-  const { ready, currentUserId, liveSessionRead, liveSession, hitRequests, hitPlays, hitPlaysOn } = useApp();
+  const { ready, currentUserId, liveSessionRead, liveSession } = useApp();
   if (nudge) return <Redirect href={nudge} />;
   // Opened cold (an address, a reload), the session already going, or finished and not logged, is read from the phone first.
   if (!ready || (currentUserId && !liveSessionRead)) return null;
   // A hit of yours is on, or about to be (Dec 31): its own clock, one for everyone in it. Never when one is going or waiting to be logged.
-  const on = hitPlaysOn && !liveSession && params.other !== '1' ? hitOnNow(hitRequests, hitPlays, currentUserId) : undefined;
+  const hitOn = useHitOn();
+  const on = !liveSession && params.other !== '1' ? hitOn : undefined;
   if (on) return <Redirect href={hitSheet(on.id, 'start')} />;
   return <StartSession />;
 }

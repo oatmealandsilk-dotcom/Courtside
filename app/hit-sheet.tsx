@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -25,7 +25,7 @@ import { colors, font, spacing, typography } from '@/theme';
 
 /**
  * A hit's own small sheet (Dec 31, Robert's pick "Yes, one tap logs it for everyone"; features/hits/plays), one question
- * at a time: `step=ask` "Did you hit with Mira?", once a hit is over; `step=start` how long you're playing, and the clock;
+ * at a time: `step=ask` "Did you hit with Mira?", once a hit is over; `step=finish` the same while it is still on (Community's list, the Session sheet); `step=start` how long you're playing, and the clock;
  * `step=after` how long it was and a note, on the way from "Good hit" to sharing it.
  */
 export default function HitSheet() {
@@ -35,7 +35,7 @@ export default function HitSheet() {
   if (!currentUserId) return null;
   if (params.step === 'after') return <After hitId={params.hit ?? ''} hit={hit} me={currentUserId} />;
   if (!hit) return <Gone />;
-  return params.step === 'start' ? <Start hit={hit} me={currentUserId} /> : <Ask hit={hit} me={currentUserId} />;
+  return params.step === 'start' ? <Start hit={hit} me={currentUserId} /> : <Ask hit={hit} me={currentUserId} on={params.step === 'finish'} />;
 }
 
 const REFUSED: Partial<Record<string, string>> = {
@@ -76,14 +76,14 @@ const whereWhen = (h: HitRequest) => `${hitWhenHere(h)} · ${h.place.name}`;
 
 /* ------------------------------------------------------------ Did you hit with Mira? */
 
-function Ask({ hit, me }: { hit: HitRequest; me: ID }) {
+function Ask({ hit, me, on }: { hit: HitRequest; me: ID; on: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { hitPlays, actions } = useApp();
   const mates = useMates(hit, me);
   const [absent, setAbsent] = useState<ID[]>([]);
   const [busy, setBusy] = useState(false);
   const group = mates.length > 1;
-  const title = mates.length === 1 ? `Did you hit with ${first(mates[0])}?` : 'Did you all hit?';
+  const title = on ? (mates.length === 1 ? `Finish your hit with ${first(mates[0])}?` : 'Finish your hit?') : mates.length === 1 ? `Did you hit with ${first(mates[0])}?` : 'Did you all hit?';
   const yes = async (leave: (to?: Href) => void) => {
     if (busy) return;
     setBusy(true);
@@ -120,9 +120,9 @@ function Ask({ hit, me }: { hit: HitRequest; me: ID }) {
             </View>
           ) : <Faces mates={mates} me={me} />}
           <View style={styles.foot}>
-            <Submit label="Yes, we played" busyLabel="Logging…" busy={busy} onPress={() => { void yes(leave); }} />
-            <Quiet label="No, it didn’t happen" onPress={() => { void no(leave); }} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.center]}>Yes logs it for {group ? 'everyone ticked' : 'both of you'}. Only each of you sees your own.</Text>
+            <Submit label={on ? 'Finish hit' : 'Yes, we played'} busyLabel={on ? 'Finishing…' : 'Logging…'} busy={busy} onPress={() => { void yes(leave); }} />
+            {on ? <Quiet label="Still playing" onPress={() => leave()} /> : <Quiet label="No, it didn’t happen" onPress={() => { void no(leave); }} />}
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.center]}>{on ? 'This logs' : 'Yes logs'} it for {group ? 'everyone ticked' : 'both of you'}. Only each of you sees your own.</Text>
           </View>
         </>
       )}
@@ -142,6 +142,8 @@ function Start({ hit, me }: { hit: HitRequest; me: ID }) {
   const { actions } = useApp();
   const mates = useMates(hit, me);
   const [length, setLength] = useState<Length>('90');
+  // Four equal chips cut "1h 30m" short on a small phone: there each is as wide as its words.
+  const roomy = useWindowDimensions().width >= 360;
   const [busy, setBusy] = useState(false);
   const start = async (leave: (to?: Href) => void) => {
     if (busy) return;
@@ -158,7 +160,7 @@ function Start({ hit, me }: { hit: HitRequest; me: ID }) {
         <>
           <Faces mates={mates} me={me} line={mates.length > 1 ? 'One clock for everyone' : 'One clock for both of you'} />
           <Section title="How long are you playing?">
-            <Chips soft fill options={LENGTHS} value={length} onChange={(v) => { if (v) setLength(v); }} label="How long are you playing?" />
+            <Chips soft fill={roomy} options={LENGTHS} value={length} onChange={(v) => { if (v) setLength(v); }} label="How long are you playing?" />
           </Section>
           <View style={styles.foot}>
             <Submit label="Start the clock" busyLabel="Starting…" busy={busy} onPress={() => { void start(leave); }} />

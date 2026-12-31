@@ -3583,6 +3583,24 @@ const STEPS = [
       await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true");
     },
   },
+  {
+    // Finishing a hit is where people look for it (Dec 31, Robert: "is every function intuitive and findable"): over an
+    // hour in (?hits=on), it still leads Community's list with Finish hit, and + → Session leads with it too.
+    name: 'finish-hit',
+    title: 'During a hit: Finish hit on Community, and first in the Session sheet',
+    async run(page) {
+      await page.goto('/discuss?as=you&hits=on');
+      await page.reveal({ text: 'Finish hit' }, 45000);
+      await page.tap({ text: 'Finish hit' });
+      await page.waitFor({ text: 'Finish your hit with Mira?' }, 20000);
+      await page.tap({ text: 'Still playing' });
+      await page.gone({ text: 'Finish your hit with Mira?' });
+      await page.goto('/new-session?as=you');
+      await page.waitFor({ text: 'Your hit with Mira' }, 45000);
+    },
+    expect: [{ text: 'Finish your hit' }, { text: 'Start something else' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true"); },
+  },
   // A video on a post (Dec 14, owner: "Videos on post should not display thumbnail they should display first frame and
   // immediately play"): with the demo's clips that have real video in them (?clips=1, only for this step), the Feed's
   // first one is its first kept frame, never its cover or the part cut off it, and moves by itself, silent, with no play

@@ -18,8 +18,8 @@ const EARLY = 30 * 60_000;
 
 /** "Good hit", once a hit is logged. */
 export const goodHit = (hit: ID) => `/good-hit?hit=${encodeURIComponent(hit)}` as const;
-/** Its sheet: 'ask' "Did you hit with Mira?", 'start' the clock and how long, 'after' how long it was and a note. */
-export const hitSheet = (hit: ID, step: 'ask' | 'start' | 'after') => `/hit-sheet?hit=${encodeURIComponent(hit)}&step=${step}` as const;
+/** Its sheet: 'ask' "Did you hit with Mira?", 'finish' the same while it is on, 'start' the clock and how long, 'after' how long it was and a note. */
+export const hitSheet = (hit: ID, step: 'ask' | 'finish' | 'start' | 'after') => `/hit-sheet?hit=${encodeURIComponent(hit)}&step=${step}` as const;
 
 /** This phone's own marks (followUp.markAsked): a hit's clock you put away, and the note that a hit was logged for you, shown. */
 export const leftClock = (hit: ID) => `clock:${hit}`;
@@ -41,6 +41,22 @@ export const notMine = (p: HitPlay | undefined) => p?.said === 'no' || p?.said =
 /** The hit a session started now would be: on at a set time (never Anytime, which is all day), not finished, and yours. */
 export const hitOnNow = (hits: HitRequest[], plays: Record<ID, HitPlay>, me: ID | null, now = Date.now()) =>
   hits.find((h) => inHit(h, me) && !isAnytime(h.startsAt) && clockOpen(h, now) && !plays[h.id]?.finished && !notMine(plays[h.id]));
+
+/** The moment this many minutes after a hit's set start (none for Anytime), for a clock. */
+export const lateIn = (h: Pick<HitRequest, 'startsAt'>, minutes: number): string | undefined => {
+  const at = Date.parse(h.startsAt) + minutes * 60_000;
+  return isAnytime(h.startsAt) || !Number.isFinite(at) ? undefined : new Date(at).toISOString();
+};
+/** Until this long after the start, what you want of a hit is its chat or its clock ("I'm on court 3"); after it, to finish it. */
+export const FINISH_FROM = 30;
+/** Finishing is the thing to do with it now: yours, on, and half an hour in. */
+export const finishable = (h: HitRequest, plays: Record<ID, HitPlay>, me: ID | null, now = Date.now()): boolean =>
+  !!hitOnNow([h], plays, me, now) && !plays[h.id]?.said && now >= Date.parse(h.startsAt) + FINISH_FROM * 60_000;
+/** Yours that left the open list an hour after the start and are not finished: kept in yours until three hours after it. */
+export const stillOn = (hits: HitRequest[], plays: Record<ID, HitPlay>, me: ID | null, now = Date.now()): HitRequest[] =>
+  hits.filter((h) => finishable(h, plays, me, now) && now >= Date.parse(h.startsAt) + HOUR);
+/** Finish it from a list or the Session sheet: this phone's own clock, when it runs, or its sheet, so a stray tap never ends a hit. */
+export const finishWay = (hit: ID, live: LiveSession | null | undefined) => (live?.hitId === hit ? '/live-session' as const : hitSheet(hit, 'finish'));
 
 /** What a hit's own page offers someone in it, now. */
 export type HitStep = 'start' | 'finish' | 'done' | null;
