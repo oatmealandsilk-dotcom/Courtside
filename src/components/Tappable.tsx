@@ -40,8 +40,6 @@ interface Props {
   accessibilityState?: { selected?: boolean; disabled?: boolean };
 }
 
-const noPress = () => {};
-
 /**
  * A Pressable that answers back.
  *
@@ -102,10 +100,7 @@ export function Tappable({
     <Pressable
       // The simulator's tap timing (tapTiming) notes when the action ran; anywhere else it is onPress itself.
       // A drifting finger's look, still waiting as it lifts, shows at once (swipePress's wrapPress; the dip itself runs on the animation thread).
-      // Immediate in a browser: a press that does nothing itself. react-native-web waits 50 ms before a touch counts as
-      // pressed in, and a tap lifted sooner (or on a busy phone) only runs onPressIn when there is an onPress too: without
-      // one, a quick tap on Send or a like was lost.
-      onPress={disabled ? undefined : immediate ? (Platform.OS === 'web' ? noPress : undefined) : press.wrapPress(TAP_TIMING && onPress ? () => { tapMark('press'); onPress(); } : onPress)}
+      onPress={disabled || immediate ? undefined : press.wrapPress(TAP_TIMING && onPress ? () => { tapMark('press'); onPress(); } : onPress)}
       onLongPress={disabled ? undefined : onLongPress}
       delayLongPress={delayLongPress}
       {...press.delay}
