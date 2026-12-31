@@ -2,7 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SwipePressable } from '@/components/SwipePressable';
+import { Press } from '@/components/Press';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -12,6 +12,7 @@ import { Button } from '@/components/ui';
 import { fetchPeekHits } from '@/data/api';
 import type { PeekHit } from '@/data/types';
 import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
+import { useHitsClock } from '@/features/hits/useHitsClock';
 import { useTabActive } from '@/features/navigation/tabFocus';
 import { courtRows, fetchCourts, isClosedCourt, type CourtRow } from '@/features/players/courts';
 import { formatSpotMiles } from '@/features/players/geo';
@@ -27,6 +28,7 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 const PLAIN = noBoxes(16);
 
 const spotsText = (n: number) => (n === 1 ? '1 spot left' : `${n} spots left`);
+const NO_HITS: PeekHit[] = [];
 const DENIED_NOTE = 'Location is off for this site, so here are the soonest hits.';
 /** Set just before the page reloads after a second "no" in a row, so the reloaded page keeps the how-to up. */
 const RELOADED_KEY = 'cs-guest-loc-reloaded';
@@ -96,6 +98,14 @@ export function GuestFindPlayers() {
     opening.current = false;
     return load(near, keep);
   }, [copy, near, load]);
+  // Left open, the hits are asked for again as one of them is over, and at midnight ("Today" is another day then).
+  const clock = useHitsClock(hits ?? NO_HITS);
+  const askedAt = useRef(clock);
+  useEffect(() => {
+    if (copy || askedAt.current === clock) return undefined;
+    askedAt.current = clock;
+    return load(near, true);
+  }, [copy, clock, near, load]);
   // A browser that already lets this site know where it is (said yes before) is simply found, with no
   // question: the map shows their courts straight away. Anything else waits for a tap (owner: "ask on tap").
   useEffect(() => {
@@ -147,9 +157,9 @@ export function GuestFindPlayers() {
         <View style={[styles.pill, styles.pillOn]}>
           <Ionicons name="navigate" size={14} color={colors.brand} />
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, styles.pillOnText]}>Nearest first</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Stop using my location" hitSlop={10} onPress={() => { setNear(null); setCourts(null); }}>
+          <Press accessibilityRole="button" accessibilityLabel="Stop using my location" hitSlop={10} onPress={() => { setNear(null); setCourts(null); }}>
             <Ionicons name="close" size={15} color={colors.brand} />
-          </Pressable>
+          </Press>
         </View>
       ) : null}
       {note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>{note}</Text> : null}
@@ -199,14 +209,14 @@ export function GuestFindPlayers() {
             <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.title}>Courts near you</Text>
           </View>
           {courts.map(({ c, miles }) => (
-            <SwipePressable key={c.id} accessibilityRole="link" onPress={() => router.push({ pathname: '/court/[id]', params: { id: c.id, name: c.name, lat: String(c.lat), lng: String(c.lng) } })} style={({ pressed }) => [styles.court, pressed && styles.pressed]}>
+            <Press key={c.id} accessibilityRole="link" onPress={() => router.push({ pathname: '/court/[id]', params: { id: c.id, name: c.name, lat: String(c.lat), lng: String(c.lng) } })} style={styles.court}>
               <View style={styles.courtTile}><CourtGlyph size={22} color={colors.brand} /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.courtName} numberOfLines={1}>{c.name || 'Tennis courts'}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.courtMeta} numberOfLines={1}>{[c.count > 1 ? `${c.count} courts` : '1 court', formatSpotMiles(miles, false), c.lit ? 'Lights' : null].filter(Boolean).join(' · ')}</Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </SwipePressable>
+            </Press>
           ))}
         </View>
       ) : null}

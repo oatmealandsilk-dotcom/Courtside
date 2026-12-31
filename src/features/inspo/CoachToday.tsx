@@ -1,12 +1,14 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { TournamentEntry, TrainingBlock, TrainingDay, TrainingPlan } from '@/data/types';
+import { awayWords } from '@/features/aiCoach/planGenerator';
+import { daysUntil } from '@/features/players/tennisProfile';
 import { duration } from '@/lib/format';
 import { colors, font, spacing, typography } from '@/theme';
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
+import { Press } from '@/components/Press';
 
 /**
  * "AI coach opens on today" (switch: ./aitoday.ts). Today's session from your own week and tomorrow, as two plain
@@ -63,17 +65,14 @@ function sessionLine(day: TrainingDay): string {
   return `${duration(minutes)} · ${names.join(', ')}`;
 }
 
-/** The next registered tournament, said the way the plan's headline counts it: "4 weeks to LA Metro Open". */
+/** The next registered tournament, said the way the plan's headline counts it: "4 weeks to LA Metro Open". Gone the day after it. */
 function countdown(tournaments: TournamentEntry[], now: Date): string | null {
   const next = tournaments
-    .filter((t) => t.registered && new Date(t.startsAt).getTime() >= now.getTime() - 86_400_000)
+    .filter((t) => t.registered && daysUntil(t.startsAt, now) >= 0)
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())[0];
   if (!next) return null;
-  const days = Math.ceil((new Date(next.startsAt).getTime() - now.getTime()) / 86_400_000);
-  if (days <= 0) return `${next.name} today`;
-  if (days < 7) return `${days} ${days === 1 ? 'day' : 'days'} to ${next.name}`;
-  const weeks = Math.ceil(days / 7);
-  return `${weeks} ${weeks === 1 ? 'week' : 'weeks'} to ${next.name}`;
+  const days = daysUntil(next.startsAt, now);
+  return days === 0 ? `${next.name} today` : `${awayWords(days)} to ${next.name}`;
 }
 
 type Row = { dayIndex: number; title: string; line: string | null; label: string };
@@ -131,20 +130,20 @@ export function AiToday({ plan, tournaments, onOpenDay, now = new Date() }: {
         {until ? <Text style={styles.until} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{until}</Text> : null}
       </View>
       {list.map((row, i) => (
-        <Pressable
+        <Press
           key={`${row.dayIndex}-${i}`}
           accessibilityRole="button"
           accessibilityLabel={row.label}
           accessibilityHint="Opens the day in This week"
           onPress={() => onOpenDay(row.dayIndex)}
-          style={({ pressed }) => [styles.row, i > 0 && styles.between, pressed && { opacity: PRESS_DIM }]}
+          style={[styles.row, i > 0 && styles.between]}
         >
           <View style={styles.words}>
             <Text style={styles.title} maxFontSizeMultiplier={TextScale.CARD}>{row.title}</Text>
             {row.line ? <Text style={styles.line} maxFontSizeMultiplier={TextScale.CARD}>{row.line}</Text> : null}
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       ))}
       <View style={styles.rule} />
     </View>

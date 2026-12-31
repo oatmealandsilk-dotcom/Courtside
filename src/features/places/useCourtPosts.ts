@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ID, Post, User } from '@/data/types';
 import { sameCourt } from '@/features/places/court';
-import { useStillLoading } from '@/lib/useStillLoading';
+import { useLoadFailed, useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
+import { byId, type ById } from '@/store/byId';
 
 /**
  * Posts by a teen account stay off court pages unless it is you or someone
@@ -23,9 +24,9 @@ export type CourtPostsStatus = 'loading' | 'ready' | 'failed';
  * each post (useApp().shownAtCourt: nobody's age but your own reaches the
  * app since migration 64, so the server is asked about the post).
  */
-export interface CourtSeeing { byId: Map<string, User>; hidden: Set<string>; following: Set<string>; me: string | null; shown: (postId: ID, author: User) => boolean }
+export interface CourtSeeing { byId: ById<User>; hidden: Set<string>; following: Set<string>; me: string | null; shown: (postId: ID, author: User) => boolean }
 export function courtSeeing(s: { users: User[]; blockedIds: string[]; mutedIds: string[]; followingIds: string[]; currentUserId: string | null; shownAtCourt: (postId: ID, author: User) => boolean }): CourtSeeing {
-  return { byId: new Map(s.users.map((u) => [u.id, u])), hidden: new Set([...s.blockedIds, ...s.mutedIds]), following: new Set(s.followingIds), me: s.currentUserId, shown: s.shownAtCourt };
+  return { byId: byId(s.users), hidden: new Set([...s.blockedIds, ...s.mutedIds]), following: new Set(s.followingIds), me: s.currentUserId, shown: s.shownAtCourt };
 }
 
 /**
@@ -66,7 +67,9 @@ export function useCourtPosts(place: { id?: string; lat: number; lng: number } |
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   // A link opened cold: nothing is asked, and nothing is "ready", until the account's data is in.
-  const stillLoading = useStillLoading();
+  // (The account's own load failed: the court is asked for all the same, and says so if that fails too.)
+  const loadFailed = useLoadFailed();
+  const stillLoading = useStillLoading() && !loadFailed;
 
   useEffect(() => {
     const spot = at.current;

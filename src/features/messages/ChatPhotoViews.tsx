@@ -2,6 +2,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Constants from 'expo-constants';
 import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Press } from '@/components/Press';
 import { GestureHandlerRootView, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -15,8 +16,10 @@ import { ZoomableMedia, type HomeRect, type ZoomableMediaHandle } from '@/compon
 import { isLocalMedia } from '@/data/remote';
 import type { ChatPhoto } from '@/data/types';
 import { DemoPhoto } from '@/features/messages/DemoPhoto';
-import { isDemoPhoto, photoCacheKey, useChatPhotoSource } from '@/features/messages/chatPhotos';
+import { chatPhotoFailed, isDemoPhoto, photoCacheKey, useChatPhotoSource } from '@/features/messages/chatPhotos';
 import { show as showToast } from '@/lib/toast';
+import { PICTURE_BUTTON } from '@/lib/spoken';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -38,8 +41,10 @@ const ROUND = corner(18);
  * its shelf address, so it is fetched once). A quiet tile while the link
  * comes; a quiet picture mark if the photo can no longer be opened.
  */
-export function ChatPhotoImage({ photo, fit = 'cover', recycleKey }: {
+export function ChatPhotoImage({ photo, fit = 'cover', recycleKey, instant = false }: {
   photo: ChatPhoto; fit?: 'cover' | 'contain';
+  /** No fade in: it stands over the same picture on the page (full screen growing out of it), which a fade would dim on the way. */
+  instant?: boolean;
   /** Stays the same for this spot while its photo goes up (its address changes from the phone's file to the shelf's), so it is never drawn afresh. */
   recycleKey?: string;
 }) {
@@ -65,7 +70,8 @@ export function ChatPhotoImage({ photo, fit = 'cover', recycleKey }: {
       style={StyleSheet.absoluteFill}
       contentFit={fit}
       cachePolicy="memory-disk"
-      transition={140}
+      transition={instant ? 0 : 140}
+      onError={() => chatPhotoFailed(photo.path)}
     />
   );
 }
@@ -157,12 +163,12 @@ export function PhotoStack({ photos, width = PHOTO_W, mine, tail, joinTop = fals
           // lands, and a new key would draw the tile afresh (a blink).
           key={i}
           ref={(node) => { refs.current[i] = node; }}
-          accessibilityRole="imagebutton"
+          accessibilityRole={PICTURE_BUTTON}
           accessibilityLabel={`${photos.length > 1 ? `Photo ${i + 1} of ${photos.length}` : 'Photo'}${sentAt ? `, sent ${sentAt}` : ''}. Open`}
           onPress={() => press(i)}
           onLongPress={onHold}
           delayLongPress={320}
-          style={({ pressed }) => [styles.tile, { left: t.x, top: t.y, width: t.w, height: t.h }, pressed && styles.tilePressed]}
+          style={({ pressed }) => [styles.tile, { left: t.x, top: t.y, width: t.w, height: t.h }, failed && styles.tileFailed, pressed && styles.tilePressed]}
         >
           <ChatPhotoImage photo={photos[i]} recycleKey={idKey ? `${idKey}:${i}` : undefined} />
           {i === SHOWN - 1 && more > 0 ? (
@@ -240,7 +246,7 @@ async function sharePhoto(source: string) {
  * full screen in Activities (Nov 28), there without the share button: their
  * "paths" are the posts' own links, shown as they are.
  */
-export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption, who, share: shareOn = true, onIndex, onClose }: {
+export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption, who, share: shareOn = true, onIndex, videos, onClose }: {
   photos: ChatPhoto[];
   start: number;
   /** Where each photo sits in the chat, by its place in the message: the tapped one grows out of its spot, and any of them goes back into its own. */
@@ -254,6 +260,8 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
   share?: boolean;
   /** Hears which photo is showing as it changes (Activities turns the card's own photos to it, so the one put back lands on itself). */
   onIndex?: (i: number) => void;
+  /** Which of them are a video's still (a post of photos and videos): it has a play mark, and a tap puts the viewer away on it, to play on the post's own card. */
+  videos?: boolean[];
   onClose: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -282,9 +290,9 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
   const photo = photos[index];
   const source = useChatPhotoSource(photo?.path ?? '');
   // Worked out once, so each page keeps the same spot to go back to however often the viewer re-draws.
-  const homeRects = useMemo(() => photos.map((_, i): HomeRect | undefined => {
+  const homeRects = useMemo(() => photos.map((p, i): HomeRect | undefined => {
     const r = homes?.[i];
-    return r ? { x: r.x, y: r.y, width: r.w, height: r.h, radius: homeRadius } : undefined;
+    return r ? { x: r.x, y: r.y, width: r.w, height: r.h, radius: homeRadius, ratio: p.w > 0 && p.h > 0 ? p.w / p.h : undefined } : undefined;
   }), [homes, photos, homeRadius]);
   const goTo = (i: number, animated = true) => {
     const next = Math.max(0, Math.min(photos.length - 1, i));
@@ -304,6 +312,7 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
     if (i !== at.current) setIndex(i);
   };
   const close = () => { const zoom = zooms.current[at.current]; if (zoom) zoom.close(); else onClose(); };
+  useStandsAside(true, close);
   useEffect(() => () => { if (headingTimer.current) clearTimeout(headingTimer.current); }, []);
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
@@ -313,7 +322,7 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
       if (e.key !== 'Escape' && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       e.preventDefault();
       e.stopPropagation();
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') close();
       else if (e.key === 'ArrowRight') goTo(at.current + 1);
       else goTo(at.current - 1);
     };
@@ -353,7 +362,12 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
             // By place: the same page stays put, so the opening growth plays once, for the tapped photo only.
             <View key={i} style={{ width: W, height: H }}>
               <ZoomableMedia ref={(z) => { zooms.current[i] = z; }} home={homeOf(i)} grow={i === first} dismissOn="down" onDismiss={onClose} chrome={chrome}>
-                <ChatPhotoImage photo={p} fit="contain" />
+                <ChatPhotoImage photo={p} fit="contain" instant={i === first && !!homeOf(i)} />
+                {videos?.[i] ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Video ${i + 1} of ${photos.length}. Play it`} onPress={close} style={[StyleSheet.absoluteFill, styles.video]}>
+                    <View style={styles.videoPlay}><Ionicons name="play" size={26} color="white" /></View>
+                  </Pressable>
+                ) : null}
               </ZoomableMedia>
             </View>
           ))}
@@ -379,9 +393,9 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
             {photos.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
                 {photos.map((p, i) => (
-                  <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1} of ${photos.length}`} accessibilityState={{ selected: i === index }} onPress={() => goTo(i)} style={[styles.stripTile, i === index && styles.stripTileOn]}>
+                  <Press key={i} accessibilityRole="button" accessibilityLabel={`${videos?.[i] ? 'Video' : 'Photo'} ${i + 1} of ${photos.length}`} accessibilityState={{ selected: i === index }} onPress={() => goTo(i)} style={[styles.stripTile, i === index && styles.stripTileOn]}>
                     <ChatPhotoImage photo={p} />
-                  </Pressable>
+                  </Press>
                 ))}
               </ScrollView>
             ) : null}
@@ -438,6 +452,8 @@ const styleDefinitions = StyleSheet.create({
   joinMine: { borderTopRightRadius: 6 },
   joinTheirs: { borderTopLeftRadius: 6 },
   tile: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  // Not sent: the photo is dimmed, never the red mark on it.
+  tileFailed: { opacity: 0.6 },
   tilePressed: { transform: [{ scale: PRESS_SHRINK }] },
   more: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.42)', alignItems: 'center', justifyContent: 'center' },
   moreText: { ...font('600'), fontSize: 22, color: 'white', letterSpacing: -0.2 },
@@ -445,6 +461,9 @@ const styleDefinitions = StyleSheet.create({
   failedMark: { position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg },
   viewer: { flex: 1, backgroundColor: 'transparent' },
   hidden: { opacity: 0 },
+  // The play mark a post's own card has on a video waiting for a tap (ActivitiesList's pagePlay).
+  video: { alignItems: 'center', justifyContent: 'center' },
+  videoPlay: { width: 56, height: 56, borderRadius: 28, paddingLeft: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   top: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, gap: spacing.md },
   topMiddle: { flex: 1, alignItems: 'center', gap: 1 },
   who: { ...typography.smallStrong, color: 'white', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },

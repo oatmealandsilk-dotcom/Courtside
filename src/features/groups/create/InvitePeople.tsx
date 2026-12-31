@@ -1,18 +1,23 @@
 import { PRESS_DIM } from '@/theme/press';
+import { CopyMark } from '@/components/CopyMark';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Clipboard from 'expo-clipboard';
 
 import { Avatar } from '@/components/ui';
 import { SearchField } from '@/components/SearchField';
+import { StillComing } from '@/components/StillComing';
 import type { ID, User } from '@/data/types';
 import { chatLockNote, named } from '@/features/messages/groups';
+import { inviteLockNote, usePeopleToInvite } from '@/features/groups/create/usePeopleToInvite';
+import { holds, sought } from '@/features/search/words';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { show as showToast } from '@/lib/toast';
-import { shareOutside } from '@/lib/shareOutside';
+import { copyLink, shareOutside } from '@/lib/shareOutside';
 import { useApp } from '@/store/AppContext';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -65,66 +70,28 @@ export function useSendGroupInvites() {
   }, [feedGroupInvitesLive, actions]);
 }
 
-/** "Only people Dev follows can invite Dev to a group." The rule only, never why. */
-const inviteLockNote = (who: { first: string; label: string }) => `Only people ${who.label} follows can invite ${who.first} to a group.`;
-
-type Why = 'member' | 'asking' | 'invited' | 'locked' | null;
-
 export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   groupId: ID; groupName: string; picked: ID[]; onPicked: React.Dispatch<React.SetStateAction<ID[]>>;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, followingIds, followEdges, blockedIds, conversations, currentUserId, currentUser, feedGroups, feedGroupInvitesLive, feedGroupSentInvites, actions } = useApp();
+  const { users, currentUser, feedGroupInvitesLive, restComing, actions } = useApp();
   const [query, setQuery] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   // Copy tapped again while it says Copied: the word stays its full time from the last tap.
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const link = shareLink('group', groupId, currentUser?.handle);
-  const here = feedGroups.find((g) => g.id === groupId);
-  const inGroup = new Set(here?.members.map((m) => m.id) ?? []);
-  // Already asking to join (an admin sees the requests): Approve on the group's page lets them in, so not invited too.
-  const asking = new Set(here?.requests ?? []);
-  const sentHere = new Set(feedGroupInvitesLive ? feedGroupSentInvites[groupId] ?? [] : []);
-
-  // Suggested: people you follow who follow you back, then people who follow you; then the rest
-  // you follow. In each, the people you talk to most first, then by name.
-  const { suggested, following } = useMemo(() => {
-    const recent = [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).flatMap((c) => c.participantIds.filter((p) => p !== currentUserId));
-    const rank = (u: User) => { const i = recent.indexOf(u.id); return i < 0 ? 9999 : i; };
-    const byId = new Map(users.map((u) => [u.id, u]));
-    const ok = (u: User | undefined): u is User => !!u && u.id !== currentUserId && !blockedIds.includes(u.id);
-    const order = (a: User, b: User) => rank(a) - rank(b) || a.name.localeCompare(b.name);
-    const iFollow = new Set(followingIds);
-    const followMe = new Set(followEdges.filter((e) => e.followingId === currentUserId).map((e) => e.followerId));
-    const mutual = followingIds.filter((id) => followMe.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
-    const fans = [...followMe].filter((id) => !iFollow.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
-    const rest = followingIds.filter((id) => !followMe.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
-    return { suggested: [...mutual, ...fans], following: rest };
-  }, [users, followingIds, followEdges, blockedIds, conversations, currentUserId]);
-  const people = useMemo(() => [...suggested, ...following], [suggested, following]);
-  // The chat locks the app already knows about are asked about again as the step opens.
-  useEffect(() => {
-    const locked = actions.lockedNow(people.map((u) => u.id));
-    if (locked.length) void actions.recheckFollows(locked);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const { suggested, following, people, why } = usePeopleToInvite(groupId);
   // The latest picks, for a tap that finishes after waiting on the server.
   const pickedNow = useRef(picked);
   pickedNow.current = picked;
 
-  const term = query.trim().replace(/^@/, '').toLowerCase();
-  const matches = (u: User) => !term || `${u.name} ${u.handle}`.toLowerCase().includes(term);
+  const term = sought(query);
+  const matches = (u: User) => holds(`${u.name} ${u.handle}`, term);
   const shownSuggested = suggested.filter(matches);
   const shownFollowing = following.filter(matches);
   const shown = [...shownSuggested, ...shownFollowing];
   const pickedUsers = picked.map((pid) => users.find((u) => u.id === pid)).filter((u): u is User => !!u);
-
-  // With real invites the group rule decides (a teen must follow you), as for adding to a chat group;
-  // before them, the chat rule (the invite was a chat message).
-  const why = (u: User): Why => (inGroup.has(u.id) ? 'member'
-    : asking.has(u.id) ? 'asking'
-    : sentHere.has(u.id) ? 'invited'
-    : !(feedGroupInvitesLive ? actions.canAddToGroup(u.id) : actions.canMessage(u.id)) ? 'locked' : null);
 
   const toggle = async (u: User) => {
     if (pickedNow.current.includes(u.id)) { haptics.untap(); onPicked((now) => now.filter((x) => x !== u.id)); setNote(null); return; }
@@ -142,7 +109,11 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   };
 
   const copy = async () => {
-    try { await Clipboard.setStringAsync(link); haptics.tap(); setCopied(true); clearTimeout(copiedTimer.current); copiedTimer.current = setTimeout(() => setCopied(false), 1800); } catch { setNote(`Copy this link: ${link}`); }
+    if (!(await copyLink(link))) { setNote(`Copy this link: ${link}`); return; }
+    haptics.tap();
+    setCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 1800);
   };
   const share = async () => {
     try { const said = await shareOutside(`Join ${groupName} on CourtSide`, link); if (said) setNote(said); } catch { /* the share sheet was closed */ }
@@ -160,7 +131,7 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
         </View>
         <View style={styles.linkActions}>
           <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Link copied' : 'Copy invite link'} onPress={() => { void copy(); }} style={({ pressed }) => [styles.linkBtn, pressed && styles.pressed]}>
-            <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={16} color={colors.text} />
+            <CopyMark done={copied} size={16} color={colors.text} />
             <Text style={styles.linkBtnText}>{copied ? 'Copied' : 'Copy link'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Share invite link" onPress={() => { void share(); }} style={({ pressed }) => [styles.linkBtn, pressed && styles.pressed]}>
@@ -188,13 +159,16 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
         <View style={styles.note} accessibilityLiveRegion="polite">
           <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
           <Text style={styles.noteText}>{note}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={8} onPress={() => setNote(null)}>
+          <Press accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={8} onPress={() => setNote(null)}>
             <Ionicons name="close" size={15} color={colors.textFaint} />
-          </Pressable>
+          </Press>
         </View>
       ) : null}
 
-      {!people.length ? (
+      {!shown.length && restComing ? (
+        // Most of the players are still on their way: not nobody.
+        <StillComing />
+      ) : !people.length ? (
         <View style={[styles.card, styles.empty]}>
           <Ionicons name="people-outline" size={22} color={colors.textFaint} />
           <Text style={styles.emptyTitle}>Nobody to pick yet</Text>
@@ -236,7 +210,7 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
                     {w === 'locked' ? <Ionicons name="lock-closed" size={14} color={colors.textFaint} /> : null}
                     {w === 'member' ? <Ionicons name="checkmark-circle" size={24} color={colors.textFaint} />
                       : w === 'invited' ? <Ionicons name="paper-plane" size={18} color={colors.brand} />
-                      : <View style={[styles.tick, on && styles.tickOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View>}
+                      : <PickBox style={[styles.tick, on && styles.tickOn]}><PickMark on={on}><Ionicons name="checkmark" size={15} color={colors.brandInk} /></PickMark></PickBox>}
                   </Pressable>
                 );
               })}

@@ -1,11 +1,25 @@
 // First of all, before this open saves anything: what CourtSide had saved here already (a new player
 // or not: Match phone starts on only for a new one, src/lib/usedBefore.ts).
 import '@/lib/usedBefore';
+// Then, before the rest of the app's code loads: a phone's login and last time's copy are asked for, so the phone reads
+// them meanwhile (src/lib/openingReads.ts).
+import '@/lib/openingReads';
 // Before any animated view is built: the latest animated value always wins (src/lib/animatedValuesStay.ts).
 import '@/lib/animatedValuesStay';
 // First, before any text is drawn: text follows the phone's size setting, with a ceiling.
 import '@/lib/textScale';
+// Before anything is put into words: the phone keeps what it needs for dates and names (src/lib/keptFormatters.native.ts).
+import '@/lib/keptFormatters';
+// The letters and icons, read by the phone while the rest of the code loads (src/lib/openingFonts.ts). After textScale:
+// the icons are drawn with the text it sets a ceiling for.
+import { useOpeningFonts } from '@/lib/openingFonts';
 import '@/lib/launchSplash';
+// A keyboard's Enter opens a row drawn as a link, and its Space flips a switch drawn as a row (the website).
+import '@/lib/linkKeys';
+// What is ticked, chosen or open, said to a screen reader in a browser (the website).
+import '@/lib/spokenState';
+// A long list builds the rows ahead of the finger without holding the scroll up (the website).
+import '@/lib/listsInBackground';
 import React, { useEffect } from 'react';
 import { mapScreenOptions } from '@/features/players/mapGrow';
 import { clipZoomOn, mapZoomOn, moveInAnimation, movedIn } from '@/features/motion/moveIn';
@@ -17,14 +31,6 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Ionicons from '@expo/vector-icons/Ionicons';
-// Each weight from its own folder: the package's front door brings in all
-// eighteen Inter files (6 MB in the iPhone app), and only these four are used.
-import { useFonts } from '@expo-google-fonts/inter/useFonts';
-import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
-import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
-import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
-import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
 
 import { AppProvider } from '@/store/AppContext';
 import { AppShell } from '@/components/AppShell';
@@ -38,9 +44,11 @@ import { Platform } from 'react-native';
 import { noteThemedStatusStyle } from '@/lib/statusBarStyle';
 import { buttonShape, colors, font, lightColors, radius, spacing } from '@/theme';
 import { BrandMark } from '@/components/BrandMark';
+import { useBarTint } from '@/lib/barTint';
 import { LaunchFade, LaunchMark, launchGround, useLaunchDark } from '@/components/LaunchMark';
 import { NEW_LAUNCH_LIGHT, NEW_SPLASH } from '@/lib/splashLook';
 import { installCrashReporting, reportError } from '@/lib/crashReporting';
+import { dropWebLoader } from '@/lib/webLoader';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { SignOutCurtainHost } from '@/components/SignOutCurtain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -71,6 +79,9 @@ listenToVolumeKeys();
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => { void reportError(error, { fatal: true, where: 'screen' }); }, [error]);
+  // The website's opening cover lies over everything and is taken away by the app, which has just stopped: without this
+  // a page that breaks as it opens stayed under the logo, its Try again out of reach.
+  useEffect(() => { dropWebLoader(); }, []);
   // No boxes: the same words at the left, no mark on top, Try again in ink. A page that states one
   // thing, placed as PlainPage places one (its top a third of the way down the free height): the same headline,
   // margin and button as "Could not load your account", its sibling page. Drawn with plain styles: this page
@@ -83,7 +94,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         <View style={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
           <Text accessibilityRole="header" style={[plainText.titleXl, { color: colors.text }]}>Something went wrong</Text>
           <Text style={[plainText.bodyLg, { color: colors.textMuted }]}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
-          <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: spacing.xl, alignSelf: 'flex-start', minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, ...buttonShape.curve, backgroundColor: colors.text }}>
+          <Pressable accessibilityRole="button" onPress={retry} style={({ pressed }) => ({ marginTop: spacing.xl, alignSelf: 'flex-start', minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, ...buttonShape.curve, backgroundColor: colors.text, opacity: pressed ? 0.6 : 1 })}>
             <Text style={{ color: colors.bg, fontSize: buttonShape.label, ...font('600') }}>Try again</Text>
           </Pressable>
         </View>
@@ -96,7 +107,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       <BrandMark size={52} />
       <Text style={{ fontSize: 20, ...font('700'), color: colors.text, textAlign: 'center' }}>Something went wrong</Text>
       <Text style={{ fontSize: 15, color: colors.textMuted, textAlign: 'center', maxWidth: 320 }}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
-      <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: 8, minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: 22, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand }}>
+      <Pressable accessibilityRole="button" onPress={retry} style={({ pressed }) => ({ marginTop: 8, minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: 22, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, opacity: pressed ? 0.6 : 1 })}>
         <Text style={{ color: colors.brandInk, ...font('700') }}>Try again</Text>
       </Pressable>
     </View>
@@ -104,6 +115,8 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
+  // The strips behind iPhone Safari's clock and address bar, in the page's own colour.
+  useBarTint();
   // A browser tab in the background carries on playing; this stops it.
   usePauseWhenHidden();
   // Fixes reach the iPhone app without a new build.
@@ -112,8 +125,7 @@ export default function RootLayout() {
   // has gone; on the website public/index.html already declares both fonts, so
   // it never waits. A font that cannot be had (a dropped connection) never
   // holds the app shut: it opens with the system's letters in its place.
-  const [fontsLoaded, fontsFailed] = useFonts({ Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold, ...Ionicons.font });
-  const fontsReady = fontsLoaded || !!fontsFailed;
+  const fontsReady = useOpeningFonts();
   const launchIsDark = useLaunchDark(!fontsReady);
   // While the fonts load, the launch look itself (splash C: the mark and line are drawn shapes, no
   // fonts needed), so the website's loader hands straight over to the same picture, not a blank screen.
@@ -260,12 +272,22 @@ function RootStack() {
       <Stack.Screen name="pick-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* The question page grows out of the Coaching tab's box itself (see ask-coach), so no stock animation. */}
       <Stack.Screen name="ask-coach" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
-      {/* On a computer, New message is a box over the inbox (Instagram's way); on a phone it is a page. */}
-      {desktop ? <Stack.Screen name="messages/new" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} /> : null}
+      {/* New message (Dec 28, Robert: "When I click top right I'm not huge fan of animation", then picked "comes up from the
+          bottom"): on a phone it rises over the inbox and drops back down. In a browser the page moves itself
+          (app/messages/new.tsx), so it is see-through here, the inbox showing until it is covered; on a computer it is a
+          box over the inbox (Instagram's way). */}
+      <Stack.Screen
+        name="messages/new"
+        options={Platform.OS === 'web'
+          ? { presentation: 'transparentModal', animation: desktop ? 'fade' : 'none', contentStyle: { backgroundColor: 'transparent' } }
+          : { animation: instantExit ? 'none' : 'slide_from_bottom', animationDuration: 380 }}
+      />
       <Stack.Screen name="pick-location" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="story/[id]" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+      <Stack.Screen name="group-memory" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
       {/* Its own Back goes one step; a swipe from the edge would close the whole first page for good. */}
       <Stack.Screen name="day-one" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="group-week" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="hit" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
       {/* A post's photos after it is up (Add photos on your own post, Edit's photos): the New post page's dark steps, full screen. */}
       <Stack.Screen name="post-photos" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />

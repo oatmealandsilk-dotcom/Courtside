@@ -9,16 +9,29 @@ export function localDay(at: Date | string | number): string {
   return `${y}-${m}-${day}`;
 }
 
-const previous = (day: string) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() - 1); return localDay(d); };
+/** The calendar day before (or `days` before): never 24 hours off, which a day of 23 or 25 hours (the clocks changing) would miss. */
+export const previous = (day: string, days = 1) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() - days); return localDay(d); };
 
 /** Every day you did something tennis: logged a session, or posted a clip, a photo or an Instant. */
 export function activeDays(me: string, sessions: PracticeSession[], posts: Post[], stories: Story[]): Set<string> {
   const days = new Set<string>();
   for (const s of sessions) if (s.userId === me) days.add(s.day);
-  for (const p of posts) if (p.authorId === me) days.add(localDay(p.createdAt));
+  // A session's own automatic post is dated when it ended, maybe past midnight: its session already gives its day.
+  for (const p of posts) if (p.authorId === me && !p.autoLogged) days.add(localDay(p.createdAt));
   for (const st of stories) if (st.authorId === me) days.add(localDay(st.createdAt));
   return days;
 }
+
+/** How a match ended for you: won, lost, or neither when no result was given or it stopped short. */
+const resultOf = (s: PracticeSession): boolean | undefined => (s.ended?.how === 'stopped' ? undefined : s.won);
+
+/** Matches of yours that were won, and lost: one with no result is in neither. */
+export function matchRecord(matches: PracticeSession[]): { won: number; lost: number } {
+  return { won: matches.filter((s) => resultOf(s) === true).length, lost: matches.filter((s) => resultOf(s) === false).length };
+}
+
+/** Matches lost, from someone's numbers. */
+export const lostOf = (s: PlayerStats): number => s.matchesLost ?? Math.max(0, s.matchesPlayed - s.matchesWon);
 
 /**
  * Your numbers, worked out from what you logged and posted. A streak counts
@@ -41,10 +54,12 @@ export function computeStats(me: string, sessions: PracticeSession[], posts: Pos
     longest = Math.max(longest, run);
   }
   const matches = mine.filter((s) => s.kind === 'match');
+  const record = matchRecord(matches);
   return {
     sessionsLogged: mine.length,
     matchesPlayed: matches.length,
-    matchesWon: matches.filter((s) => s.won).length,
+    matchesWon: record.won,
+    matchesLost: record.lost,
     hoursOnCourt: Math.round(mine.filter((s) => s.kind !== 'fitness').reduce((sum, s) => sum + s.minutes, 0) / 60),
     currentStreakDays: current,
     longestStreakDays: Math.max(longest, current),

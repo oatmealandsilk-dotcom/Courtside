@@ -1,5 +1,6 @@
 import type { ID, Story, User } from '@/data/types';
 import { timeLeft } from '@/lib/format';
+import { byId } from '@/store/byId';
 
 /** On the rail right now: not put away, not taken down by an admin (migration 108), not yet a day old. */
 export const isLive = (story: Story, now = Date.now()) => !story.archived && !story.removed && Date.parse(story.expiresAt) > now;
@@ -32,7 +33,7 @@ export function railEntries(stories: Story[], users: User[], me: ID | null, hidd
   for (const story of live) byAuthor.set(story.authorId, [...(byAuthor.get(story.authorId) ?? []), story]);
   const entries: RailEntry[] = [];
   for (const [authorId, list] of byAuthor) {
-    const user = users.find((u) => u.id === authorId);
+    const user = byId(users).get(authorId);
     if (!user) continue;
     const ordered = [...list].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
     entries.push({ user, stories: ordered, seen: !!me && ordered.every((s) => s.viewedBy.includes(me)) });
@@ -44,7 +45,7 @@ export function railEntries(stories: Story[], users: User[], me: ID | null, hidd
     if (a.seen !== b.seen) return a.seen ? 1 : -1;
     return latest(b) - latest(a);
   });
-  const self = users.find((u) => u.id === me);
+  const self = byId(users).get(me);
   if (self && !entries.some((e) => e.user.id === me)) entries.unshift({ user: self, stories: [], seen: true });
   return entries;
 }

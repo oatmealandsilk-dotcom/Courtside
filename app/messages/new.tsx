@@ -1,29 +1,42 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
-import Reanimated, { Easing, FadeIn, FadeOut, LinearTransition, ZoomIn, runOnJS, ZoomOut, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { EASE_OUT } from '@/theme/motion';
+import Reanimated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, ZoomIn, runOnJS, ZoomOut, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { EASE_OUT, SHEET_CLOSE_CURVE, SHEET_CLOSE_MS } from '@/theme/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { PeopleSkeleton } from '@/components/Skeleton';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { brandBoxShadow } from '@/theme/fillMode';
-import { GROUP_CAP, GroupAvatar, chatLockNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
+import { GROUP_CAP, GroupAvatar, chatPhoto, chatLockNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
+import { DayTile } from '@/features/hits/DayTile';
+import { hitEnd } from '@/features/hits/followUp';
+import { isPastHitChat } from '@/features/hits/pastHits';
+import { chatHit, hitChatName } from '@/features/messages/hitChat';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { GrowRoom } from '@/features/messages/ChatBits';
+import { holds, sought } from '@/features/search/words';
+import { useFindable } from '@/features/people/findable';
 import { useRestKey } from '@/components/ui/restMotion';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+import { usePopUpFocus } from '@/lib/popUpFocus';
+import { useIsFocused } from '@/lib/useIsFocused';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import type { User } from '@/data/types';
-import { backToPage, goBack, isChatOf, nothingHalfWritten } from '@/lib/goBack';
+import { backToPage, goBack, isChatOf, nothingHalfWritten, useOnceInFront, useStillInFront } from '@/lib/goBack';
 import { useResponsive } from '@/lib/useResponsive';
-import { useApp, type GroupOutcome } from '@/store/AppContext';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { useApp, useReach, type GroupOutcome } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner, inputCorner } from '@/theme/look';
+import { cutWords } from '@/lib/cutWords';
 
 
 /**
@@ -50,6 +63,8 @@ const useFooterLift: (less: number) => ViewStyle = Platform.OS === 'web'
  */
 // The footer travels its own height (not the window's, as the slide presets do: on a computer that was
 // off screen for nearly all of it and then popped in), on a shared value so web and phone move alike.
+/** How long the page takes to come up in a phone's browser (the phone app's own: animationDuration in app/_layout.tsx). */
+const RISE_MS = 380;
 const FOOTER_IN_MS = 260;
 const FOOTER_OUT_MS = 220;
 const CHIP_IN = ZoomIn.duration(180).easing(EASE_OUT);
@@ -104,7 +119,12 @@ export default function NewMessage() {
   const styles = useThemedStyles(styleDefinitions);
   const { isPhone } = useResponsive();
   const params = useLocalSearchParams<{ with?: string }>();
-  const { users, conversations, currentUserId, blockedIds, actions } = useApp();
+  const { users, conversations, currentUserId, feedGroups, hitRequests, ready, remoteLoaded, restComing, error, actions } = useApp();
+  // Opened by its address, the page is up before your people are: that is not nobody (sweep Dec 30).
+  const loaded = ready && (!currentUserId || !isSupabaseConfigured || remoteLoaded || !!error);
+  // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
+  const { findable } = useFindable();
+  useReach();
   // On a phone the button keeps clear of the home strip, and rides up on the keyboard (the To box opens it).
   const insets = useSafeAreaInsets();
   const footerBottom = Math.max(spacing.xl, insets.bottom + spacing.sm);
@@ -112,8 +132,8 @@ export default function NewMessage() {
   const [query, setQuery] = useState('');
   // Instagram's way: tick people, then Chat (one) or Create group (two or more).
   const [picked, setPicked] = useState<string[]>(() => {
-    const first = params.with;
-    return first && first !== currentUserId && !blockedIds.includes(first) && users.some((u) => u.id === first) ? [first] : [];
+    const first = users.find((u) => u.id === params.with);
+    return findable(first) ? [first.id] : [];
   });
   const [title, setTitle] = useState('');
   // Why the last tap or Create group did not go through, until the picks change.
@@ -124,13 +144,13 @@ export default function NewMessage() {
   // so the locks shown are today's rather than from when the app opened.
   // Only people already known to be locked: nobody new is asked about here.
   useEffect(() => {
-    const locked = actions.lockedNow(users.filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id)).map((u) => u.id));
+    const locked = actions.lockedNow(users.filter(findable).map((u) => u.id));
     if (locked.length) void actions.recheckFollows(locked);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const term = query.trim().replace(/^@/, '').toLowerCase();
+  const term = sought(query);
   const recent = [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).flatMap((c) => c.participantIds.filter((id) => id !== currentUserId));
   const matches = users
-    .filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id) && `${u.name} ${u.handle}`.toLowerCase().includes(term))
+    .filter((u) => findable(u) && holds(`${u.name} ${u.handle}`, term))
     .sort((a, b) => (recent.includes(a.id) ? recent.indexOf(a.id) : 999) - (recent.includes(b.id) ? recent.indexOf(b.id) : 999))
     .slice(0, 50);
   // Your groups, newest first, found by their name or anyone in them. Only
@@ -138,8 +158,10 @@ export default function NewMessage() {
   // would throw the picking away.
   const groups = picked.length || !currentUserId ? [] : conversations
     .filter((c) => isGroupChat(c) && c.participantIds.includes(currentUserId))
-    .map((c) => ({ conversation: c, name: groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }))
-    .filter(({ name, people }) => !term || `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase().includes(term))
+    // A hit's chat goes by its time and place, as in the inbox; one long over is under Past hits there, so only a search finds it here.
+    .filter((c) => !!term || !isPastHitChat(c, hitRequests))
+    .map((c) => { const hit = chatHit(c, hitRequests); return { conversation: c, hit, name: hit ? hitChatName(c, hit) : groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }; })
+    .filter(({ name, people }) => holds(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`, term))
     .sort((a, b) => Date.parse(b.conversation.updatedAt) - Date.parse(a.conversation.updatedAt))
     .slice(0, term ? 20 : 5);
   // The same people, with no new name: the unnamed group you already have.
@@ -153,6 +175,7 @@ export default function NewMessage() {
   // flashes): the backdrop darkens and blurs, the box rises and settles.
   const backdrop = useRef<View>(null);
   const box = useRef<View>(null);
+  const page = useRef<View>(null);
   const closing = useRef(false);
   const node = (r: React.RefObject<View | null>) => r.current as unknown as HTMLElement | null;
   useEffect(() => {
@@ -160,14 +183,32 @@ export default function NewMessage() {
     node(backdrop)?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     node(box)?.animate?.([{ opacity: 0, transform: 'translateY(8px) scale(0.97)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }, [isPhone]);
+  // In a phone's browser the page comes up from the bottom over the inbox, and drops back down (Dec 28); on the phone app
+  // the stack does the same (app/_layout.tsx). Before the first paint, so the page never shows in place first.
+  useLayoutEffect(() => {
+    if (!isPhone || Platform.OS !== 'web') return;
+    node(page)?.animate?.([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: RISE_MS, easing: 'cubic-bezier(.22,.61,.36,1)' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The step back once it has closed is this page's own: with a chat opened over it meanwhile, once it is in front again.
+  const leaveOnce = useOnceInFront(() => goBack('/messages'));
   const close = () => {
-    if (isPhone || Platform.OS !== 'web') { goBack('/messages'); return; }
+    if (Platform.OS !== 'web') { goBack('/messages'); return; }
     if (closing.current) return;
     closing.current = true;
+    if (isPhone) {
+      const down = node(page)?.animate?.([{ transform: 'none' }, { transform: 'translateY(100%)' }], { duration: SHEET_CLOSE_MS, easing: `cubic-bezier(${SHEET_CLOSE_CURVE.join(',')})`, fill: 'forwards' });
+      if (down) down.onfinish = leaveOnce; else leaveOnce();
+      return;
+    }
     node(box)?.animate?.([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' });
     const out = node(backdrop)?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' });
-    if (out) out.onfinish = () => goBack('/messages'); else goBack('/messages');
+    if (out) out.onfinish = leaveOnce; else leaveOnce();
   };
+  // The box on a computer, for a keyboard: Tab stays in it, Escape closes it (from the To box too), and the focus goes back
+  // to the button that opened it. Only while it is in front: with a chat opened over it (a message's banner tapped), the
+  // Escape meant for that page closed this one under it, and left it there unseen, taking every click (sweep Dec 30).
+  const onTop = useIsFocused();
+  usePopUpFocus(box, isPhone ? undefined : { into: true, keep: true, active: onTop, escape: close });
   const firstName = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'They';
   // How notes name people: a first name, with the @handle when it's shared.
   const namesOf = (ids: string[]) => ids.map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u).map((u) => named(u, users));
@@ -200,6 +241,7 @@ export default function NewMessage() {
       default: return 'That group didn’t start. Check your connection and try again.';
     }
   };
+  const inFront = useStillInFront();
   const start = async () => {
     if (!picked.length || busy || blockers.length) return;
     if (picked.length === 1) {
@@ -214,7 +256,8 @@ export default function NewMessage() {
     const outcome = await actions.createGroup(picked, title);
     setBusy(false);
     if (!outcome) return;
-    if (outcome.ok) { router.replace(`/messages/${outcome.id}`); return; }
+    // Closed while it was being made: it is in your messages, and the page you went to stays (sweep Dec 29).
+    if (outcome.ok) { if (inFront() && !closing.current) router.replace(`/messages/${outcome.id}`); return; }
     // Stay here with the picks as they were, so whoever is in the way can be taken out.
     setNote({ text: refusal(outcome), alert: true });
   };
@@ -295,7 +338,7 @@ export default function NewMessage() {
           <GrowRoom from="top">
             {f.picked.length > 1 ? (
               <Reanimated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={styles.groupNameWrap}>
-                <TextBox maxFontSizeMultiplier={TextScale.TITLE} value={title} onChangeText={(v) => setTitle(v.slice(0, 60))} placeholder="Group name (optional)" placeholderTextColor={colors.textFaint} style={styles.groupName} accessibilityLabel="Group name" />
+                <TextBox maxFontSizeMultiplier={TextScale.TITLE} value={title} onChangeText={(v) => setTitle(cutWords(v, 60))} placeholder="Group name (optional)" placeholderTextColor={colors.textFaint} style={styles.groupName} accessibilityLabel="Group name" />
               </Reanimated.View>
             ) : null}
           </GrowRoom>
@@ -303,22 +346,23 @@ export default function NewMessage() {
         {f.picked.length ? (
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: f.held, busy: f.busy }} disabled={f.held} onPress={() => { void start(); }} style={({ pressed }) => [styles.start, f.picked.length > 1 && styles.startGroup, f.held && styles.startHeld, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
             {/* Two or more ticked: the group is the point now, so the button says so with its people. */}
-            {f.picked.length > 1 && !f.sameGroup ? <Ionicons name="people" size={19} color={colors.bg} /> : null}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.startText}>{f.picked.length === 1 ? 'Chat' : f.sameGroup ? 'Open group' : f.busy ? 'Creating group…' : `Create group · ${f.picked.length + 1} people`}</Text>
+            {f.picked.length > 1 && !f.sameGroup ? <Ionicons name="people" size={19} color={f.held ? colors.textMuted : colors.bg} /> : null}
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.startText, f.held && styles.startTextHeld]}>{f.picked.length === 1 ? 'Chat' : f.sameGroup ? 'Open group' : f.busy ? 'Creating group…' : `Create group · ${f.picked.length + 1} people`}</Text>
           </Pressable>
         ) : null}
       </Reanimated.View>
     );
   };
 
+  // Whole from the first frame: only what comes and goes later fades, not the page's own rows as it rises.
   const list = (
-    <>
+    <LayoutAnimationConfig skipEntering>
       {/* Your groups step aside once someone is ticked: they fade while their room closes, and the people glide up. */}
       <GrowRoom from="top">
       {groups.length ? (
         <Reanimated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(130)}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Groups</Text>
-          {groups.map(({ conversation, name, people }) => (
+          {groups.map(({ conversation, hit, name, people }) => (
             <Pressable
               key={conversation.id}
               accessibilityRole="link"
@@ -326,12 +370,13 @@ export default function NewMessage() {
               onPress={() => router.replace(`/messages/${conversation.id}`)}
               style={(state) => [styles.row, ((state as { hovered?: boolean }).hovered || state.pressed) && styles.rowOn]}
             >
-              <GroupAvatar people={people} size={44} photoUrl={conversation.photoUrl} name={name} />
+              {hit ? <DayTile startsAt={hit.startsAt} over={!!hit.cancelled || Date.now() > hitEnd(hit)} />
+                : <GroupAvatar people={people} size={44} photoUrl={chatPhoto(conversation, feedGroups)} name={name} />}
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{name}</Text>
                 {/* A named group says who is in it; an unnamed one is already called by its people. */}
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.handle} numberOfLines={1}>
-                  {conversation.title && people.length ? people.map((p) => p.name.split(' ')[0]).join(', ') : `${conversation.participantIds.length} members`}
+                  {conversation.title && people.length ? people.map((p) => p.name.split(' ')[0]).join(', ') : conversation.participantIds.length === 1 ? 'Just you' : `${conversation.participantIds.length} members`}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
@@ -366,16 +411,17 @@ export default function NewMessage() {
           </Pressable>
         );
       })}
-      {!matches.length && !groups.length ? <EmptyState title="No players found" body="Try their name or username." /> : null}
-    </>
+      {matches.length || groups.length ? null : loaded && restComing ? <StillComing /> : loaded ? <EmptyState title="No players found" body="Try their name or username." /> : <PeopleSkeleton rows={6} />}
+    </LayoutAnimationConfig>
   );
 
   if (isPhone) {
     return (
-      <View style={{ flex: 1 }}>
+      <View ref={page} style={{ flex: 1, backgroundColor: colors.bg }}>
         <Screen
           title="New message"
           compactTitle
+          closes
           onBack={close}
           // "To" and the people picked stay pinned under the title while the list scrolls (Instagram's).
           headerWrapper={(header) => (
@@ -408,9 +454,9 @@ export default function NewMessage() {
         <View style={styles.head}>
           <View style={styles.headSide} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>New message</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={8} style={styles.headSide}>
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={8} style={styles.headSide}>
             <Ionicons name="close" size={22} color={colors.text} />
-          </Pressable>
+          </Press>
         </View>
         <View style={styles.toRow}>
           <Text style={styles.to}>To</Text>
@@ -471,6 +517,8 @@ const styleDefinitions = StyleSheet.create({
   toPinned: { paddingBottom: spacing.xs },
   // The list under the pinned "To" runs edge to edge, as the rows draw their own room.
   phoneList: { marginHorizontal: -spacing.lg },
-  startHeld: { opacity: 0.5 },
+  // Can't be pressed (someone picked can't be added, or it is on its way): a quiet grey.
+  startHeld: { backgroundColor: colors.surfaceAlt, boxShadow: 'none' },
   startText: { ...typography.bodyStrong, color: colors.bg },
+  startTextHeld: { color: colors.textMuted },
 });

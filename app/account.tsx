@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -13,6 +14,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Button, Field, Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { authErrorKept, authErrorWords, forgetAuthError } from '@/lib/authError';
 import { show as showToast } from '@/lib/toast';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -40,6 +42,9 @@ const PLAIN = noBoxes(20);
 
 type Sheet = 'password' | 'email' | 'delete' | null;
 
+/** `?reset=` once its link turned out to be used already, or too old. */
+const EXPIRED = 'expired';
+
 /**
  * Account centre — the account itself, as distinct from the profile people
  * see. Who you sign in as, how, what we hold, and the two irreversible
@@ -47,6 +52,8 @@ type Sheet = 'password' | 'email' | 'delete' | null;
  */
 export default function AccountCentre() {
   const { reset } = useLocalSearchParams<{ reset?: string }>();
+  // What an emailed link or a Google link that didn't go through left on the address (kept by AppShell as the page loads).
+  const [linkError, setLinkError] = useState(authErrorKept);
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, actions } = useApp();
   const aiCoachOn = useAiCoachOn();
@@ -73,6 +80,21 @@ export default function AccountCentre() {
     return () => { current = false; };
   }, [actions, currentUser?.id]);
 
+  // Said once, here: left behind, the sign-in page said it another day. Not before the account is known, or the sign-in page
+  // this may turn into would have nothing to say.
+  const signedIn = !!currentUser;
+  useEffect(() => {
+    if (!signedIn || !linkError) return;
+    forgetAuthError();
+    // Off the address too (the router keeps its #words as '#', and would put them back at the next change: emptied, since one
+    // taken away is written as "#undefined"), or a reload would say it again. A reset link says so instead: reloaded, its page
+    // must not turn into the form, as if the link had worked.
+    router.setParams({ '#': '', ...(reset ? { reset: EXPIRED } : null) } as never);
+    if (reset) return;
+    fail(authErrorWords(linkError));
+    setLinkError(null);
+  }, [signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const say = (text: string) => { setNotice(text); setError(''); clearTimeout(noticeTimer.current); noticeTimer.current = setTimeout(() => setNotice(''), 3000); };
   // What went wrong shows in the pop-up it happened in. With none open (Log out everywhere, Link Google), or that one
   // closed since, it is a toast: kept, it turned up later inside the next pop-up opened.
@@ -83,6 +105,9 @@ export default function AccountCentre() {
     else showToast({ title: words, icon: 'alert-circle-outline', long: true });
   };
   const openSheet = (next: Sheet) => { setError(''); setSheet(next); };
+  // Not while what was tapped in it is on its way (as a tap beside it already waited): closed by its × after "Delete my
+  // account", it looked called off, and went through.
+  const closeSheet = () => { if (!busy) setSheet(null); };
   // The pop-up last opened, still drawn while it fades away: emptied the moment it closed, its words went first and a
   // blank band faded after them (sweep Dec 15). The next one opened takes its place.
   const lastSheet = useRef<Sheet>(null);
@@ -94,7 +119,8 @@ export default function AccountCentre() {
     setError('');
     try {
       await work();
-      setSheet(null);
+      // The pop-up it was asked in, never one opened since with something typed in it.
+      setSheet((now) => (now === from ? null : now));
       if (done) say(done);
     } catch (err) {
       fail(err instanceof Error ? err.message : 'Something went wrong.', from);
@@ -125,7 +151,7 @@ export default function AccountCentre() {
       await actions.linkGoogle();
       const next = await actions.accountInfo().catch(() => null);
       if (next) setInfo(next);
-      say(next?.providers.includes('google') ? 'Google linked.' : 'Google was not linked.');
+      say(next?.providers.includes('google') ? 'Google linked.' : 'Google wasn’t linked.');
     } catch (err) {
       fail(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
@@ -151,7 +177,7 @@ export default function AccountCentre() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       // A toast, where it is seen: the notice line sits above the Profile card, out of view from this row (sweep Dec 15).
-      showToast({ title: 'Your data is downloading.', icon: 'download-outline' });
+      showToast({ title: 'Your data is downloading', icon: 'download-outline' });
       return;
     }
     // A phone shares it as a file. Android's plain share sends only words: the
@@ -165,7 +191,7 @@ export default function AccountCentre() {
       file.write(data);
       await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'My CourtSide data' });
     } catch {
-      fail('Your data could not be prepared. Try again in a moment.');
+      fail('Your data couldn’t be prepared. Try again in a moment.');
     }
   };
 
@@ -189,7 +215,9 @@ export default function AccountCentre() {
     </Pressable>
   );
 
-  // Straight off the reset email: a page of its own, not a sheet over settings.
+  // Straight off the reset email: a page of its own, not a sheet over settings. A link that was used already, or is too old,
+  // changes nothing: said here, never the form as if it had worked.
+  if (reset && (linkError || reset === EXPIRED) && currentUser) return <MissingReset onChange={() => { setLinkError(null); router.setParams({ reset: undefined, '#': '' } as never); setPassword(''); setPassword2(''); openSheet('password'); }} />;
   if (reset) return <ResetPage email={info?.email} onSave={(pw) => actions.changePassword(pw)} />;
 
   return (
@@ -207,7 +235,7 @@ export default function AccountCentre() {
       {!isSupabaseConfigured ? <Text style={styles.demo}>This is the demo build. There is no real account behind this screen, so the login and password options do nothing.</Text> : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Profile</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Profile</Text>
       <View style={styles.card}>
         {row('person-outline', 'Name, bio and city', undefined, () => router.push('/edit-profile'), false, 0)}
         {row('at-outline', 'Username', `@${currentUser?.handle ?? ''}`, () => router.push('/change-handle'), false, 1)}
@@ -217,23 +245,23 @@ export default function AccountCentre() {
         {row('gift-outline', 'Birthday', currentUser?.ageGroup ? 'Added, private' : 'Optional · Add', !currentUser?.ageGroup ? () => router.push('/birthday?from=settings') : undefined, false, 3)}
       </View>
 
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Login</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Login</Text>
       <View style={styles.card}>
         {row('key-outline', !known ? 'Password' : hasEmail ? 'Change password' : 'Set a password', undefined, isSupabaseConfigured ? () => { setPassword(''); setPassword2(''); openSheet('password'); } : undefined, false, 0)}
         {/* Android (Oct 5): linking Google there would bring the login back in an address any
             Android app can claim, so the row only shows once it is linked (on an iPhone or the website). */}
         {Platform.OS !== 'android' || hasGoogle ? row('logo-google', 'Google', !known ? undefined : hasGoogle ? 'Connected' : 'Link', known && !hasGoogle && isSupabaseConfigured ? () => { void linkGoogle(); } : undefined, false, 1) : null}
         {row('time-outline', 'Last login', info?.lastSignInAt ? formatDate(info.lastSignInAt) : undefined, undefined, false, 2)}
-        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You’ll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => leave('/sign-in', () => actions.signOutEverywhere(), 'Logged out everywhere.') }), false, 3)}
+        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You’ll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => leave('/sign-in', () => actions.signOutEverywhere(), 'Logged out everywhere') }), false, 3)}
       </View>
 
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Your data</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Your data</Text>
       <View style={styles.card}>
         {/* Payments and Coach memory only show once there is something behind them: paid booking
             open to this person, and the AI coach switched on (confirmed, not just "not off yet").
             Nothing here says "coming soon" (App Review 2.1, Oct 5). */}
         {[
-          row('shield-checkmark-outline', 'Privacy', undefined, () => router.push('/privacy-center'), false, 0),
+          row('shield-checkmark-outline', 'Privacy center', undefined, () => router.push('/privacy-center'), false, 0),
           paidBooking ? row('card-outline', 'Payments', undefined, () => router.push('/payments'), false, 1) : null,
           aiCoachOn === true ? row('document-text-outline', 'Coach memory', undefined, () => router.push('/coach-memory'), false, 1) : null,
           row('download-outline', 'Download your data', undefined, () => { void download(); }, false, 1),
@@ -245,19 +273,19 @@ export default function AccountCentre() {
         {row('trash-outline', 'Delete account', undefined, () => { setConfirmWord(''); openSheet('delete'); }, true, 1)}
       </View>
 
-      <Modal visible={sheet !== null} transparent animationType="fade" onRequestClose={() => setSheet(null)}><SwipeArea on={false}>
+      <Modal visible={sheet !== null} transparent animationType="fade" onRequestClose={closeSheet}><SwipeArea on={false}>
         {/* The dimmed page behind is its own button, beside the sheet rather than around it:
             wrapped around it, a click in a password box also counted as a click on the page and closed the sheet. */}
         {/* Android (edge to edge) does not shrink the sheet's window for the keyboard either, so it is lifted the same way. */}
         <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.backdrop}>
-          <Pressable accessibilityLabel="Close" onPress={() => !busy && setSheet(null)} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Close" onPress={closeSheet} style={StyleSheet.absoluteFill} />
           <View style={[styles.sheet, { paddingBottom: sheetBottom }]}>
             <Wash height={240} strength={0.8} />
             {shownSheet === 'password' ? (
               <>
-                <SheetTitle title={hasEmail || !known ? 'Change password' : 'Set a password'} line={info?.email ? `Create a new password for ${info.email}.` : undefined} lines={2} onClose={() => setSheet(null)} />
+                <SheetTitle title={hasEmail || !known ? 'Change password' : 'Set a password'} line={info?.email ? `Create a new password for ${info.email}.` : undefined} lines={2} onClose={closeSheet} />
                 <View style={styles.sheetBody}>
-                  <PasswordFields password={password} again={password2} onPassword={setPassword} onAgain={setPassword2} onSubmit={() => { if (password.length >= 6 && password === password2) void run(() => actions.changePassword(password), 'Password updated.'); }} />
+                  <PasswordFields password={password} again={password2} onPassword={setPassword} onAgain={setPassword2} onSubmit={() => { if (!busy && password.length >= 6 && password === password2) void run(() => actions.changePassword(password), 'Password updated.'); }} />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   <Submit label="Update password" busy={busy} disabled={password.length < 6 || password !== password2} onPress={() => { void run(() => actions.changePassword(password), 'Password updated.'); }} />
                 </View>
@@ -265,22 +293,22 @@ export default function AccountCentre() {
             ) : null}
             {shownSheet === 'email' ? (
               <>
-                <SheetTitle title="Change email" line="We send a link to the new address; the change lands when you tap it." lines={2} onClose={() => setSheet(null)} />
+                <SheetTitle title="Change email" line="We send a link to the new address. If your old address gets one too, tap both: the change needs each of them." lines={3} onClose={closeSheet} />
                 <View style={styles.sheetBody}>
                   <Field soft value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="New email" />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
-                  <Submit label="Send the link" busy={busy} disabled={!email.includes('@') || email.trim() === info?.email} onPress={() => { void run(() => actions.changeEmail(email), 'Check the new address for a confirmation link.'); }} />
+                  <Submit label="Send the link" busy={busy} disabled={!email.includes('@') || email.trim() === info?.email} onPress={() => { void run(() => actions.changeEmail(email), 'Check your new email for a link to tap, and your old one too.'); }} />
                 </View>
               </>
             ) : null}
             {shownSheet === 'delete' ? (
               <>
-                <SheetTitle title="Delete your account?" line="This can’t be undone." onClose={() => setSheet(null)} />
+                <SheetTitle title="Delete your account?" line="This can’t be undone." onClose={closeSheet} />
                 <View style={styles.sheetBody}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips, Instants, questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
                   <Field soft value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
-                  <Button label="Delete my account" variant="danger" loading={busy} disabled={confirmWord.trim().toUpperCase() !== 'DELETE'} onPress={() => leave('/', () => actions.deleteAccount(), 'Account deleted.')} full />
+                  <Button label="Delete my account" variant="danger" loading={busy} disabled={confirmWord.trim().toUpperCase() !== 'DELETE'} onPress={() => leave('/', () => actions.deleteAccount(), 'Account deleted')} full />
                 </View>
               </>
             ) : null}
@@ -312,10 +340,38 @@ function PasswordFields({ password, again, onPassword, onAgain, onSubmit }: { pa
           {tick(long, 'At least 6 characters')}
           {tick(same, 'Passwords match')}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={show ? 'Hide passwords' : 'Show passwords'} hitSlop={8} onPress={() => setShow((v) => !v)} style={styles.show}>
+        <Press accessibilityRole="button" accessibilityLabel={show ? 'Hide passwords' : 'Show passwords'} hitSlop={8} onPress={() => setShow((v) => !v)} style={styles.show}>
           <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={17} color={colors.textMuted} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.showText}>{show ? 'Hide' : 'Show'}</Text>
-        </Pressable>
+        </Press>
+      </View>
+    </View>
+  );
+}
+
+/** A reset link that no longer works, opened while logged in. */
+function MissingReset({ onChange }: { onChange: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const space = useGateSpace();
+  return (
+    <View style={styles.page}>
+      <Wash height={420} strength={0.85} />
+      <View style={[styles.pageScroll, { flex: 1, paddingTop: space.top, paddingBottom: space.bottom }]}>
+        <View style={styles.column}>
+          <View style={{ gap: spacing.lg }}>
+            <BrandMark size={42} />
+            <View style={{ gap: 6 }}>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.pageTitle}>This link has expired</Text>
+              <Text style={styles.pageLine}>Each link from a password email works once, for a short while. You’re still logged in, so you can change your password here.</Text>
+            </View>
+          </View>
+          <View style={{ gap: spacing.lg }}>
+            <Submit page label="Change password" onPress={onChange} />
+            <Press reach={false} accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={[{ alignSelf: 'center' }, webHitArea(14, 8)]}>
+              <Text style={styles.notNow}>Not now</Text>
+            </Press>
+          </View>
+        </View>
       </View>
     </View>
   );
@@ -389,9 +445,9 @@ function ResetPage({ email, onSave }: { email?: string; onSave: (password: strin
                 {error ? <Text style={styles.error}>{error}</Text> : null}
                 <Submit page label="Update password" busy={busy} disabled={!ok} onPress={() => { void save(); }} />
                 {/* A finger's height to hit, drawn where it was: hitSlop on a phone, padding on the website (which ignores it). */}
-                <Pressable accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={[{ alignSelf: 'center' }, webHitArea(14, 8)]}>
+                <Press reach={false} accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={[{ alignSelf: 'center' }, webHitArea(14, 8)]}>
                   <Text style={styles.notNow}>Cancel</Text>
-                </Pressable>
+                </Press>
               </View>
             </>
           )}

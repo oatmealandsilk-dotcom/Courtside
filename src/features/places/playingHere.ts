@@ -9,7 +9,7 @@ import { canCheckIn, seenByOnMap, yesFirst } from '@/features/players/mapPrivacy
 import { askCourtTime, tillWords } from '@/features/places/courtTime';
 import { courtAt, lightUpCourtsOn } from '@/features/places/lightUp';
 import type { LatLng } from '@/features/players/positions';
-import { appleLocationFirst, appleWouldAsk, getPosition, locationAllowed, recentPosition } from '@/lib/geo';
+import { appleLocationFirst, appleWouldAsk, getPosition, isRoughFix, locationAllowed, recentPosition } from '@/lib/geo';
 import { useApp } from '@/store/AppContext';
 import { seenWords } from '@/features/players/mapPeople';
 
@@ -87,7 +87,7 @@ export function usePlayingHere(courtId: string | null, access: CourtAccess, name
       // No yes yet: "Who can see you on the map?" next, and nothing without a yes (Apple 5.1.2(i), migration 191).
       if (!(await yesFirst(latest.current.mapVisibility, 'court'))) {
         // No one on the map: say so rather than nothing happening (the server would refuse it too, 'hidden').
-        if (latest.current.mapVisibility === 'none') setError(seenWords('You chose No one on the map. Change it in Settings → Privacy.', 'You chose No one. Change it in Settings → Privacy.'));
+        if (latest.current.mapVisibility === 'none') setError(seenWords('You chose No one on the map. Change it in Settings → Privacy center.', 'You chose No one. Change it in Settings → Privacy center.'));
         return false;
       }
     } finally {
@@ -95,7 +95,7 @@ export function usePlayingHere(courtId: string | null, access: CourtAccess, name
     }
     // How long you're here; Light it up on that card is the check-in itself (anything refused shows on the card).
     const lit = await askCourtTime(name ?? '', async (minutes) => {
-      let at: LatLng | undefined;
+      let at: (LatLng & { accuracy?: number }) | undefined;
       if (!latest.current.locationEnabled) {
         // Location off: Light it up turns it on (the phone's own prompt, if it has never been asked), then checks in from that spot.
         const problem = await actions.setLocationEnabled(true);
@@ -143,8 +143,8 @@ async function markOffered(id: string) {
   } catch { /* it may come once more today; nothing else depends on it */ }
 }
 
-/** The court the prompt is up for in this app session, so leaving Find Players and coming back finds it still there. */
-let offered: Court | null = null;
+/** The court the prompt is up for in this app session, so leaving Find Players and coming back finds it still there: whose it is, and when they were last seen to be at it. */
+let offered: { court: Court; who: string; at: number } | null = null;
 const closed = new Set<string>();
 
 /**
@@ -155,30 +155,43 @@ const closed = new Set<string>();
  */
 export function useAtCourtPrompt(active: boolean) {
   const { currentUser, locationEnabled, mapVisibility, courtNow, courtFacts } = useApp();
-  const [court, setCourt] = useState<Court | null>(offered);
+  const [up, setUp] = useState(offered);
+  const me = currentUser?.id;
   const eligible = AT_COURT_PROMPT && active && lightUpCourtsOn(currentUser) && canCheckIn(currentUser) && mapVisibility !== 'none' && locationEnabled;
   const lookedAt = useRef(0);
   const facts = useRef(courtFacts);
   facts.current = courtFacts;
 
   useEffect(() => {
-    if (!eligible) return undefined;
+    if (!eligible || !me) return undefined;
     let gone = false;
+    const putAway = () => { if (!gone) { offered = null; setUp(null); } };
     const look = async () => {
+      // Another account's on this phone: it goes with them.
+      if (offered && offered.who !== me) putAway();
       // Up, but this phone would now ask Apple's location question again (an "Allow Once" run out, "Ask Next Time"):
       // the card goes, so it never stands in front of that question (Apple 5.1.1(iv), Nov 12). That court was
       // already offered today (markOffered), so it is not offered again until tomorrow.
       if (offered && (await appleWouldAsk())) {
-        if (!gone) { offered = null; setCourt(null); }
+        putAway();
         return;
       }
-      if (offered || Date.now() - lookedAt.current < LOOK_EVERY_MS) return;
+      if (Date.now() - Math.max(lookedAt.current, offered?.at ?? 0) < LOOK_EVERY_MS) return;
       lookedAt.current = Date.now();
       // Only a spot the phone gives without asking anything.
-      if (!(await locationAllowed())) return;
-      const fix = await getPosition({ quiet: true, recentMs: 2 * 60_000 });
-      if (!fix.ok || gone) return;
+      const fix = (await locationAllowed()) ? await getPosition({ quiet: true, recentMs: 2 * 60_000 }) : null;
+      if (gone) return;
+      if (!fix?.ok || isRoughFix(fix)) {
+        // No spot to tell by, or one too rough to say which court: the card stays for the day it came up.
+        if (offered && new Date(offered.at).toDateString() !== today()) putAway();
+        return;
+      }
       const at = { lat: fix.lat, lng: fix.lng };
+      // Up already: it stays while they are still at that court, and goes once they have left it.
+      if (offered) {
+        if (courtAt(at, [offered.court])) { offered = { ...offered, at: Date.now() }; return; }
+        putAway();
+      }
       const list = peekCourts(at) ?? await fetchCourts(at).catch(() => [] as Court[]);
       const found = courtAt(at, list);
       if (!found || gone || closed.has(found.id)) return;
@@ -186,21 +199,21 @@ export function useAtCourtPrompt(active: boolean) {
       if (!canCheckIn(currentUser, said && said !== 'unknown' ? said : found.access)) return;
       if ((await readOffered()).includes(found.id) || gone) return;
       void markOffered(found.id);
-      offered = found;
-      setCourt(found);
+      offered = { court: found, who: me, at: Date.now() };
+      setUp(offered);
     };
     void look();
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void look(); });
     return () => { gone = true; sub.remove(); };
-  }, [eligible, currentUser]);
+  }, [eligible, me, currentUser]);
 
   const close = useCallback(() => {
-    if (offered) closed.add(offered.id);
+    if (offered) closed.add(offered.court.id);
     offered = null;
-    setCourt(null);
+    setUp(null);
   }, []);
 
   // Already playing there (from here, the court card or anywhere else): nothing to ask.
-  const shown = eligible && court && !courtNow[court.id]?.youHere ? court : null;
+  const shown = eligible && up && up.who === me && !courtNow[up.court.id]?.youHere ? up.court : null;
   return { court: shown, close };
 }

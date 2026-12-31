@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -8,8 +8,9 @@ import { Button, EmptyState, Screen } from '@/components/ui';
 import { fetchCoachMemory, clearCoachMemory, type CoachMemory } from '@/data/api';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { useAiCoachConsent } from '@/features/aiCoach/consent';
+import { clearPlanReminders } from '@/features/aiCoach/planReminder';
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { relativeTime } from '@/lib/format';
+import { relativeAgo } from '@/lib/format';
 import { confirm } from '@/lib/confirm';
 import { colors, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
@@ -49,13 +50,18 @@ function CoachMemoryScreen() {
       setError('');
       const ok = await consent.withdraw().catch(() => false);
       setStopping(false);
-      if (!ok) setError('That did not go through. Check your connection and try again.');
+      if (!ok) { setError('That did not go through. Check your connection and try again.'); return; }
+      // Its morning alerts stop with it.
+      void clearPlanReminders();
     } });
   };
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setFailed(false);
+    setMemory(undefined);
     fetchCoachMemory().then(setMemory).catch(() => { setMemory(null); setFailed(true); });
   }, []);
+  useEffect(load, [load]);
 
   const clear = () => {
     confirm({ title: 'Clear coach memory?', message: 'Its notes and your recent chats are deleted, so it starts fresh.', confirmLabel: 'Clear', destructive: true, onConfirm: async () => {
@@ -86,7 +92,7 @@ function CoachMemoryScreen() {
         </Text>
         <PlainPage center>
           {failed
-            ? <EmptyState spot={46} flush icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
+            ? <EmptyState spot={46} flush icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and try again." action={{ label: 'Try again', onPress: load }} />
             : <EmptyState spot={46} flush icon="document-text-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />}
         </PlainPage>
         {error ? <Text style={[styles.error, { paddingTop: spacing.md }]}>{error}</Text> : null}
@@ -105,7 +111,7 @@ function CoachMemoryScreen() {
         The coach keeps short notes so it does not start from zero each time: what you are working on, what it told you, and whether you said it helped. Only you can see this here; the coach is powered by Anthropic, which receives what it needs to answer you.
       </Text>
       {memory === undefined ? <View style={{ paddingVertical: 48, alignItems: 'center' }}><CourtSpinner size={28} /></View> : failed ? (
-        <EmptyState spot={46} icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
+        <EmptyState spot={46} icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and try again." action={{ label: 'Try again', onPress: load }} />
       ) : empty ? (
         <EmptyState spot={46} icon="document-text-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />
       ) : (
@@ -114,7 +120,7 @@ function CoachMemoryScreen() {
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Notes</Text>
               <Text style={styles.summary}>{memory.summary}</Text>
-              {memory.updatedAt ? <Text style={styles.meta}>Updated {relativeTime(memory.updatedAt)}</Text> : null}
+              {memory.updatedAt ? <Text style={styles.meta}>Updated {relativeAgo(memory.updatedAt)}</Text> : null}
             </View>
           ) : null}
           <Text style={styles.cardTitle}>Recent conversation</Text>

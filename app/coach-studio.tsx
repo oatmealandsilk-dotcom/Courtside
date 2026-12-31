@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
@@ -19,11 +20,14 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { goBack } from '@/lib/goBack';
 import { money } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
+import { applyWords } from '@/features/coaching/coachesFirst/model';
 import { KIND_LABEL, PAID_KINDS, SPECIALTY_LABEL, turnaround, usePaidBooking, usePayments } from '@/features/coaching/bookings';
 import { openBookingCount, studioSetup, waitingQuestionCount } from '@/features/coaching/studioSummary';
+import { useNewQuestions } from '@/features/coaching/useNewQuestions';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/theme';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { PlainPage } from '@/components/plain/Plain';
 import { withWebReach } from '@/components/WebHitSlop';
@@ -53,13 +57,16 @@ type SaveState = 'clean' | 'dirty' | 'saving' | 'done';
  */
 interface Unsaved { headline: string; credentials: string; specialties: CoachSpecialty[]; years: string; reply: number; draft: Draft | null; draftFrom: string }
 let unsaved: (Unsaved & { who: ID }) | null = null;
+keepsUnsent(() => !!unsaved, (me) => { if (unsaved?.who === me) unsaved = null; });
 /** The ways back that can be asked about: the arrow and Android's Back, and the iPhone's swipe. */
 const BACK_ACTIONS = ['GO_BACK', 'POP'];
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Credentials as saved: one per line, blank lines dropped, eight at most. */
 const credentialList = (text: string) => text.split('\n').map((c) => c.trim()).filter(Boolean).slice(0, 8);
-const yearsNumber = (text: string) => Math.max(0, Math.min(70, Number(text) || 0));
+/** Whole years, from what is in the box: "3.5" is 3, never 35. */
+const yearsTyped = (text: string) => Number(text.split(/[.,]/)[0]) || 0;
+const yearsNumber = (text: string) => Math.max(0, Math.min(70, yearsTyped(text)));
 
 /**
  * A coach's own studio: the four steps to being bookable (your page,
@@ -71,12 +78,13 @@ const yearsNumber = (text: string) => Math.max(0, Math.min(70, Number(text) || 0
 export default function CoachStudio() {
   const styles = useThemedStyles(styleDefinitions);
   const { stripe: cameBack } = useLocalSearchParams<{ stripe?: string }>();
-  const { coaches, coachingRequests, coachQuestions, currentUserId, currentUser, actions, error: loadError } = useApp();
+  const { coaches, coachingRequests, coachQuestions, coachApplications, currentUserId, currentUser, actions, error: loadError } = useApp();
   // Opened cold (back from Stripe, a link): wait for the account before pitching the application.
   const loading = useStillLoading() && !loadError;
   const payments = usePayments();
   const paidBooking = usePaidBooking();
   const coach = coaches.find((c) => c.userId === currentUserId);
+  useNewQuestions(!!coach);
 
   // The form starts from the saved page, so it opens with nothing to save (unless edits were kept, see Unsaved).
   const [back] = useState(() => (coach && unsaved?.who === currentUserId ? unsaved : null));
@@ -96,6 +104,23 @@ export default function CoachStudio() {
     setYears(coach.yearsCoaching ? String(coach.yearsCoaching) : '');
     setReply(coach.responseTimeHours);
   }, [coach]);
+  // The page as the boxes last had it. A newer one coming in (this phone opened on its saved copy, or it was changed on
+  // another device) fills each box still holding the old words, so Save never puts those back; anything typed stays.
+  // Not while a save of these boxes is out: should it fail, what was typed is still there.
+  const boxesFrom = useRef(coach);
+  const savingBoxes = useRef(false);
+  useEffect(() => {
+    if (!coach || savingBoxes.current) return;
+    const was = boxesFrom.current;
+    boxesFrom.current = coach;
+    if (!was || was === coach) return;
+    // Only what is new in it: a box is never written over with the words it has, less the space or line just typed.
+    if (coach.headline !== was.headline && headline.trim() === was.headline.trim()) setHeadline(coach.headline);
+    if (coach.credentials.join('\n') !== was.credentials.join('\n') && credentialList(credentials).join('\n') === credentialList(was.credentials.join('\n')).join('\n')) setCredentials(coach.credentials.join('\n'));
+    if ([...specialties].sort().join() === [...was.specialties].sort().join()) setSpecialties(coach.specialties);
+    if (coach.yearsCoaching !== was.yearsCoaching && yearsNumber(years) === yearsNumber(String(was.yearsCoaching))) setYears(coach.yearsCoaching ? String(coach.yearsCoaching) : '');
+    if (reply === was.responseTimeHours) setReply(coach.responseTimeHours);
+  }, [coach]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One place for a coach: what is waiting (paid bookings, free questions) and their page.
   const [tab, setTab] = useState<'bookings' | 'questions' | 'page' | null>(back ? 'page' : null);
@@ -175,6 +200,7 @@ export default function CoachStudio() {
       title: 'Discard your changes?',
       message: dirty ? 'Your changes to your page won’t be saved.' : 'Your service won’t be saved.',
       confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
       destructive: true,
       onConfirm: () => { discarded.current = true; leave(); },
     });
@@ -184,6 +210,8 @@ export default function CoachStudio() {
   const refresh = isDesktopBrowser() ? undefined : actions.refresh;
 
   if (!coach) {
+    // Already applied: never "Apply to coach" again while someone is reading the application.
+    const applied = ['Received', 'In review'].includes(applyWords(coachApplications, currentUserId).link);
     return (
       // The same scroller as the studio below: this page can draw first, before the coach has loaded, and the scroller is kept.
       <Screen title="Coach studio" compactTitle onBack={() => goBack('/coaches')} scrollRef={scrollRef} onRefresh={refresh} fill={noBoxes(45) && !loading}>
@@ -191,7 +219,9 @@ export default function CoachStudio() {
           // No boxes (owner, Nov 28: "optimize 45 again"): one statement, centred at the page's optical
           // middle (PlainPage), the way on under the words in ink, not a slab at the foot of a half-empty page.
           <PlainPage center>
-            <EmptyState spot={45} page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply?from=app') } : undefined} />
+            {applied
+              ? <EmptyState spot={45} page icon="ribbon-outline" title="We have your application" body="Every coach on CourtSide is checked by hand. Once you are approved your studio opens here." action={{ label: 'See your application', onPress: () => router.push('/coach-apply?from=app') }} />
+              : <EmptyState spot={45} page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply?from=app') } : undefined} />}
           </PlainPage>
         ) : (
           <>
@@ -230,21 +260,28 @@ export default function CoachStudio() {
   const savePage = async () => {
     if (pageSave === 'saving' || !dirty) return;
     if (settle.current) clearTimeout(settle.current);
+    // Never changed to 70 without a word.
+    if (yearsTyped(years) > 70) { setError({ key: 'page', message: 'Years coaching can be 70 at most.' }); return; }
     setPageSave('saving');
     setError(null);
+    savingBoxes.current = true;
     try {
       // Long enough to see it happen, even when the save itself is instant.
       await Promise.all([actions.saveCoachListing(pagePatch), wait(450)]);
+      if (boxesFrom.current) boxesFrom.current = { ...boxesFrom.current, ...pagePatch };
       if (Platform.OS !== 'web') haptics.reward();
       setPageSave('done');
       settle.current = setTimeout(() => setPageSave('idle'), 1600);
     } catch (e) {
       setPageSave('idle');
       setError({ key: 'page', message: e instanceof Error ? e.message : 'That did not save. Try again.' });
+    } finally {
+      savingBoxes.current = false;
     }
   };
 
-  const priceCents = draft ? Math.round(Number(draft.price.replace(/[^0-9.]/g, '')) * 100) : 0;
+  // "9,50" is nine and a half, as number keys in much of Europe type it; "1,000" is still a thousand.
+  const priceCents = draft ? Math.round(Number(draft.price.trim().replace(/,(\d{1,2})$/, '.$1').replace(/[^0-9.]/g, '')) * 100) : 0;
   const draftOk = !!draft && draft.title.trim().length >= 2 && priceCents >= 500 && priceCents <= 100000;
   // What the coach keeps: the price, less CourtSide's share, worked out the
   // same way as the server does. Stripe's card fee comes out of CourtSide's
@@ -281,8 +318,8 @@ export default function CoachStudio() {
       <Text style={styles.editorTitle}>{editing ? 'Edit service' : 'New service'}</Text>
       <Text style={styles.label}>Kind</Text>
       <View style={styles.chips}>{(KINDS.includes(draft.kind) ? KINDS : [...KINDS, draft.kind]).map((k) => <Chip key={k} label={KIND_LABEL[k]} selected={draft.kind === k} onPress={() => setDraft({ ...draft, kind: k })} />)}</View>
-      <Field well label="Title" value={draft.title} onChangeText={(v) => setDraft({ ...draft, title: v })} />
-      <Field well label="What the player gets" value={draft.description} onChangeText={(v) => setDraft({ ...draft, description: v })} multiline minHeight={80} />
+      <Field well label="Title" value={draft.title} onChangeText={(v) => setDraft({ ...draft, title: v })} maxLength={80} />
+      <Field well label="What the player gets" value={draft.description} onChangeText={(v) => setDraft({ ...draft, description: v })} multiline minHeight={80} maxLength={600} />
       <View style={styles.priceRow}>
         <View style={styles.priceBox}><Field well label="Price ($)" value={draft.price} onChangeText={(v) => setDraft({ ...draft, price: v })} keyboardType="decimal-pad" /></View>
         {/* Nothing beside an empty Price box; once there is a number, the range check or the payout. */}
@@ -299,13 +336,13 @@ export default function CoachStudio() {
           <Text style={styles.rowTitle}>Offered</Text>
           <Text style={styles.meta}>{draft.active ? 'Players can book it.' : 'Paused: hidden from your page.'}</Text>
         </View>
-        <Toggle value={draft.active} onChange={(v) => setDraft({ ...draft, active: v })} accessibilityLabel="Offered" />
+        <Toggle value={draft.active} haptic onChange={(v) => setDraft({ ...draft, active: v })} accessibilityLabel="Offered" />
       </View>
       <Button label={busy === 'service' ? 'Saving…' : 'Save service'} onPress={saveDraft} disabled={!draftOk} loading={busy === 'service'} full />
       {errorFor('service')}
       <View style={styles.editorFoot}>
-        <Pressable accessibilityRole="button" onPress={() => setDraft(null)} hitSlop={8}>{withWebReach(<Text style={styles.quiet}>Cancel</Text>, 8)}</Pressable>
-        {editing ? <Pressable accessibilityRole="button" onPress={removeDraft} hitSlop={8}>{withWebReach(<Text style={[styles.quiet, { color: colors.danger }]}>Remove</Text>, 8)}</Pressable> : null}
+        <Press reach={false} accessibilityRole="button" onPress={() => setDraft(null)} hitSlop={8}>{withWebReach(<Text style={styles.quiet}>Cancel</Text>, 8)}</Press>
+        {editing ? <Press reach={false} accessibilityRole="button" onPress={removeDraft} hitSlop={8}>{withWebReach(<Text style={[styles.quiet, { color: colors.danger }]}>Remove</Text>, 8)}</Press> : null}
       </View>
     </Animated.View>
   ) : null;
@@ -368,6 +405,7 @@ export default function CoachStudio() {
             </View>
             <Toggle
               value={!!coach.listed}
+              haptic
               disabled={!canList || busy === 'listed'}
               accessibilityLabel="Listed on the Coaching tab"
               onChange={(next) => void run('listed', () => actions.saveCoachListing({ listed: next }))}
@@ -382,7 +420,7 @@ export default function CoachStudio() {
           {/* One grouped card, the way a settings page reads: each part on its own row, hairlines between. */}
           <View style={styles.card}>
             <View style={styles.block}>
-              <Field well label="Headline" placeholder="e.g. Serve mechanics and clay court patterns" value={headline} onChangeText={setHeadline} />
+              <Field well label="Headline" placeholder="e.g. Serve mechanics and clay court patterns" value={headline} onChangeText={setHeadline} maxLength={140} />
             </View>
             <View style={[styles.block, styles.line]}>
               <Field well label="Credentials" hint="One per line, up to eight." value={credentials} onChangeText={setCredentials} multiline minHeight={88} />
@@ -398,7 +436,7 @@ export default function CoachStudio() {
             <View style={[styles.detailRow, styles.line]}>
               <Text style={[styles.label, styles.rowWords]}>Years coaching</Text>
               <View style={styles.yearsBox}>
-                <Field well accessibilityLabel="Years coaching" placeholder="0" value={years} onChangeText={(v) => setYears(v.replace(/[^0-9]/g, '').slice(0, 2))} keyboardType="number-pad" selectTextOnFocus />
+                <Field well accessibilityLabel="Years coaching" placeholder="0" value={years} onChangeText={(v) => setYears(v.replace(/[^0-9.,]/g, '').slice(0, 4))} keyboardType="number-pad" selectTextOnFocus />
               </View>
             </View>
             <View style={[styles.block, styles.line]}>
@@ -503,7 +541,7 @@ function SectionHead({ title, caption }: { title: string; caption: string }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.sectionHead}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
       <Text style={styles.meta}>{caption}</Text>
     </View>
   );
@@ -517,9 +555,9 @@ function Options({ value, options, onChange, label }: { value: number; options: 
       {options.map((h) => {
         const on = value === h;
         return (
-          <Pressable key={h} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(h)} style={[styles.option, on && styles.optionOn]}>
+          <Press key={h} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(h)} style={[styles.option, on && styles.optionOn]}>
             <Text style={[styles.optionText, on && styles.optionTextOn]} numberOfLines={1}>{turnaround(h)}</Text>
-          </Pressable>
+          </Press>
         );
       })}
     </View>

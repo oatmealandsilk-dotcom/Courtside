@@ -11,6 +11,7 @@ import { EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
 import { clocksDiffer } from '@/features/hits/courtClock';
 import { flexiblePlace, hitArea, isFlexibleHit } from '@/features/hits/flexible';
 import { hitTime } from '@/features/hits/format';
+import { groupBars } from '@/features/hits/groupHit';
 import { NEAR_HIT_MILES, canSeeHitAt, hitSpot, openHits } from '@/features/hits/visible';
 import { forced } from '@/features/noBoxes/demoForce';
 import { notKnownAdult } from '@/features/players/age';
@@ -53,9 +54,8 @@ export function useNearHits() {
     const usersById = new Map(users.map((u) => [u.id, u]));
     const friends = new Set(followEdges.filter((e) => e.followingId === currentUserId && followingIds.includes(e.followerId)).map((e) => e.followerId));
     return openHits(hitRequests, { blockedIds: [...blockedIds, ...blockedMeIds], mutedIds })
-      // One kept to a group (made on the website) is left out: which group isn't known here.
-      .filter((h) => !h.groupOnly && h.authorId !== currentUserId && !h.joinedIds.includes(currentUserId) && spotsFor(h, currentUserId) > 0 && Date.parse(h.startsAt) > Date.now()
-        && canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing })
+      .filter((h) => h.authorId !== currentUserId && !h.joinedIds.includes(currentUserId) && spotsFor(h, currentUserId) > 0 && Date.parse(h.startsAt) > Date.now()
+        && canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }) && !groupBars(h, currentUserId, feedGroups)
         && fits(h, currentUser, usersById.get(h.authorId)) && (!teen || friends.has(h.authorId)))
       .flatMap((h) => {
         const at = hitSpot(h) ?? hitArea(h);

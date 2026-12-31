@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { PickBox, PickMark, PickWords } from '@/components/PickEase';
 import { SwipePressable } from '@/components/SwipePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -30,19 +31,19 @@ export function Chip({ label, selected = false, onPress, tint, ink, small = fals
   const color = quiet ? (selected ? colors.text : colors.textMuted) : selected ? (ink ?? colors.brandInk) : colors.textMuted;
 
   const body = (
-    <View
+    <PickBox
       style={[
         styles.chip,
         small && styles.small,
         { backgroundColor: background, borderColor: selected ? 'transparent' : colors.border },
       ]}
     >
-      {selected && !tint && !quiet ? <BrandWash radius={radius.chip} /> : null}
+      <PickMark fill on={selected && !tint && !quiet}><BrandWash radius={radius.chip} /></PickMark>
       {selected && icon ? <Ionicons name={icon} size={small ? 12 : 15} color={color} /> : null}
-      <Text maxFontSizeMultiplier={TextScale.TITLE} style={[small ? styles.textSmall : styles.text, { color }]} numberOfLines={1}>
+      <PickWords maxFontSizeMultiplier={TextScale.TITLE} style={[small ? styles.textSmall : styles.text, { color }]} numberOfLines={1}>
         {label}
-      </Text>
-    </View>
+      </PickWords>
+    </PickBox>
   );
 
   if (!onPress) return body;

@@ -1,18 +1,22 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { AskBeforeLeaving, goBack } from '@/lib/goBack';
+import { catchSecondTap } from '@/components/ConfirmHost';
+import { AskBeforeLeaving, goBack, useStillInFront } from '@/lib/goBack';
+import { Press } from '@/components/Press';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, Collapse, Field, Screen, SegmentedControl } from '@/components/ui';
 import { SCALES, ratingBand, roundRating } from '@/features/players/ratingScales';
-import { linkNeededFor, proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
+import { linkNeededFor, linkOnScale, proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
 import { RatingProofField } from '@/components/RatingProofField';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
+import { finishTown, type CityHit } from '@/features/places/search';
 import * as haptics from '@/lib/haptics';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { show as showToast } from '@/lib/toast';
 import { LocationField } from '@/components/LocationField';
 import { useApp } from '@/store/AppContext';
@@ -21,19 +25,24 @@ import { buttonShape, colors, font, radius, spacing, typography } from '@/theme'
 import { TextScale, oneLine } from '@/theme/textScale';
 import { CapsLabel, setupLook } from '@/components/setup/SetupBits';
 import { EDIT_PROFILE_V2 } from '@/features/profile/editProfileV2';
+import { clearUnsavedWords, peekUnsavedWords } from '@/features/profile/unsavedWords';
 import { isOfficial } from '@/features/players/official';
 
 /** Your picture, name, bio and city. Opened before the app has your account, it waits and then fills in. */
 export default function EditProfile() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, actions } = useApp();
+  const { currentUser, detectedCoords, actions } = useApp();
   // Your picture with no photo: 'today' keeps the picker's own fixed preview colour, as before SELF_AVATAR_COLOR; else your own seed.
   const photoSeed = (SELF_AVATAR_COLOR as string) === 'today' ? undefined : currentUser?.avatarSeed;
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl);
-  const [name, setName] = useState(currentUser?.name ?? '');
-  const [bio, setBio] = useState(currentUser?.bio ?? '');
-  const [location, setLocation] = useState(currentUser?.location ?? '');
-  const [cityAt, setCityAt] = useState(currentUser?.cityAt ?? null);
+  // Words of yours that did not save: the boxes open with them, still to save, as Ask a coach opens with a question that
+  // didn't post (sweep Dec 29: a long bio was gone once the note about it was). From here on the page has them.
+  const [unsent] = useState(() => peekUnsavedWords(currentUser?.id));
+  useEffect(() => { if (unsent) clearUnsavedWords(currentUser?.id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [name, setName] = useState(unsent?.name ?? currentUser?.name ?? '');
+  const [bio, setBio] = useState(unsent?.bio ?? currentUser?.bio ?? '');
+  const [location, setLocation] = useState(unsent?.location ?? currentUser?.location ?? '');
+  const [cityAt, setCityAt] = useState((unsent?.location === undefined ? currentUser?.cityAt : unsent.cityAt) ?? null);
   // Words CourtSide refuses (migration 117) are said before leaving, and what you wrote stays to change.
   const [checking, setChecking] = useState(false);
   // The first time your account is here, its details fill the fields — once, so typing is never overwritten.
@@ -56,17 +65,20 @@ export default function EditProfile() {
   // there reaches About you, which also has your name and city. Changed there, they show
   // here on the way back, so Save never puts the old ones back; anything you had typed
   // here yourself stays. (The old page has no link to those steps; this is harmless there.)
-  const seen = useRef({ name: currentUser?.name ?? '', location: currentUser?.location ?? '' });
+  // The bio and the picture too, when a newer account comes in (changed on another device).
+  const seen = useRef({ name: currentUser?.name ?? '', location: currentUser?.location ?? '', bio: currentUser?.bio ?? '', avatarUrl: currentUser?.avatarUrl });
   useEffect(() => {
     if (!currentUser) return;
     const was = seen.current;
-    seen.current = { name: currentUser.name, location: currentUser.location };
+    seen.current = { name: currentUser.name, location: currentUser.location, bio: currentUser.bio, avatarUrl: currentUser.avatarUrl };
+    if (currentUser.bio !== was.bio && bio === was.bio) setBio(currentUser.bio);
+    if (currentUser.avatarUrl !== was.avatarUrl && avatarUrl === was.avatarUrl) setAvatarUrl(currentUser.avatarUrl);
     if (currentUser.name !== was.name && name === was.name) setName(currentUser.name);
     if (currentUser.location !== was.location && location === was.location) {
       setLocation(currentUser.location);
       setCityAt(currentUser.cityAt ?? null);
     }
-  }, [currentUser?.name, currentUser?.location]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUser?.name, currentUser?.location, currentUser?.bio, currentUser?.avatarUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   // Your rating, edited right here (Oct 5, owner: no separate page for it). Saved with the rest by Save changes.
   const prof = currentUser?.profile;
   const hadRating = !!prof?.rating && prof.skillSystem !== 'ITF';
@@ -77,15 +89,15 @@ export default function EditProfile() {
   const ratingEmpty = ratingText.trim() === '';
   const ratingOk = !ratingEmpty && Number.isFinite(typed) && typed >= scale.min && typed <= scale.max;
   // A rating above the line needs a UTR or USTA profile link (Dec 16, owner; features/players/ratingProof): the box
-  // shows right under the rating, starting with the link already sent for it. A new number there can't be saved
-  // without one; the number already saved and waiting for its link stays as it is.
+  // shows right under the rating, starting with the link already sent for it. It is never
+  // required (owner, Dec 28): without one the number is saved as not checked yet.
   const claim = prof?.ratingClaim;
   const [proofLink, setProofLink] = useState(claim?.status === 'pending' ? claim.link ?? '' : '');
   const proofShown = !!prof && ratingOk && linkNeededFor(prof, system, roundRating(typed, scale.decimals));
   const ratingNew = !!prof && ratingOk && (roundRating(typed, scale.decimals) !== prof.rating || system !== prof.skillSystem);
   const proofTyped = proofLink.trim() !== '';
   const proofOk = proofTyped && proofLinkOk(proofLink);
-  const proofHolds = !proofShown || (proofTyped ? proofOk : !ratingNew);
+  const proofHolds = !proofShown || !proofTyped || proofOk;
   // A link typed for the number already waiting (the Profile card's ask, answered here): a change to save on its own.
   const proofNew = proofShown && proofOk && !ratingNew && proofLinkKept(proofLink) !== claim?.link;
   // Game details (EDIT_PROFILE_V2's row) can change the rating too (Back to About you): back here, the box shows the new one, so Save never
@@ -114,27 +126,53 @@ export default function EditProfile() {
     if (ratingText.trim() && ratingText !== savedOn(system)) typedOn.current[system] = ratingText;
     else delete typedOn.current[system];
     setSystem(next);
+    setProofLink((was) => linkOnScale(was, prof, next));
     // A number on one scale means nothing on the other: the new one shows what it last had, or its saved number, and
-    // only with neither the middle of the scale.
-    setRatingText(typedOn.current[next] ?? savedOn(next) ?? (next === 'UTR' ? 6 : 3.5).toFixed(1));
+    // only with neither the middle of the scale. No rating yet stays empty: switching scale is not picking a level.
+    setRatingText(typedOn.current[next] ?? savedOn(next) ?? (prof?.rating ? (next === 'UTR' ? 6 : 3.5).toFixed(1) : ''));
   };
   // Set as Save goes back, so it never asks about what it has just saved.
   const leaving = useRef(false);
+  const inFront = useStillInFront();
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
+  // Each letter typed takes the town's place off (LocationField). Typed back to the town that is saved, it has that one's
+  // place again: Save sent it with none, and "near you" went by nothing (sweep Dec 30).
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => {
+    setLocation(next);
+    setCityAt(at ?? (next.trim() && next.trim() === (currentUser?.location ?? '').trim() ? currentUser?.cityAt ?? null : null));
+  };
+  // The boxes as they are when the check is over (up to four seconds on a slow connection), not as they were at the tap.
+  const boxes = useRef({ words: [name, bio, location], cannot: false, save: (_town: CityHit | null) => {} });
   const saveAll = () => {
     if (checking) return;
     setChecking(true);
-    void actions.wordsRefused([name, bio, location]).then((refused) => {
+    // Half a town's name and straight to Save is finished here, the way leaving its box finishes it (LocationField): that
+    // came after the page had gone, and "Durh" was saved, with no place on the map (sweep Dec 29).
+    const half = location;
+    const town = currentUser && !cityAt && half.trim() && half.trim() !== (currentUser.location ?? '').trim() ? finishTown(half, detectedCoords) : null;
+    void refusedAsTyped(async (words) => (await Promise.all([actions.wordsRefused(words), town]))[0], () => boxes.current.words).then(async (refused) => {
+      const whole = await town;
+      // The page went meanwhile (signed out, say): nothing is saved after it, and nothing closed.
+      if (gone.current) return;
       setChecking(false);
       if (refused) {
         haptics.reject();
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and save again.', icon: 'alert-circle-outline', long: true });
         return;
       }
+      // Changed since the tap to something that can't be saved (the name taken out): it stays, with Save greyed.
+      if (boxes.current.cannot) return;
+      const at = whole && boxes.current.words[2] === half ? whole : null;
+      if (at) { setLocation(at.name); setCityAt({ lat: at.lat, lng: at.lng }); }
+      boxes.current.save(at);
+      // Another page opened over this one meanwhile (Username, Game details): it is saved, and that page stays.
+      if (!inFront()) return;
       leaving.current = true;
-      actions.updateIdentity({ name: name.trim(), bio: bio.trim(), location: location.trim(), cityAt: location.trim() ? cityAt : null });
-      if (!(EDIT_PROFILE_V2 && official)) saveRating();
       // Opened from a link or after a reload there is no page behind it: the profile, then.
       goBack('/profile');
+      // A double tap on Save: the second one never opens the menu that sits there on the profile.
+      catchSecondTap();
     });
   };
   const saveRating = () => {
@@ -168,7 +206,16 @@ export default function EditProfile() {
     || (showRating && (ratingOk ? ratingChanged : ratingText.trim() !== shownRating.text))
     || proofNew
   );
-  const saveOff = !name.trim() || (showRating && !ratingEmpty && !ratingOk) || (showRating && !proofHolds) || !changed;
+  const cannot = looksEmpty(name) || (showRating && !ratingEmpty && !ratingOk) || (showRating && !proofHolds);
+  const saveOff = cannot || !changed;
+  boxes.current = {
+    words: [name, bio, location],
+    cannot,
+    save: (town) => {
+      actions.updateIdentity({ name: name.trim(), bio: bio.trim(), location: town?.name ?? location.trim(), cityAt: town ? { lat: town.lat, lng: town.lng } : location.trim() ? cityAt : null });
+      if (!(EDIT_PROFILE_V2 && official)) saveRating();
+    },
+  };
 
   if (EDIT_PROFILE_V2) {
     return (
@@ -178,24 +225,24 @@ export default function EditProfile() {
         onBack={() => goBack('/profile')}
         // Save in the header, as an iPhone's own edit pages have it: never under the floating tab bar or the keyboard.
         right={currentUser ? (
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel="Save changes"
             accessibilityState={{ disabled: saveOff, busy: checking }}
             disabled={saveOff || checking}
             hitSlop={8}
             onPress={saveAll}
-            style={({ pressed }) => [styles.save, saveOff && styles.saveOff, pressed && { opacity: PRESS_DIM }]}
+            style={[styles.save, saveOff && styles.saveOff]}
           >
             {checking ? <CourtSpinner size={14} ink={colors.bg} /> : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.saveText, saveOff && styles.saveTextOff]}>Save</Text>}
-          </Pressable>
+          </Press>
         ) : undefined}
       >
         {!currentUser ? (
           <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>
         ) : (
           <View style={styles.page}>
-            {unsaved ? <AskBeforeLeaving saved={leaving} /> : null}
+            {unsaved || checking ? <AskBeforeLeaving saved={leaving} saving={checking} /> : null}
             {/* A chosen photo saves at once (Instagram's way, Oct 4); everything below waits for Save. */}
             <ProfilePhotoPicker name={name} seed={photoSeed} value={avatarUrl} label="Edit picture" accessibilityLabel="Change profile photo" onChange={(uri) => {
               setAvatarUrl(uri);
@@ -223,7 +270,7 @@ export default function EditProfile() {
                 </View>
               </View>
               <View style={styles.hairline} />
-              <LocationField row value={location} onChange={(next, at) => { setLocation(next); setCityAt(at); }} />
+              <LocationField row value={location} onChange={changeTown} />
             </View>
             {showRating ? (
               <View style={styles.group}>
@@ -246,7 +293,7 @@ export default function EditProfile() {
                   </View>
                   <Collapse open={proofShown}>
                     <View style={styles.hairline} />
-                    <RatingProofField variant="row" value={proofLink} onChangeText={setProofLink} claim={claim} />
+                    <RatingProofField variant="row" value={proofLink} onChangeText={setProofLink} claim={claim} system={system} />
                   </Collapse>
                   <View style={styles.hairline} />
                   {/* Plays, hand, backhand, surface: opens straight on the edit steps' Your game (step 1), not About you, which repeats this page. */}
@@ -269,7 +316,7 @@ export default function EditProfile() {
         <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>
       ) : (
         <View style={{ gap: 20 }}>
-          {unsaved ? <AskBeforeLeaving saved={leaving} /> : null}
+          {unsaved || checking ? <AskBeforeLeaving saved={leaving} saving={checking} /> : null}
           {/* Instagram's way (Oct 4, owner): a chosen photo saves at once, without Save changes.
               Only the photo: anything typed above still waits for Save changes. */}
           <ProfilePhotoPicker name={name} seed={photoSeed} value={avatarUrl} onChange={(uri) => {
@@ -280,10 +327,10 @@ export default function EditProfile() {
           {/* The username has its own page: it has rules (once a month) and a live check. */}
           <View style={styles.wrap}>
             <Text style={styles.label}>Username</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Username, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={({ pressed }) => [styles.box, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel={`Username, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={styles.box}>
               <Text style={styles.value} numberOfLines={1}>@{currentUser.handle}</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Pressable>
+            </Press>
           </View>
           {/* Your UTR or NTRP, right here: the scale, the number, and what it means. */}
           {prof ? (
@@ -301,13 +348,13 @@ export default function EditProfile() {
                 {ratingOk ? ratingBand(system, roundRating(typed, scale.decimals)) : ratingEmpty ? 'Add yours: it shows on your profile.' : `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}
               </Text>
               <Collapse open={proofShown}>
-                <RatingProofField value={proofLink} onChangeText={setProofLink} claim={claim} />
+                <RatingProofField value={proofLink} onChangeText={setProofLink} claim={claim} system={system} />
               </Collapse>
             </View>
           ) : null}
           <Field label="Bio" value={bio} onChangeText={setBio} multiline />
-          <LocationField value={location} onChange={(next, at) => { setLocation(next); setCityAt(at); }} />
-          <Button label="Save changes" disabled={!name.trim() || (!ratingEmpty && !ratingOk) || !proofHolds} loading={checking} onPress={saveAll} />
+          <LocationField value={location} onChange={changeTown} />
+          <Button label="Save changes" disabled={looksEmpty(name) || (!ratingEmpty && !ratingOk) || !proofHolds} loading={checking} onPress={saveAll} />
         </View>
       )}
     </Screen>
@@ -339,17 +386,17 @@ const styleDefinitions = StyleSheet.create({
   rowBox: { flex: 1, minWidth: 0 },
   rowValue: { flex: 1, ...typography.body, fontSize: 15, ...font('500'), color: colors.text },
   chevron: { marginLeft: spacing.sm },
-  bioRow: { alignItems: 'flex-start', paddingVertical: 6 },
+  bioRow: { alignItems: 'flex-start', paddingTop: 6, paddingBottom: spacing.md },
   bioLabel: { paddingTop: 7 },
   hairline: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: spacing.lg },
   ratingBlock: { paddingBottom: spacing.md },
   // Dec 22 polish: the NTRP / UTR switch is as tall as the row, so it sat on the list's top edge: 8 above it.
   ratingRowRoomy: { paddingTop: spacing.sm },
   system: { width: 132, marginLeft: spacing.sm },
-  level: { ...typography.small, color: colors.textMuted, paddingLeft: spacing.lg + 88, paddingRight: spacing.lg, marginTop: -4 },
+  level: { ...typography.small, color: colors.textMuted, paddingLeft: spacing.lg + 88, paddingRight: spacing.lg, marginTop: 2 },
   linkText: { flex: 1, ...typography.body, color: colors.text },
-  save: { minWidth: 64, paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  save: { minWidth: 64, paddingHorizontal: 14, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   saveOff: { backgroundColor: colors.surfaceAlt },
-  saveText: { ...typography.smallStrong, color: colors.bg },
+  saveText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.bg },
   saveTextOff: { color: colors.textMuted },
 });

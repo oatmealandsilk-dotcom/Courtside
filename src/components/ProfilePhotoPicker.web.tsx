@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Avatar } from './ui';
 import { useTheme } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
+import { Press } from '@/components/Press';
 /**
  * A round photo with a link under it that opens the computer's files. Your
  * profile uses it as it is; a group chat passes its own picture (`preview`)
@@ -26,10 +27,14 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
   useTheme();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
+  // A photo this browser cannot open changes nothing: the one there before stays (as MediaPicker has it).
+  const refuse = () => setError('This browser can’t read that kind of photo. Try a JPEG or PNG.');
   if (openRef) openRef.current = () => input.current?.click();
   return <View style={inline ? undefined : { alignItems: 'center', gap: 12, paddingVertical: 16 }}>
     <input ref={input} type="file" accept="image/*" style={{display:'none'}} onChange={event => {
       const file = event.target.files?.[0]; if (!file) return;
+      // A kind this browser cannot even name (a HEIC in some) comes with no type.
+      if (!file.type) { refuse(); event.target.value = ''; return; }
       if (!file.type.startsWith('image/')) { setError('Choose an image file.'); return; }
       const reader = new FileReader();
       // Cut the middle square so the circle shows the centre of the photo, not a stretched corner.
@@ -41,12 +46,15 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
           const out = Math.min(640, side);
           canvas.width = out; canvas.height = out;
           const ctx = canvas.getContext('2d');
-          if (!ctx) { onChange(String(reader.result)); return; }
+          if (!ctx || !side) { refuse(); return; }
+          // A JPEG has no clear parts: a see-through picture gets white behind it, not black.
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, out, out);
           ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
           onChange(canvas.toDataURL('image/jpeg', 0.88));
           setError('');
         };
-        img.onerror = () => { onChange(String(reader.result)); setError(''); };
+        img.onerror = refuse;
         img.src = String(reader.result);
       };
       reader.onerror = () => setError('This photo could not be opened.');
@@ -54,10 +62,10 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
     }}/>
     {inline
       ? <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={({ pressed }) => pressed ? { opacity: 0.6 } : null}>{preview}</Pressable>
-      : <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={{alignItems:'center',gap:12}}>
+      : <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={{alignItems:'center',gap:12}}>
           {preview ?? <Avatar name={name} seed={seed} uri={value} size={88}/>}
           <Text style={{color:colors.brand,...font('600')}}>{label}</Text>
-        </Pressable>}
+        </Press>}
     {!!error && <Text style={{color:colors.danger, ...(inline ? { paddingHorizontal: 16, paddingBottom: 12 } : null)}}>{error}</Text>}
   </View>;
 }

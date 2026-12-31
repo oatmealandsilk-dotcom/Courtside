@@ -3,7 +3,7 @@ import { remapFor, themes, useThemedStyles, type ThemeName } from '@/theme/Theme
 import { activeFade, FadeCopy, FadeSpot, type FadeLayer } from '@/theme/ThemeFade';
 import { BrandMark } from './BrandMark';
 import React from 'react';
-import { PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle } from 'react-native-reanimated';
 import { Animated as RNAnimated } from 'react-native';
 import { BAR_TUCK, barCompact, DUCK } from '@/features/navigation/barShrink';
@@ -17,6 +17,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { BrandWash } from '@/components/ui/BrandWash';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isSheetPath } from '@/lib/goBack';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { Glass } from '@/components/ui/Glass';
 import { TAB_BAR_H } from '@/features/navigation/barInset';
@@ -182,7 +183,12 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   const warm = useCurtainReady();
   const pathname = usePathname();
   // The sidebar's own pages (not tabs): when on one, its row is the lit one.
-  const extra = pathname.startsWith('/search') ? 'search' : pathname.startsWith('/notifications') ? 'notifications' : pathname.startsWith('/messages') ? 'messages' : null;
+  const itsOwn = pathname.startsWith('/search') ? 'search' : pathname.startsWith('/notifications') ? 'notifications' : pathname.startsWith('/messages') ? 'messages' : null;
+  // A sheet over one of them (Forward, Send a court) leaves it lit: the page under it is still the one you are on.
+  const under = useRef<typeof itsOwn>(null);
+  const sheet = isSheetPath(pathname);
+  if (!sheet) under.current = itsOwn;
+  const extra = itsOwn ?? (sheet ? under.current : null);
   // The + is a toggle: a second tap closes the Create box with its own
   // animation. Mid-post (the box already gone) a tap there does nothing.
   // Read when tapped, so the + hands the bar the same function every time (the bar is drawn again
@@ -374,7 +380,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
               );
             })}
             <Animated.View pointerEvents={veilBlocks ? 'auto' : 'none'} style={[styles.veil, { backgroundColor: withAlpha(colors.bg, BAR_RECEDE) }, veilStyle]}>
-              <Pressable accessible={false} importantForAccessibility="no" onPress={() => { closeCreateMenu(); }} style={StyleSheet.absoluteFill} />
+              <Pressable accessible={false} tabIndex={-1} importantForAccessibility="no" onPress={() => { closeCreateMenu(); }} style={StyleSheet.absoluteFill} />
             </Animated.View>
           </Glass>
           {/* A theme picked on the Theme page: the whole pill in the court being left, edge included, laid over
@@ -396,9 +402,12 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
       importantForAccessibility={hideFromReader}
       style={[
         styles.sidebar,
-        { width: compact ? LAYOUT.sidebarCompact : LAYOUT.sidebar, paddingTop: insets.top + spacing.xl },
+        { width: compact ? LAYOUT.sidebarCompact : LAYOUT.sidebar },
       ]}
     >
+      {/* In a window too short for all of it (a phone turned on its side) the menu keeps its size and scrolls (Dec 29,
+          Robert picked this over closer, tighter rows), so Messages and Create, the last two, can be reached. */}
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sidebarScroll, { paddingTop: insets.top + spacing.xl }]}>
       <View style={[styles.brandRow, compact && styles.brandRowCompact]}>
         {compact ? (
           <BrandMark size={34} />
@@ -543,6 +552,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
       {compact ? null : (
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sidebarFootnote}>Early access</Text>
       )}
+      </ScrollView>
     </View>
   );
 });
@@ -631,13 +641,12 @@ const styleDefinitions = StyleSheet.create({
     backgroundColor: colors.bg,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xl,
   },
+  sidebarScroll: { flexGrow: 1, paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   brandRow: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl },
   brandRowCompact: { paddingHorizontal: 0, alignItems: 'center' },
   wordmark: { ...typography.title, ...wordmarkFont('500'), fontSize: 23, color: colors.text, letterSpacing: -0.8 },
-  sidebarItems: { flex: 1, gap: spacing.xs },
+  sidebarItems: { flexGrow: 1, gap: spacing.xs },
   sidebarItem: {
     flexDirection: 'row',
     alignItems: 'center',

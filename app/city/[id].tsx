@@ -8,9 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 
+import { Press } from '@/components/Press';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { Glass } from '@/components/ui/Glass';
 import { ClipVideo } from '@/components/ClipVideo';
+import { CropFit } from '@/components/CropFit';
 import { LevelPill } from '@/components/LevelPill';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { OpenRing } from '@/components/map/OpenRing';
@@ -26,10 +28,11 @@ import { useCityBoard, useCityPage } from '@/features/cityBoard/useCityBoard';
 import { useBarInset } from '@/features/navigation/barInset';
 import { cityPlace, handPlace } from '@/features/places/geocode';
 import { isOpenToHit, tillLabel } from '@/features/players/openToHit';
+import { useOpenClock } from '@/features/players/useOpenClock';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { courtHref } from '@/features/players/courtLink';
-import { goBack } from '@/lib/goBack';
-import { useResponsive } from '@/lib/useResponsive';
+import { backToPage, goBack } from '@/lib/goBack';
+import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import type { ActiveCourt, Post, User } from '@/data/types';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -103,7 +106,7 @@ export default function CityPage() {
   const cityId = String(id ?? '');
   const { users, posts, currentUser, currentUserId, blockedIds, blockedMeIds, mutedIds } = useApp();
   const boardNow = useCityBoard();
-  const { status, stale, page, mySessions, retry } = useCityPage(cityId || null, boardNow.month);
+  const { status, stale, page, cameAt, mySessions, retry } = useCityPage(cityId || null, boardNow.month);
   const city = page?.city ?? null;
   const homeId = boardNow.board?.me.cityId ?? null;
   const mine = !!city && (homeId ? city.id === homeId : !!page?.me);
@@ -142,11 +145,17 @@ export default function CityPage() {
   const fifth = pinMe ? topPlayers[topPlayers.length - 1] ?? null : null;
 
   // Up to hit today, ringed, as the server listed them for you: your city, today's Find Players rule;
-  // another city, only friends who follow each other with you.
+  // another city, only friends who follow each other with you. Looked at again the moment the soonest one ends, so
+  // nobody stays ringed past their own time on a page left open (sweep Dec 29). "today" when the app has no time for
+  // them, or only one older than the page: the server says they are up again.
+  const upNow = useOpenClock((page?.up ?? []).map((uid) => byId.get(uid)?.openToHitUntil));
   const upShown = useMemo(() => (page?.up ?? []).flatMap((uid) => {
     const u = byId.get(uid);
-    return u && u.id !== currentUserId && !hidden(u.id) ? [{ user: u, till: tillLabel(u.openToHitUntil) ?? 'today' }] : [];
-  }), [page, byId, currentUserId, blockedIds, blockedMeIds, mutedIds]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!u || u.id === currentUserId || hidden(u.id)) return [];
+    const ends = u.openToHitUntil ? Date.parse(u.openToHitUntil) : NaN;
+    if (ends <= upNow && ends > cameAt) return [];
+    return [{ user: u, till: tillLabel(u.openToHitUntil) ?? 'today' }];
+  }), [page, byId, currentUserId, blockedIds, blockedMeIds, mutedIds, upNow, cameAt]); // eslint-disable-line react-hooks/exhaustive-deps
   // Round 3 (owner, Oct 28: "if no one is active in up to hit today ... put like, most active players in the
   // city. that way it stays full"): who is up first, ringed; then the city's regulars, plain, to FILL_TO faces.
   const fill = useCityFill(page, upShown.map((x) => x.user.id));
@@ -198,7 +207,7 @@ export default function CityPage() {
   if (status === 'off') return <Screen title={name} compactTitle onBack={() => goBack()}><EmptyState icon="podium-outline" title="City boards aren’t open yet" body="When they are, each city’s players and courts will show here." action={{ label: 'Back', onPress: () => goBack() }} /></Screen>;
   if (status === 'error') return <Screen title={name} compactTitle onBack={() => goBack()}><EmptyState icon="cloud-offline-outline" title={`Couldn’t load ${name}`} body="Check your connection and try again." action={{ label: 'Try again', onPress: retry }} /></Screen>;
   if (status === 'loading') return <Screen title={name} compactTitle onBack={() => goBack()}><LoadingPage /></Screen>;
-  if (!city || !page) return <Screen title="City" compactTitle onBack={() => goBack()}><EmptyState icon="location-outline" title="No board for this city" body="It may not have enough players yet." action={{ label: 'Back', onPress: () => goBack() }} /></Screen>;
+  if (!city || !page) return <Screen title="City" compactTitle onBack={() => goBack()}><EmptyState icon="location-outline" title="No board for this city" body="It may not have enough players yet." action={{ label: 'See all cities', onPress: () => { if (!backToPage((r) => r.name === 'city-board')) router.replace('/city-board'); } }} /></Screen>;
 
   const target = ranked ? nextTarget(board, ranked.id, 'total') : null;
   const placeNow = ranked?.rank ?? city.rank;
@@ -224,21 +233,21 @@ export default function CityPage() {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faces} style={styles.facesScroll}>
             {mine && currentUser ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Up to hit: tell players here you are up today" onPress={() => router.push('/open-to-hit')} style={({ pressed }) => [styles.face, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Up to hit: tell players here you are up today" onPress={() => router.push('/open-to-hit')} style={styles.face}>
                 <OpenRing open={isOpenToHit(currentUser)} hairline size={56} halo="small">
                   <Avatar name={currentUser.name} seed={currentUser.avatarSeed} uri={currentUser.avatarUrl} size={56} />
                 </OpenRing>
                 <View style={styles.plus}><Ionicons name="add" size={15} color={colors.brandInk} /></View>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.faceName}>Up to hit</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.faceMeta}> </Text>
-              </Pressable>
+              </Press>
             ) : null}
             {upShown.map(({ user, till }) => (
-              <Pressable key={user.id} accessibilityRole="link" accessibilityLabel={`${user.name}, up to hit today, ${till}. Open profile`} onPress={() => openPlayer(user.id, currentUserId)} style={({ pressed }) => [styles.face, pressed && { opacity: PRESS_DIM }]}>
+              <Press key={user.id} accessibilityRole="link" accessibilityLabel={`${user.name}, up to hit today, ${till}. Open profile`} onPress={() => openPlayer(user.id, currentUserId)} style={styles.face}>
                 <OpenRing open size={56} halo="small"><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={56} /></OpenRing>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.faceName}>{user.name.split(' ')[0]}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.faceMeta}>{till}</Text>
-              </Pressable>
+              </Press>
             ))}
             {/* Then the regulars: no ring (that means up today), and when they usually play. */}
             {fill.length && (mine || upShown.length) ? <FillDivider size={56} /> : null}
@@ -465,14 +474,18 @@ function LoadingPage() {
 function Hero({ cityName, month, clip, post, author, height, top, playing }: { cityName: string; month: string; clip: { postId: string; views: number }; post: Post | null; author: User; height: number; top: number; playing: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const video = post?.videoUrl ?? null;
+  const cover = post ? startPicture(post) : undefined;
+  const [ready, setReady] = useState(false);
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       accessibilityLabel={`Most watched clip in ${cityName}${isAllTime(month) ? '' : ' this month'}, by ${author.name}. Open clip`}
       onPress={() => openPost(post, clip.postId)}
       style={[styles.hero, { height }]}
     >
-      {video ? <ClipVideo uri={video} poster={post ? startPicture(post) : undefined} active={playing} muted fit="cover" trimStart={post?.trimStart} trimEnd={post?.trimEnd} /> : <MediaPlaceholder label="Clip" seed={cityName} fill />}
+      {video ? <CropFit crop={post?.crop}><ClipVideo uri={video} poster={cover} active={playing} muted fit="cover" trimStart={post?.trimStart} trimEnd={post?.trimEnd} onReady={(ok) => { if (ok) setReady(true); }} /></CropFit> : null}
+      {/* (Over a clip with no cover of its own too, until it can play: it was a black box.) */}
+      {!video || (!cover && !ready) ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}><MediaPlaceholder label="Clip" seed={cityName} fill /></View> : null}
       <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.32)', 'rgba(0,0,0,0)']} style={[styles.heroTopShade, { height: top + 90 }]} />
       <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.18)', 'rgba(0,0,0,0.66)']} locations={[0, 0.35, 1]} style={styles.heroShade} />
       <View pointerEvents="none" style={styles.heroWords}>
@@ -488,7 +501,7 @@ function Hero({ cityName, month, clip, post, author, height, top, playing }: { c
         </View>
       </View>
       {video ? <View pointerEvents="none" style={styles.muted}><Ionicons name="volume-mute" size={14} color={colors.onMedia} /></View> : null}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -552,7 +565,7 @@ function Rise({ at, height, listY, offsetY, seeH, clock, reduced, style, childre
 function PlayerRow({ p, line = false, sub = null, onPress }: { p: PlayerLine; line?: boolean; sub?: string | null; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${ordinal(p.rank)}, ${p.me ? 'you' : p.user.name}, ${sessionsWords(p.sessions)}`} onPress={onPress} style={({ pressed }) => [styles.playerRow, p.me ? styles.rowMine : line && styles.line, pressed && { opacity: PRESS_DIM }]}>
+    <Press accessibilityRole="link" accessibilityLabel={`${ordinal(p.rank)}, ${p.me ? 'you' : p.user.name}, ${sessionsWords(p.sessions)}`} onPress={onPress} style={[styles.playerRow, p.me ? styles.rowMine : line && styles.line]}>
       {/* 1st to 3rd on a coin of their metal (round 3). */}
       <View style={styles.rankCol}>
         {hasCoin(p.rank)
@@ -568,7 +581,7 @@ function PlayerRow({ p, line = false, sub = null, onPress }: { p: PlayerLine; li
         {sub ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.subMine}>{sub}</Text> : null}
       </View>
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, p.me && styles.mineInk]}>{p.sessions}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -587,7 +600,8 @@ const styleDefinitions = StyleSheet.create({
   muted: { position: 'absolute', right: spacing.lg, bottom: spacing.xl + 2, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, top: 0 },
   barGround: { backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  barRow: { height: BAR_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
+  // On an iPad or a computer Back sits on the page's own column (Screen's), over the picture's corner, never out by the side menu.
+  barRow: { height: BAR_H, width: '100%', maxWidth: LAYOUT.soloColumn, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   backGlass: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.12)' },
   backGlyph: { marginLeft: -2 },

@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
+import { Press } from '@/components/Press';
 
 /**
  * A carousel post's photos, side by side (Oct 15, owner: "can you make post
@@ -97,7 +98,6 @@ export function PhotoCarousel({ uris, index, onIndex, renderPage, bottomRoom = 0
   useEffect(() => {
     if (W) row.current?.scrollTo({ x: at.current * W, y: 0, animated: false });
   }, [W]);
-  const desktop = Platform.OS === 'web' && isDesktopBrowser();
   return (
     <View
       style={[styles.box, style]}
@@ -141,7 +141,7 @@ export function PhotoCarousel({ uris, index, onIndex, renderPage, bottomRoom = 0
       {/* A dot for each photo; each one is also a way straight to that photo. */}
       <View pointerEvents="box-none" style={[styles.dots, { bottom: 10 + bottomRoom }]}>
         {uris.map((uri, i) => (
-          <Pressable
+          <Press
             key={`${i}:${uri}`}
             accessibilityRole="button"
             accessibilityLabel={`Show photo ${i + 1} of ${count}`}
@@ -152,17 +152,31 @@ export function PhotoCarousel({ uris, index, onIndex, renderPage, bottomRoom = 0
           />
         ))}
       </View>
-      {desktop && index > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Previous photo" onPress={() => goTo(index - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed && styles.arrowPressed]}>
+      <PhotoArrows index={index} count={count} onTurn={goTo} />
+    </View>
+  );
+}
+
+/**
+ * The two arrows over a row of photos on a computer, whose mouse can't drag it: one back, one on, each gone at its end.
+ * Nothing on a phone or a tablet, where the dots and a finger do it. The feed's cards draw them too (ActivitiesList).
+ */
+export function PhotoArrows({ index, count, onTurn }: { index: number; count: number; onTurn: (i: number) => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  if (!isDesktopBrowser()) return null;
+  return (
+    <>
+      {index > 0 ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous photo" onPress={() => onTurn(index - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed && styles.arrowPressed]}>
           <Ionicons name="chevron-back" size={18} color={colors.text} />
         </Pressable>
       ) : null}
-      {desktop && index < count - 1 ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Next photo" onPress={() => goTo(index + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed && styles.arrowPressed]}>
+      {index < count - 1 ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Next photo" onPress={() => onTurn(index + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed && styles.arrowPressed]}>
           <Ionicons name="chevron-forward" size={18} color={colors.text} />
         </Pressable>
       ) : null}
-    </View>
+    </>
   );
 }
 

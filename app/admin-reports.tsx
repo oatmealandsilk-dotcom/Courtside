@@ -1,12 +1,16 @@
+import { Press } from '@/components/Press';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PaneFade } from '@/components/PickEase';
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen, SegmentedControl } from '@/components/ui';
@@ -17,7 +21,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { GroupAvatar, groupName } from '@/features/messages/groups';
 import { ChatPhotoImage, PhotoViewer } from '@/features/messages/ChatPhotoViews';
 import { confirm } from '@/lib/confirm';
-import { relativeTime } from '@/lib/format';
+import { relativeAgo, relativeTime } from '@/lib/format';
 import { reasonLabel } from '@/features/moderation/reasons';
 import type { ChatPhoto, ID, TakedownKind, User } from '@/data/types';
 import { useApp } from '@/store/AppContext';
@@ -81,7 +85,15 @@ function whereTo(report: AdminReport, item: ReportedItem | null | undefined, coa
 }
 
 /** What Suspend does, said the same way on every card. */
-const SUSPEND_NOTE = 'They can’t post, comment, reply or message until you unsuspend them.';
+const SUSPEND_NOTE = 'They can’t post, comment, reply or message, and what they already posted is hidden, until you unsuspend them.';
+
+/**
+ * Reports something was done about from their own card while the app has been open: a message in the chat removed, someone in
+ * it suspended. Those leave the report open, so its last button says Done there, never Dismiss, as if nothing had been.
+ */
+const dealtWith = new Set<ID>();
+/** The reason as it is read: a suspension made from a reported chat is filed with that chat's id after the words. */
+const reasonWords = (reason: string): string => reason.replace(/\s*\([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\)$/i, '');
 
 /**
  * Reports, for admins only (the database will not hand them to anyone else).
@@ -120,13 +132,14 @@ export default function AdminReports() {
   };
   // Null while the first load is on its way; 'failed' when it could not load (never shown as "nothing to review").
   const [reports, setReports] = useState<AdminReport[] | null | 'failed'>(null);
-  const [items, setItems] = useState<Record<string, ReportedItem | null>>({});
+  // Null: it is gone. Undefined under its own report: it could not be read.
+  const [items, setItems] = useState<Record<string, ReportedItem | null | undefined>>({});
   // Reported chats, by report, and which of them show every message.
   const [chats, setChats] = useState<Record<string, ReportedChat | null>>({});
   // The copy kept when each chat was reported, by report (migration 115).
   const [evidence, setEvidence] = useState<Record<string, ReportEvidence[]>>({});
   const [chatOpen, setChatOpen] = useState<Record<string, boolean>>({});
-  // Suspensions decided here, before the next app open brings them in.
+  // Who on the list is suspended, read again with it: another admin may have decided since this phone's copy of them.
   const [suspended, setSuspended] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
   // A reported photo opened full screen.
@@ -140,27 +153,32 @@ export default function AdminReports() {
     const wanted = list.filter((r) => isItem(r.kind) && r.targetId);
     const chatReports = list.filter((r) => r.kind === 'conversation' && r.targetId);
     const [got, gotChats, gotCopies] = await Promise.all([
-      Promise.all(wanted.map((r) => actions.loadReportedItem(r.kind as ReportedItemKind, r.targetId!))),
+      Promise.all(wanted.map((r) => actions.loadReportedItem(r.kind as ReportedItemKind, r.targetId!).catch(() => undefined))),
       Promise.all(chatReports.map((r) => actions.loadReportedChat(r.targetId!))),
       Promise.all(chatReports.map((r) => actions.loadReportEvidence(r.id))),
     ]);
     setItems(Object.fromEntries(wanted.map((r, i) => [r.id, got[i]])));
     setChats(Object.fromEntries(chatReports.map((r, i) => [r.id, gotChats[i]])));
     setEvidence(Object.fromEntries(chatReports.map((r, i) => [r.id, gotCopies[i]])));
+    const about = [...new Set([...list.map((r) => r.userId), ...gotChats.flatMap((c) => c?.memberIds ?? [])].filter((id): id is ID => !!id))];
+    const now = isSupabaseConfigured && about.length ? await remote.suspendedAmong(about).catch(() => null) : null;
+    if (now) setSuspended(Object.fromEntries(about.map((id) => [id, now.includes(id)])));
     return true;
   }, [actions]);
   // Again each time the page comes back into view: a take-down from here closes its report on the server.
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Asked once the account is in (the page opened by its address): before that there is nobody to answer.
+  const isAdmin = !!currentUser?.isAdmin;
+  useFocusEffect(useCallback(() => { if (isAdmin) void load(); }, [isAdmin, load]));
 
   // Takes one message out of a reported chat, for everyone in it (its photos come off the shelf too).
-  const removeLine = (messageId: string, what: string) => confirm({
+  const removeLine = (report: AdminReport, messageId: string, what: string) => confirm({
     title: `Remove this ${what}?`,
     message: 'It’s removed for everyone in the chat. This can’t be undone.',
     confirmLabel: 'Remove',
     destructive: true,
     onConfirm: async () => {
       setBusy(`line:${messageId}`);
-      await actions.removeReportedMessage(messageId);
+      if (await actions.removeReportedMessage(messageId)) dealtWith.add(report.id);
       await load();
       setBusy(null);
     },
@@ -177,7 +195,7 @@ export default function AdminReports() {
     setBusy(null);
   };
   // Someone in a reported chat, suspended from its card (a group's report names nobody).
-  const suspendMember = (user: User, conversationId: string) => confirm({
+  const suspendMember = (report: AdminReport, user: User, conversationId: string) => confirm({
     title: `Suspend @${user.handle}?`,
     message: SUSPEND_NOTE,
     confirmLabel: 'Suspend',
@@ -185,7 +203,7 @@ export default function AdminReports() {
     onConfirm: async () => {
       setBusy(`member:${user.id}`);
       const ok = await actions.suspendFromChat(user.id, conversationId);
-      if (ok) setSuspended((s) => ({ ...s, [user.id]: true }));
+      if (ok) { dealtWith.add(report.id); setSuspended((s) => ({ ...s, [user.id]: true })); }
       await load();
       setBusy(null);
     },
@@ -193,7 +211,7 @@ export default function AdminReports() {
 
   const decide = async (report: AdminReport, decision: Decision) => {
     setBusy(`${report.id}:${decision}`);
-    const ok = await actions.decideReport(report.id, decision);
+    const ok = await actions.decideReport(report.id, decision, report.userId);
     if (ok && report.userId && (decision === 'suspend' || decision === 'unsuspend')) setSuspended((s) => ({ ...s, [report.userId!]: decision === 'suspend' }));
     await load();
     setBusy(null);
@@ -208,11 +226,7 @@ export default function AdminReports() {
   });
 
   if (!currentUser?.isAdmin) {
-    return (
-      <Screen title="Reports" compactTitle onBack={() => goBack()}>
-        <EmptyState icon="lock-closed-outline" title="Only admins can see reports" />
-      </Screen>
-    );
+    return <AdminsOnly title="Reports" />;
   }
 
   const list = Array.isArray(reports) ? reports : [];
@@ -231,6 +245,7 @@ export default function AdminReports() {
           segments={[{ value: 'open', label: `Open${open.length ? ` (${open.length})` : ''}` }, { value: 'done', label: 'Done' }]}
         />
       </View>
+      <PaneFade of={tab}>
       {reports === null ? (
         <View style={styles.wait}><CourtSpinner size={28} /></View>
       ) : reports === 'failed' ? (
@@ -247,6 +262,8 @@ export default function AdminReports() {
           const reporter = users.find((u) => u.id === report.reporterId);
           const person = report.userId ? users.find((u) => u.id === report.userId) : undefined;
           const item = items[report.id];
+          // Asked for, and no answer came: never said to be gone.
+          const unread = report.id in items && item === undefined;
           const chat = report.kind === 'conversation' ? chats[report.id] : undefined;
           const isSuspended = report.userId ? suspended[report.userId] ?? !!person?.suspended : false;
           const waiting = (d: Decision) => busy === `${report.id}:${d}`;
@@ -257,12 +274,14 @@ export default function AdminReports() {
               ? <Button size="sm" label="Unsuspend" variant="secondary" loading={waiting('unsuspend')} onPress={() => void decide(report, 'unsuspend')} />
               : <Button size="sm" label="Suspend" variant="secondary" loading={waiting('suspend')} onPress={() => askSuspend(report, person)} />
           ) : null;
-          // Dismiss: a quiet word at the row's far end, its letters on the card's own edge.
+          // Dismiss: a quiet word at the row's far end, its letters on the card's own edge. Done, once something was done about it.
           const dismissButton = report.status === 'open'
-            ? <View style={styles.dismiss}><Button size="sm" label="Dismiss" variant="ghost" loading={waiting('dismiss')} onPress={() => void decide(report, 'dismiss')} style={styles.ghostPad} /></View>
+            ? <View style={styles.dismiss}><Button size="sm" label={dealtWith.has(report.id) || item?.removed ? 'Done' : 'Dismiss'} variant="ghost" loading={waiting('dismiss')} onPress={() => void decide(report, 'dismiss')} style={styles.ghostPad} /></View>
             : null;
           if (report.kind === 'conversation') {
-            const showAll = !!chatOpen[report.id];
+            // One message was reported and it is further back than the preview: every message shows, so it is never hidden behind "Show all".
+            const buried = !!report.messageId && !!chat && chat.messages.slice(0, -CHAT_PREVIEW).some((m) => m.id === report.messageId);
+            const showAll = !!chatOpen[report.id] || buried;
             const lines = chat ? (showAll ? chat.messages : chat.messages.slice(-CHAT_PREVIEW)) : [];
             return (
               <View key={report.id} style={styles.card}>
@@ -277,12 +296,12 @@ export default function AdminReports() {
                   flagged={report.messageId}
                   copies={evidence[report.id] ?? []}
                   onOpenPhotos={(photos, index, caption) => setViewing({ photos, index, caption })}
-                  onRemove={removeLine}
+                  onRemove={(messageId, what) => removeLine(report, messageId, what)}
                   // A group's report names nobody: each person in it can be suspended here instead.
-                  onSuspend={chat?.isGroup && !report.userId && report.targetId ? (user) => suspendMember(user, report.targetId!) : undefined}
+                  onSuspend={chat?.isGroup && !report.userId && report.targetId ? (user) => suspendMember(report, user, report.targetId!) : undefined}
                   isSuspended={(user) => suspended[user.id] ?? !!user.suspended}
                 />
-                <Text style={styles.muted}>{reportedBy}{person ? ` · about @${person.handle}` : ''}{report.reason ? ` · ${report.reason}` : ''}</Text>
+                <Text style={styles.muted}>{reportedBy}{person ? ` · about @${person.handle}` : ''}{report.reason ? ` · ${reasonWords(report.reason)}` : ''}</Text>
                 {suspendButton || dismissButton ? <View style={styles.actions}>{suspendButton}{dismissButton}</View> : null}
               </View>
             );
@@ -314,7 +333,7 @@ export default function AdminReports() {
                   <FaceLink userId={target === `/user/${report.userId}` ? undefined : report.userId ?? undefined} name={person?.name}><Avatar name={person?.name ?? '?'} seed={person?.avatarSeed ?? report.userId ?? 'x'} uri={person?.avatarUrl} size={44} /></FaceLink>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.name} numberOfLines={1}>{person?.name ?? 'Unknown account'}</Text>
-                    <Text style={styles.muted} numberOfLines={1}>{person ? `@${person.handle}` : ''}{report.kind !== 'profile' && item === null ? `${person ? ' · ' : ''}This is gone` : ''}</Text>
+                    <Text style={styles.muted} numberOfLines={1}>{person ? `@${person.handle}` : ''}{report.kind !== 'profile' && (item === null || unread) ? `${person ? ' · ' : ''}${unread ? 'Couldn’t load this' : 'This is gone'}` : ''}</Text>
                   </View>
                 </>
               ) : (
@@ -341,8 +360,19 @@ export default function AdminReports() {
               </View>
 
               {what}
+              {/* The picture above is only a video's cover: the video itself, before anyone decides. */}
+              {item?.videos?.length ? (
+                <View style={styles.watchRow}>
+                  {item.videos.map((uri, i, all) => (
+                    <Pressable key={`${i}:${uri}`} accessibilityRole="link" hitSlop={8} onPress={() => { void Linking.openURL(uri); }} style={({ pressed }) => [styles.watch, pressed && styles.targetPressed]}>
+                      <Ionicons name="play-circle-outline" size={18} color={colors.text} />
+                      <Text style={styles.watchText}>{all.length > 1 ? `Watch video ${i + 1} of ${all.length}` : 'Watch the video'}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
 
-              <Text style={styles.muted}>{reportedBy}{report.reason && report.kind !== 'ai-coach' ? ` · ${report.reason}` : ''}</Text>
+              <Text style={styles.muted}>{reportedBy}{report.reason && report.kind !== 'ai-coach' ? ` · ${reasonWords(report.reason)}` : ''}</Text>
 
               {takeDownButton || suspendButton || dismissButton ? (
                 <View style={styles.actions}>{takeDownButton}{suspendButton}{dismissButton}</View>
@@ -351,6 +381,7 @@ export default function AdminReports() {
           );
         })
       )}
+      </PaneFade>
       {viewing ? <PhotoViewer photos={viewing.photos} start={viewing.index} caption={viewing.caption} onClose={() => setViewing(null)} /> : null}
     </Screen>
   );
@@ -443,9 +474,9 @@ function ReportedChatCard({ chat, showAll, lines, onShowAll, styles, users, busy
                 // The photos themselves, small; a tap opens them full screen.
                 <View style={styles.photoRow}>
                   {m.photos.map((p, j) => (
-                    <Pressable key={j} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${j + 1} of ${m.photos!.length}. Open`} onPress={() => onOpenPhotos(m.photos!, j, m.body || undefined)} style={styles.photoThumb}>
+                    <Press key={j} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`Photo ${j + 1} of ${m.photos!.length}. Open`} onPress={() => onOpenPhotos(m.photos!, j, m.body || undefined)} style={styles.photoThumb}>
                       <ChatPhotoImage photo={p} />
-                    </Pressable>
+                    </Press>
                   ))}
                 </View>
               ) : null}
@@ -494,15 +525,15 @@ function SavedCopy({ chat, copies, flagged, styles, users, onOpenPhotos }: {
         <View key={`${c.messageId ?? 'm'}-${c.why}-${i}`} style={styles.chatItem}>
           <Text style={styles.chatLine}>
             <Text style={styles.chatWho}>{firstName(c.senderId)}</Text>
-            <Text style={styles.muted}>{` · ${WHY[c.why]}${c.sentAt ? ` · sent ${relativeTime(c.sentAt)}` : ''}  `}</Text>
+            <Text style={styles.muted}>{` · ${WHY[c.why]}${c.sentAt ? ` · sent ${relativeAgo(c.sentAt)}` : ''}  `}</Text>
             {chatLineWords(c.kind, c.body, c.photos?.length)}
           </Text>
           {c.photos?.length ? (
             <View style={styles.photoRow}>
               {c.photos.map((p, j) => (
-                <Pressable key={j} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${j + 1} of ${c.photos!.length}. Open`} onPress={() => onOpenPhotos(c.photos!, j, c.body || undefined)} style={styles.photoThumb}>
+                <Press key={j} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`Photo ${j + 1} of ${c.photos!.length}. Open`} onPress={() => onOpenPhotos(c.photos!, j, c.body || undefined)} style={styles.photoThumb}>
                   <ChatPhotoImage photo={p} />
-                </Pressable>
+                </Press>
               ))}
             </View>
           ) : null}
@@ -532,6 +563,9 @@ const styleDefinitions = StyleSheet.create({
   body: { ...typography.body, color: colors.text },
   muted: { ...typography.small, color: colors.textMuted },
   removedLine: { ...typography.smallStrong, color: colors.danger },
+  watchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  watch: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  watchText: { ...typography.smallStrong, color: colors.text },
   // One row of compact buttons; Dismiss at its far end.
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingTop: 2 },
   // Pushed to the row's far end, its word on the card's content edge rather than its own padding's.

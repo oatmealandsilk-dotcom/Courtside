@@ -1,5 +1,5 @@
 import type {
-  Answer, CoachQuestion, CoachReply, Comment, Conversation, DetectedActivity, HitRequest, ID, Message, Post, PracticeSession, Question, Story, Tip, User,
+  Answer, CoachQuestion, CoachReply, Comment, Conversation, DetectedActivity, HitRequest, ID, Message, Notification, Post, PracticeSession, Question, Story, Tip, User,
 } from '@/data/types';
 
 /**
@@ -32,6 +32,7 @@ export interface HereState {
   sessions: PracticeSession[];
   hitRequests: HitRequest[];
   detectedActivities: DetectedActivity[];
+  notifications: Notification[];
   followingIds: ID[];
   followEdges: { followerId: ID; followingId: ID }[];
   followRequests: { fromId: ID; toId: ID; createdAt: string }[];
@@ -40,6 +41,9 @@ export interface HereState {
 
 /** How long a save with no answer still counts as on its way. Past it (a dead connection), the server's word stands. */
 const ON_ITS_WAY_MS = 2 * 60_000;
+
+/** How long something whose save had no clear answer goes again under the same id (AppContext's sendAs). */
+export const SENT_AGAIN_MS = 60 * 60_000;
 
 /**
  * The saves of hearts, follows, votes, deletes and the like, by what they
@@ -81,8 +85,8 @@ export class Doing {
     const out = new Set<string>();
     for (const [key, note] of this.notes) {
       if ((note.open > 0 && now - note.started < ON_ITS_WAY_MS) || (note.done && note.done >= since)) out.add(key);
-      // Done long ago: no load still running set off before it.
-      else if (note.open <= 0 && now - note.done > 10 * 60_000) this.notes.delete(key);
+      // Done long ago: no load still running set off before it, and nothing goes again under its id (SENT_AGAIN_MS).
+      else if (note.open <= 0 && now - note.done > SENT_AGAIN_MS + 60_000) this.notes.delete(key);
     }
     return out;
   }
@@ -114,11 +118,16 @@ export interface Held {
   hits: Set<ID>;
   messages: Set<ID>;
   chats: Set<ID>;
+  /** Your notifications that came from the server (never one this phone filed by itself, see filedHere). */
+  notifications: Set<ID>;
   /** Tracked workouts, each as it stood. */
   activities: Map<ID, string>;
   /** Being deleted just then: the load may still bring them. */
   leaving: Set<ID>;
 }
+
+/** The notifications this phone filed by itself this run ("Your post is up", an ask found by the load): the server never had them, so its not naming one says nothing of it. */
+export const filedHere = new Set<ID>();
 
 const standing = (a: DetectedActivity) => `${a.status}|${a.sessionId ?? ''}`;
 
@@ -133,6 +142,7 @@ export function heldNow(s: HereState, doing: Doing, drafts: ReadonlyMap<ID, unkn
     sessions: ids(s.sessions), hits: ids(s.hitRequests),
     messages: new Set(s.messages.filter((m) => !m.sending && !m.failed).map((m) => m.id)),
     chats: new Set(s.conversations.filter((c) => !drafts.has(c.id)).map((c) => c.id)),
+    notifications: new Set(s.notifications.filter((n) => !filedHere.has(n.id)).map((n) => n.id)),
     activities: new Map(s.detectedActivities.map((a) => [a.id, standing(a)])),
     leaving: doing.open('gone'),
   };
@@ -145,18 +155,25 @@ const withId = (ids: ID[], id: ID, on: boolean): ID[] => (on ? (ids.includes(id)
  * could not know: your own messages still sending or not sent; anything sent
  * or received since it set off; and the chats they are in, when those are
  * not on the server yet (`drafts`) or began since. Nothing else is kept, so
- * a message its sender took back goes.
+ * a message its sender took back goes. A chat read since (`read`) counts only
+ * what has not been opened here.
  */
-function keepChats(next: HereState, prev: HereState, me: ID, held: Held, hidden: ReadonlySet<ID>, drafts: ReadonlyMap<ID, unknown>): Pick<HereState, 'conversations' | 'messages'> {
+function keepChats(next: HereState, prev: HereState, me: ID, held: Held, hidden: ReadonlySet<ID>, read: ReadonlySet<ID>, drafts: ReadonlyMap<ID, unknown>): Pick<HereState, 'conversations' | 'messages'> {
   const hereMessages = new Set(prev.messages.map((m) => m.id));
   const hereChats = new Map(prev.conversations.map((c) => [c.id, c]));
   const goneSince = (id: ID, was: Set<ID>, here: { has: (id: ID) => boolean }) => (was.has(id) || held.leaving.has(id)) && !here.has(id);
+  /** When you opened each message of the chats read here since. */
+  const opened = new Map(read.size ? prev.messages.flatMap((m) => (read.has(m.conversationId) && m.openedAtBy?.[me] ? [[m.id, m.openedAtBy[me]] as const] : [])) : []);
   const chats = next.conversations.filter((c) => !goneSince(c.id, held.chats, hereChats)).map((c) => {
     // Deleted from your inbox since: it stays out of it.
     const was = hidden.has(c.id) ? hereChats.get(c.id) : undefined;
-    return was ? { ...c, hiddenAt: was.hiddenAt, pinnedAt: was.pinnedAt, markedUnread: was.markedUnread, unreadCount: was.unreadCount } : c;
+    if (was) return { ...c, hiddenAt: was.hiddenAt, pinnedAt: was.pinnedAt, markedUnread: was.markedUnread, unreadCount: was.unreadCount };
+    if (!read.has(c.id) || !hereChats.has(c.id)) return c;
+    const unopened = next.messages.filter((m) => m.conversationId === c.id && m.senderId !== me && m.kind !== 'system' && !m.hiddenByWords && !m.openedAtBy?.[me] && !opened.has(m.id)).length;
+    return { ...c, markedUnread: hereChats.get(c.id)!.markedUnread, unreadCount: Math.min(c.unreadCount, unopened) };
   });
-  const brought = next.messages.filter((m) => !goneSince(m.id, held.messages, hereMessages));
+  const left = next.messages.filter((m) => !goneSince(m.id, held.messages, hereMessages));
+  const brought = opened.size ? left.map((m) => (opened.has(m.id) && !m.openedAtBy?.[me] ? { ...m, openedAtBy: { ...m.openedAtBy, [me]: opened.get(m.id)! } } : m)) : left;
   const haveChat = new Set(chats.map((c) => c.id));
   // After the server's own, so a chat it has with someone is the one that is found first.
   const extra = prev.conversations.filter((c) => !haveChat.has(c.id) && c.participantIds.includes(me) && !held.leaving.has(c.id) && (drafts.has(c.id) || !held.chats.has(c.id)));
@@ -165,8 +182,8 @@ function keepChats(next: HereState, prev: HereState, me: ID, held: Held, hidden:
   // (One still to send that is not yours is another account's on this phone: never shown to this one.)
   const kept = prev.messages.filter((m) => !have.has(m.id) && haveChat.has(m.conversationId) && !held.leaving.has(m.id)
     && (m.sending || m.failed ? m.senderId === me : !held.messages.has(m.id)));
-  if (!kept.length && !extra.length && !hidden.size && chats.length === next.conversations.length && brought.length === next.messages.length) return { conversations: next.conversations, messages: next.messages };
-  const messages = kept.length || brought.length !== next.messages.length ? [...brought, ...kept] : next.messages;
+  if (!kept.length && !extra.length && !hidden.size && !read.size && chats.length === next.conversations.length && brought.length === next.messages.length) return { conversations: next.conversations, messages: next.messages };
+  const messages = kept.length || opened.size || brought.length !== next.messages.length ? [...brought, ...kept] : next.messages;
   const byId = new Map(messages.map((m) => [m.id, m]));
   const keptIn = new Map<ID, Message[]>();
   for (const m of kept) keptIn.set(m.conversationId, [...(keptIn.get(m.conversationId) ?? []), m]);
@@ -227,6 +244,10 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
 
   const likes = { post: pressed('like'), story: pressed('hit'), comment: pressed('clike') };
   const saves = pressed('save');
+  // Your own post (or thread) changed here since: its words or photos, put away or brought back, pinned.
+  const edits = pressed('edit');
+  const archives = pressed('archive');
+  const pins = pressed('pin');
   const votes = pressed('vote');
   const polls = pressed('poll');
   const joins = pressed('join');
@@ -240,7 +261,10 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
   const posts = stillHere(next.posts, here(prev.posts)).map((p) => {
     const was = prevPosts.get(p.id);
     if (!was || was === p) return p;
-    let q = p;
+    // As it stands here, with what others do to it from the server.
+    let q = edits.has(p.id) ? { ...was, likedBy: p.likedBy, savedBy: p.savedBy, commentIds: p.commentIds, views: p.views, shares: p.shares, removed: p.removed, archived: p.archived, pinned: p.pinned } : p;
+    if (archives.has(p.id)) q = { ...q, archived: was.archived };
+    if (pins.has(p.id)) q = { ...q, pinned: was.pinned };
     if (likes.post.has(p.id)) q = { ...q, likedBy: withId(q.likedBy, me, was.likedBy.includes(me)) };
     if (saves.has(p.id)) q = { ...q, savedBy: withId(q.savedBy ?? [], me, savedHere.has(p.id)) };
     if (was.session?.sessionId && times.has(was.session.sessionId)) q = { ...q, session: was.session };
@@ -272,7 +296,9 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
     const was = prevQuestions.get(q.id);
     if (!was || was === q) return q;
     const answerIds = children(q.answerIds, was.answerIds, held.answers, hereAnswers);
-    const withKids = answerIds === q.answerIds ? q : { ...q, answerIds };
+    // (Your own thread's words, edited here since: as a post's, above.)
+    const words = edits.has(q.id) ? { title: was.title, body: was.body, tags: was.tags, editedAt: was.editedAt } : null;
+    const withKids = answerIds === q.answerIds && !words ? q : { ...q, ...words, answerIds };
     return polls.has(q.id) && was.poll ? { ...withKids, poll: was.poll } : withKids;
   });
   const answers = voted(answers0, prev.answers);
@@ -343,18 +369,65 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
   });
   if (postedSince.length) hitRequests = [...hitRequests, ...postedSince].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
+  // Notifications: one read here since stays read, as long as it still says what it said then (filed anew, it has another time).
+  const readNotes = new Map(touched.has('seen:notes') ? prev.notifications.filter((n) => n.read).map((n) => [n.id, n.createdAt]) : []);
+  const notifications = readNotes.size ? next.notifications.map((n) => (!n.read && readNotes.get(n.id) === n.createdAt ? { ...n, read: true } : n)) : next.notifications;
+
   return {
     ...next,
     users, posts, stories, comments, questions, answers, tips,
     coachQuestions: stillHere(next.coachQuestions, here(prev.coachQuestions)),
     coachReplies: stillHere(next.coachReplies, here(prev.coachReplies)),
     followingIds, followEdges, followRequests,
-    ...keepChats(next, prev, me, held, pressed('hide'), drafts),
+    ...keepChats(next, prev, me, held, pressed('hide'), pressed('read'), drafts),
+    notifications,
     sessions,
     detectedActivities: foundSince.length ? [...foundSince, ...activities] : activities,
     hitRequests,
     saved: postIds === next.saved.postIds ? next.saved : { ...next.saved, postIds },
   };
+}
+
+/**
+ * A page of posts just read (a group's feed) over the copies here, by the rules of a whole load: the server's words, likes
+ * and comments take the place of the ones held, a comment it no longer has goes (one of yours too: whoever posted may take it
+ * off), and what was done on this phone since the page was asked for (`held`, `touched`) stays done. Your saves among them
+ * show as saved, and one you took out of Saved on another phone shows as not. It only knows the posts it brought: no other
+ * post moves or goes. Everything as it was already: the very same state, so nothing redraws.
+ */
+export function postsOver<S extends HereState>(prev: S, got: { posts: Post[]; comments: Comment[] }, me: ID, held: Held, touched: ReadonlySet<string>): S {
+  if (!got.posts.length) return prev;
+  const fresh = new Map(got.posts.map((p) => [p.id, p]));
+  const was = new Map(prev.posts.map((p) => [p.id, p]));
+  const theirs = new Map(got.comments.map((c) => [c.id, c]));
+  const wasComment = new Map(prev.comments.map((c) => [c.id, c]));
+  const runs = new Map(got.posts.map((p) => [p.id, [] as Comment[]]));
+  for (const c of got.comments) runs.get(c.postId)?.push(c);
+  // A very busy post brings its newest 100 comments: an older one here is simply not among them. One of yours still on its
+  // way is not in `held` (heldNow), so it stays by that; any other of yours stayed for good when the post's author took it
+  // off, under a post that said it had none (sweep Dec 30).
+  const stays = (c: Comment) => {
+    const run = runs.get(c.postId);
+    return !run || theirs.has(c.id) || !held.comments.has(c.id)
+      || (run.length >= 100 && run.every((x) => c.createdAt <= x.createdAt));
+  };
+  const mine = got.posts.filter((p) => p.savedBy?.includes(me) && !prev.saved.postIds.includes(p.id)).map((p) => p.id);
+  // Taken out of Saved on another phone: the server's word, as on the app's own refresh. Not one saved here just now, whose
+  // save this page may have missed.
+  const notMine = new Set(got.posts.filter((p) => p.savedBy && !p.savedBy.includes(me) && !touched.has(`save:${p.id}`)).map((p) => p.id));
+  const stillMine = prev.saved.postIds.filter((id) => !notMine.has(id));
+  const laid = keepDoneHere({
+    ...prev,
+    posts: [...prev.posts.map((p) => fresh.get(p.id) ?? p), ...got.posts.filter((p) => !was.has(p.id))],
+    comments: [...prev.comments.filter(stays).map((c) => theirs.get(c.id) ?? c), ...got.comments.filter((c) => !wasComment.has(c.id))],
+    saved: mine.length || stillMine.length < prev.saved.postIds.length ? { ...prev.saved, postIds: [...stillMine, ...mine] } : prev.saved,
+  }, prev, me, held, touched, new Map());
+  const asWas = <T,>(now: T, before: T | undefined): T => (before && before !== now && JSON.stringify(now) === JSON.stringify(before) ? before : now);
+  const posts = laid.posts.map((p) => asWas(p, was.get(p.id)));
+  const comments = laid.comments.map((c) => asWas(c, wasComment.get(c.id)));
+  const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  if (same(posts, prev.posts) && same(comments, prev.comments) && same(laid.saved.postIds, prev.saved.postIds)) return prev;
+  return { ...prev, posts, comments, saved: laid.saved };
 }
 
 /**

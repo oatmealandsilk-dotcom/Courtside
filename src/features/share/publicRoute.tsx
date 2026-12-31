@@ -6,6 +6,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import type { ShareKind } from '@/data/types';
 import { EmptyState } from '@/components/ui';
 import { SharedPage } from '@/features/share/SharedPage';
+import { routeId } from '@/lib/routeId';
 import { useApp } from '@/store/AppContext';
 import { useHoldWebLoader } from '@/lib/webLoader';
 import { colors } from '@/theme';
@@ -18,7 +19,7 @@ import { colors } from '@/theme';
 export function publicRoute(kind: ShareKind, Screen: React.ComponentType): React.ComponentType {
   function PublicRoute() {
     const { currentUserId, ready, authResolved, isGuest } = useApp();
-    const { id } = useLocalSearchParams<{ id?: string }>();
+    const id = routeId(useLocalSearchParams<{ id?: string }>().id);
     if (currentUserId) return <Screen />;
     if (!ready || !authResolved) return <Waiting />;
     // A guest reads a thread in the app itself, replies and all (guest mode, Oct 17).

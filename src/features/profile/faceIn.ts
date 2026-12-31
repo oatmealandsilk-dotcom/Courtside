@@ -15,7 +15,7 @@ export function faceIn(children: React.ReactNode): SmallFace | null {
     const props = child.props as React.ComponentProps<typeof Avatar> & { children?: React.ReactNode };
     if (child.type !== Avatar) { found = faceIn(props.children); return; }
     const fill = StyleSheet.flatten(props.style as StyleProp<ViewStyle>)?.backgroundColor;
-    found = { name: props.name, seed: props.seed, uri: props.uri, quiet: props.quiet, size: props.size ?? 40, fill: typeof fill === 'string' ? fill : undefined };
+    found = { name: props.name, seed: props.seed, uri: props.uri, quiet: props.quiet, grey: props.grey, size: props.size ?? 40, fill: typeof fill === 'string' ? fill : undefined };
   });
   return found;
 }

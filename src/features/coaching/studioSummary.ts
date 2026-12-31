@@ -20,9 +20,9 @@ export function openBookingCount(coach: Coach, requests: CoachingRequest[], curr
   return requests.filter((r) => (r.paidAt || !r.priceCents) && (r.coachId === coach.id || r.coachUserId === currentUserId) && isOpen(r)).length;
 }
 
-/** Free questions from players that nobody has answered yet (not counting one an admin took down, or the coach's own). */
+/** Free questions from players with no answer on them (not counting one an admin took down, or the coach's own). */
 export function waitingQuestionCount(questions: CoachQuestion[], currentUserId: ID | null) {
-  return questions.filter((q) => q.authorId !== currentUserId && !q.resolved && !q.removed && q.replyIds.length === 0).length;
+  return questions.filter((q) => q.authorId !== currentUserId && !q.removed && q.replyIds.length === 0).length;
 }
 
 /**

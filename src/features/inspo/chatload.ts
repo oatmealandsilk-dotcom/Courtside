@@ -12,7 +12,7 @@ import { useApp } from '@/store/AppContext';
  *  - 'on':  the chat's own shape at once: the back arrow and, when the app already knows it, the name and face in the
  *    header (grey shapes in their place when it does not), grey shapes where the messages go (who it is with, a day
  *    line, a photo and three bubbles), breathing gently, and the message box's outline at the foot with its
- *    "Message…". Nothing in it can be tapped but Back. "This chat didn’t load" and "Conversation not found" are
+ *    "Message…". Nothing in it can be tapped but Back. "This chat didn’t load" and "This chat is gone" are
  *    unchanged.
  *
  * CHATLOAD_FOR says who gets 'on': 'admins' to try it, then 'everyone'. A demo build (no Supabase) shows it to
