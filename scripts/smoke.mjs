@@ -3731,7 +3731,7 @@ const STEPS = [
       await sleep(1100); // a tip lets a tap go by for its first moment, so a stray one never skips it
       // The first tap on "Free to play? Tap your face" is a practice: the face hops onto the map, and nothing is turned on.
       await page.tap({ label: 'Next tip' });
-      await page.waitFor({ text: 'Just practice. Nobody saw that one.' }, 15000);
+      await page.waitFor({ text: 'This was just practice. Tap your face any time you’re up to hit.' }, 15000);
       await sleep(1300);
       await page.tap({ label: 'Next tip' });
       await page.waitFor({ text: 'Swipe left for your Feed' }, 15000);

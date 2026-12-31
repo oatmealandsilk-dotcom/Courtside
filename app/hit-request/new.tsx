@@ -204,7 +204,7 @@ export default function NewHit() {
   const mayAsk = (u: User) => findable(u) && (look !== '1' || !currentUser || !notKnownAdult(currentUser)
     || (followEdges.some((e) => e.followerId === currentUser.id && e.followingId === u.id) && followEdges.some((e) => e.followerId === u.id && e.followingId === currentUser.id)));
   const asked = useMemo(() => (forIds ? forIds.filter((id) => id !== currentUserId && !blockedIds.includes(id)).flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; }) : (params.ask ?? '').split(',').filter((id, i, all) => !!id && all.indexOf(id) === i && id !== currentUser?.id && actions.canMessage(id))
-    .flatMap((id) => { const u = users.find((x) => x.id === id); return u && mayAsk(u) ? [u] : []; }).slice(0, 5)), [forIds?.join(), currentUserId, blockedIds, params.ask, users, currentUser, findable, followEdges, actions, openness]); // eslint-disable-line react-hooks/exhaustive-deps
+    .flatMap((id) => { const u = users.find((x) => x.id === id); return u && mayAsk(u) ? [u] : []; }).slice(0, HIT_INVITE_MAX)), [forIds?.join(), currentUserId, blockedIds, params.ask, users, currentUser, findable, followEdges, actions, openness]); // eslint-disable-line react-hooks/exhaustive-deps
   const namesOf = (list: { name: string }[]) => (list.length === 1 ? list[0].name.split(' ')[0] : list.length === 2 ? `${list[0].name.split(' ')[0]} and ${list[1].name.split(' ')[0]}` : `${list.length} players`);
   const chatName = forChat ? groupName(forChat, users, currentUserId) : forGroup?.name ?? '';
   const askedNames = chatName ? chatName : namesOf(asked);

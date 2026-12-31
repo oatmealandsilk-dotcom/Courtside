@@ -180,16 +180,19 @@ function Slot({ at, on, onAdd }: { at: Spot; on: boolean; onAdd?: () => void }) 
   }, [on, beat]);
   const look = useAnimatedStyle(() => ({ opacity: there.value, transform: [{ scale: there.value * (1 + beat.value * 0.07) }] }));
   const said = useAnimatedStyle(() => ({ opacity: there.value }));
-  const can = on && !!onAdd;
+  // It can be tapped from the start: while players take turns there too.
+  const can = !!onAdd;
   return (
     <>
       {onAdd ? <Animated.View pointerEvents="none" style={[styles.tag, { left: at.x - 110, top: at.y - FACE / 2 - 42 }, said]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><View style={styles.pill}><Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CHROME} style={styles.name}>Add someone</Text></View></Animated.View> : null}
-      <Animated.View pointerEvents={can ? 'auto' : 'none'} style={[styles.slot, { left: at.x - 32, top: at.y - 32 }, look]}>
+      <View pointerEvents={can ? 'auto' : 'none'} style={[styles.slot, { left: at.x - 32, top: at.y - 32 }]}>
         <Press dip accessibilityRole="button" accessibilityLabel="Add someone to hit with" accessibilityElementsHidden={!can} importantForAccessibility={can ? 'auto' : 'no-hide-descendants'} disabled={!can} hitSlop={14} onPress={onAdd} style={styles.slotIn}>
+          <Animated.View style={[styles.slotIn, look]}>
           <Svg width={64} height={64} style={StyleSheet.absoluteFill}><Circle cx={32} cy={32} r={29} fill="rgba(255,255,255,0.2)" stroke="#FFFFFF" strokeWidth={2} strokeDasharray="6 5.4" strokeLinecap="round" /></Svg>
           <Ionicons name="add" size={30} color="#FFFFFF" />
+          </Animated.View>
         </Press>
-      </Animated.View>
+      </View>
     </>
   );
 }

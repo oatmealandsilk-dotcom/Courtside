@@ -121,7 +121,7 @@ function NextHitFirst({ me }: { me: ID }) {
     setTouched(true);
     before.current = new Set(own());
     covered.current = false;
-    router.push(ask?.length ? { pathname: '/hit-request/new', params: { ask: ask.join(','), audience: 'save_spot' } } : straight ? '/hit-request/new' : '/compose');
+    router.push(ask?.length ? { pathname: '/hit-request/new', params: { ask: ask.join(','), audience: 'save_spot' } } : straight ? '/hit-request/new' : { pathname: '/compose', params: { first: 'hit' } });
   };
   const go = (to: typeof stage) => { before.current = null; setTouched(true); setStage(to); };
   if (joinedFirst) return <JoinedHit hit={joinedFirst} onDone={done} />;
@@ -133,7 +133,7 @@ function NextHitFirst({ me }: { me: ID }) {
       <SlideUnder x={first} away={second}>
         <NextHitScene
           stage={postedFirst ? 'planned' : hit && (stage === 'who' || stage === 'planned' || stage === 'near') ? (stage === 'near' ? 'who' : stage) : 'plus'} hit={hit} linked={linked} covered={!focused} away={second}
-          onPlus={plus} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')}
+          onPlus={plus} onAdding={() => setTouched(true)} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')}
           onSent={(by) => { if (by === 'link') setLinked(true); go('planned'); }} onNobody={() => go('near')} onLater={() => go('planned')}
           onMore={() => { if (hit) setMineId(hit.id); go('who'); }} onDone={done}
         />
@@ -142,7 +142,7 @@ function NextHitFirst({ me }: { me: ID }) {
         {stage === 'near' ? <NearPage mine={mine} onBack={() => go(mine ? 'who' : 'plus')} onDone={done} onNext={() => go(mine ? 'planned' : 'none')} /> : (
           <SlideUnder x={next} away={!!path}>
             <Tiles
-              step="no-hit" title="No hit yet? Start here" lead="Pick one. Your next hit can wait." tiles={shown(NO_HIT)} onBack={path ? undefined : () => go('plus')}
+              step="no-hit" title="No hit yet? Start here" lead="Tap one to start. Your next hit can wait." tiles={shown(NO_HIT)} onBack={path ? undefined : () => go('plus')}
               onPick={(key) => {
                 before.current = null;
                 actions.noteDayOne(key);

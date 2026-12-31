@@ -33,7 +33,9 @@ export function SlideOver({ open, x, children }: { open: boolean; x: SharedValue
   const { width } = useWindowDimensions();
   const still = useReducedMotion();
   const [here, setHere] = useState(open);
-  if (open && !here) setHere(true);
+  // On its way in, from the very first drawing of what is on it.
+  const fresh = useRef(true);
+  if (open && !here) { fresh.current = true; setHere(true); }
   const last = useRef<React.ReactNode>(null);
   if (open) last.current = children;
 
@@ -48,9 +50,8 @@ export function SlideOver({ open, x, children }: { open: boolean; x: SharedValue
 
   const back = useRef<(() => void) | undefined>(undefined);
   const can = useSharedValue(false);
-  const fresh = useRef(true);
   useEffect(() => {
-    fresh.current = true;
+    if (!here) return undefined;
     const t = setTimeout(() => { fresh.current = false; }, RUN.duration);
     return () => clearTimeout(t);
   }, [here]);
