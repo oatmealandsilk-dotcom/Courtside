@@ -12,7 +12,8 @@ import { GuestJoinCard } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { PhoneAppRow } from '@/features/phoneApp/PhoneAppCard';
 import { ConnectCard } from '@/features/activity/ConnectCard';
-import { RatingProofCard } from '@/features/players/RatingProofCard';
+import { AskCard } from '@/features/profile/AskCard';
+import { RatingProofCard, useRatingAsk } from '@/features/players/RatingProofCard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, Button, EmptyState, Screen, selfTint } from '@/components/ui';
 import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
@@ -27,6 +28,7 @@ import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { Tappable } from '@/components/Tappable';
 import { reportSection, requestSection, subscribeSectionRequest, swipeDestination } from '@/features/navigation/swipeOrder';
 import { LevelPill } from '@/components/LevelPill';
+import { levelBadge } from '@/lib/badges';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
 import { useApp } from '@/store/AppContext';
@@ -70,7 +72,7 @@ import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_IN
 import { spokenKind } from '@/features/posts/postWord';
 import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
 import { SwipePressable } from '@/components/SwipePressable';
-import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+import { PRESS_DIM } from '@/theme/press';
 import { CleanGreen, OldCardFill, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { useMerch } from '@/features/merch/merch';
 
@@ -111,6 +113,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // "Your first week" (R7, Oct 20 sweep): follow 3, Open to hit, a first session, a first post. While it
  // is up, "Make your first move" waits: the list's first row opens that same page.
  const firstWeek = useFirstWeek();
+ const rating = useRatingAsk();
  const hasMoved = !currentUserId || movedAfterSetup || posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId);
  // Your own posts, however far back they go: the grid and the counts are
  // yours entirely, not just whichever of them the feed happens to hold.
@@ -262,29 +265,30 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  }
  const profile = user.profile;
  const share = () => router.push(`/share?kind=profile&id=${user.id}`);
+ // Your level; while its link is asked for ("Needs link"), the tag itself opens the page for it.
+ const levelPill = <LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/>;
+ const levelTag = profile.ratingClaim && profile.ratingClaim.status !== 'pending'
+   ? <Pressable accessibilityRole="link" accessibilityLabel={`${levelBadge(profile).label}, needs your link. Add your rating link`} hitSlop={PILL_SLOP} onPress={() => router.push('/rating-proof')} style={({ pressed }) => [styles.levelTap, pressed && styles.pillPressed]}>{levelPill}</Pressable>
+   : levelPill;
+ // One ask at a time: a rating that was turned down first (it is news), then the first week's step, the first move, the
+ // rating's link, what setup left (it has no Skip, so it never holds up the others), and last "Connect your watch" (Oct 24; Not now brings it back in two days, Oct 28).
+ // A step skipped in the first week is not asked again as the first move. While a note is still being read, nothing.
+ const adult = !notKnownAdult(user);
+ const skippedWords = [skipped.includes('permissions') && 'camera and photos', skipped.includes('body') && 'fitness and goals', skipped.includes('calendar') && 'your next tournament'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
+ const asking = firstWeek.deciding || firstWeek.showing || rating.reading || !!rating.asks || skipped.length > 0 || (!hasMoved && !firstWeek.inWeek);
+ const ask = firstWeek.deciding || rating.reading ? null
+   : rating.asks === 'declined' ? <RatingProofCard asks="declined" onClose={rating.close} />
+   : firstWeek.showing ? firstWeek.card
+   : !hasMoved && !firstWeek.inWeek ? <AskCard id="first-move" title="Make your first move" line={adult ? 'Add your friends, or post your first clip.' : 'Bring your hitting partners, or post your first clip.'} icon="videocam-outline" button="Start" onPress={() => router.push({ pathname: '/first-move', params: { from: 'profile' } })} />
+   : rating.asks ? <RatingProofCard asks={rating.asks} onClose={rating.close} />
+   : skipped.length ? <AskCard id="setup" title="Finish setting up" line={`${skippedWords}, about a minute.`} icon="person-circle-outline" button="Finish" onPress={() => router.push({ pathname: '/onboarding', params: { step: String(SETUP_STEP_INDEX[skipped[0]]), from: 'profile' } })} />
+   : <ConnectCard />;
  const page = (selected: string, live: boolean) => {
   const index = TABS.indexOf(selected as typeof TABS[number]);
   const body = <>
    {/* At the top of the page, in its flow, its pointer under the paper plane in the header: it lines up with the cards
        and covers nothing (the first-move card included), and the page eases back up once it is closed. */}
    <InboxTip eligible={inboxTipEligible} live={live} style={styles.inboxTip} slim={slimTop} />
-   {firstWeek.card}
-   {!hasMoved && !firstWeek.showing && !firstWeek.deciding && <Pressable accessibilityRole="link" accessibilityLabel="Make your first move" onPress={() => router.push({ pathname: '/first-move', params: { from: 'profile' } })} style={({ pressed }) => [styles.setup, pressed && styles.setupPressed]}>
-     <Ionicons name="videocam-outline" size={20} color={colors.brand}/>
-     <View style={{ flex: 1 }}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.setupTitle}>Make your first move</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{user && notKnownAdult(user) ? 'Add your friends, or post your first clip.' : 'Bring your hitting partners, or post your first clip.'}</Text></View>
-     <Ionicons name="chevron-forward" size={16} color={colors.textMuted}/>
-   </Pressable>}
-   {skipped.length > 0 && <Pressable accessibilityRole="link" accessibilityLabel="Finish setting up your profile" onPress={() => router.push({ pathname: '/onboarding', params: { step: String(SETUP_STEP_INDEX[skipped[0]]), from: 'profile' } })} style={({ pressed }) => [styles.setup, pressed && styles.setupPressed]}>
-     <Ionicons name="person-circle-outline" size={20} color={colors.brand}/>
-     <View style={{ flex: 1 }}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.setupTitle}>Finish setting up</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{[skipped.includes('permissions') && 'camera and photos', skipped.includes('body') && 'fitness and goals', skipped.includes('calendar') && 'your next tournament'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}, about a minute.</Text></View>
-     <Ionicons name="chevron-forward" size={16} color={colors.textMuted}/>
-   </Pressable>}
-   {/* Your rating is above the line and has no link yet, or it wasn't approved (migration 241): asked once, calmly. */}
-   <RatingProofCard />
-   {/* The website only: "Get CourtSide on your iPhone", until closed or the phone app is opened (R3, Oct 20 sweep). */}
-   <PhoneAppRow />
-   {/* The phone apps: "Connect your watch" while nothing brings sessions in (Oct 24; Not now brings it back in two days, Oct 28), after the setup cards above. */}
-   {hasMoved && !firstWeek.showing && !firstWeek.deciding && skipped.length === 0 && <ConnectCard />}
    {/* The picture in the middle, the name under it, and who follows whom in
        one quiet line — the post counts moved down to the Posts / Clips / Tagged row. */}
    <View style={styles.identity}>
@@ -299,13 +303,13 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
                the same number as the Tennis profile card (signed in, both come from what you logged, as Your sessions does). */}
            <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/>{shownStreak(user, currentUserId) ? <Pressable accessibilityRole="link" accessibilityLabel={`${shownStreak(user, currentUserId)}-day streak. See your sessions`} hitSlop={10} onPress={() => router.push('/your-sessions')} style={({ pressed }) => pressed && styles.pillPressed}><StreakFlame days={shownStreak(user, currentUserId)} size="large" silent/></Pressable> : null}</View>
            {/* Your level stays under your name, on its own. */}
-           <View style={styles.nameRow}><LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/></View>
+           <View style={styles.nameRow}>{levelTag}</View>
          </> : <>
          <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/></View>
          {/* The streak opens your sessions (only you see them); Log beside it opens the log sheet, two taps from here to a logged session. */}
          {/* Quieter (profileQuiet): the level and the streak as plain words on the page ("NTRP 4.0 · 9-day streak"); Log keeps its pill, the one action here. */}
          {/* The streak and Log keep together: when the two don't fit beside the level (a longer one, "NTRP 5.5 · Checking", or large text) both go under it, never Log on a line of its own (walk Dec 17). */}
-         <View style={[styles.nameRow, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}><LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/><View style={[styles.nameRowPair, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}>{user.stats.currentStreakDays >= 2 ? <Pressable accessibilityRole="link" accessibilityLabel={`${user.stats.currentStreakDays}-day streak. See your sessions`} hitSlop={PILL_SLOP} onPress={() => router.push('/your-sessions')} style={({ pressed }) => [quiet ? styles.streakQuiet : greyTags ? styles.streakWords : styles.streak, between === 'mid1' && styles.streakSmall, pressed && styles.pillPressed]}>{quiet ? null : <Ionicons name="flame" size={greyTags ? 13 : between === 'mid1' ? 11 : 12} color={colors.clay}/>}<Text maxFontSizeMultiplier={TextScale.CARD} style={quiet ? styles.streakTextQuiet : greyTags ? styles.streakTextWords : between === 'mid1' ? [styles.streakText, styles.streakTextSmall] : styles.streakText}>{quiet ? `·  ${user.stats.currentStreakDays}-day streak` : `${user.stats.currentStreakDays}-day streak`}</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={PILL_SLOP} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.logPill, pressed && styles.pillPressed]}><Ionicons name="add" size={13} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.logPillText}>Log</Text></Pressable></View></View>
+         <View style={[styles.nameRow, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}>{levelTag}<View style={[styles.nameRowPair, quiet && styles.nameRowQuiet, between && styles.nameRowBetween]}>{user.stats.currentStreakDays >= 2 ? <Pressable accessibilityRole="link" accessibilityLabel={`${user.stats.currentStreakDays}-day streak. See your sessions`} hitSlop={PILL_SLOP} onPress={() => router.push('/your-sessions')} style={({ pressed }) => [quiet ? styles.streakQuiet : greyTags ? styles.streakWords : styles.streak, between === 'mid1' && styles.streakSmall, pressed && styles.pillPressed]}>{quiet ? null : <Ionicons name="flame" size={greyTags ? 13 : between === 'mid1' ? 11 : 12} color={colors.clay}/>}<Text maxFontSizeMultiplier={TextScale.CARD} style={quiet ? styles.streakTextQuiet : greyTags ? styles.streakTextWords : between === 'mid1' ? [styles.streakText, styles.streakTextSmall] : styles.streakText}>{quiet ? `·  ${user.stats.currentStreakDays}-day streak` : `${user.stats.currentStreakDays}-day streak`}</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Log a session" hitSlop={PILL_SLOP} onPress={() => router.push('/log-session')} style={({ pressed }) => [styles.logPill, pressed && styles.pillPressed]}><Ionicons name="add" size={13} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.logPillText}>Log</Text></Pressable></View></View>
          </>}
        </View>
      </View>
@@ -320,6 +324,10 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
      </View>
      <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} full size="sm" style={tallButton}/></View><View style={{ flex: 1 }}><Button label="Share" variant="secondary" onPress={share} full size="sm" style={tallButton}/></View></View>
    </View>
+   {/* What Profile asks of you, under who you are (Dec 31): one thing at a time, never two boxes. */}
+   {ask}
+   {/* The website only, and only with nothing else asked: "Get CourtSide on your iPhone", until closed or the phone app is opened (R3, Oct 20 sweep). */}
+   {asking ? null : <PhoneAppRow />}
    {/* Your tennis, as the player card's banner: the whole of it opens the Tennis profile, your tennis hub. */}
    <PlayerCard user={user} variant="banner" quiet={quiet} between={between} wash={tennisWash} edge={tennisEdge} onPress={() => router.push('/profile-details')} />
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
@@ -655,7 +663,8 @@ const styleDefinitions = StyleSheet.create({
  nameRowBetween:{gap:8},streakWords:{flexDirection:'row',alignItems:'center',gap:3},streakTextWords:{...typography.small,fontSize:13.5,lineHeight:18,color:colors.textMuted},
  streakSmall:{paddingHorizontal:7,paddingVertical:1},streakTextSmall:{fontSize:11},
  linksBetween:{boxShadow:'0px 0px 0px rgba(0, 0, 0, 0)',borderWidth:StyleSheet.hairlineWidth,borderColor:colors.border},linksSoft:{backgroundColor:'transparent'},streakQuiet:{flexDirection:'row',alignItems:'center'},streakTextQuiet:{...typography.body,fontSize:15,lineHeight:20,color:colors.textMuted},
- setup:{marginTop:16,marginHorizontal:0,padding:spacing.lg,borderRadius:corner(16),backgroundColor:colors.brandDim,flexDirection:'row',alignItems:'center',gap:12},setupTitle:{...typography.bodyStrong,color:colors.text},setupPressed:{transform:[{scale:PRESS_SHRINK}]},identity:{gap:12,paddingTop:16,paddingBottom:20,alignItems:'stretch'},identityRow:{flexDirection:'row',alignItems:'center',gap:16},identityWords:{flex:1,gap:6,minWidth:0},meta:{...typography.small,color:colors.textMuted,lineHeight:19},nameRow:{flexDirection:'row',gap:10,alignItems:'center',flexWrap:'wrap'},nameLine:{flexDirection:'row',alignItems:'center',gap:6,minWidth:0},name:{...typography.title,fontSize:22,color:colors.text,flexShrink:1,...(Platform.OS==='web'?({wordBreak:'break-word',overflowWrap:'anywhere'} as object):null)},bio:{...typography.body,lineHeight:22,color:colors.text},followRow:{flexDirection:'row',alignItems:'center',gap:10},follow:{flexDirection:'row',alignItems:'baseline'},followCount:{...typography.bodyStrong,color:colors.text,fontVariant:['tabular-nums']},followDot:{color:colors.textFaint,fontSize:14},tabCount:{...typography.smallStrong,fontSize:12,color:colors.textFaint},buttons:{flexDirection:'row',gap:8,alignSelf:'stretch',marginTop:6},settings:{borderWidth:1,borderColor:colors.border,borderRadius:10,padding:10,justifyContent:'center'},streak:{flexDirection:'row',alignItems:'center',gap:3,paddingHorizontal:8,paddingVertical:2,borderRadius:999,backgroundColor:colors.bgElevated},streakText:{...typography.caption,letterSpacing:0,color:colors.clay},
+ levelTap:{maxWidth:'100%'},
+ identity:{gap:12,paddingTop:16,paddingBottom:20,alignItems:'stretch'},identityRow:{flexDirection:'row',alignItems:'center',gap:16},identityWords:{flex:1,gap:6,minWidth:0},meta:{...typography.small,color:colors.textMuted,lineHeight:19},nameRow:{flexDirection:'row',gap:10,alignItems:'center',flexWrap:'wrap'},nameLine:{flexDirection:'row',alignItems:'center',gap:6,minWidth:0},name:{...typography.title,fontSize:22,color:colors.text,flexShrink:1,...(Platform.OS==='web'?({wordBreak:'break-word',overflowWrap:'anywhere'} as object):null)},bio:{...typography.body,lineHeight:22,color:colors.text},followRow:{flexDirection:'row',alignItems:'center',gap:10},follow:{flexDirection:'row',alignItems:'baseline'},followCount:{...typography.bodyStrong,color:colors.text,fontVariant:['tabular-nums']},followDot:{color:colors.textFaint,fontSize:14},tabCount:{...typography.smallStrong,fontSize:12,color:colors.textFaint},buttons:{flexDirection:'row',gap:8,alignSelf:'stretch',marginTop:6},settings:{borderWidth:1,borderColor:colors.border,borderRadius:10,padding:10,justifyContent:'center'},streak:{flexDirection:'row',alignItems:'center',gap:3,paddingHorizontal:8,paddingVertical:2,borderRadius:999,backgroundColor:colors.bgElevated},streakText:{...typography.caption,letterSpacing:0,color:colors.clay},
  // "Log" beside the streak: the streak pill's size, in plain ink, so the streak stays the louder of the two.
  logPill:{flexDirection:'row',alignItems:'center',gap:2,paddingLeft:6,paddingRight:9,paddingVertical:2,borderRadius:999,borderWidth:StyleSheet.hairlineWidth,borderColor:colors.borderStrong},logPillText:{...typography.caption,letterSpacing:0,color:colors.textMuted},pillPressed:{opacity:0.6},
  links:{marginTop:12,borderRadius:corner(20),backgroundColor:colors.surface,overflow:'hidden',borderWidth:StyleSheet.hairlineWidth,borderColor:colors.border},linkRow:{flexDirection:'row',alignItems:'center',gap:12,minHeight:52,paddingVertical:11,paddingHorizontal:16},linkLine:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},linkPressed:{backgroundColor:colors.surfaceAlt},linkText:{...typography.body,color:colors.text,flex:1},linkValue:{...typography.body,color:colors.textMuted,fontVariant:['tabular-nums']},headerActions:{flexDirection:'row',alignItems:'center',gap:14},headerButton:{padding:4},tabs:{flexDirection:'row',marginTop:16,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border,zIndex:1},tab:{flex:1,alignItems:'center',paddingVertical:18},tabIndicator:{position:'absolute',left:0,bottom:-1.5,height:3,backgroundColor:colors.brand,borderRadius:1.5},grid:{flexDirection:'row',flexWrap:'wrap',marginHorizontal:0},
