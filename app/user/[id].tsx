@@ -32,6 +32,9 @@ import { TilePin } from '@/components/TilePin';
 import { TileRemoved } from '@/features/moderation/RemovedNote';
 import { SuggestedPlayers } from '@/components/SuggestedPlayers';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
+import { notKnownAdult } from '@/features/players/age';
+import { isOfficial } from '@/features/players/official';
+import { askToHit } from '@/features/players/courtLink';
 import { HeadToHeadCard } from '@/components/HeadToHeadCard';
 import { PartnerStreakCard, PartnerStreakLine } from '@/components/PartnerStreak';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
@@ -93,7 +96,7 @@ function UserProfile() {
   const tennisWash = oldTennis && between !== 'mid1' && between !== 'mid2' ? oldTennis : softWash;
   const tennisEdge = tennisCardEdge && between !== 'mid1' && between !== 'mid2';
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
+  const { users, posts, coaches, currentUser, currentUserId, followingIds, followEdges, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
@@ -182,6 +185,14 @@ function UserProfile() {
   const firstTiles = (Math.ceil(windowHeight / 2 / Math.max(tileH, 1)) + 1) * 3;
   // Each section at least the screen under its row, so landing on a short one never jumps the page up (sectionFloor).
   const floor = useSectionFloor(PAGE_TOP.pushed + SECTION_ROW);
+  // Nothing posted yet (Dec 28, owner, of a new player's page: "looks like super plain"): their Posts say how to meet them,
+  // with players you may know under it. Only for someone the hit form
+  // itself would invite (its mayAsk): one you may message, and following each other unless you are known to be an adult.
+  const mayAsk = !!userId && userId !== currentUserId && !blockedIds.includes(userId) && !blockedMeIds.includes(userId) && !isOfficial(userId) && actions.canMessage(userId)
+    && !!currentUser && (!notKnownAdult(currentUser) || (followEdges.some((e) => e.followerId === currentUserId && e.followingId === userId) && followEdges.some((e) => e.followerId === userId && e.followingId === currentUserId)));
+  // That page has its own row of players, so Follow opens no second one.
+  const emptyPosts = loads.state === 'done' && !lists.Posts.length;
+  const firstName = user?.name.split(' ')[0] ?? '';
   const grid = (section: (typeof TABS)[number]) => {
     const items = arrived ? lists[section] : lists[section].slice(0, firstTiles);
     return (
@@ -206,14 +217,20 @@ function UserProfile() {
               {!lists[section].length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]} />) : null}
             </View>
             {!lists[section].length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load their posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} /> : null}
-            {!lists[section].length && loads.state === 'done' && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
+            {section === 'Posts' && !lists.Posts.length && loads.state === 'done' && userId && userId !== currentUserId ? (
+              <>
+                <EmptyState title="No posts yet" body={mayAsk ? `Hit with ${firstName} and be in the first one.` : 'Their shared moments will appear here.'} action={mayAsk ? { label: `Ask ${firstName} to hit`, onPress: () => askToHit([userId]) } : undefined} />
+                {/* Not leaned to their town (near): the same few players on every empty page, so browsing asks the server nothing new. */}
+                <SuggestedPlayers exclude={[userId, ...mutedIds]} />
+              </>
+            ) : !lists[section].length && loads.state === 'done' && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
         </View>
     );
   };
   // Built again only when what they show changes, not on every redraw of the page (a Follow, the menu).
   const panes = useMemo(
     () => TABS.map((section) => (built.has(section) ? grid(section) : <View style={{ minHeight: floor }} />)),
-    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor], // eslint-disable-line react-hooks/exhaustive-deps
+    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor, blockedIds, mutedIds, mayAsk, firstName], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!user) {
@@ -371,7 +388,7 @@ function UserProfile() {
       {/* Followed with the Follow above, in this visit: a few more players open under it (people they follow, their town,
           your level), never on a private account (its own suggestions are further down) or one that blocked you, gone
           with the x or an unfollow. */}
-      {moreFor === user.id && !moreClosed && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
+      {moreFor === user.id && !moreClosed && !(emptyPosts && tab === 'Posts') && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
         <SuggestedPlayers grow least={3} friendsOf={[user.id]} near={user.location} exclude={[user.id, ...mutedIds]} onClose={() => setMoreClosed(true)} />
       ) : null}
 
