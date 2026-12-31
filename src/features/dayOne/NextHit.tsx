@@ -180,8 +180,8 @@ function PlusWords({ teen, near, close, lit, covered, onPlus, onNear, onNotYet }
   const insets = useSafeAreaInsets();
   const { hits } = useNearHits();
   // Where to tap comes last, so it is what is left in mind (owner, Dec 31: "I like this screen but it's a bit confusing").
-  const how = `Tap the court to add ${teen ? 'a friend' : 'someone'}, or + to start.`;
-  const lead = !isPhone ? 'Tap the court to add someone, or pick a time first.' : teen || close < 2 ? how : `${close} players near you are around your level.\n${how}`;
+  const how = `Add ${teen ? 'a friend' : 'someone'} on the court, or tap +.`;
+  const lead = !isPhone ? `Add ${teen ? 'a friend' : 'someone'} on the court, or pick a time first.` : teen || close < 2 ? how : `${close} players near you are around your level.\n${how}`;
   return (
     <View style={{ paddingBottom: isPhone ? newBarFoot(insets.bottom || 12) : plainFoot(space.footer - spacing.md) }}>
       <View style={styles.words}>

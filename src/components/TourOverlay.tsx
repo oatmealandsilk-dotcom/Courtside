@@ -1101,7 +1101,9 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const frame = { borderWidth: reach, borderColor: `rgba(0, 0, 0, ${dimAlpha})` };
   // A soft light just outside each lit window, so it stands out from the lighter dim; on a dark page a faint light rim as well.
   const glow = [{ boxShadow: `0px 0px 14px 2px rgba(255, 255, 255, ${glowAlpha})` }, dark ? styles.holeRim : null];
-  const edge = colors.surface;
+  // On a dark page, a lighter card with an edge: the page under it is dimmed as dark as the card would be.
+  const face = pageIsDark() ? colors.surfaceAlt : colors.surface;
+  const edge = pageIsDark() ? colors.borderStrong : colors.surface;
   const pointerSides = place.side === 'down' ? styles.pointerDown : place.side === 'up' ? styles.pointerUp : styles.pointerLeft;
   // The swipe tip carries the fingertip that shows the swipe. (The first
   // tip's "Tap anywhere to continue" chip went on Oct 5: Next is the one way
@@ -1159,7 +1161,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
       <Animated.View style={[styles.cardWrap, { width: cardW, pointerEvents: waiting ? 'none' : 'auto' }, cardStyle]}>
         {/* A thumb's swipe means nothing to a mouse, so a computer never gets the swipe tip at all (steps.ts). */}
         {swipeShown && layout === 'phone' && up && !reduce ? <SwipeDemo cardW={cardW} fade={fade} hidden={hidden} /> : null}
-        <Animated.View style={[styles.card, { borderColor: edge }, boxStyle]}>
+        <Animated.View style={[styles.card, { backgroundColor: face, borderColor: edge }, boxStyle]}>
           <View ref={cardRef} style={[StyleSheet.absoluteFill, styles.focusRing]} {...webFocus}>
             <Animated.View style={[styles.words, fadeStyle]}>
               <Text
@@ -1204,7 +1206,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
           </View>
         </Animated.View>
         <Animated.View {...hidden} pointerEvents="none" style={[styles.pointerClip, pointerStyle]}>
-          <View style={[styles.pointer, pointerSides, { borderColor: edge }]} />
+          <View style={[styles.pointer, pointerSides, { backgroundColor: face, borderColor: edge }]} />
         </Animated.View>
       </Animated.View>
 
