@@ -1,18 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, Text, View, type TextInput } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { Keyboard, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
 import { useToday } from '@/components/tennis/month/useDays';
-import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
-import { CourtClock, GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { HitCourt, useCourtRoom } from '@/components/hits/HitCourt';
+import { Cells, CourtClock, GameTabs, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitNameField } from '@/components/hits/HitNameField';
 import type { DayItem } from '@/components/hits/DayStrip';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { StillComing } from '@/components/StillComing';
 import { EmptyState, Field } from '@/components/ui';
+import { Collapse } from '@/components/ui/Collapse';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HIT_FRIENDS, MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
@@ -51,7 +51,7 @@ const LEAD_MS = 10 * 60_000;
 const atMinutes = (day: Date, mins: number) => { const d = new Date(day); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d; };
 const keyOf = (p: HitRequest['place']) => (p.flexible ? 'flexible' : p.id ?? `${p.name}|${p.lat ?? ''}|${p.lng ?? ''}`);
 
-type LineName = 'when' | 'where' | 'game' | 'level' | 'note';
+type LineName = 'when' | 'where' | 'level' | 'note';
 
 /**
  * Change a hit you posted (Dec 28, owner: "Should be able to edit a hit"): Schedule a hit's own lines (HitForm1), filled
@@ -84,7 +84,7 @@ export default function EditHit() {
   const gone = !opened.current && (coming ? !!error : !currentUserId || !!live || !!asked);
   const out = gone && !currentUserId;
   useEffect(() => { if (out) goBack('/discuss'); }, [out]);
-  if (opened.current) return <EditSheet hit={opened.current} inIt={joinedCount(live ?? opened.current)} />;
+  if (opened.current) return <EditSheet hit={opened.current} live={live} inIt={joinedCount(live ?? opened.current)} />;
   if (!gone || out) return null;
   return <NothingToEdit coming={coming} notYours={!!live && !live.cancelled && live.authorId !== currentUserId}
     again={!coming && !live && asked === 'failed' ? () => refreshHits().catch(() => false).then((ok) => { if (ok) setAsked('done'); return ok; }) : undefined} />;
@@ -107,7 +107,7 @@ function NothingToEdit({ coming, notYours, again }: { coming: boolean; notYours:
   );
 }
 
-function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
+function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; inIt: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, detectedCoords, users, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
@@ -231,6 +231,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const [hitTitle, setHitTitle] = useState(hit.title ?? '');
   const [note, setNote] = useState(hit.note ?? '');
   const noteRef = useRef<TextInput>(null);
+  const nameRef = useRef<TextInput>(null);
 
   // ---- What changed, and saving it ----
   const changes: HitChanges = {
@@ -308,18 +309,19 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const [openLine, setOpenLine] = useState<LineName | null>(null);
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
   const keyboard = useFormKeyboard();
-  const court = useCourtTop();
-  // The sheet is as tall as its lines need, as Schedule a hit's is.
-  const [formH, setFormH] = useState(0);
-  const [footH, setFootH] = useState(0);
   const toggle = (l: LineName) => {
     haptics.untap();
     Keyboard.dismiss();
     setTyped('');
     const opening = openLine !== l;
     setOpenLine(opening ? l : null);
-    if (opening && l === 'note') setTimeout(() => noteRef.current?.focus(), 300);
+    if (opening && l === 'note') setTimeout(() => (hitTitle.trim() ? noteRef : nameRef).current?.focus(), 300);
   };
+  const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
+  // Under the button: one line always, up to three. The court has the room that is left.
+  const room = useCourtRoom(LINES + (error || past ? 34 : 0) + (opensNow ? 24 : 0) + (hit.repeats ? 44 : 0), !!openLine);
+  const inHit = (live ?? hit).joinedIds.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+  const levelWords = mineRange ? levelText(mineRange, scale).replace('–', ' to ') : '';
   const pickWhere = (p: HitRequest['place'] | null) => {
     if (!p) return;
     haptics.untap();
@@ -330,13 +332,12 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   };
 
   return (
-    <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
-      coverHeader header={<CourtTop title="Edit your hit" place={place} scroll={court.scroll} tall={court.tall} onClose={() => { if (guard.current()) close(); }} />}>
+    <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={1} slideOpen coverHeader
+      header={<HitCourt title="Edit your hit" place={place} me={currentUser} asked={inHit} spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); countSet.current = true; setSpots(n); }} room={room} onClose={() => { if (guard.current()) close(); }} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
-          <Animated.ScrollView ref={keyboard.scroller} onScroll={court.onScroll} scrollEventThrottle={16} style={styles.scroll} contentContainerStyle={[styles.form, { paddingTop: court.lead + spacing.xs }]} keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
-            <HitNameField value={hitTitle} onChange={setHitTitle} onFocus={() => setOpenLine(null)} />
+          <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={keyboard.letGo} onContentSizeChange={() => keyboard.contentChanged()}>
             <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big
               title={anytime ? `${dayWord}, anytime` : `${dayWord}, ${clockWords(atMinutes(shown, mins))}`}>
               <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
@@ -350,16 +351,23 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
               {typed.trim() ? null : <WhereList rows={whereRows} chosen={keyOf(place)} onPick={pickWhere} />}
             </Line>
             <View style={styles.rows}>
-              <PickRow label="Game" options={GAME_OPTIONS} value={format} onChange={pickFormat} state={lineState('game')} onToggle={() => toggle('game')} />
-              <PlayersRow spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); countSet.current = true; setSpots(n); }} />
-              {mineRange ? <PickRow label="Level" options={levelOptions(levelText(mineRange, scale).replace('–', ' to '))} value={level} onChange={setLevel} state={lineState('level')} onToggle={() => toggle('level')} /> : null}
-              <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} onToggle={() => toggle('note')}>
+              <GameTabs value={format} onChange={(f) => { fold(); pickFormat(f); }} />
+              {mineRange ? (
+                <>
+                  <Cells items={[{ key: 'level' as const, label: 'Level', value: level === 'mine' ? levelWords : 'Any level' }]} open={openLine === 'level' ? 'level' : null} onToggle={toggle} />
+                  <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS}>
+                    <Options label="Level" options={levelOptions(levelWords)} value={level} onChange={(v) => { haptics.untap(); setLevel(v); }} onDone={fold} />
+                  </Collapse>
+                </>
+              ) : null}
+              <WordsRow title={hitTitle} note={note} open={openLine === 'note'} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))}>
+                <HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />
                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
-              </Row>
+              </WordsRow>
             </View>
-          </Animated.ScrollView>
+          </ScrollView>
         </KeyboardScrollContext.Provider>
-        <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
+        <View style={styles.footer}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
           {opensNow ? <Fine>{`It starts within 3 hours, so it opens ${forFriends ? `now to ${HIT_FRIENDS}` : 'to everyone now'}.`}</Fine> : null}
@@ -371,11 +379,14 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   );
 }
 
+/** The lines at rest, the button and the line under it. */
+const LINES = 340;
+
 const styleDefinitions = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 },
-  form: { ...formBody, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
-  rows: { marginTop: spacing.md },
+  form: { ...formBody, paddingTop: 0, paddingBottom: spacing.sm, gap: 0 },
+  rows: { marginTop: spacing.xs },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
 });
