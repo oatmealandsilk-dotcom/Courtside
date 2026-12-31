@@ -2349,6 +2349,17 @@ const STEPS = [
     expect: [{ label: 'Account center' }, { label: 'Privacy center' }],
   },
   {
+    // Settings' own search box: what you typed takes the rows' place, and clearing it brings them back.
+    name: 'settings-search',
+    title: 'Settings: search for "blocked"',
+    async run(page) {
+      await page.tap({ label: 'Search settings' });
+      await page.type('blocked');
+    },
+    expect: [{ label: 'Blocked players. Settings, Privacy center' }],
+    after: async (page) => { await page.tap({ label: 'Clear search' }); await page.waitFor({ label: 'Account center' }); },
+  },
+  {
     // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): an are-you-sure question (#2) is a sheet
     // from the foot of a phone's screen, the full width, not a card in the middle. Cancel leaves Settings as it was.
     name: 'no-boxes-confirm',
@@ -2715,6 +2726,24 @@ const STEPS = [
       await page.type('serve');
     },
     expect: [{ label: /@\w*serve/ }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
+  },
+  {
+    // Dec 31, owner: a first-time player "should be able to find everything": a page of the app's own, asked for in plain
+    // words, is found by Search (features/search/appPages), and the row opens it.
+    name: 'search-app-page',
+    title: 'Search: "how do I change my username" finds the page',
+    async run(page) {
+      await page.tap({ label: 'Search players' });
+      await page.tap({ label: 'Search CourtSide' });
+      await page.type('how do I change my username');
+      await page.tap({ label: 'Change username. Profile, Edit profile' });
+      await page.waitFor({ text: 'Username' });
+      await page.tap({ label: 'Go back' });
+      await page.tap({ label: 'Clear search' });
+      await page.type('dark mode');
+    },
+    expect: [{ label: 'Theme. Profile, menu' }],
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
   },
   {
