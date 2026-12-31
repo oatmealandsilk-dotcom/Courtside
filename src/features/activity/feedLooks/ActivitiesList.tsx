@@ -1,4 +1,5 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { GroupWeekCard } from '@/features/groupWeek/GroupWeekCard';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type ViewToken } from 'react-native';
 import { HoldFace } from '@/components/HoldFace';
 import { PickBox } from '@/components/PickEase';
@@ -3420,7 +3421,7 @@ export function ActivitiesList({ posts, rollup = false, showStart, nearCount, ne
         data={rows}
         keyExtractor={(r) => r.key}
         renderItem={renderItem}
-        ListHeaderComponent={<View style={{ height: top }} />}
+        ListHeaderComponent={<><View style={{ height: top }} /><GroupWeekCard shown={!paused} /></>}
         ListFooterComponent={footer}
         onEndReached={onEnd}
         onViewableItemsChanged={onViewable}

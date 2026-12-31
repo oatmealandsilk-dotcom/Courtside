@@ -491,7 +491,7 @@ export function whereRow(row: Row, f: Facts, now: number = Date.now()): Place {
     case 'weekly-recap': return { href: toRecap(id) };
     // ---------------------------------------- groups, coaching, CourtSide
     case 'group-invite': return { href: toGroup(id) };
-    case 'group-recap': return { href: '/practice-group' }; // the one you are in now, never an old one to switch back to
+    case 'group-recap': return { href: '/practice-group' }; // the one you are in now, never an old one to switch back to; '/group-week' once it is switched on (features/groupWeek/on)
     case 'coach-application': return { href: '/coach-apply' };
     case 'report': return { href: '/admin-reports' };
     case 'review-request': return { href: '/admin-removed' };

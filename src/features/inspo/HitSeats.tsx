@@ -22,6 +22,7 @@ import { dayMoment } from '@/features/hits/anytime';
 import { hitWhenHere } from '@/features/hits/courtClock';
 import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
 import { InvitePlayersPage } from '@/features/hits/InvitePlayers';
+import { sendHitInvites } from '@/features/hits/sendInvites';
 import { RepeatLine } from '@/features/hits/RepeatLine';
 import { confirmCallOff } from '@/features/hits/repeat';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -186,22 +187,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     if (!failed && same) closeList();
     return failed;
   };
-  const tryInvites = async (): Promise<string> => {
-    const to = picked;
-    const names = (ids: ID[]) => { const first = ids.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'A player'); return first.length === 1 ? first[0] : first.length === 2 ? `${first[0]} and ${first[1]}` : `${first.length} players`; };
-    try {
-      const took = await actions.inviteToHit(hit.id, to);
-      if (!took.length) return `${to.length === 1 ? names(to) : 'The people you picked'} can’t be invited to this hit.`;
-      // It lands in your chat with each of them too, as when you schedule one.
-      actions.shareToChats({ userIds: took }, { kind: 'hit-request', id: hit.id });
-      showToast({ title: `${names(took)} invited`, body: took.length < to.length ? `${took.length} of ${to.length} were invited.` : undefined, icon: 'paper-plane-outline' });
-      return '';
-    } catch (e) {
-      // They may have gone and only the answer been lost: the hit is asked for again, so the list says who is invited.
-      void actions.refreshHits().catch(() => false);
-      return e instanceof Error ? e.message : 'The invites didn’t go. Try again.';
-    }
-  };
+  const tryInvites = () => sendHitInvites(hit.id, picked, users, actions);
 
   const seats: User[] = [...(author ? [author] : []), ...joined];
   // Every seat not taken: the free ones, then the ones saved for someone else (an invited player's own is theirs to take).
