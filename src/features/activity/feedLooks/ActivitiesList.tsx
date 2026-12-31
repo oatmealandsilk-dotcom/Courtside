@@ -23,6 +23,7 @@ import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PhotoArrows } from '@/components/PhotoCarousel';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
 import { Heart } from '@/components/Heart';
+import { HeldScroller, HoldsSwipe } from '@/components/HoldsSwipe';
 import { PushedDownTag } from '@/components/PushedDownTag';
 import { PostGap } from '@/features/posts/PostGap';
 import { postGapOn } from '@/features/posts/postGapLook';
@@ -58,6 +59,7 @@ import { warmOpenOutside } from '@/features/share/openOutside';
 import { photosOf, slidesOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
 import { openPlayer } from '@/features/navigation/openPlayer';
+import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { TaggedLine } from '@/components/TaggedLine';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { sessionPeople } from '@/features/activity/sessionTags';
@@ -352,7 +354,13 @@ const openCommentsWords = (words: string) => `${asSentence(words)} Open comments
  * gliding there (`glide`: the arrows over them on a computer, PhotoArrows).
  * `initial` is the photo they open on (step 2's preview, back from editing that photo).
  */
-function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: TurnRef; initial?: number;
+function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: TurnRef; initial?: number;
+  /**
+   * On a phone: what a tap on a photo does, the card's own (GalleryCard's tapPicture), taken by the photo itself. With
+   * the tap on the card round the photos instead, an iPhone holds the photos still once the card has the finger, so a
+   * swipe often turned nothing and opened the photo as a tap (Dec 28). A photo inside its scroller never holds it still.
+   */
+  onTap?: () => void;
   /** A mixed carousel's videos by page, '' for a photo (Dec 22): a video page is its still with a play mark until tapped. */
   videos?: string[];
   /** Its videos play by themselves (the list's chooser, in GalleryCard): no play mark, and a tap is the card's. */
@@ -371,6 +379,12 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
   // An arrow's glide under way: the photos it passes are not the one on show.
   const gliding = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); if (gliding.current) clearTimeout(gliding.current); }, []);
+  // On a phone, a finger on the photos is theirs: without this a swipe to the next photo turned the page to Discussions
+  // instead (Dec 28, Robert). HoldsSwipe keeps the sections' and the tabs' swipes off it; this, the page's back swipe
+  // (PageSwipeBack). Let go too if the photos leave the list under a finger, so that swipe is never left off.
+  const held = useRef(false);
+  const hold = useRef((on: boolean) => { if (held.current !== on) { held.current = on; lockPageSwipe(on); } }).current;
+  useEffect(() => () => hold(false), [hold]);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!box.w) return;
     const i = Math.max(0, Math.min(urls.length - 1, Math.round(e.nativeEvent.contentOffset.x / box.w)));
@@ -397,12 +411,15 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
   return (
     // In a browser the page's own sideways swipe leaves the photos alone, as it does PhotoCarousel's (SwipeSurface.web):
     // without this a flick moved the page a little and put the photo back where it was.
+    <HoldsSwipe>
     <View
-      {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object) : {})}
+      {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object)
+        : { onTouchStart: () => hold(true), onTouchEnd: () => hold(false), onTouchCancel: () => hold(false) })}
       style={StyleSheet.absoluteFill}
       onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       {box.w ? (
+        <HeldScroller>
         <FlatList
           ref={listRef}
           horizontal
@@ -424,6 +441,11 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
                 </>
               )}
             </Pressable>
+          ) : onTap ? (
+            // (The card round it is what a screen reader hears and presses, as before.)
+            <Pressable accessible={false} onPress={onTap} style={{ width: box.w, height: box.h }}>
+              <ExpoImage source={{ uri: item }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />
+            </Pressable>
           ) : <ExpoImage source={{ uri: item }} contentFit="cover" style={{ width: box.w, height: box.h }} accessibilityLabel={`${label}, photo ${index + 1} of ${urls.length}`} />}
           getItemLayout={(_, index) => ({ length: box.w, offset: box.w * index, index })}
           initialScrollIndex={opensOn || undefined}
@@ -433,8 +455,10 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
           nestedScrollEnabled
           style={StyleSheet.absoluteFill}
         />
+        </HeldScroller>
       ) : null}
     </View>
+    </HoldsSwipe>
   );
 }
 
@@ -468,7 +492,7 @@ function Dots({ n, at, inline = false }: { n: number; at: number; inline?: boole
 }
 
 /** The picture, a clip's first frame (startPicture), or (demo, or none yet) the tinted court card; several photos swipe sideways. */
-function Media({ post, stand, onPage, turnRef, auto, bare = false, plays = false, onAspect }: { post: Post; stand?: string; /** A carousel's videos playing by themselves. */ auto?: AutoSlides; onPage?: (i: number) => void; turnRef?: TurnRef; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
+function Media({ post, stand, onPage, onTap, turnRef, auto, bare = false, plays = false, onAspect }: { post: Post; stand?: string; /** A carousel's videos playing by themselves. */ auto?: AutoSlides; onPage?: (i: number) => void; /** A tap on one of several photos, on a phone (Photos). */ onTap?: () => void; turnRef?: TurnRef; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
   /** A clip that plays by itself here (useClipsPlay): no play mark, nothing to press. */ plays?: boolean;
   /** A clip's cover in: its own width over height (the clip's shape), for where the reel's picture lines up with it as it moves in. */ onAspect?: (aspect: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -477,7 +501,7 @@ function Media({ post, stand, onPage, turnRef, auto, bare = false, plays = false
   const uri = clip ? startPicture(post) : (post.imageUrl ?? post.thumbnailUrl);
   const length = clipLength(post);
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
-  if (many && onPage) return <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={onPage} turnRef={turnRef} videos={slidesOf(post).some((p) => p.video) ? slidesOf(post).map((p) => p.video ?? '') : undefined} auto={auto} /></View>;
+  if (many && onPage) return <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={onPage} onTap={onTap} turnRef={turnRef} videos={slidesOf(post).some((p) => p.video) ? slidesOf(post).map((p) => p.video ?? '') : undefined} auto={auto} /></View>;
   // Not swiped (a grid, the New post page's preview): a mixed carousel whose cover is a video says so with its mark.
   const coverIsVideo = !clip && !!post.slideVideos?.[0];
   const label = post.mediaLabel ?? stand ?? 'Session';
@@ -1427,7 +1451,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
           style={StyleSheet.absoluteFill}
         >
           {/* (The New post page's preview is never swiped: there the cover stays one still picture, so it does not blink as photos are added.) */}
-          <Media post={post} stand={stand} onPage={photos && !onPictureLayout ? setPage : undefined} turnRef={photos ? turnRef : undefined} auto={auto} />
+          <Media post={post} stand={stand} onPage={photos && !onPictureLayout ? setPage : undefined} onTap={WEB ? undefined : tapPicture} turnRef={photos ? turnRef : undefined} auto={auto} />
           <Bloom token={bloom} />
         </Pressable>
       )}
