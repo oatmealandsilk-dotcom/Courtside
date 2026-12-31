@@ -122,27 +122,23 @@ export default function UsernameStep() {
         />
       )}
     >
-      <View style={styles.box}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.at} accessibilityElementsHidden importantForAccessibility="no" aria-hidden>@</Text>
-        <View style={styles.input}>
-          <AskInput
-            accessibilityLabel="Username"
-            placeholder="username"
-            value={handle}
-            onChangeText={(t) => setTyped(clean(t))}
-            editable={!busy}
-            wrong={!!bad}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            autoComplete="off"
-            maxLength={25}
-            returnKeyType="done"
-            onSubmitEditing={() => void go()}
-            right={status === 'checking' ? <ActivityIndicator size="small" color={colors.textFaint} /> : changed && status === 'ok' && !error ? <Ionicons name="checkmark-circle" size={22} color={colors.success} /> : null}
-          />
-        </View>
-      </View>
+      <AskInput
+        accessibilityLabel="Username"
+        left={<Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.at} accessibilityElementsHidden importantForAccessibility="no" aria-hidden>@</Text>}
+        placeholder="username"
+        value={handle}
+        onChangeText={(t) => setTyped(clean(t))}
+        editable={!busy}
+        wrong={!!bad}
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        autoComplete="off"
+        maxLength={25}
+        returnKeyType="done"
+        onSubmitEditing={() => void go()}
+        right={status === 'checking' ? <ActivityIndicator size="small" color={colors.textFaint} /> : changed && status === 'ok' && !error ? <Ionicons name="checkmark-circle" size={22} color={colors.success} /> : null}
+      />
       <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={[styles.note, !!bad && styles.bad]}>{note}</Text>
     </AskPage>
   );
@@ -150,9 +146,7 @@ export default function UsernameStep() {
 
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  box: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   at: { ...font('400'), fontSize: 24, letterSpacing: -0.4, color: colors.textMuted },
-  input: { flex: 1, minWidth: 0 },
   note: { ...typography.small, lineHeight: 20, color: colors.textMuted, marginTop: spacing.md },
   bad: { color: colors.danger },
 });
