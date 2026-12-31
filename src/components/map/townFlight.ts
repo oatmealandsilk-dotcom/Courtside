@@ -100,11 +100,15 @@ function build(){
   map.addLayer({id:'cs-court-room',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-none','icon-size':['get','size'],'icon-allow-overlap':true,'icon-padding':0}},map.getLayer('label_city')?'label_city':undefined);
   map.addLayer({id:'cs-court-name',type:'symbol',source:'cs-courts',filter:['has','label'],layout:{'text-field':['format',['get','label'],{},['get','sub'],{'font-scale':0.86,'text-color':o.colors.quiet}],'text-font':font,'text-size':12.5,'text-max-width':10,'text-line-height':1.25,'text-variable-anchor':['top','bottom'],'text-radial-offset':['get','off'],'text-justify':'auto','text-padding':2,'symbol-sort-key':['get','rank']},
     paint:{'text-color':o.colors.ink,'text-halo-color':o.colors.edge,'text-halo-width':1.6,'text-opacity':0,'text-opacity-transition':{duration:o.still?0:420,delay:0}}},'cs-court-room');
+  // One of each drawn, unseen, while the map is still coming up: a phone readies its drawing of a new kind of thing the first
+  // time it is asked to, which held the camera still in the middle of the ride.
+  if(!landed&&!at&&!o.still){var c=o.wide.center;map.getSource('cs-courts').setData(shapes([c],function(){return{rank:0,size:1,dim:1,off:1}}));map.getSource('cs-aim').setData(shapes([c],function(){return{}}));
+    map.setPaintProperty('cs-aim','circle-opacity',.01);map.setPaintProperty('cs-aim-glow','circle-opacity',.01)}
 }
 // Every name on the map but the courts' own, off for the flight and back after it.
-function quiet(yes){if(o.still)return;try{if(!words){words=[];map.getStyle().layers.forEach(function(l){if(l.type!=='symbol'||l.id.indexOf('cs-')===0)return;
+function quiet(yes,ms){if(o.still)return;try{if(!words){words=[];map.getStyle().layers.forEach(function(l){if(l.type!=='symbol'||l.id.indexOf('cs-')===0)return;
   ['text-opacity','icon-opacity'].forEach(function(p){var v=map.getPaintProperty(l.id,p);words.push([l.id,p,v==null?1:v])})})}
-  words.forEach(function(w){map.setPaintProperty(w[0],w[1]+'-transition',{duration:yes?240:620,delay:0});map.setPaintProperty(w[0],w[1],yes?0:w[2])})}catch(e){}}
+  words.forEach(function(w){map.setPaintProperty(w[0],w[1]+'-transition',{duration:ms!=null?ms:yes?240:620,delay:0});map.setPaintProperty(w[0],w[1],yes?0:w[2])})}catch(e){}}
 function aim(on){if(o.still)return;try{if(on)map.getSource('cs-aim').setData(shapes([at],function(){return{}}));
   [['cs-aim','circle-opacity',1],['cs-aim','circle-stroke-opacity',1],['cs-aim-glow','circle-opacity',dark?0.4:0.16]].forEach(function(l){map.setPaintProperty(l[0],l[1]+'-transition',{duration:on?260:520,delay:0});map.setPaintProperty(l[0],l[1],on?l[2]:0)})}catch(e){}}
 function names(yes){try{map.setPaintProperty('cs-court-name','text-opacity',yes?1:0)}catch(e){}}
@@ -129,28 +133,40 @@ function show(){
 function closer(i){if(!up||!landed||!at||!shown.length){want=i;return}want=-1;if(i===on)return;var c=i<0?null:list[i];on=c?i:-1;if(run){var old=run;run=null;old.stop()}draw();
   var to=c?{center:[c.lng,c.lat],zoom:o.zoom+1.6}:{center:[at.lng,at.lat],zoom:o.zoom};to.padding=room();if(o.still)map.jumpTo(to);else{to.duration=900;to.essential=true;to.easing=function(t){return 1-Math.pow(1-t,3)};map.easeTo(to)}}
 function clear(){cancelAnimationFrame(raf['cs-courts']);names(false);list=[];shown=[];on=-1;try{map.getSource('cs-courts').setData(shapes([],null));map.removeFeatureState({source:'cs-courts'})}catch(e){}}
-// The ground on the way down, drawn before the ride: under a still of the map as it stands, the camera stops at each zoom over
-// the spot until its streets are in, and goes back. The map keeps what it has drawn, so the ride has it at once; asked for
-// only as the camera passed, half of it came too late and the middle of the way was bare. A second or so, 1.4 at most.
-var been=null,trip=null;
+// The ground on the way down, drawn before the ride: under a still of the map as it stands, the camera stops at the zooms over
+// the spot until their streets are in, and goes back. The map keeps what it has drawn, so the ride has it at once; asked for
+// only as the camera passed, half of it came too late and the ride ran over bare ground (seen on an iPhone, Dec 31).
+// Every other zoom from the bottom up first (the map stretches one over the next), three seconds at most; then those
+// between, while it is still quick.
+var been=null,trip=null,sent={};
 function by(a,b){return !!a&&!!b&&Math.abs(a.lat-b.lat)<0.15&&Math.abs(a.lng-b.lng)<0.18}
+// All of it asked for at once, in the map's own addresses: the stops then find it on the phone.
+function fetchWay(p){try{var st=map.getStyle();Object.keys(st.sources).forEach(function(id){var src=map.getSource(id);if(!src||src.type!=='vector'||!src.tiles||!src.tiles.length)return;
+  for(var z=o.zoom;z>Math.ceil(o.wide.zoom);z--){var n=Math.pow(2,z),q=flat(p,z),w=map.getContainer().clientWidth/2,h=map.getContainer().clientHeight/2,x,y;
+    for(x=Math.floor((q.x-w)/512);x<=Math.floor((q.x+w)/512);x++)for(y=Math.floor((q.y-h)/512);y<=Math.floor((q.y+h)/512);y++){if(y<0||y>=n)continue;
+      var u=src.tiles[0].replace('{z}',z).replace('{x}',(x+n)%n).replace('{y}',y);if(sent[u])continue;sent[u]=1;fetch(u,{mode:'cors',credentials:'omit'}).catch(function(){})}}})}catch(e){}}
 function ahead(p,then){
   if(o.still||by(been,p)){then();return}
   if(trip&&by(trip.p,p)){trip.then=then;return}
   if(trip)trip.stop();
-  var me=trip={p:p,then:then,stop:function(){if(trip===me)trip=null;clearTimeout(cap);back();lift(0)}},t0=0,z=Math.ceil(o.wide.zoom)+1,pic=null,was=null,cap=setTimeout(end,1400);
+  fetchWay(p);
+  var must=[],more=[],z;for(z=o.zoom;z>Math.ceil(o.wide.zoom);z--)((o.zoom-z)%2?more:must).push(z);
+  var me=trip={p:p,then:then,stop:function(){if(trip===me)trip=null;clearTimeout(cap);back();lift(0)}},began=0,t0=0,pic=null,was=null,cap=setTimeout(end,3000);
   function back(){if(was)try{map.jumpTo(was)}catch(e){}was=null}
   function lift(ms){var c=pic;pic=null;if(!c)return;c.style.transition='opacity '+ms+'ms';c.style.opacity=0;setTimeout(function(){c.remove()},ms+30)}
-  function end(){if(trip!==me)return;trip=null;clearTimeout(cap);been=p;back();
+  function end(){if(trip!==me)return;trip=null;clearTimeout(cap);been=p;
+    // About to set off: the names go under the still, or those of the ground just drawn flash up in a heap as it lifts.
+    var off=!!at&&by(at,p);if(off)quiet(true,0);back();
     // The still goes once the map stands where it stood again.
-    map.once('render',function(){if(dead)return;lift(160);me.then()});map.triggerRepaint()}
-  function stop(){if(trip!==me||dead)return;map.jumpTo({center:[p.lng,p.lat],zoom:Math.min(z,o.zoom)});t0=0;requestAnimationFrame(wait)}
+    map.once('render',function(){if(dead)return;if(off)lift(220);else setTimeout(function(){lift(160)},380);me.then()});map.triggerRepaint()}
+  function stop(t){if(trip!==me||dead)return;if(!began)began=t;var to=must.length?must.shift():t-began<1100?more.shift():null;if(!to){end();return}
+    map.jumpTo({center:[p.lng,p.lat],zoom:to});t0=0;requestAnimationFrame(wait)}
   function wait(t){if(trip!==me||dead)return;if(!t0){t0=t;requestAnimationFrame(wait);return}
     var there=false;try{there=map.areTilesLoaded()}catch(e){}
-    if(there||t-t0>420){if(z>=o.zoom){end();return}z++;stop();return}requestAnimationFrame(wait)}
+    if(there||t-t0>1200){stop(t);return}requestAnimationFrame(wait)}
   map.once('render',function(){if(trip!==me||dead)return;
     try{var g=map.getCanvas();pic=document.createElement('canvas');pic.width=g.width;pic.height=g.height;pic.getContext('2d').drawImage(g,0,0);pic.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';map.getContainer().appendChild(pic)}catch(e){pic=null}
-    var c=map.getCenter();was={center:[c.lng,c.lat],zoom:map.getZoom(),pitch:0,bearing:0};stop()});
+    var c=map.getCenter();was={center:[c.lng,c.lat],zoom:map.getZoom(),pitch:0,bearing:0};requestAnimationFrame(stop)});
   map.triggerRepaint();
 }
 function fly(){
@@ -162,7 +178,7 @@ function fly(){
   var from=map.getCenter(),near=map.getZoom()>8&&Math.abs(from.lat-at.lat)<0.7&&Math.abs(from.lng-at.lng)<0.9,ms=near?1500:3400,me={};
   if(o.still)map.setPadding(room());
   // Slow away, even through the middle, and a long soft landing.
-  run=me;var h=swoop(map,{lat:at.lat,lng:at.lng,zoom:o.zoom,still:o.still,up:true,now:true,wait:0,id:1,ms:ms,ease:[0.42,0,0.16,1],pitch:0,peak:0.4,turn:0,turnPeak:0.5,pull:0,pullEnd:0,room:room()},function(){});
+  run=me;var h=swoop(map,{lat:at.lat,lng:at.lng,zoom:o.zoom,still:o.still,up:true,now:true,wait:0,id:1,ms:ms,ease:[0.42,0,0.16,1],pitch:0,peak:0.4,turn:0,turnPeak:0.5,pull:0,pullEnd:0,fed:true,room:room()},function(){});
   if(run===me)run=h;
   // The last of the landing is a drift: the courts come up in it, not after it.
   setTimeout(function(){if(run===h&&!dead){landed=true;been=at;aim(false);quiet(false);show()}},o.still?0:ms*0.74);
@@ -171,8 +187,11 @@ function room(){return{top:o.pad.top,bottom:o.pad.bottom,left:0,right:0}}
 function same(a,b){return a===b||(!!a&&!!b&&a.lat===b.lat&&a.lng===b.lng)}
 map.setPadding(room());
 map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom});
-function ready(){if(told||dead)return;told=true;tell('ready');show()}
-map.on('style.load',function(){if(up)return;look(o.look);try{build()}catch(e){}up=true;map.once('idle',ready);setTimeout(ready,2500);if(!landed&&at)fly()});
+function ready(){if(told||dead)return;told=true;
+  // The first drawing's stand-ins (build) go before anyone sees the map.
+  if(!at||landed){aim(false);if(!list.length)clear()}
+  tell('ready');show()}
+map.on('style.load',function(){if(up)return;look(o.look);try{build()}catch(e){}up=true;map.once('idle',ready);setTimeout(ready,4000);if(!landed&&at)fly()});
 return{
   go:function(to){if(same(to,at))return;at=to;list=[];want=-1;if(up){if(trip&&!(at&&by(trip.p,at)))trip.stop();if(!at)fly();else{var me=at;if(run){var old=run;run=null;old.stop()}landed=false;clear();ahead(at,function(){if(at===me)fly()})}}else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
   courts:function(l){list=l||[];if(told)show()},
