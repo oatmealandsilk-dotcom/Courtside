@@ -12,8 +12,12 @@ export interface TownFlightProps {
   at: Spot | null;
   courts: TownCourt[] | null;
   pad: TownPad;
-  /** Filled in with "which town is under this tap": answers with its place in `setup.towns`, or -1. */
-  picker: React.RefObject<((x: number, y: number, got: (town: number) => void) => void) | null>;
+  /** Where the next town is likely to be, before it has a name. */
+  near: Spot | null;
+  /** Which of `courts` is looked at closer, or -1. */
+  look: number;
+  /** Filled in with "which court is under this tap": answers with its place in `courts`, or -1. */
+  picker: React.RefObject<((x: number, y: number, got: (court: number) => void) => void) | null>;
   /** The map has drawn what is on screen. */
   onReady: () => void;
 }
@@ -22,11 +26,11 @@ export interface TownFlightProps {
 const TRIES = 3;
 
 /** The phone's: the same map engine in a web view, as every map on the phone (MapCanvas). See townFlight. */
-export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlightProps) {
+export function TownFlight({ setup, at, near, courts, look, pad, picker, onReady }: TownFlightProps) {
   const web = useRef<WebView>(null);
   const [up, setUp] = useState(false);
   const [turn, setTurn] = useState(0);
-  const asked = useRef<((town: number) => void) | null>(null);
+  const asked = useRef<((court: number) => void) | null>(null);
   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(again.current), []);
   // Out of tries, the last one is left as it is: its streets can still come, and it goes on listening.
@@ -38,7 +42,7 @@ export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlig
 <body><div id="m"></div><script>
 var post=function(o){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))},api=null;
 function start(){
-var map=new maplibregl.Map({container:'m',style:'${STYLE}',interactive:false,attributionControl:false,pixelRatio:Math.min(window.devicePixelRatio||1,2)});
+var map=new maplibregl.Map({container:'m',style:'${STYLE}',interactive:false,attributionControl:false,maxTileCacheSize:160,pixelRatio:Math.min(window.devicePixelRatio||1,2)});
 (${PAINT_WATCH_JS})(map,function(w){if(w==='fail')post({type:'fail'})});
 api=(${TOWN_FLIGHT_JS})(map,${json({ ...setup, at, pad })},function(w){post({type:w})});
 post({type:'made'});
@@ -49,6 +53,8 @@ ${ENGINE_JS}
   useEffect(() => { if (up) tell(`api.pad(${json(pad)})`); }, [up, pad]);
   useEffect(() => { if (up) tell(`api.go(${json(at)})`); }, [up, at]);
   useEffect(() => { if (up && courts) tell(`api.courts(${json(courts)})`); }, [up, courts, at]);
+  useEffect(() => { if (up && near) tell(`api.near(${json(near)})`); }, [up, near]);
+  useEffect(() => { if (up) tell(`api.look(${look})`); }, [up, look]);
   useEffect(() => {
     picker.current = up ? (x, y, got) => { asked.current = got; tell(`post({type:'pick',i:api.pick(${x},${y})})`); } : null;
     return () => { picker.current = null; };
