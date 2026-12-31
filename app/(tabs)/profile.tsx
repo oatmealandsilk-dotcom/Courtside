@@ -28,6 +28,8 @@ import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { Tappable } from '@/components/Tappable';
 import { reportSection, requestSection, subscribeSectionRequest, swipeDestination } from '@/features/navigation/swipeOrder';
 import { LevelPill } from '@/components/LevelPill';
+import { isOfficial } from '@/features/players/official';
+import { markSaid, ratingHidden, ratingMark } from '@/features/players/ratingProof';
 import { levelBadge } from '@/lib/badges';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
@@ -289,11 +291,13 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  }
  const profile = user.profile;
  const share = () => router.push(`/share?kind=profile&id=${user.id}`);
- // Your level; while its link is asked for ("Needs link"), the tag itself opens the page for it.
+ // Your level; while its link is asked for ("Needs link"), the tag itself opens the page for it. Any other
+ // time it opens Edit profile, where the level is changed: it is what a new player taps first (Dec 31, findability sweep).
  const levelPill = <LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/>;
  const levelTag = profile.ratingClaim && profile.ratingClaim.status !== 'pending'
    ? <Pressable accessibilityRole="link" accessibilityLabel={`${levelBadge(profile).label}, needs your link. Add your rating link`} hitSlop={PILL_SLOP} onPress={() => router.push('/rating-proof')} style={({ pressed }) => [styles.levelTap, pressed && styles.pillPressed]}>{levelPill}</Pressable>
-   : levelPill;
+   : isOfficial(user.id) || ratingHidden(profile) ? levelPill
+   : <Pressable accessibilityRole="link" accessibilityLabel={`${levelBadge(profile).label}${ratingMark(profile) ? `, ${markSaid(ratingMark(profile))}` : ''}. Change your rating`} hitSlop={PILL_SLOP} onPress={() => router.push('/edit-profile')} style={({ pressed }) => [styles.levelTap, pressed && styles.pillPressed]}>{levelPill}</Pressable>;
  // One ask at a time: a rating that was turned down first (it is news), then the first week's step, the first move, the
  // rating's link, what setup left (it has no Skip, so it never holds up the others), and last "Connect your watch" (Oct 24; Not now brings it back in two days, Oct 28).
  // The first week's steps can't be skipped, only put behind the others once tried; put away before Dec 31, they stay away. While a note is still being read, nothing.
