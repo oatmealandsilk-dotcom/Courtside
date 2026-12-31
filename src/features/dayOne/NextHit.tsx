@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import Animated, { Easing, FadeInDown, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -117,6 +118,12 @@ export function NextHitScene({ stage, hit, covered, linked, onPlus, onNear, onNo
   const y = useSharedValue(most);
   useEffect(() => { if (up) y.value = withTiming(most - up, { duration: 620, easing: Easing.bezier(0.22, 1, 0.36, 1) }); }, [up, most, y]);
   const panel = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
+  // The last words can stand taller than the first: the court rises with them, or they'd cover your own face.
+  const over = stage === 'planned' && base ? Math.min(64, Math.max(0, up - base)) : 0;
+  const rise = useSharedValue(0);
+  useEffect(() => { rise.value = withTiming(-over, { duration: 620, easing: Easing.bezier(0.22, 1, 0.36, 1) }); }, [over, rise]);
+  const court = useAnimatedStyle(() => ({ transform: [{ translateY: rise.value }] }));
+  const focused = useIsFocused();
 
   const joined = hit?.joinedIds.flatMap((id) => users.find((u) => u.id === id) ?? []) ?? [];
   const asked = (hit?.invitedIds ?? []).filter((id) => !hit?.joinedIds.includes(id)).flatMap((id) => users.find((u) => u.id === id) ?? []);
@@ -130,12 +137,13 @@ export function NextHitScene({ stage, hit, covered, linked, onPlus, onNear, onNo
   if (!currentUser) return <View style={styles.root} />;
   return (
     <View style={styles.root}>
+      {focused ? <StatusBar style="light" animated /> : null}
       <View style={[styles.stage, { width: wide }]}>
         {base ? (
-          <CourtScene
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, court]}><CourtScene
             surface={surfaceOf(currentUser.profile) ?? 'hard'} width={wide} top={insets.top + 72} foot={foot}
             me={currentUser} near={near} across={across} isIn={joined.length > 0} paused={covered} onOpen={() => setOpen(true)}
-          />
+          /></Animated.View>
         ) : null}
         <Animated.View style={[styles.panel, { height: most }, panel]}>
           <View style={styles.glow}><AskGlow strength={1.5} /></View>
