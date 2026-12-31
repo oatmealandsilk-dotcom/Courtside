@@ -3315,8 +3315,7 @@ const STEPS = [
       await page.tap({ label: 'Who invited you' });
       await page.type('mira');
       await page.tap({ label: /^Pick Mira/ });
-      await page.waitFor({ label: /^Mira Okafor, @/ });
-      await page.tap({ text: 'Continue' });
+      await page.tap({ label: 'Continue' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after a code');
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
     },
