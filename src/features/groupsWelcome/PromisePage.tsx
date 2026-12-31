@@ -31,8 +31,10 @@ const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satu
 /** "Tuesday and Saturday", "Every day", "4 days a week". */
 const daysSaid = (days: number[]) => (days.length === DAYS_MAX ? 'Every day' : days.length > 3 ? `${days.length} days a week` : days.length === 1 ? DAY_NAMES[days[0] - 1] : `${days.slice(0, -1).map((d) => DAY_NAMES[d - 1]).join(', ')} and ${DAY_NAMES[days[days.length - 1] - 1]}`);
 
+const listed = (who: string[]) => (!who.length ? '' : who.length > 3 ? `${who[0]}, ${who[1]} and ${who.length - 2} more` : who.length === 1 ? who[0] : `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}`);
+
 /** The promise, held: the ring closes round your own face, and a soft warm light spreads from it as it does. */
-export function PromisePage({ count, picked, week, group, crew, waiting, onPromise, onBack, onDone }: {
+export function PromisePage({ count, picked, week, group, crew, seenBy, waiting, onPromise, onBack, onDone }: {
   count: SetupCount | null;
   /** The days, 1 to 7. */
   picked: number[];
@@ -40,6 +42,8 @@ export function PromisePage({ count, picked, week, group, crew, waiting, onPromi
   group: FeedGroup;
   /** First names of who it is for. */
   crew: string[];
+  /** Who can see the days, by first name; 'friends' for anyone not known to be an adult, whose days only mutual follows see. */
+  seenBy: string[] | 'friends';
   /** Nobody else is in the group yet. */
   waiting: boolean;
   /** Saves it: which week it starts in. Throws a sentence. */
@@ -79,7 +83,8 @@ export function PromisePage({ count, picked, week, group, crew, waiting, onPromi
   const face = useAnimatedStyle(() => ({ transform: [{ scale: press.value + 0.06 * spread.value }] }));
   const glow = `promise-${theme.replace(/[^a-zA-Z0-9]/g, '')}`;
 
-  const names = !crew.length ? '' : crew.length > 3 ? `${crew[0]}, ${crew[1]} and ${crew.length - 2} more` : crew.length === 1 ? crew[0] : `${crew.slice(0, -1).join(', ')} and ${crew[crew.length - 1]}`;
+  const names = listed(crew);
+  const seen = seenBy === 'friends' ? 'Friends in your group' : listed(seenBy);
   const label = `Hold to promise ${daysWords(days)}`;
   return (
     <View style={styles.root}>
@@ -90,7 +95,7 @@ export function PromisePage({ count, picked, week, group, crew, waiting, onPromi
       </Animated.View>
       <View style={styles.words} accessibilityLiveRegion="polite">
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{made ? 'Promised' : daysSaid(picked)}</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{made ? (waiting || !names ? 'Your group sees it when they join.' : `${names} can see it.`) : names ? `Hold to promise ${names}.` : 'Hold to promise your group.'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{made ? (waiting || !seen ? (seenBy === 'friends' ? 'Friends in your group see it when they join.' : 'Your group sees it when they join.') : `${seen} can see it.`) : names ? `Hold to promise ${names}.` : 'Hold to promise your group.'}</Text>
       </View>
       <View style={styles.middle}>
         <Animated.View pointerEvents="none" style={[styles.light, { width: light, height: light, marginLeft: -light / 2, marginTop: -light / 2 }, warm]}>

@@ -32,7 +32,6 @@ export interface GroupWeekData {
   minutes: number | null;
   /** Minutes more than the week before; null when it isn't more. */
   more: number | null;
-  people: number;
   /** Weeks in a row up to and with this one, everyone having played their days; 0 when someone didn't, or it isn't closed yet. */
   streak: number;
 }
@@ -65,12 +64,13 @@ function pick(memories: Post[], from: Date, to: Date): WeekPhoto[] {
 
 export function groupWeek(group: FeedGroup, practice: PracticeGroup, memories: Post[], hours: GroupHours | null | 'off' | undefined, now = new Date()): GroupWeekData {
   const { from, to, key } = lastWeek(now);
-  const number = hours && hours !== 'off' && hours.groupId === group.id && hours.shown && hours.weeks.length > 1 ? hours : null;
-  const at = number ? number.weeks.length - 2 : -1;
-  const minutes = number?.weeks[at] || null;
-  const past = number ? (at > 0 ? number.weeks[at - 1] : number.before ? number.before[number.before.length - 1] : 0) : 0;
+  const number = hours && hours !== 'off' && hours.groupId === group.id && hours.shown && hours.weeks.length ? hours : null;
+  // Both stretches in a row, so a new one of eight weeks still has last week before it.
+  const all = number ? [...(number.before ?? []), ...number.weeks] : [];
+  const minutes = all[all.length - 2] || null;
+  const past = all[all.length - 3] ?? 0;
   const streak = practice.lastWeekOpen ? 0 : practice.streak - (practice.thisWeekMade ? 1 : 0);
-  return { week: key, photos: pick(memories, from, to), minutes, more: minutes && past && minutes > past ? minutes - past : null, people: number ? number.people : 0, streak: Math.max(0, streak) };
+  return { week: key, photos: pick(memories, from, to), minutes, more: minutes && past && minutes > past ? minutes - past : null, streak: Math.max(0, streak) };
 }
 
 /** Whether there is a week to look back on. */

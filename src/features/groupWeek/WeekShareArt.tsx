@@ -4,7 +4,6 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import { BrandMark } from '@/components/BrandMark';
 import type { FeedGroup } from '@/data/types';
 import { AskGlow } from '@/features/onboarding/ask/AskGlow';
-import { hoursWords } from '@/features/practiceGroup/hours';
 import { weekRange } from '@/features/recap/recap';
 import { colors, font, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -14,7 +13,8 @@ const BASE = 360;
 
 /**
  * The group's week as a story picture (9:16), photographed out of sight (storyImage.ts). It leaves the app, so it carries
- * only your own photos, the group's name and its numbers: nobody else's name, face or photo, no court and no time.
+ * only your own photos, the group's name and its streak: nobody else's name, face or photo, no court and no time. Never the
+ * group's hours: people added theirs for the group to see.
  */
 export function WeekShareArt({ week, group, photos, width }: { week: GroupWeekData; group: FeedGroup; photos: WeekPhoto[]; width: number }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -27,10 +27,9 @@ export function WeekShareArt({ week, group, photos, width }: { week: GroupWeekDa
         <AskGlow strength={1.5} />
         <View style={styles.inner}>
           <Text style={styles.name}>{group.name}</Text>
-          <Text style={styles.quiet}>{weekRange(week.week)}</Text>
+          <Text style={styles.quiet}>Our week, {weekRange(week.week)}</Text>
           {photos.length ? <View style={{ height: photos.length > 1 ? 330 : 360, marginTop: 18 }}>{photos.map((p, i) => <Image key={p.key} source={{ uri: p.uri }} resizeMode="cover" style={{ position: 'absolute', left: boxes[i].x, top: boxes[i].y, width: boxes[i].w, height: boxes[i].h, borderRadius: 12 }} />)}</View> : <View style={styles.space} />}
           <View style={styles.numbers}>
-            {week.minutes ? <View><Text style={styles.number}>{hoursWords(week.minutes)}</Text><Text style={styles.quiet}>on court together</Text></View> : null}
             {week.streak ? <View><Text style={styles.number}>{week.streak}</Text><Text style={styles.quiet}>{week.streak === 1 ? 'week, everyone played' : 'weeks in a row'}</Text></View> : null}
           </View>
         </View>

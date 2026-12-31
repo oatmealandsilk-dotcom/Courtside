@@ -12,7 +12,7 @@
 --
 -- The app calls practice_plans(group, monday) and set_practice_plan(group, monday, days); practice_plans(null, monday)
 -- says whether you have ever picked your days, and the app reads its being here at all as "this step has run".
--- Needs 268 and 109 (known_adult). Only adds things; older app versions never ask for them.
+-- Needs 268, 109 (known_adult) and 285 (own_day: what day it is for someone), so it runs after 285. Only adds things; older app versions never ask for them.
 -- Safe to run more than once. Undo: supabase/rollback/306_undo.sql.
 begin;
 set local lock_timeout = '5s';
@@ -20,7 +20,8 @@ set local lock_timeout = '5s';
 do $$
 begin
   if to_regclass('public.practice_group_days') is null or to_regprocedure('public.set_practice_days(uuid, date, int)') is null
-     or to_regprocedure('public.known_adult(uuid)') is null or to_regprocedure('public.blocked_with(uuid)') is null then
+     or to_regprocedure('public.known_adult(uuid)') is null or to_regprocedure('public.blocked_with(uuid)') is null
+     or to_regprocedure('private.own_day(uuid, date)') is null then
     raise exception 'Migration 306 stopped before changing anything: something it needs is missing.';
   end if;
 end $$;
@@ -48,11 +49,13 @@ begin
   end if;
   if not exists (select 1 from public.feed_group_members where group_id = g and user_id = me) then raise exception 'not_member'; end if;
   return jsonb_build_object('planned', exists (select 1 from public.practice_group_days where user_id = me and plan is not null),
-    'rows', coalesce((select jsonb_agg(jsonb_build_object('id', x.user_id, 'now', x.this_week, 'next', x.next_week) order by x.user_id = me desc, x.created_at)
+    'rows', coalesce((select jsonb_agg(jsonb_build_object('id', x.user_id, 'now', x.this_week, 'next', x.next_week, 'last', x.last_week) order by x.user_id = me desc, x.created_at)
       from (
         select pm.user_id, pm.created_at,
           case when s.ok and pm.counts_from <= monday then public.practice_plan_for(pm.user_id, g, monday) end as this_week,
-          case when s.ok then public.practice_plan_for(pm.user_id, g, monday + 7) end as next_week
+          case when s.ok then public.practice_plan_for(pm.user_id, g, monday + 7) end as next_week,
+          -- Whether last week counted for them, so the look back at it never shows someone who came in after.
+          pm.counts_from < monday as last_week
         from public.practice_group_members pm
         join public.feed_group_members fm on fm.group_id = g and fm.user_id = pm.user_id
         cross join lateral (select pm.user_id = me or public.known_adult(pm.user_id) or (
@@ -69,7 +72,8 @@ create or replace function public.set_practice_plan(g uuid, monday date, days in
 returns text language plpgsql security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
-  fresh boolean := (now() at time zone 'utc')::date <= monday + 1;
+  -- Monday is their own (285). Someone whose time zone is not known goes by UTC's: never a week that may be under way.
+  fresh boolean := private.own_day(auth.uid(), (now() at time zone 'utc')::date) <= monday;
   picked smallint[];
   n int;
   said text;

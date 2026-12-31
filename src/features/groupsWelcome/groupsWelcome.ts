@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
@@ -63,6 +63,8 @@ export function useGroupsWelcome(able: boolean, pathname: string): boolean {
 
   const joined = Date.parse(currentUser?.joinedAt ?? '');
   const old = FORCED || (Number.isFinite(joined) && Date.now() - joined > NEW_ACCOUNT_MS);
+  const where = useRef(pathname);
+  where.current = pathname;
   const on = able && old && !!me && (FORCED || (GROUPS_WELCOME_ON && isSupabaseConfigured && remoteLoaded));
   useEffect(() => {
     if (!on || !me || settled.has(me)) return undefined;
@@ -76,7 +78,8 @@ export function useGroupsWelcome(able: boolean, pathname: string): boolean {
       const planned = await actions.everPlanned();
       // Done on another phone or browser: remembered here too.
       if (planned === true) { welcomeDone(me); return; }
-      if (planned === false && live && Date.now() - from < OPENING_MS) setDue(me);
+      // Already reading something (a chat an alert opened): it waits for the next open too.
+      if (planned === false && live && Date.now() - from < OPENING_MS && isTabPage(where.current)) setDue(me);
       else settle(me);
     })();
     return () => { live = false; };

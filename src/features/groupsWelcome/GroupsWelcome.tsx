@@ -105,7 +105,9 @@ export default function GroupsWelcome() {
   }
 
   // The week being picked: this one on a Monday, else the next, as a promise made now would start (startsIn).
-  const week = startsIn() === 'now' ? 'now' : 'next';
+  // (Null, a Tuesday that may still be Monday for the server: next week's days, with no word on when they start until it has said.)
+  const starts = startsIn();
+  const week = starts === 'now' ? 'now' : 'next';
   const rows = practicePlans && practicePlans !== 'off' && practicePlans.groupId === group.id ? practicePlans.rows : [];
   const mine = rows.find((r) => r.id === me);
   const days = picked ?? mine?.next ?? mine?.now ?? [];
@@ -125,7 +127,7 @@ export default function GroupsWelcome() {
         <View style={styles.daysPage}>
           <DayColumns week={week} days={days} who={others} tall={tall} onToggle={(d) => setPicked(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b))} />
           <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>
-            {shared ? `${list(shared.who)} ${shared.who.length > 1 ? 'are' : 'is'} playing ${DAY_NAMES[shared.d - 1]} too. ` : `From Monday ${inWords(monday, SHORT_DATE)}. `}{seen}
+            {shared ? `${list(shared.who)} ${shared.who.length > 1 ? 'are' : 'is'} playing ${DAY_NAMES[shared.d - 1]} too. ` : starts ? `From Monday ${inWords(monday, SHORT_DATE)}. ` : ''}{seen}
           </Text>
         </View>
       </AskPage>
@@ -133,7 +135,7 @@ export default function GroupsWelcome() {
   }
   if (step === 'promise') {
     return (
-      <PromisePage key={days.join()} count={count} picked={days} week={week} group={group} crew={crew.map(first)} waiting={!members.length}
+      <PromisePage key={days.join()} count={count} picked={days} week={week} group={group} crew={crew.map(first)} seenBy={currentUser.ageGroup === 'adult' ? members.map(first) : 'friends'} waiting={!members.length}
         onPromise={async () => { const got = await actions.setPracticePlan(group.id, days); setWhen(got); welcomeDone(me); return got; }}
         onBack={go('days')} onDone={() => { if (editing) goBack('/practice-group'); else setStep('home'); }} />
     );

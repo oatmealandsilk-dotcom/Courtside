@@ -75,7 +75,8 @@ function Nothing({ title, body, label, onPress }: { title: string; body: string;
 
 function Read({ practice, group }: { practice: PracticeGroup; group: FeedGroup }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUserId } = useApp();
+  const { currentUserId, actions } = useApp();
+  useEffect(() => { void actions.loadPracticePlans(group.id); }, [group.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = useGroupWeek({ practice, group });
   // What it opened with is what it plays: a like coming in halfway changes nothing on screen.
   const kept = useRef<GroupWeekData | undefined>(undefined);
@@ -93,10 +94,14 @@ type Part = { kind: 'photo'; beat: number } | { kind: 'week' } | { kind: 'kept' 
 function Playing({ week, shapes, group, practice }: { week: GroupWeekData; shapes: number[]; group: FeedGroup; practice: PracticeGroup }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
-  const { currentUserId, currentUser, users } = useApp();
+  const { currentUserId, currentUser, users, practicePlans } = useApp();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const beats = useMemo(() => beatsOf(week.photos, shapes), [week, shapes]);
-  const people = useMemo(() => practice.rows.filter((r) => r.counts).map((r) => r.id), [practice]);
+  // Whoever that week counted for: someone who came in since had no days to play in it.
+  const people = useMemo(() => {
+    const plans = practicePlans && practicePlans !== 'off' && practicePlans.groupId === group.id ? practicePlans.rows : [];
+    return practice.rows.filter((r) => r.counts && plans.find((p) => p.id === r.id)?.last !== false).map((r) => r.id);
+  }, [practice, practicePlans, group.id]);
   const parts = useMemo<Part[]>(() => [
     ...beats.map((_, beat): Part => ({ kind: 'photo', beat })),
     ...(week.photos.length || week.minutes ? [{ kind: 'week' } as Part] : []),
@@ -224,7 +229,7 @@ function Playing({ week, shapes, group, practice }: { week: GroupWeekData; shape
           {part.kind === 'week' ? (
             <>
               <Animated.View pointerEvents="none" entering={FadeIn.delay(250).duration(300)} exiting={FadeOut.duration(160)} style={[styles.sum, { top: lay.top + spacing.lg }]} accessible accessibilityLabel={minutes ? `${hoursSpoken(minutes)} on court` : `${week.photos.length} photos`}>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.over}>{minutes ? between(week.people) : 'Your group’s week in photos'}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.over}>{minutes ? 'On court last week, together' : 'Your group’s week in photos'}</Text>
                 <CountUp to={minutes ?? week.photos.length} hours={!!minutes} wait={RISE_MS} ms={7 * HOP_MS} />
                 {week.more ? <Animated.Text entering={FadeInDown.delay(RISE_MS + 7 * HOP_MS + 150).duration(360).easing(EASE_OUT)} maxFontSizeMultiplier={TextScale.CARD} style={styles.more}>{hoursWords(week.more)} more than the week before</Animated.Text> : null}
               </Animated.View>
@@ -256,9 +261,6 @@ function Playing({ week, shapes, group, practice }: { week: GroupWeekData; shape
     return `${a ? shownName(a) : 'A member'}, ${DAY_NAMES[b.day]}`;
   }
 }
-
-const PEOPLE = ['', '', 'the two of you', 'all three of you', 'all four of you', 'all five of you', 'all six of you'];
-const between = (n: number) => (n < 2 ? 'On court last week' : `On court last week, ${PEOPLE[n] ?? `all ${n} of you`}`);
 
 function Who({ beat, narrow }: { beat: Beat; narrow: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -422,8 +424,12 @@ function End({ week, group, card, foot }: { week: GroupWeekData; group: FeedGrou
           </View>
         )}
         <View style={styles.fill} />
-        <InkButton tone={'quiet'} label="Share this week" loading={busy} onPress={() => { void share(); }} />
-        {others ? <Text maxFontSizeMultiplier={1.2} style={styles.only}>{own.length ? 'Only your own photos go on the picture.' : 'The picture has your week’s numbers, not other people’s photos.'}</Text> : null}
+{own.length || week.streak ? (
+          <>
+    <InkButton tone={'quiet'} label="Share this week" loading={busy} onPress={() => { void share(); }} />
+            {others ? <Text maxFontSizeMultiplier={1.2} style={styles.only}>{own.length ? 'Only your own photos go on the picture.' : 'The picture has your group’s name and streak, not other people’s photos.'}</Text> : null}
+          </>
+        ) : null}
       </Animated.View>
     </>
   );

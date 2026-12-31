@@ -798,7 +798,7 @@ export interface PracticeGroup {
 }
 
 /** Which days someone in a practice group has said they will play (migration 306), 1 for Monday to 7 for Sunday. Null: not said. */
-export interface PracticePlanRow { id: ID; now: number[] | null; next: number[] | null }
+export interface PracticePlanRow { id: ID; now: number[] | null; next: number[] | null; /** Whether last week counted for them. */ last?: boolean }
 
 /** A group's plans, read for the week of `week` (its Monday) and the one after. */
 export interface PracticePlans { groupId: ID; week: string; /** You first. */ rows: PracticePlanRow[] }
