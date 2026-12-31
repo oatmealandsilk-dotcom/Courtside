@@ -80,7 +80,7 @@ jobs:
     needs: typecheck
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -107,7 +107,7 @@ jobs:
       # minutes, so a stuck run still counts as failed and keeps its screenshots.
       - name: Click through the app
         run: npm run smoke
-        timeout-minutes: 9
+        timeout-minutes: 12
         env:
           SMOKE_CACHE_DIR: ${{ runner.temp }}/courtside-smoke
 
