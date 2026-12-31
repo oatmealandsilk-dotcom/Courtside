@@ -3381,6 +3381,27 @@ const STEPS = [
     after: async (page) => { await page.tap({ text: 'Finish' }); await page.gone({ text: 'How did you find CourtSide?' }); },
   },
   {
+    // Setup's username page (Dec 31, owner: "Why don't we have an option to change username", "Somewhere in the setup"):
+    // the one they have is filled in, one that is someone's is refused, and a free one is saved on the way on.
+    name: 'setup-username',
+    title: 'Setup: pick your username',
+    async run(page) {
+      await page.goto('/username?as=you');
+      await page.waitFor({ text: 'Pick your username' }, 45000);
+      await page.waitFor({ text: 'You can change it later in Edit profile.' });
+      await page.tap({ label: 'Username' });
+      await page.eval("document.querySelector('input').select()");
+      await page.type('devbackhand');
+      await page.waitFor({ text: '@devbackhand is taken. Try another.' });
+      await page.waitFor({ text: /^Keep @/ });
+      await page.eval("document.querySelector('input').select()");
+      await page.type('Court.Fan 7');
+      await page.waitFor({ text: '@courtfan7 is free. You can change it again in 30 days.' });
+    },
+    expect: [{ text: 'Pick your username' }, { text: 'Continue' }],
+    after: async (page) => { await page.tap({ text: 'Continue' }); await page.gone({ text: 'Pick your username' }); },
+  },
+  {
     // City boards (migration 196; owner, Oct 28: "New rank city sessions is good"), admins first
     // (CITY_BOARD_FOR_EVERYONE is off, so every step above saw Find Players exactly as before). The demo's
     // player made an admin (?admin=1): Find Players shows the month's board in the invite card's place,

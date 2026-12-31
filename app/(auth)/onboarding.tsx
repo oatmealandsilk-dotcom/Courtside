@@ -766,7 +766,9 @@ function OnboardingSteps() {
     else if (hasPosted || peekShareTarget()) replaceWithStart();
     // The photo page first (Dec 22, owner: "push for pfp"), then Log your tennis automatically, which steps on to
     // the first-move page itself. The photo page steps straight past itself for anyone who already has a photo.
-    else router.replace('/photo');
+    // Your username first (Dec 31, owner: "Why don't we have an option to change username", "Somewhere in the setup");
+    // it steps past itself too, for anyone who typed theirs on the sign-up form.
+    else router.replace('/username');
     // The next page has its own button right where Continue was: a double tap's second is let go.
     catchSecondTap();
   };
