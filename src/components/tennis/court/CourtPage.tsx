@@ -101,14 +101,14 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
   const noTracker = health === 'Connect a tracker';
   const hasGear = !!(p.gear?.racket?.trim() || p.gear?.strings?.trim() || p.gear?.shoes?.trim());
   // What is empty is asked for once, in one place, and never before the account is in: it may only not have come yet.
-  const toAdd: AddItem[] = loading ? [] : [
+  const toAdd: AddItem[] = loading && !error ? [] : [
     ...(hasGear ? [] : [{ key: 'gear', label: 'Racket', spoken: 'Add your racket', onPress: go('/edit-gear') }]),
     ...(p.goals.length ? [] : [{ key: 'goal', label: 'Goal', spoken: 'Add a goal', onPress: go(ADD_GOAL) }]),
     ...(next ? [] : [{ key: 'trip', label: 'Tournament', spoken: 'Add your next tournament', onPress: go(EDIT_TOURNAMENTS) }]),
-    ...(noTracker ? [{ key: 'watch', label: 'Watch', spoken: 'Connect a watch', onPress: go('/health') }] : []),
+    ...(noTracker ? [{ key: 'watch', label: 'Health', spoken: 'Health. Connect a watch', onPress: go('/health') }] : []),
   ];
   const rows = [
-    noTracker ? null : <GoRow key="health" name="Health" value={health} onPress={go('/health')} />,
+    noTracker && toAdd.length ? null : <GoRow key="health" name="Health" value={noTracker ? undefined : health} onPress={go('/health')} />,
     hasGear ? <GoRow key="gear" name={p.gear?.racket?.trim() ? 'Racket' : 'Gear'} value={gearValue(p.gear)} onPress={go('/edit-gear')} /> : null,
     fresh ? null : <GoRow key="days" name="All your days" onPress={go('/your-days')} />,
   ].filter((row): row is React.ReactElement => !!row);
@@ -130,7 +130,7 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
         <GameBand>
           {asksLevel ? (
             <Section title="How you play" first>
-              {level ? <LevelLine profile={p} level={level} /> : <LevelBlock level={null} />}
+              {level ? <LevelLine mine profile={p} level={level} /> : <LevelBlock level={null} />}
               {game ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.game}>{game}</Text> : null}
             </Section>
           ) : null}
@@ -156,9 +156,9 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
         </Section>
       ) : null}
 
-      <Section title="Achievements" right={<Text maxFontSizeMultiplier={TextScale.CARD} style={styles.week}><Text style={[styles.weekFigure, { color: tones.link }]}>{won}</Text> of {medals.length}</Text>}>
+      {waiting ? null : <Section title="Achievements" right={<Text maxFontSizeMultiplier={TextScale.CARD} style={styles.week}><Text style={[styles.weekFigure, { color: tones.link }]}>{won}</Text> of {medals.length}</Text>}>
         <Medals medals={medals} onPress={go({ pathname: '/tennis-sheet', params: { kind: 'achievements' } })} />
-      </Section>
+      </Section>}
 
       {toAdd.length ? <Section title={toAdd.length > 2 ? 'Make it yours' : 'Still to add'}><ToAdd items={toAdd} /></Section> : null}
 
