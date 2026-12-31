@@ -3896,6 +3896,7 @@ const STEPS = [
       await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       for (const [answer, there] of [
         ['Meet tennis people', /^Players (around|worth)/],
+        ['Keep my tennis memories', 'Every day you play, kept'],
       ]) {
         await page.tap({ label: answer });
         await page.waitFor({ text: there }, 15000);
