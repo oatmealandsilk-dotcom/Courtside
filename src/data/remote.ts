@@ -7694,6 +7694,11 @@ export const auth = {
     if (error || !data.user) throw new Error(error?.message ?? 'Not logged in');
     return toAccountInfo(data.user);
   },
+  /** The username typed on the sign-up form, as this phone's login has it; null for a way in that never asks (Google, Apple). */
+  async typedHandle(): Promise<string | null> {
+    const typed: unknown = (await need().auth.getSession()).data.session?.user.user_metadata?.handle;
+    return typeof typed === 'string' && typed ? typed.toLowerCase() : null;
+  },
   /** Sends the "set a new password" email. The link signs them in on the site, where the account page takes the new password. */
   async requestPasswordReset(email: string) {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
