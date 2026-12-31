@@ -14,7 +14,7 @@ import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
 import { DayHeading } from '@/features/hits/DayHeading';
 import { byDay } from '@/features/hits/byDay';
-import { freeWords } from '@/features/hits/freeTimes';
+import { freeWords, timesAhead } from '@/features/hits/freeTimes';
 import { FIRST_FILTER, WHEN_WORDS, useHitFilter, withinWords } from '@/features/hits/hitFilter';
 import type { ListedHit } from '@/features/hits/listed';
 import { useFoundHits, useFoundPlayers, type FoundPlayer } from '@/features/hits/useFindHit';
@@ -44,7 +44,7 @@ export default function FindHit() {
   const styles = useThemedStyles(styleDefinitions);
   const { show: opened } = useLocalSearchParams<{ show?: string }>();
   const [show, setShow] = useState<Show>(opened === 'players' ? 'players' : 'hits');
-  const { currentUserId, currentUser, users, followingIds, freeTimes, freeTimesReady, actions } = useApp();
+  const { currentUserId, currentUser, users, followingIds, freeTimes: savedTimes, freeTimesReady, actions } = useApp();
   const { filter, read } = useHitFilter(currentUserId);
   const { hits, further, from, pending } = useFoundHits(filter);
   const players = useFoundPlayers(filter, true);
@@ -53,6 +53,9 @@ export default function FindHit() {
 
   const { loadFreeTimes } = actions;
   useEffect(() => { if (currentUserId) void loadFreeTimes(); }, [currentUserId, loadFreeTimes]);
+
+  // "Just this week" with nothing left of it reads as none.
+  const freeTimes = savedTimes && timesAhead(savedTimes).length ? savedTimes : null;
 
   const [furtherOpen, setFurtherOpen] = useState(false);
   const [allPlayers, setAllPlayers] = useState(false);

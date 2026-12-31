@@ -11,13 +11,14 @@
 --   * When one of those times comes, the person's own "Up to hit" ring turns on by itself, till that time ends. It is the
 --     same ring they turn on by hand, seen by the same people (an adult's by players in their town; anyone else's only by
 --     friends who follow each other with them). Turned off by hand, it stays off till their next time. A ring already on is
---     left as it is. Quietly: no phone alert goes to their friends for a ring that turned itself on. Only for someone who
+--     left as it is. Quietly: turning on by itself sets off no "is up for a hit" alert to their friends (the weekly look back for
+--     someone who has been away may still mention it, as it would any ring that is on). Only for someone who
 --     opened the app in the last two weeks.
 --   * When someone posts a hit open to everyone at one of those times, within their distance and at their level, they hear
---     about it, with the alert there already is for a hit that fits ('hit-match', its switch and all). Adults only, at most
+--     about it, with the alert there already is for a hit that fits ('hit-match'); clearing the times stops them. Adults only, at most
 --     3 of those a day for one person and 25 people for one hit.
--- What it does not do: show the times to anyone. Only the person themselves can read them (my_free_times), so nobody can
--- learn when someone is usually out, or away from home.
+-- What it does not do: show the times to anyone. Only the person themselves can read them (my_free_times); others see the
+-- ring while it is on, as they do today.
 --
 -- free_times: one row per person. slots: day * 3 + part (Monday 0 to Sunday 6; morning 0, afternoon 1, evening 2).
 --   morning 6am to 12pm, afternoon 12pm to 5pm, evening 5pm to 10pm, on the clock where the person was when they saved them.
@@ -208,7 +209,7 @@ begin
     -- It was on for a time they have just changed or taken off: it follows. (One they set by hand is left alone.)
     if picked is not null then update public.free_times set seen_from = current.starts, lit_until = current.ends where user_id = me; end if;
     perform private.set_ring_quietly(me, current.ends);
-  elsif current.starts is not null and was.seen_from is not null then
+  elsif current.starts is not null and was.seen_from = before.starts then
     -- Already seen to: turned off by hand, it stays off.
     update public.free_times set seen_from = current.starts where user_id = me;
   end if;
@@ -257,6 +258,9 @@ begin
        and exists (select 1 from public.app_opens o where o.user_id = x.user_id and o.day >= current_date - 30)
        -- Not twice about one hit (their ring, or one like it, may have told them already), and at most 3 a day.
        and not exists (select 1 from public.notifications n where n.user_id = x.user_id and n.target_id = new.id::text)
+       -- (Someone who follows the court was told a moment ago, in this same step: that one is about the court, not the hit.)
+       and not exists (select 1 from public.notifications n where n.user_id = x.user_id and n.actor_id = new.author_id
+                         and n.kind = 'court-activity' and n.target_id = new.place->>'id' and n.created_at = now())
        and (select count(*) from public.notifications n where n.user_id = x.user_id and n.kind = 'hit-match' and n.created_at > now() - interval '1 day') < 3
      order by x.km limit 25
   loop

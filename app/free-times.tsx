@@ -6,7 +6,7 @@ import { DragSheet } from '@/components/DragSheet';
 import { PickFill, PickMark } from '@/components/PickEase';
 import { SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { EmptyState, SegmentedControl } from '@/components/ui';
-import { DAYS, PARTS, WEEKDAY_EVENINGS, WEEKENDS, dayOfWeek, slotOf } from '@/features/hits/freeTimes';
+import { DAYS, PARTS, WEEKDAY_EVENINGS, WEEKENDS, dayOfWeek, slotOf, timesAhead } from '@/features/hits/freeTimes';
 import { useHitFilter } from '@/features/hits/hitFilter';
 import { notKnownAdult } from '@/features/players/age';
 import { goBack } from '@/lib/goBack';
@@ -42,10 +42,10 @@ export default function FreeTimesSheet() {
   // What is saved, until something is tapped here.
   const [picked, setPicked] = useState<number[] | null>(null);
   const [weekPicked, setWeekPicked] = useState<Week | null>(null);
-  const was = useMemo(() => freeTimes?.slots ?? [], [freeTimes]);
+  const was = useMemo(() => (freeTimes ? timesAhead(freeTimes) : []), [freeTimes]);
   const slots = picked ?? was;
   const week: Week = weekPicked ?? (freeTimes && !freeTimes.everyWeek ? 'this' : 'every');
-  const changed = slots.length !== was.length || slots.some((s) => !was.includes(s)) || (slots.length > 0 && !!freeTimes && (week === 'every') !== freeTimes.everyWeek);
+  const changed = slots.length !== was.length || slots.some((s) => !was.includes(s)) || (slots.length > 0 && was.length > 0 && !!freeTimes && (week === 'every') !== freeTimes.everyWeek);
 
   // For the next 7 days, the parts of today that are over can't be picked.
   const now = new Date();

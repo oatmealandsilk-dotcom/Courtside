@@ -30,10 +30,27 @@ export function asFreeTimes(raw: unknown): FreeTimes | null {
   return { slots, everyWeek: v.everyWeek !== false, ...(typeof v.untilDay === 'string' ? { untilDay: v.untilDay } : {}) };
 }
 
-/** The last of the 7 days that start today, as the server writes a day. */
-export function lastDayFromToday(now = new Date()): string {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6);
+/** A day as the server writes it, so many from today. */
+function dayFrom(now: Date, ahead: number): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The last of the 7 days that start today. */
+export const lastDayFromToday = (now = new Date()): string => dayFrom(now, 6);
+
+/**
+ * The times still to come: all of them for every week; for "just this week", not the ones that have been. Saving again
+ * starts a new 7 days, so Monday's, left ticked on Thursday, would have come back for next Monday.
+ */
+export function timesAhead(times: FreeTimes, now = new Date()): number[] {
+  if (times.everyWeek) return times.slots;
+  const today = dayOfWeek(now);
+  return times.slots.filter((s) => {
+    const ahead = (Math.floor(s / 3) - today + 7) % 7;
+    if (ahead === 0 && now.getHours() >= PARTS[s % 3].to) return false;
+    return !times.untilDay || dayFrom(now, ahead) <= times.untilDay;
+  });
 }
 
 /** Till when the free time going on right now lasts (parts side by side are one), or null: the demo's stand-in for the server. */
@@ -47,7 +64,7 @@ export function freeTill(times: Pick<FreeTimes, 'slots'>, now = new Date()): str
 
 /** "Mon, Wed evenings", "Weekends", "6 times a week": what is saved, in a few words. */
 export function freeWords(times: FreeTimes): string {
-  const { slots } = times;
+  const slots = timesAhead(times);
   const same = (list: number[]) => list.length === slots.length && list.every((s) => slots.includes(s));
   const tail = times.everyWeek ? '' : ' this week';
   if (same(WEEKDAY_EVENINGS)) return `Weekday evenings${tail}`;
