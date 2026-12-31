@@ -787,7 +787,8 @@ function OnboardingSteps() {
   const levelBack = useRef<(() => void) | null>(null);
   useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun, setupRun && onePage && (beat > 0 || canReturnToWho));
   // An iPhone's swipe back, the same (Dec 31, owner: "it just took me out of the sign up"): one question back, never out of
-  // sign-up. The courts and the map have sideways drags of their own, so there it starts at the screen's left edge.
+  // sign-up. The courts and the map have sideways drags of their own, so there it starts at the screen's left edge
+  // (the courts take it themselves, CourtPick).
   useStaysPut(setupRun);
   const swipeBack = !onePage || asksWhoFirst ? undefined : beat > 0 ? () => { if (BEATS[beat] === 'level' && levelBack.current) levelBack.current(); else beatBack(); } : canReturnToWho ? returnToWho : undefined;
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
@@ -1210,7 +1211,7 @@ function OnboardingSteps() {
     // "Who invited you?" is a page over the court like the rest, so it moves off to show the court under it (Dec 28, owner:
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     return (
-      <StepSwipe onBack={swipeBack} edgeOnly={page === 'court' || page === 'town'} ground={over && !invitedBy ? DEEP : undefined}>
+      <StepSwipe onBack={swipeBack} edgeOnly={page === 'town'} off={page === 'court' && !invitedBy} ground={over && !invitedBy ? DEEP : undefined}>
       <View style={styles.root}>
         <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown} returned={whoReturned} />
       </View>

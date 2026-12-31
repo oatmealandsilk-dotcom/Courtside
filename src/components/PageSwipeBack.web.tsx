@@ -25,7 +25,7 @@ const EASE = 'cubic-bezier(.2,.8,.25,1)';
  * never its opacity), so the glass over it stays glass. The page it came from
  * shows underneath as it goes (showUnder), as it does in the phone app.
  */
-export function PageSwipeBack({ children, onBack }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number; within?: number }) {
+export function PageSwipeBack({ children, onBack }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number; within?: number; enabled?: boolean }) {
   const wrap = useRef<View>(null);
   const taking = useRef(false);
   const latest = useRef(onBack);
