@@ -1,3 +1,4 @@
+import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
 import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -5,8 +6,9 @@ import { PlayerName } from '@/components/PlayerName';
 import React, { useRef, useState } from 'react';
 import { useMessageReady } from '@/features/messages/useMessageReady';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { goBack, useStillInFront } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
@@ -25,6 +27,7 @@ import { money, relativeTime } from '@/lib/format';
 import { openLegal } from '@/lib/legal';
 import { useApp } from '@/store/AppContext';
 import { show as showToast } from '@/lib/toast';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmBlock, confirmReport } from '@/lib/confirm';
@@ -33,6 +36,8 @@ import { LESS_AI, corner } from '@/theme/look';
 import { CoachPage } from '@/features/coaching/coachesFirst/page/CoachPage';
 import { useCoachesFirst } from '@/features/coaching/coachesFirst/reach';
 import { shownName } from '@/features/people/shownName';
+import { GuestCoach } from '@/features/coaching/GuestCoach';
+import { cutWords } from '@/lib/cutWords';
 
 /**
  * A coach's page: who they are, what they offer, and booking one of their
@@ -49,7 +54,7 @@ function CoachDetail() {
   const styles = useThemedStyles(styleDefinitions);
   const largeText = useLargeText();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coaches, users, coachingRequests, coachResults, coachReviews, currentUserId, reportedIds, blockedIds, actions, error: loadError } = useApp();
+  const { coaches, users, coachingRequests, coachResults, coachReviews, currentUserId, reportedIds, blockedIds, actions, isGuest, error: loadError } = useApp();
   // Paid booking is not part of this release (owner's call, Oct 3): until it is, only admins see
   // prices and booking (to test them); everyone else gets the free ways in, a message or a question.
   const paidBooking = usePaidBooking();
@@ -71,6 +76,9 @@ function CoachDetail() {
   const [result, setResult] = useState({ client: '', focus: '', before: '', after: '', weeks: '', note: '' });
   const [reviewStars, setReviewStars] = useState(0);
   const [reviewBody, setReviewBody] = useState('');
+  const written = useRef({ stars: reviewStars, body: reviewBody });
+  written.current = { stars: reviewStars, body: reviewBody };
+  const inFront = useStillInFront();
   const [menuOpen, setMenuOpen] = useState(false);
   const [posting, setPosting] = useState(false);
   // The booking form folds shut around the service it was for, not an empty box (Oct 22 sweep).
@@ -83,6 +91,7 @@ function CoachDetail() {
       <Screen title="Coach" compactTitle onBack={() => goBack()}>
         {loading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
+          : isGuest ? <GuestCoach id={String(id ?? '')} />
           : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>
     );
@@ -106,7 +115,11 @@ function CoachDetail() {
   const canReview = !isOwner && !!currentUserId && !myReview && mine.some((r) => r.status === 'answered');
   const bookable = !isOwner && coach.listed !== false && paidBooking && coach.payoutsReady !== false;
   const message = async () => {
+    // Signed out, it asks to join, naming them: the check below is about accounts (as on the coaches-first page, sweep Dec 29).
+    if (isGuest) { actions.openConversationWith(user.id); return; }
     const lock = await actions.messageLock(user.id);
+    // Gone on to another page meanwhile: no chat opens over it.
+    if (!inFront()) return;
     if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
     router.push(`/messages/${actions.openConversationWith(user.id)}`);
   };
@@ -128,7 +141,9 @@ function CoachDetail() {
         setVideo(null);
         setSelected(null);
       }
-      if (requestId) router.push({ pathname: '/booking-done', params: { request: requestId, paid: outcome === 'paid' ? '1' : '0' } });
+      // (Gone on to another page meanwhile: it is said there, and doesn’t open over it.)
+      if (requestId && inFront()) router.push({ pathname: '/booking-done', params: { request: requestId, paid: outcome === 'paid' ? '1' : '0' } });
+      else if (requestId) showToast({ title: outcome === 'paid' ? 'You’re booked' : 'Your booking is going through', body: 'Tap to see it.', icon: 'checkmark-circle-outline', href: `/coach-request/${requestId}` });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not go through. Try again.');
     } finally {
@@ -141,7 +156,7 @@ function CoachDetail() {
       const picked = await pickFromDevice('video');
       if (picked) setVideo(picked);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not open your videos.');
+      setError(e instanceof Error ? e.message : 'Couldn’t open your videos.');
     }
   };
 
@@ -154,12 +169,14 @@ function CoachDetail() {
   };
   const postReview = () => {
     if (!reviewStars || !reviewBody.trim() || posting) return;
-    const words = reviewBody;
     setPosting(true);
     // Words CourtSide refuses (migration 117) are said here, and your review stays to change.
-    void actions.wordsRefused([words]).then((refused) => {
+    void refusedAsTyped(actions.wordsRefused, () => [written.current.body]).then((refused) => {
       if (refused) { showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true }); return; }
-      actions.addCoachReview(coach.id, reviewStars, words);
+      // As it is by now: a typo put right while it was being looked at goes with it. Emptied meanwhile, it stays.
+      const { stars, body: words } = written.current;
+      if (!stars || !words.trim()) return;
+      actions.addCoachReview(coach.id, stars, words);
       setReviewBody((now) => (now === words ? '' : now));
     }).finally(() => setPosting(false));
   };
@@ -176,7 +193,7 @@ function CoachDetail() {
         }, true) },
       ];
   const reportReview = (review: CoachReview, author: User | undefined) => confirmReport('review', () => {
-    afterReport(actions.reportUser(review.authorId, `coach-review:${review.id}`, review.body.slice(0, 300)), author, actions);
+    afterReport(actions.reportUser(review.authorId, `coach-review:${review.id}`, cutWords(review.body, 300)), author, actions);
   });
 
   return (
@@ -194,7 +211,7 @@ function CoachDetail() {
       <LayoutAnimationConfig skipEntering>
       {/* ------------------------------------------------------------ who */}
       <View style={styles.hero}>
-        <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={72} />
+        <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={72} />
         <View style={styles.heroWords}>
           <View style={styles.nameRow}>
             <PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName>
@@ -238,7 +255,7 @@ function CoachDetail() {
           the free ways to reach the coach instead. The coach still sees their own services. */}
       {!isOwner && !paidBooking ? (
         <>
-          {LESS_AI ? null : <Text style={styles.sectionTitle}>Ask {first}</Text>}
+          {LESS_AI ? null : <Text accessibilityRole="header" style={styles.sectionTitle}>Ask {first}</Text>}
           <View style={styles.freeRow}>
             <View style={{ flex: 1 }}>{/* A very long first name (or a long one at large text) would not fit even a little smaller; the heading above has it. */}
               <Button label={first.length > (largeText ? 8 : 12) ? 'Message' : `Message ${first}`} accessibilityLabel={`Message ${first}`} single variant="secondary" onPress={() => { void message(); }} full /></View>
@@ -247,7 +264,7 @@ function CoachDetail() {
           {LESS_AI ? null : <Text style={styles.muted}>Questions are public, and any coach can answer.</Text>}
         </>
       ) : null}
-      {isOwner || paidBooking ? <Text style={styles.sectionTitle}>{isOwner ? 'Your services' : `Book ${first}`}</Text> : null}
+      {isOwner || paidBooking ? <Text accessibilityRole="header" style={styles.sectionTitle}>{isOwner ? 'Your services' : `Book ${first}`}</Text> : null}
       {!isOwner && !paidBooking ? null : services.length === 0 ? (
         <Text style={styles.muted}>{isOwner ? (LESS_AI ? 'No services yet.' : 'Add a service in your studio so players can book you.') : 'No services on offer right now.'}</Text>
       ) : (
@@ -263,7 +280,7 @@ function CoachDetail() {
                 onPress={() => { setSelected(on ? null : s.id); setError(''); setNote(''); }}
                 style={({ pressed }) => [styles.service, index > 0 && styles.line, pressed && { backgroundColor: colors.surfaceAlt }]}
               >
-                {bookable ? <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View> : null}
+                {bookable ? <PickBox style={[styles.radio, on && styles.radioOn]}><PickMark on={on}><View style={styles.radioDot} /></PickMark></PickBox> : null}
                 <View style={styles.serviceWords}>
                   <Text style={styles.serviceTitle}>{s.title}</Text>
                   <Text style={styles.meta}>{KIND_LABEL[s.kind]} · {s.kind === 'live-session' ? 'replies' : 'answered'} within {turnaround(s.turnaroundHours)}</Text>
@@ -323,7 +340,7 @@ function CoachDetail() {
       {/* ------------------------------------------------------ your bookings */}
       {mine.length ? (
         <>
-          <Text style={styles.sectionTitle}>Your bookings with {first}</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Your bookings with {first}</Text>
           <View style={styles.group}>
             {mine.map((r, index) => {
               const s = coach.services.find((x) => x.id === r.serviceId);
@@ -343,7 +360,7 @@ function CoachDetail() {
 
       {/* ------------------------------------------------------------ results */}
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>Results</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Results</Text>
         {isOwner ? (
           <Press accessibilityRole="button" onPress={() => setAddingResult((v) => !v)} hitSlop={8}>
             <Text style={styles.link}>{addingResult ? 'Cancel' : 'Add a result'}</Text>
@@ -382,7 +399,7 @@ function CoachDetail() {
       )}
 
       {/* ------------------------------------------------------------ reviews */}
-      <Text style={styles.sectionTitle}>Reviews</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Reviews</Text>
       {/* Mounted closed for anyone signed in, so it glides open when they become able to review and folds shut on posting. */}
       {!isOwner && currentUserId ? (
         <Collapse open={canReview}>

@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { corner } from '@/theme/look';
+import { PickBox, PickFill, PickWords } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 
 /** Tips and the AI coach box stop here; a coach's answer to a booking passes its own, longer limit. */
@@ -44,15 +45,29 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
   const [error, setError] = useState('');
   const text = body.trim();
   const ready = !!text && !busy && !waiting;
+  // Its Send keeps its color while the words go, the spinner in place of its own.
+  const awake = ready || busy;
+  const [focused, setFocused] = useState(false);
+  // The one-line box grows with the words in a browser too, as a phone's does by itself (to its maxHeight, then it scrolls).
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !line) return;
+    const box = input.current as unknown as HTMLTextAreaElement | null;
+    if (!box?.style) return;
+    box.style.height = 'auto';
+    box.style.height = `${box.scrollHeight}px`;
+  }, [body, line]);
   useEffect(() => { onText?.(body); }, [body, onText]);
+  const typedNow = useRef(body);
+  typedNow.current = body;
   const send = async () => {
     if (!ready) return;
     setBusy(true);
     setError('');
     try {
       await onSubmit(text);
-      setBody('');
-      input.current?.blur();
+      // Emptied of what went; words typed while it was going stay (sweep Dec 30).
+      setBody((now) => (now.trim() === text ? '' : now));
+      if (typedNow.current.trim() === text) input.current?.blur();
       onSent?.();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'That did not send. Check your connection and try again.');
@@ -73,6 +88,15 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
           multiline
           // A browser's box starts one line tall, as Messages' does.
           {...(Platform.OS === 'web' ? ({ rows: 1 } as object) : null)}
+          // Return sends in a browser, Shift and Return starts a new line, as in Messages.
+          onKeyPress={Platform.OS === 'web' ? (e) => {
+            const key = e.nativeEvent as unknown as { key: string; keyCode?: number; shiftKey?: boolean; isComposing?: boolean };
+            // Not the Enter that picks a Chinese, Japanese or Korean word (Safari marks that one only by 229).
+            if (key.key !== 'Enter' || key.shiftKey || key.isComposing || key.keyCode === 229) return;
+            (e as unknown as { preventDefault: () => void }).preventDefault();
+            void send();
+          } : undefined}
+          enterKeyHint={Platform.OS === 'web' ? 'send' : undefined}
           maxLength={maxLength}
           accessibilityLabel={accessibilityLabel}
           onFocus={() => reveal(input.current as unknown as Parameters<typeof reveal>[0])}
@@ -85,8 +109,9 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
           disabled={!ready}
           onPress={send}
           hitSlop={6}
-          style={[styles.lineSend, !ready && styles.sendOff]}
+          style={styles.lineSend}
         >
+          <PickFill on={awake} style={styles.lineSendOn} />
           {busy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Ionicons name="arrow-up" size={18} color={ready ? colors.brandInk : colors.textFaint} />}
         </Press>
       </View>
@@ -96,7 +121,7 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
   );
   return (
     <View style={styles.wrap}>
-      <View style={styles.box}>
+      <PickBox style={[styles.box, focused && styles.boxFocused]}>
         <TextInput
           ref={input}
           value={body}
@@ -106,7 +131,8 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
           multiline
           maxLength={maxLength}
           accessibilityLabel={accessibilityLabel}
-          onFocus={() => reveal(input.current as unknown as Parameters<typeof reveal>[0])}
+          onFocus={() => { setFocused(true); reveal(input.current as unknown as Parameters<typeof reveal>[0]); }}
+          onBlur={() => setFocused(false)}
           style={styles.input}
         />
         <View style={styles.foot}>
@@ -118,12 +144,13 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
             disabled={!ready}
             onPress={send}
             hitSlop={6}
-            style={[styles.send, !ready && styles.sendOff]}
+            style={styles.send}
           >
-            {busy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={[styles.sendText, !ready && styles.sendTextOff]}>Send</Text>}
+            <PickFill on={awake} style={styles.sendOn} />
+            {busy ? <ActivityIndicator size="small" color={colors.bg} /> : <PickWords style={[styles.sendText, !ready && styles.sendTextOff]}>Send</PickWords>}
           </Press>
         </View>
-      </View>
+      </PickBox>
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
     </View>
   );
@@ -132,17 +159,20 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
 const styleDefinitions = StyleSheet.create({
   wrap: { gap: spacing.sm },
   box: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  input: { ...typography.body, color: colors.text, minHeight: 72, maxHeight: 180, paddingTop: 0, paddingBottom: 0, textAlignVertical: 'top' },
+  boxFocused: { borderColor: colors.borderStrong },
+  input: { ...typography.body, color: colors.text, minHeight: 72, maxHeight: 180, paddingTop: 0, paddingBottom: 0, textAlignVertical: 'top', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none' } as object) : null) },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: spacing.xs },
   left: { ...typography.caption, color: colors.textFaint },
-  send: { minWidth: 72, height: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  sendOff: { backgroundColor: colors.surfaceAlt },
-  sendText: { fontSize: 14, ...font('600'), color: colors.brandInk },
+  send: { minWidth: 72, height: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  // In ink once there is something to send, as every main button is.
+  sendOn: { borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
+  sendText: { fontSize: 14, ...font('600'), color: colors.bg },
   sendTextOff: { color: colors.textFaint },
   error: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.sm },
   // The one-line box (`line`): Messages' rounded field, flat, with a hairline; the words and the arrow share its foot.
   lineBox: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, minHeight: 46, borderRadius: corner(23), backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong, paddingLeft: spacing.lg, paddingRight: 6, paddingVertical: 5 },
   lineInput: { ...typography.body, flex: 1, minWidth: 0, color: colors.text, maxHeight: 140, paddingTop: 7, paddingBottom: 7, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none' } as object) : null) },
-  lineSend: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  lineSendOn: { borderRadius: 17, backgroundColor: colors.brand },
+  lineSend: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   lineLeft: { paddingHorizontal: spacing.lg },
 });

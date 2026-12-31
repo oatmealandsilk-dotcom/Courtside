@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -18,7 +18,7 @@ import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos
 import { CREAM, DEEP } from '@/features/onboarding/ask/CourtPick';
 import { HappeningStack } from '@/features/three/HappeningStack';
 import { useHappening } from '@/features/three/happening';
-import { FRIENDS_NEEDED, THREE_LOCKS, noteSent, useThree } from '@/features/three/three';
+import { FRIENDS_NEEDED, THREE_LOCKS, madeHere, noteMade, noteSent, useThree } from '@/features/three/three';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { shareOutside } from '@/lib/shareOutside';
@@ -57,6 +57,7 @@ export default function ThreePage() {
 
   // The group is made as the page opens, not on the tap: a browser only opens its share sheet straight from a tap.
   const made = useRef<ID | null>(null);
+  const unwanted = useRef(false);
   const make = async () => {
     if (making.current || !currentUser) return;
     making.current = true;
@@ -65,7 +66,9 @@ export default function ThreePage() {
     const named = tidyGroupName(first ? `${first}’s hitting group` : '');
     const name = named && named.length <= NAME_MAX ? named : 'Our hitting group';
     // It didn't go through: their own invite link is sent instead, so nobody is held up by it.
-    try { made.current = await actions.createFeedGroup({ name, description: '', ask: false, discoverable: false }); } catch { setLate(true); }
+    try { made.current = await actions.createFeedGroup({ name, description: '', ask: false, discoverable: false }); } catch { setLate(true); return; }
+    if (unwanted.current) void actions.leaveFeedGroup(made.current).catch(() => undefined);
+    else if (currentUserId) noteMade(currentUserId, made.current);
   };
   useEffect(() => { if (feedGroupsOn === null) void actions.loadFeedGroups(); }, [feedGroupsOn]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (waiting && feedGroupsOn === true && !group) void make(); }, [waiting, feedGroupsOn, !group]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -90,8 +93,10 @@ export default function ThreePage() {
     setSharing(true);
     try {
       const said = await shareOutside('Join my hitting group on CourtSide', link);
+      // Nothing could be shared or copied: the link is written on the page, to send by hand.
+      if (said?.includes(link)) { setWritten(link); noteSent(currentUserId); }
       // Null: the share sheet was closed without sending.
-      if (said !== null) { if (said) showToast({ title: said, icon: 'link-outline' }); noteSent(currentUserId); }
+      else if (said !== null) { if (said) showToast({ title: said, icon: 'link-outline' }); noteSent(currentUserId); }
     } catch {
       // No share sheet and nothing may be copied: the link is written on the page, to send by hand.
       setWritten(link);
@@ -102,18 +107,26 @@ export default function ThreePage() {
   const left = useRef(false);
   const go = () => { if (left.current) return; left.current = true; replaceWithStart(); };
   const leave = () => {
-    // The group made for a link that was never sent goes with it.
+    // The group made for a link that was never sent goes with it: one still being made as soon as it is there, and one
+    // made before the page was loaded again, while nobody else is in it.
     if (made.current && !filled) void actions.leaveFeedGroup(made.current).catch(() => undefined);
+    else if (!filled) {
+      unwanted.current = true;
+      const alone = group?.members.length === 1 ? group.id : null;
+      if (alone && currentUserId) void madeHere(currentUserId).then((id) => (id === alone ? actions.leaveFeedGroup(alone) : undefined)).catch(() => undefined);
+    }
     skip();
     go();
   };
-  // Nothing to ask (an account this never asked, or one already let in): into the app.
-  useEffect(() => { if (waiting === false && !full) go(); }, [waiting, full]);
+  // Nothing to ask (an account this never asked, or one already let in): into the app. Once this page is in front: under
+  // Settings as you logged out there, it opened over the log in page.
+  const inFront = useIsFocused();
+  useEffect(() => { if (inFront && waiting === false && !full) go(); }, [inFront, waiting, full]);
 
   if (!currentUser) return <View style={styles.root} />;
   // Someone's code gets them in (owner, Dec 26: "If they use someone’s code as well they can get in"), for whoever passed
   // "Who invited you?" by in setup.
-  if (coding && !full) return <InvitedBy lead="Add their code or @username and you’re in." search={actions.searchInviteCodes} preview={actions.previewInviteCode} claim={actions.claimInviteCode} skipLabel="Back" onDone={(claimed, late) => { if (claimed || late) leave(); else setCoding(false); }} />;
+  if (coding && !full) return <InvitedBy lead="Add their code or @username and you’re in." search={actions.searchInviteCodes} preview={actions.previewInviteCode} claim={(code) => actions.claimInviteCode(code, true)} skipLabel="Back" onDone={(claimed, late) => { if (claimed || late) leave(); else setCoding(false); }} />;
 
   const byId = new Map(users.map((u) => [u.id, u]));
   const nameOf = (id: ID) => byId.get(id)?.name.split(' ')[0] ?? 'A friend';
@@ -177,7 +190,7 @@ export default function ThreePage() {
             );
           })}
         </Animated.View>
-        {written ? <Text selectable maxFontSizeMultiplier={TextScale.CARD} style={styles.written}>{written}</Text> : null}
+        {written ? <Text selectable maxFontSizeMultiplier={TextScale.CARD} style={styles.written}>{`Share this link:\n${written}`}</Text> : null}
         <Animated.View entering={rise(2)}>
           <Pressable accessibilityRole="button" accessibilityLabel={full ? 'Enter CourtSide' : 'Send my link'} disabled={!full && (!link || sharing)} onPress={() => { if (full) go(); else void send(); }} style={({ pressed }) => [styles.go, pressed && { opacity: PRESS_DIM }]}>
             {!full && !link ? <ActivityIndicator color={DEEP} /> : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.goText}>{full ? 'Enter CourtSide' : 'Send my link'}</Text>}
@@ -199,10 +212,10 @@ export default function ThreePage() {
 }
 
 /** A quieter way on, as words under the button. */
-function Quiet({ before, label, onPress }: { /** Said first, the label then standing out from it. */ before?: string; label: string; onPress: () => void }) {
+function Quiet({ before, label, onPress }: { /** Said first, the label then standing out from it; where they don't fit on one line, the label goes under it whole. */ before?: string; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={before ? `${before} ${label}` : label} onPress={onPress} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{before ? <>{before} <Text style={styles.quietStrong}>{label}</Text></> : label}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{before ? <>{before} <Text style={styles.quietStrong}>{label.replace(/ /g, '\u00A0')}</Text></> : label}</Text>
     </Pressable>
   );
 }
@@ -229,9 +242,9 @@ const styles = StyleSheet.create({
   go: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, backgroundColor: CREAM },
   goText: { ...font('600'), fontSize: 16, lineHeight: 21, color: DEEP },
   under: { minHeight: 44, marginTop: spacing.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },
-  quiet: { minHeight: 44, maxWidth: '100%', paddingHorizontal: spacing.lg, justifyContent: 'center' },
+  quiet: { minHeight: 44, maxWidth: '100%', paddingHorizontal: spacing.sm, justifyContent: 'center' },
   // Room for the line about being invited and Settings under it.
-  underTwo: { minHeight: 88 },
+  underTwo: { minHeight: 88, flexDirection: 'column', flexWrap: 'nowrap' },
   quietStrong: { ...font('600'), color: CREAM },
   quietText: { textAlign: 'center', ...typography.small, fontSize: 15, lineHeight: 20, color: 'rgba(255,253,246,0.8)' },
 });

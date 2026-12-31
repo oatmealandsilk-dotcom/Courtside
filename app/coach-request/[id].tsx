@@ -6,13 +6,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 import { TipComposer } from '@/components/TipComposer';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { goBack, openOrReturn } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { askToReview } from '@/features/coaching/coachesFirst/page/reviewAsk';
-import { money, relativeTime } from '@/lib/format';
+import { money, relativeAgo, relativeTime } from '@/lib/format';
 import { dueText, isOpen, isOverdue, KIND_LABEL, statusLabel } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -28,17 +30,19 @@ import { withWebReach } from '@/components/WebHitSlop';
 export default function Booking() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coachingRequests, coaches, users, coachReviews, currentUserId, currentUser, ready, actions } = useApp();
-  const [looked, setLooked] = useState(false);
+  const { coachingRequests, coaches, users, coachReviews, currentUserId, currentUser, actions } = useApp();
+  // 'gone' only when the bookings were read without it; 'failed' when they could not be, with Try again.
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
+  const coming = useStillLoading();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const request = coachingRequests.find((r) => r.id === id);
   // Opened from a notification before the app had it: fetch once.
   useEffect(() => {
-    if (!ready || request || looked) return;
-    void actions.refreshCoaching().finally(() => setLooked(true));
-  }, [ready, request, looked, actions]);
+    if (coming || request || looked) return;
+    void actions.refreshCoaching().catch(() => false).then((read) => setLooked(read ? 'gone' : 'failed'));
+  }, [coming, request, looked, actions]);
 
   const coach = coaches.find((c) => c.id === request?.coachId);
   const asCoach = !!request && (request.coachUserId === currentUserId || coach?.userId === currentUserId);
@@ -53,7 +57,9 @@ export default function Booking() {
   if (!request) {
     return (
       <Screen title="Booking" compactTitle onBack={() => goBack('/coaches')}>
-        {!looked ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="alert-circle-outline" title="Booking not found" body="It may have been cancelled before it was paid for." action={wayOn.toCoaching} />}
+        {coming ? <StillComing />
+          : looked === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
+          : !looked ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="alert-circle-outline" title="Booking not found" body="It may have been cancelled before it was paid for." action={wayOn.toCoaching} />}
       </Screen>
     );
   }
@@ -94,7 +100,7 @@ export default function Booking() {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.whoName}>{asCoach ? `From ${other?.name ?? 'a player'}` : `With ${other?.name ?? 'your coach'}`}</Text>
           <Text style={styles.meta}>
-            {service ? `${KIND_LABEL[service.kind]} · ` : ''}{request.priceCents ? `${money(request.priceCents)} · ` : ''}booked {relativeTime(request.paidAt ?? request.createdAt)}
+            {service ? `${KIND_LABEL[service.kind]} · ` : ''}{request.priceCents ? `${money(request.priceCents)} · ` : ''}booked {relativeAgo(request.paidAt ?? request.createdAt)}
           </Text>
         </View>
         <View style={[styles.pill, request.status === 'answered' && styles.pillDone, overdue && styles.pillLate]}>
@@ -121,7 +127,11 @@ export default function Booking() {
           {request.respondedAt ? <Text style={styles.meta}>{relativeTime(request.respondedAt)}</Text> : null}
         </View>
       ) : request.status === 'declined' || request.status === 'refunded' ? (
-        <Text style={styles.note}>{request.status === 'declined' ? `${asCoach ? 'You' : otherFirst} declined this one. ` : 'This one was not answered in time. '}The full price went back{asCoach ? ' to the player' : ' to your card'}.</Text>
+        <>
+          <Text style={styles.note}>{request.status === 'declined' ? `${asCoach ? 'You' : otherFirst} declined this one. ` : 'This one was not answered in time. '}The full price went back{asCoach ? ' to the player' : ' to your card'}.</Text>
+          {/* Closed: a way on to another coach, not only the news. */}
+          {asCoach || request.userId !== currentUserId ? null : <Button {...wayOn.toCoaching} variant="secondary" full style={styles.next} />}
+        </>
       ) : asCoach ? (
         <View style={{ gap: spacing.md }}>
           {/* "Your answer" sits right above, so the box starts empty (an empty string, not left out, which would bring back the tips wording). */}
@@ -136,7 +146,10 @@ export default function Booking() {
           </Press>
         </View>
       ) : request.status === 'awaiting-payment' ? (
-        <Text style={styles.note}>This booking was never paid for, so it has not gone to {otherFirst}.</Text>
+        <>
+          <Text style={styles.note}>This booking was never paid for, so it has not gone to {otherFirst}.</Text>
+          {coach && request.userId === currentUserId ? <Button label={`Go to ${otherFirst}’s page`} variant="secondary" onPress={() => toCoach(coach.id)} full style={styles.next} /> : null}
+        </>
       ) : (
         <View style={{ gap: spacing.md }}>
           <Text style={styles.note}>
@@ -165,6 +178,10 @@ export default function Booking() {
  */
 function reviewCoach(coachId: string) {
   askToReview(coachId);
+  toCoach(coachId);
+}
+
+function toCoach(coachId: string) {
   openOrReturn(`/coach/${coachId}`, (r) => r.name === 'coach/[id]' && (r.params as { id?: string } | undefined)?.id === coachId);
 }
 
@@ -179,7 +196,7 @@ const styleDefinitions = StyleSheet.create({
   pillText: { ...typography.caption, ...font('600'), color: colors.textMuted, letterSpacing: 0 },
   pillTextDone: { color: colors.brand },
   due: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
-  label: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm, paddingHorizontal: spacing.xs },
+  label: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm },
   // Dec 22 polish: a card carries a 1px hairline (DESIGN: without it the warm surfaces collapse into one another; on
   // Clean the surface is a step off white and the question's card all but vanished).
   card: { gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },

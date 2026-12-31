@@ -27,10 +27,14 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
   useTheme();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
+  // A photo this browser cannot open changes nothing: the one there before stays (as MediaPicker has it).
+  const refuse = () => setError('This browser can’t read that kind of photo. Try a JPEG or PNG.');
   if (openRef) openRef.current = () => input.current?.click();
   return <View style={inline ? undefined : { alignItems: 'center', gap: 12, paddingVertical: 16 }}>
     <input ref={input} type="file" accept="image/*" style={{display:'none'}} onChange={event => {
       const file = event.target.files?.[0]; if (!file) return;
+      // A kind this browser cannot even name (a HEIC in some) comes with no type.
+      if (!file.type) { refuse(); event.target.value = ''; return; }
       if (!file.type.startsWith('image/')) { setError('Choose an image file.'); return; }
       const reader = new FileReader();
       // Cut the middle square so the circle shows the centre of the photo, not a stretched corner.
@@ -42,12 +46,15 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
           const out = Math.min(640, side);
           canvas.width = out; canvas.height = out;
           const ctx = canvas.getContext('2d');
-          if (!ctx) { onChange(String(reader.result)); return; }
+          if (!ctx || !side) { refuse(); return; }
+          // A JPEG has no clear parts: a see-through picture gets white behind it, not black.
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, out, out);
           ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, out, out);
           onChange(canvas.toDataURL('image/jpeg', 0.88));
           setError('');
         };
-        img.onerror = () => { onChange(String(reader.result)); setError(''); };
+        img.onerror = refuse;
         img.src = String(reader.result);
       };
       reader.onerror = () => setError('This photo could not be opened.');

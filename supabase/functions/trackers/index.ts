@@ -192,6 +192,9 @@ const expiry = (t: Record<string, unknown>) => (typeof t.expires_in === 'number'
 /** Tennis sessions on or off for this person's tracker (the app offers to turn them on again when off). */
 const setReadsWorkouts = (uid: string, p: ProviderId, on: boolean) =>
   admin.from('health_connections').update({ reads_workouts: on }).match({ user_id: uid, provider: p }).then(() => undefined);
+/** Whether tennis is off now because the login has ended for good (tokensFor turned it off): the app then shows Reconnect, not "Couldn't sync". */
+const loginEnded = async (uid: string, p: ProviderId): Promise<boolean> =>
+  (await admin.from('health_connections').select('reads_workouts').match({ user_id: uid, provider: p }).maybeSingle()).data?.reads_workouts === false;
 /**
  * As far back as a sync looks: record_activity keeps 30 days, and Past
  * workouts shows 31. A sync looks this far on connecting, when asked, and
@@ -316,6 +319,10 @@ async function apiGet(uid: string, p: ProviderId, address: string, post?: unknow
  * call the tracker synced). `skipped`: Fitbit only, how many workouts of each
  * other type it listed, so a sync that finds nothing says what it did see.
  */
+/** A session as it is filed already (detected_activities). */
+type Filed = { external_id: string; status: string; unsure: boolean | null; started_at: string; ended_at: string };
+/** The tracker's list did not come: nothing was read, and it has been reported already (syncTennis). */
+class NotRead extends Error {}
 type Found = { sessions: Session[]; tennisIds: Set<string>; complete: boolean; refused: boolean; failed?: string; skipped?: Record<string, number> };
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -433,18 +440,24 @@ async function fitbitTennis(uid: string, since: Date): Promise<Found> {
     next = body.nextPageToken ?? '';
     if (!next || ended) { out.complete = true; break; }
   }
-  // Sessions already filed are not asked for again (Oct 24: a player with 39 of them waited on a
-  // heart-rate call to Google for each on every Sync now, and the button spun for a minute).
+  // Sessions already filed as they are now are not asked for again (Oct 24: a player with 39 of them waited on a
+  // heart-rate call to Google for each on every Sync now, and the button spun for a minute). One taken back (its kind was
+  // changed and changed back), or whose kind or times were corrected in the Fitbit app since, is filed again.
   const exts = tennis.map((e) => fitbitSession(e)?.ext).filter((x): x is string => !!x);
   const { data: had } = exts.length
-    ? await admin.from('detected_activities').select('external_id').eq('user_id', uid).eq('source', 'fitbit').in('external_id', exts)
-    : { data: [] as { external_id: string }[] };
-  const known = new Set((had ?? []).map((r) => r.external_id as string));
+    ? await admin.from('detected_activities').select('external_id, status, unsure, started_at, ended_at').eq('user_id', uid).eq('source', 'fitbit').in('external_id', exts)
+    : { data: [] as Filed[] };
+  const filed = new Map(((had ?? []) as Filed[]).map((r) => [r.external_id, r]));
+  const asFiled = (s: Session) => {
+    const was = filed.get(s.ext);
+    return !!was && was.status !== 'withdrawn' && !!was.unsure === !!s.payload.unsure
+      && Math.abs(Date.parse(was.started_at) - Date.parse(s.payload.started_at)) < 1000 && Math.abs(Date.parse(was.ended_at) - Date.parse(s.payload.ended_at)) < 1000;
+  };
   for (const e of tennis) {
     const s = fitbitSession(e);
     if (!s) continue;
     out.tennisIds.add(s.ext);
-    if (Date.parse(s.payload.ended_at) < since.getTime() || known.has(s.ext)) continue;
+    if (Date.parse(s.payload.ended_at) < since.getTime() || asFiled(s)) continue;
     out.sessions.push(fitbitSession(e, await fitbitHeart(uid, e)) ?? s);
   }
   return out;
@@ -458,9 +471,10 @@ async function ouraTennis(uid: string, since: Date): Promise<Found> {
   for (let i = 0; i < 3; i += 1) {
     const q = new URLSearchParams({ start_date: day(new Date(since.getTime() - 86_400_000)), end_date: day(end), ...(next ? { next_token: next } : {}) });
     const res = await apiGet(uid, 'oura', `https://api.ouraring.com/v2/usercollection/workout?${q}`);
-    if (!res) return out;
+    // As Fitbit's: a list that never came is said to have failed, never "nothing new".
+    if (!res) { out.failed = 'no working key'; return out; }
     if (res.status === 401 || res.status === 403) { await res.body?.cancel(); out.refused = true; return out; }
-    if (!res.ok) { await res.body?.cancel(); return out; }
+    if (!res.ok) { await res.body?.cancel(); out.failed = `list ${res.status}`; return out; }
     const body = await res.json() as { data?: OuraWorkout[]; next_token?: string | null };
     tennis.push(...(body.data ?? []).filter(ouraIsTennis));
     next = body.next_token ?? undefined;
@@ -487,10 +501,10 @@ async function polarTennis(uid: string, since: Date): Promise<Found> {
   const out: Found = { sessions: [], tennisIds: new Set(), complete: false, refused: false };
   // Polar lists every exercise of the last 30 days in one go.
   const res = await apiGet(uid, 'polar', 'https://www.polaraccesslink.com/v3/exercises');
-  if (!res) return out;
+  if (!res) { out.failed = 'no working key'; return out; }
   if (res.status === 401 || res.status === 403) { await res.body?.cancel(); out.refused = true; return out; }
   if (res.status === 204) { out.complete = true; return out; }
-  if (!res.ok) { await res.body?.cancel(); return out; }
+  if (!res.ok) { await res.body?.cancel(); out.failed = `list ${res.status}`; return out; }
   const list = await res.json().catch(() => []) as PolarExercise[];
   for (const e of Array.isArray(list) ? list : []) {
     if (!polarIsTennis(e)) continue;
@@ -530,7 +544,8 @@ const longEnough = (s: Session) => (Date.parse(s.payload.ended_at) - Date.parse(
  * and note_detected_activity answers 'already' once notified_at is set).
  * A session the tracker no longer lists as tennis (deleted, or changed) is
  * taken back, unless it was logged, as WHOOP's are. `hourly`: the server's
- * run (its failures are reported at most daily). Returns the ids just filed.
+ * run (its failures are reported at most daily). Returns the ids just filed;
+ * throws NotRead when the tracker gave no list, so "Sync now" can say so.
  */
 async function syncTennis(uid: string, p: ProviderId, hours: number, alerts = false, hourly = alerts): Promise<string[]> {
   // Garmin sends its own, as each activity syncs (the garmin function); there is nothing to read from it, and no history.
@@ -545,7 +560,7 @@ async function syncTennis(uid: string, p: ProviderId, hours: number, alerts = fa
   if (found.failed) {
     // Not called synced: the time on the player's screen stays the last one that worked.
     await report(uid, `[trackers] ${p} sync failed: ${found.failed}`, { tag: `[trackers] ${p} sync failed`, hours: quietFor });
-    return [];
+    throw new NotRead(found.failed);
   }
   const fresh: string[] = [];
   let filed = 0;
@@ -605,7 +620,7 @@ async function link(uid: string, p: ProviderId, a: Answer): Promise<{ error?: st
   const { error: e2 } = await admin.from('health_connections').upsert({ user_id: uid, provider: p, connected_at: new Date().toISOString(), reads_workouts: true });
   if (e2) return { error: e2.message, fresh: [] };
   let fresh: string[] = [];
-  try { fresh = await syncTennis(uid, p, LOOK_BACK_DAYS * 24); } catch (e) { console.error(`[trackers] ${p} first sync`, e); await report(uid, `[trackers] ${p} first sync: ${String(e)}`); }
+  try { fresh = await syncTennis(uid, p, LOOK_BACK_DAYS * 24); } catch (e) { if (!(e instanceof NotRead)) { console.error(`[trackers] ${p} first sync`, e); await report(uid, `[trackers] ${p} first sync: ${String(e)}`); } }
   return { fresh };
 }
 
@@ -725,6 +740,7 @@ async function syncAll(): Promise<{ players: number; done: number; failed: numbe
         tally.done += 1;
       } catch (e) {
         tally.failed += 1;
+        if (e instanceof NotRead) continue;
         console.error(`[trackers] ${c.provider} auto sync`, e);
         await report(c.user_id, `[trackers] ${c.provider} auto sync: ${String(e)}`, { tag: `[trackers] ${c.provider} auto sync`, hours: 24 });
       }
@@ -883,7 +899,7 @@ Deno.serve(async (req) => {
     let days = typeof posted.days === 'number' && posted.days > 0 ? Math.min(posted.days, LOOK_BACK_DAYS) : 1.5;
     // An older connection still owed its one 30-day look (catchUpDue) gets it now.
     if (days < LOOK_BACK_DAYS && await catchUpDue(uid, p)) days = LOOK_BACK_DAYS;
-    try { return json({ fresh: await syncTennis(uid, p, days * 24), days }); } catch (e) { console.error(`[trackers] ${p} sync`, e); await report(uid, `[trackers] ${p} sync: ${String(e)}`, { tag: `[trackers] ${p} sync:`, hours: 6 }); return json({ error: 'sync failed' }, 500); }
+    try { return json({ fresh: await syncTennis(uid, p, days * 24), days }); } catch (e) { if (e instanceof NotRead) return (await loginEnded(uid, p)) ? json({ fresh: [], days }) : json({ error: 'sync failed' }, 502); console.error(`[trackers] ${p} sync`, e); await report(uid, `[trackers] ${p} sync: ${String(e)}`, { tag: `[trackers] ${p} sync:`, hours: 6 }); return json({ error: 'sync failed' }, 500); }
   }
 
   if (path === '/disconnect') {

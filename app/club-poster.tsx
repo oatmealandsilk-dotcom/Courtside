@@ -6,7 +6,7 @@ import { PosterPreview } from '@/components/PosterPreview';
 import { Button, Field, Screen } from '@/components/ui';
 import { posterHtml } from '@/features/invite/poster';
 import { posterActions, printPoster, savePosterPdf } from '@/features/invite/printPoster';
-import { inviteLink } from '@/features/invite/referral';
+import { printedInviteLink } from '@/features/invite/referral';
 import { isMapCourtId } from '@/features/places/courtName';
 import { goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
@@ -33,7 +33,7 @@ export default function ClubPoster() {
   const [busy, setBusy] = useState<'print' | 'pdf' | null>(null);
   const [error, setError] = useState('');
   // The court travels in the code only while the name on the poster is still that court's.
-  const link = currentUser ? inviteLink(currentUser.handle, court && club.trim() === court.name ? court : null) : 'https://app.courtsidebase.com/join';
+  const link = currentUser ? printedInviteLink(currentUser.handle, court && club.trim() === court.name ? court : null) : 'https://app.courtsidebase.com/join';
   // The preview redraws once typing pauses, not on every letter.
   const [shown, setShown] = useState('');
   useEffect(() => { const t = setTimeout(() => setShown(club), 350); return () => clearTimeout(t); }, [club]);
@@ -58,7 +58,7 @@ export default function ClubPoster() {
     <Screen title="Club poster" compactTitle onBack={() => goBack()}>
       <View style={styles.body}>
         <Text style={styles.lead}>For your club’s notice board. The QR code is your invite link: players who join from it follow you{court ? `, and land on ${court.name}’s page` : ''}.</Text>
-        <Field label="Your club or courts" value={club} onChangeText={setClub} autoCapitalize="words" autoCorrect={false} />
+        <Field label="Your club or courts" placeholder="e.g. Alder Park" value={club} onChangeText={setClub} autoCapitalize="words" autoCorrect={false} />
         <PosterPreview html={preview} />
         <View style={styles.actions}>
           {/* Each in a box of its own share of the row: Button draws its style on the pressable inside, where flex: 1

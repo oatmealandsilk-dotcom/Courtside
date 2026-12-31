@@ -14,7 +14,7 @@ import { activityTitle, activityWhen, spokenDuration } from '@/features/activity
 import { pickSource } from '@/features/activity/recent';
 import { formatDistance, isTennisActivity, workoutIcon } from '@/features/activity/workouts';
 import type { CalendarDay } from '@/features/sessionChooser/useSessionChoices';
-import { duration } from '@/lib/format';
+import { duration, tightClock } from '@/lib/format';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -33,11 +33,11 @@ export function waitingTitle(x: DetectedActivity): string {
   return far ? `${activityTitle(x)} · ${far}` : activityTitle(x);
 }
 
-/** When a tracker's session started, short enough for one line on a small phone: "11:47 am" (today's needs no "Today"), "Yesterday 6:04 pm", "Mon 12 Oct 7:02 am". */
+/** When a tracker's session started, short enough for one line on a small phone: "11:47am" (today's needs no "Today"), "Yesterday 6:04pm", "Mon 12 Oct 7:02am". */
 export function startedWords(x: Pick<DetectedActivity, 'startedAt' | 'endedAt'>): string {
   const start = new Date(x.startedAt);
   const day = activityWhen(x, new Date(), '|').split('|')[0];
-  const time = start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP]M)$/i, (_, m: string) => ` ${m.toLowerCase()}`);
+  const time = tightClock(start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }));
   return day === 'Today' ? time : `${day} ${time}`;
 }
 

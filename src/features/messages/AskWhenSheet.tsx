@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
+import { useToday } from '@/components/tennis/month/useDays';
 import { Button } from '@/components/ui';
 import { ASK_MAX, ASK_MIN, askTime } from '@/features/messages/askWhen';
 import * as haptics from '@/lib/haptics';
@@ -14,17 +15,21 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 
 const HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 const DAYS = 14;
-const hourWords = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
+const hourWords = (h: number) => `${h % 12 || 12}:00${h < 12 ? 'am' : 'pm'}`;
 
 /** Ask when: a day, then the times that would suit you on it, up to four in all, sent as one card to vote on. */
 export function AskWhenSheet({ visible, onClose, onSend }: { visible: boolean; onClose: () => void; onSend: (times: Date[]) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const bottom = useModalSheetBottom(visible, spacing.xl);
-  const [day, setDay] = useState(1);
+  // The date picked (its midnight), so past midnight it is still the same one. Tomorrow to start with.
+  const [date, setDate] = useState<number | null>(null);
   const [picked, setPicked] = useState<number[]>([]);
   // Opened again, it starts empty.
-  useEffect(() => { if (visible) { setPicked([]); setDay(1); } }, [visible]);
-  const days = useMemo(() => Array.from({ length: DAYS }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (visible) { setPicked([]); setDate(days[1].getTime()); } }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Counted again from the new today when the date changes with the sheet open.
+  const today = useToday();
+  const days = useMemo(() => Array.from({ length: DAYS }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), [visible, today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const day = date === null ? 1 : Math.max(0, days.findIndex((d) => d.getTime() === date));
   const at = (h: number) => { const d = new Date(days[day]); d.setHours(h); return d.getTime(); };
   const toggle = (t: number) => {
     if (!picked.includes(t) && picked.length >= ASK_MAX) return;
@@ -32,15 +37,15 @@ export function AskWhenSheet({ visible, onClose, onSend }: { visible: boolean; o
     setPicked((now) => (now.includes(t) ? now.filter((x) => x !== t) : [...now, t].sort((a, b) => a - b)));
   };
   return (
-    <RisingSheet visible={visible} onClose={onClose} sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
-      <View style={styles.grabber} />
+    <RisingSheet visible={visible} onClose={onClose} stays={!!picked.length} sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
+      <SheetGrabber style={styles.grabber} />
       <Text accessibilityRole="header" style={styles.title}>When works?</Text>
       <Text style={styles.line}>Pick {ASK_MIN} to {ASK_MAX} times. Everyone here votes on one.</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.strip}>
         {days.map((d, i) => {
           const on = i === day;
           return (
-            <Pressable key={d.getTime()} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })} onPress={() => { haptics.untap(); setDay(i); }} style={({ pressed }) => [styles.day, on && styles.dayOn, pressed && styles.pressed]}>
+            <Pressable key={d.getTime()} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })} onPress={() => { haptics.untap(); setDate(d.getTime()); }} style={({ pressed }) => [styles.day, on && styles.dayOn, pressed && styles.pressed]}>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayWord, on && styles.dayInkSoft]}>{i === 0 ? 'Today' : d.toLocaleDateString([], { weekday: 'short' })}</Text>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayNum, on && styles.dayInk]}>{d.getDate()}</Text>
             </Pressable>

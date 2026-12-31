@@ -13,7 +13,8 @@ import { shownName } from '@/features/people/shownName';
 import { thenWords } from '@/features/practiceGroup/GroupNumber';
 import { along, hoursSpoken, hoursWords, shortDay, sum } from '@/features/practiceGroup/hours';
 import { pictureOf, useMemories } from '@/features/practiceGroup/useMemories';
-import { useGroupHours } from '@/features/practiceGroup/usePracticeGroup';
+import { useGroupHours, usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
+import { cropLayer, cropped, inWideBox, POST_SHAPE, WIDE_SHAPE, wideBoxIn } from '@/lib/crop';
 import { inWords } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
@@ -34,6 +35,8 @@ export default function GroupMemory() {
   // The page's own size: on a computer the menu beside it takes some of the window.
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const insets = useSafeAreaInsets();
+  // Its hours are only read once your practice group is known: asked here too, for this page opened by its address.
+  usePracticeGroup();
   const read = useGroupHours();
   const hours = read && read !== 'off' && read.groupId === groupId ? read : null;
   const { memories, ready } = useMemories(groupId);
@@ -98,14 +101,27 @@ function Memory({ post, hours, active, muted, width, height, bottom }: { post: P
   const name = author ? shownName(author) : 'A member';
   // Where it is between the first day and today.
   const spot = hours && then ? Math.min(1, Math.max(0, along(hours, Date.parse(post.createdAt)) / Math.max(0.001, along(hours, Date.now())))) : 0;
+  // A clip cut in the editor is drawn as on its own page (lib/crop), standing still and playing (sweep Dec 29: all of it was
+  // on show here). Where this page shows a clip whole with black around, a landscape one or any on a computer, a cut one
+  // keeps to the frame it was cut in. An upright clip given the wide frame counts as cut: its cover says which it is.
+  const [upright, setUpright] = useState(false);
+  const landscape = post.orientation === 'landscape';
+  const whole = landscape || width >= 700;
+  const clip = post.kind === 'clip' || !!post.videoUrl;
+  const frame = !clip || !whole ? 0 : landscape ? (inWideBox(upright ? 0.5 : 0, post.crop) ? WIDE_SHAPE : 0) : cropped(post.crop) ? post.crop?.frame || POST_SHAPE : 0;
+  const fit = whole && !frame ? 'contain' : 'cover';
   return (
-    <View style={{ width, height }}>
-      <ExpoImage source={{ uri: pictureOf(post) }} contentFit={post.orientation === 'landscape' || width >= 700 ? 'contain' : 'cover'} style={StyleSheet.absoluteFill} accessibilityLabel={`${name}, ${day}`} />
-      {post.videoUrl && active ? (
-        <View style={StyleSheet.absoluteFill}>
-          <ClipVideo uri={post.videoUrl} poster={pictureOf(post)} active muted={muted || !!post.muted} fit={post.orientation === 'landscape' || width >= 700 ? 'contain' : 'cover'} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} />
+    <View style={[styles.sheet, { width, height }]}>
+      <View style={frame ? wideBoxIn({ w: width, h: height }, frame) : StyleSheet.absoluteFill}>
+        <View style={cropLayer(post.crop, frame || width / Math.max(1, height))}>
+          <ExpoImage source={{ uri: pictureOf(post) }} contentFit={fit} style={StyleSheet.absoluteFill} accessibilityLabel={`${name}, ${day}`} onLoad={clip && landscape ? (e) => { if (e.source.height > e.source.width) setUpright(true); } : undefined} />
+          {post.videoUrl && active ? (
+            <View style={StyleSheet.absoluteFill}>
+              <ClipVideo uri={post.videoUrl} poster={pictureOf(post)} active muted={muted || !!post.muted} fit={fit} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} />
+            </View>
+          ) : null}
         </View>
-      ) : null}
+      </View>
       <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.45)', 'transparent', 'transparent', 'rgba(0,0,0,0.78)']} locations={[0, 0.2, 0.5, 1]} style={StyleSheet.absoluteFill} />
       <View style={styles.footHold} pointerEvents="box-none">
       <View style={[styles.foot, { paddingBottom: bottom + spacing.xl }]} pointerEvents="box-none">
@@ -141,6 +157,8 @@ function Memory({ post, hours, active, muted, width, height, bottom }: { post: P
 // Always over a picture: white on dark in every theme, as the clips' pages are.
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#000' },
+  // (A cut clip is laid out bigger than its page.)
+  sheet: { overflow: 'hidden' },
   bar: { position: 'absolute', left: spacing.md, right: spacing.md, flexDirection: 'row', justifyContent: 'space-between' },
   side: { position: 'absolute', top: '46%' },
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },

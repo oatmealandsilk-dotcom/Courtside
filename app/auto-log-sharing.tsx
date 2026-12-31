@@ -2,10 +2,12 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
 
 import { Screen } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import type { AutoLogAudience } from '@/data/types';
 import { AUDIENCES, AUDIENCE_LABEL, AUDIENCE_LINE, friendsAtMost } from '@/features/activity/autoLogSharing';
 import { useApp } from '@/store/AppContext';
@@ -65,15 +67,16 @@ export default function AutoLogSharing() {
                 <Text style={styles.rowDetail}>{AUDIENCE_LINE[c]}</Text>
               </View>
               {busy === c ? <ActivityIndicator size="small" color={colors.textMuted} /> : (
-                <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                <PickBox style={[styles.radio, on && styles.radioOn]}><PickMark on={on}><View style={styles.radioDot} /></PickMark></PickBox>
               )}
             </Pressable>
           );
         })}
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Fold open={!!error}><Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text></Fold>
       {/* Never chosen: only you see them until a tap here (or on "Tennis logged") chooses (migration 193). */}
-      {autoLogSharing === null ? <Text style={[styles.note, styles.after]}>You haven’t chosen yet. Until you do, only you see them.</Text> : null}
+      {/* (Chosen, the line folds away and the words under it glide up: they jumped.) */}
+      <Fold open={autoLogSharing === null}><Text style={[styles.note, styles.after]}>You haven’t chosen yet. Until you do, only you see them.</Text></Fold>
       {friendsOnly ? <Text style={[styles.note, styles.after]}>Under 18, or with no birthday given, only people you follow who follow you back can see them.</Text> : null}
       <View style={styles.facts}>
         {FACTS.map((text) => <Text key={text} style={styles.note}>{text}</Text>)}
@@ -93,7 +96,7 @@ const FACTS = [
 
 const styleDefinitions = StyleSheet.create({
   // Quiet, the way Settings and Privacy read: short labels, flat grouped lists with a hairline edge.
-  lead: { ...typography.small, color: colors.textMuted, paddingTop: spacing.md, paddingBottom: spacing.sm, lineHeight: 19 },
+  lead: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm, lineHeight: 19 },
   card: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10, minHeight: 56 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

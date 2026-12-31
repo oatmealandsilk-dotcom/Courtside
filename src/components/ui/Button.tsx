@@ -2,15 +2,14 @@ import { PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
 import {
-  Pressable,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PickBox, PickWords } from '@/components/PickEase';
 import { Tappable } from '@/components/Tappable';
 import { buttonShape, colors, spacing, typography } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
@@ -56,8 +55,10 @@ export function Button({
   const palette = paletteFor(variant);
   const inactive = disabled || loading;
   const faded = inactive || dim;
+  const own = StyleSheet.flatten(style);
   // A main button waiting for the form is the sheets' quiet grey (Submit), not a washed-out black: one look for "not yet".
-  const waiting = variant === 'primary' && !loading && faded;
+  // A red one the same (Delete my account before the word is typed): a washed-out red outline read as a mistake.
+  const waiting = (variant === 'primary' || variant === 'danger') && !loading && faded;
 
   return (
     <Tappable
@@ -72,13 +73,16 @@ export function Button({
         styles.base,
         size === 'sm' && styles.small,
         full && styles.full,
-        { backgroundColor: waiting ? colors.surfaceAlt : palette.bg, borderColor: palette.border, opacity: loading ? 0.92 : faded && !waiting ? 0.5 : 1 },
+        { opacity: loading ? 0.92 : faded && !waiting ? 0.5 : 1 },
         style,
+        own?.backgroundColor ? { backgroundColor: 'transparent' } : null,
       ]}
     >
+      {/* Its fill and edge, on a layer of their own under the words, so they ease from waiting to ready (and from Follow to Following) instead of changing in one frame. */}
+      <PickBox pointerEvents="none" style={[styles.fill, size === 'sm' && styles.smallFill, { backgroundColor: waiting ? colors.surfaceAlt : own?.backgroundColor ?? palette.bg, borderColor: waiting ? 'transparent' : own?.borderColor ?? palette.border }]} />
       <View style={styles.inner}>
         {loading ? <CourtSpinner size={size === 'sm' ? 15 : 18} ink={palette.fg} /> : null}
-        <Text {...(size === 'sm' ? oneLine(TextScale.TITLE, 0.8) : single ? oneLine(TextScale.TITLE) : { maxFontSizeMultiplier: TextScale.TITLE })} style={[styles.label, size === 'sm' && styles.smallLabel, single && styles.singleLabel, { color: waiting ? colors.textMuted : palette.fg }]} {...(size === 'sm' ? { numberOfLines: 1 } : null)}>{label}</Text>
+        <PickWords {...(size === 'sm' ? oneLine(TextScale.TITLE, 0.8) : single ? oneLine(TextScale.TITLE) : { maxFontSizeMultiplier: TextScale.TITLE })} style={[styles.label, size === 'sm' && styles.smallLabel, single && styles.singleLabel, { color: waiting ? colors.textMuted : palette.fg }]} {...(size === 'sm' ? { numberOfLines: 1 } : null)}>{label}</PickWords>
       </View>
     </Tappable>
   );
@@ -87,7 +91,8 @@ export function Button({
 function paletteFor(variant: Variant): { bg: string; fg: string; border: string } {
   switch (variant) {
     case 'secondary':
-      return { bg: colors.surfaceAlt, fg: colors.text, border: colors.borderStrong };
+      // The quiet grey of every second button, with no line round it (InkButton's quiet tone, and the compact buttons beside things).
+      return { bg: colors.surfaceAlt, fg: colors.text, border: 'transparent' };
     case 'ghost':
       return { bg: 'transparent', fg: colors.textMuted, border: 'transparent' };
     case 'danger':
@@ -108,9 +113,13 @@ const styleDefinitions = StyleSheet.create({
     borderRadius: buttonShape.radius,
     ...buttonShape.curve,
     borderWidth: 1,
+    borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Over the base's own clear border, so its edge lies exactly on the button's.
+  fill: { position: 'absolute', top: -1, left: -1, right: -1, bottom: -1, borderWidth: 1, borderRadius: buttonShape.radius, ...buttonShape.curve },
+  smallFill: { borderRadius: buttonShape.smallRadius },
   full: { alignSelf: 'stretch' },
   small: { paddingVertical: 0, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, paddingHorizontal: spacing.lg },
   smallLabel: { ...typography.smallStrong, fontSize: buttonShape.smallLabel },

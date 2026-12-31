@@ -160,6 +160,9 @@ const FIELD: Record<string, keyof DailyHealth> = {
   protein_g: 'proteinGrams', carb_g: 'carbGrams', fat_g: 'fatGrams', steps: 'steps',
 };
 
+/** Whether a day's calories are what was eaten (a food app's, or the demo's), not what a watch says was burned. */
+export const caloriesEaten = (sources: Record<string, string> | undefined): boolean => !['apple-health', 'whoop'].includes(sources?.calories ?? '');
+
 /**
  * The days with one source's numbers taken out (as 0, the app's "not given"),
  * for anything the AI coach is told or writes from: WHOOP's terms bar using

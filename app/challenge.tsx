@@ -6,7 +6,8 @@ import { Press } from '@/components/Press';
 import { ChallengeEntries } from '@/components/ChallengeEntries';
 import { enterChallenge } from '@/components/ChallengePage';
 import { EmptyState, Screen } from '@/components/ui';
-import { challengeFor, entriesFor, timeLeft } from '@/features/challenge/weekly';
+import { useChallenge } from '@/features/challenge/useChallenge';
+import { entriesFor, timeLeft } from '@/features/challenge/weekly';
 import { useDemotedPosts } from '@/features/feed/demoted';
 import { goBack } from '@/lib/goBack';
 import { useTagPosting } from '@/lib/uploads';
@@ -20,7 +21,7 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 export default function ChallengeScreen() {
   const styles = useThemedStyles(styleDefinitions);
   const { posts } = useApp();
-  const challenge = useMemo(() => challengeFor(), []);
+  const challenge = useChallenge();
   // One an admin pushed to the bottom stands after all the others (never your own: the list leaves those out).
   const demoted = useDemotedPosts();
   const entries = useMemo(() => entriesFor(challenge, posts, demoted), [challenge, posts, demoted]);
@@ -28,7 +29,7 @@ export default function ChallengeScreen() {
   // until then the button says so (and waits), so it is not entered twice.
   const posting = useTagPosting(challenge.tag);
   return (
-    <Screen title={challenge.title} onBack={() => goBack()} fill={noBoxes(47) && !entries.length}>
+    <Screen title={challenge.title} compactTitle onBack={() => goBack()} fill={noBoxes(47) && !entries.length}>
       <View style={[styles.body, noBoxes(47) && !entries.length && styles.plainBody]}>
         <View style={styles.head}>
           <View style={styles.eyebrow}>
@@ -50,8 +51,8 @@ export default function ChallengeScreen() {
             onPress={() => enterChallenge(challenge)}
             style={[styles.primary, posting && styles.primaryBusy]}
           >
-            <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.bg} />
-            <Text style={styles.primaryText}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
+            <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={posting ? colors.textMuted : colors.bg} />
+            <Text style={[styles.primaryText, posting && styles.primaryTextBusy]}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
           </Press>
           )}
         </View>
@@ -76,7 +77,9 @@ const styleDefinitions = StyleSheet.create({
   tag: { ...font('600'), color: colors.text },
   // Dec 22 polish: painted as every other filled primary (ui/Button): the soft top edge and the small lift under it.
   primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
-  primaryBusy: { opacity: 0.6 },
+  // Not to be pressed while one posts: quiet grey, as every button that waits, never a faded black one.
+  primaryBusy: { backgroundColor: colors.surfaceAlt },
+  primaryTextBusy: { color: colors.textMuted },
   plainRow: { alignItems: 'flex-start', marginTop: spacing.sm },
   plainBody: { flexGrow: 1, paddingBottom: 0 },
   primaryText: { ...typography.bodyStrong, color: colors.bg },

@@ -1,5 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
@@ -8,7 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useLeave } from '@/components/LeaveCurtain';
 import { goToStart, replaceWithStart } from '@/features/navigation/startTab';
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { FollowPill, flushQuickFollows, type FollowShown } from '@/components/FollowPill';
 import { LevelPill } from '@/components/LevelPill';
 import { useNearCourts } from '@/components/place/CourtsNear';
@@ -19,30 +19,17 @@ import { threeAsks } from '@/features/three/three';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { Wash } from '@/components/Wash';
 import type { FirstMove } from '@/data/remote';
-import type { ID, User } from '@/data/types';
+import type { User } from '@/data/types';
 import { canReadContacts } from '@/features/contacts/phoneContacts';
 import { inviteLink } from '@/features/invite/referral';
 import { CONTACTS_LABEL, CONTACTS_NOTE, FRIENDS_LINE, FRIENDS_TITLE } from '@/features/invite/friendsWords';
 import { useInviteCourt } from '@/features/invite/useInviteCourt';
-import { useInviterToFollow } from '@/features/activity/nearYou';
-import { useFindable } from '@/features/people/findable';
-import { useSuggestedPlayers } from '@/features/people/suggestions';
-import { levelLabel } from '@/lib/badges';
-import { notKnownAdult } from '@/features/players/age';
-import { formatSpotMiles, milesBetween } from '@/features/players/geo';
-import { IN_TOWN_MILES } from '@/features/players/mapModel';
-import { isRoughSpot } from '@/features/players/positions';
-import { useMyCity } from '@/features/players/useMyCity';
-import { isOfficial } from '@/features/players/official';
-import { townLabel } from '@/features/players/nearMe';
-import { useCityBoard, useCityPage } from '@/features/cityBoard/useCityBoard';
-import { useCityFill } from '@/features/cityBoard/fill';
+import { usePeoplePicks, type PersonPick } from '@/features/people/usePeoplePicks';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { confirmUnfollow } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { shareOutside } from '@/lib/shareOutside';
-import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -55,6 +42,8 @@ import { InkButton, PlainActions, TextAction, plainText } from '@/components/pla
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { mapWords } from '@/features/players/mapPeople';
+import { markFirstMoveDone } from '@/features/onboarding/firstMoveDone';
+import { DAY_ONE } from '@/features/dayOne/dayOne';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 
@@ -62,24 +51,6 @@ import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 const PLAIN = noBoxes(22);
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
-
-/** How long the page waits to hear who plays near you before settling on its list. */
-const LOOK_MS = 2500;
-/** People offered to follow, at most (Instagram's "People you may know" shows about this many). */
-const MOST = 8;
-
-/**
- * A teen's verified coaches on "People you may know" (round 2). OFF (owner, Oct 29: "no coaches for teens for
- * now, if they are teens we could suggest them other teens"): a teen's list is filled with other teens instead
- * (teens_to_suggest, migration 202; see below).
- */
-const TEEN_COACHES: boolean = false;
-
-/** A teen row's line: their level, or nothing about them at all. */
-const levelLine = (u: User) => (u.profile && Number.isFinite(u.profile.rating) && u.profile.rating > 0 ? levelLabel(u.profile) || 'On CourtSide' : 'On CourtSide');
-
-/** One person offered, with the line under their name ("Invited you", "Followed by Om", "2 mi away"); a filled row names its group. */
-interface Pick { user: User; meta: string; section?: 'city' | 'coaches' }
 
 /**
  * Right after setup: "People you may know" (Oct 6, owner: "There's a page
@@ -102,15 +73,30 @@ interface Pick { user: User; meta: string; section?: 'city' | 'coaches' }
  * be an adult) gets no map players and no court on their link.
  */
 export default function FirstMove() {
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  return DAY_ONE && from !== 'profile' ? <StepPast /> : <PeopleYouMayKnow />;
+}
+
+/** In sign-up, with the first day's question asked after the tutorial instead (features/dayOne): straight on, to the last page or into the app. */
+function StepPast() {
+  const styles = useThemedStyles(styleDefinitions);
+  const { currentUser } = useApp();
+  const gone = useRef(false);
+  useEffect(() => {
+    if (gone.current || !currentUser) return;
+    gone.current = true;
+    if (threeAsks(currentUser)) router.replace('/three'); else replaceWithStart();
+  }, [currentUser]);
+  return <View style={styles.root} />;
+}
+
+function PeopleYouMayKnow() {
   const styles = useThemedStyles(styleDefinitions);
   // Clear of the status bar and the home bar, the same as every page before the app.
   const space = useGateSpace();
   const foot = useFootEdge();
-  const { currentUser, currentUserId, users, lastSeen, followingIds, followRequests, blockedIds, blockedMeIds, coaches, actions } = useApp();
-  const { findable } = useFindable();
+  const { currentUser, currentUserId, followingIds, followRequests, actions } = useApp();
   const { leave, curtain } = useLeave();
-  const adult = !!currentUser && !notKnownAdult(currentUser);
-  const { city, pending: cityPending } = useMyCity(currentUser);
   const cityName = (currentUser?.location ?? '').split(',')[0].trim() || null;
   const firstName = currentUser?.name?.split(' ')[0];
   const contacts = canReadContacts();
@@ -122,122 +108,7 @@ export default function FirstMove() {
   // on top), and Continue with nothing done simply goes back to the profile.
   const { from: openedFrom } = useLocalSearchParams<{ from?: string }>();
   const overApp = openedFrom === 'profile';
-  // Round 2 (Oct 29, owner, of an empty list: "There's no reason this should be empty"): the sign-up run fills the
-  // list up to MOST from what the app already shows, each under its own rules (below).
-  const fills = ONBOARDING_V2 && !overApp;
-  // Most active in your city: the city page's own fill (city_page().fill: by the town on their profile, never where
-  // they are, only people the server says you may see), for a known adult only. Asked only on this run.
-  const cityBoard = useCityBoard(fills && adult);
-  const homeCityId = fills && adult ? cityBoard.board?.me.cityId ?? null : null;
-  const homeCityName = cityBoard.board?.me.cityName ?? null;
-  const cityPage = useCityPage(homeCityId, cityBoard.month);
-  const cityFill = useCityFill(homeCityId ? cityPage.page : null, []);
-  // A teen (owner, Oct 29: "if they are teens we could suggest them other teens"): other teens, as the server
-  // picks them (migration 202: asked by a known teen in their first week only; public, findable teens, never
-  // anyone blocked or muted either way, their town first). Only ids come back; each row shows a name, a face and
-  // a level, never a town, a distance or anything about where they are. Asked once, on this run only.
-  const [teens, setTeens] = useState<ID[] | null>(null);
-  const teenAsk = fills && !!currentUser && !adult;
-  useEffect(() => {
-    if (!teenAsk) return undefined;
-    let on = true;
-    actions.loadTeensToSuggest().then((ids) => { if (on) setTeens(ids); }, () => { if (on) setTeens([]); });
-    return () => { on = false; };
-  }, [teenAsk, actions]);
-  // Still hearing about the city, or a teen's teens (never past LOOK_MS): the list waits, so it is decided once.
-  const fillPending = fills && (adult ? (cityBoard.status === 'loading' || (!!homeCityId && cityPage.status === 'loading')) : teenAsk && teens === null);
-
-  // Who plays round your city: that part of the map, asked for once, the
-  // same ask the full map makes when it looks there (an adult only).
-  const [heard, setHeard] = useState(!isSupabaseConfigured);
-  const cityLat = city?.lat;
-  const cityLng = city?.lng;
-  useEffect(() => {
-    if (!adult || cityLat === undefined || cityLng === undefined) return undefined;
-    let on = true;
-    const box = { minLat: cityLat - 0.5, maxLat: cityLat + 0.5, minLng: cityLng - 0.6, maxLng: cityLng + 0.6 };
-    void actions.loadLastSeen(box).catch(() => false).finally(() => { if (on) setHeard(true); });
-    return () => { on = false; };
-  }, [adult, cityLat, cityLng, actions]);
-  const [waited, setWaited] = useState(false);
-  // Whoever invited you, first (Oct 6, owner), by migration 84's rule: only when the two of you may be put in front of each other.
-  const inviter = useInviterToFollow();
-  useEffect(() => { const t = setTimeout(() => setWaited(true), LOOK_MS); return () => clearTimeout(t); }, []);
-  // People they (and you) follow first, then your town; each only where the suggestions' own rules allow.
-  const suggested = useSuggestedPlayers({ exclude: inviter ? [inviter.id] : [], friendsOf: [...(inviter ? [inviter.id] : []), ...followingIds] });
-
-  // Everyone sharing a spot within 30 miles of your city, nearest first.
-  const near = useMemo(() => {
-    if (!adult || cityLat === undefined || cityLng === undefined) return [];
-    const from = { lat: cityLat, lng: cityLng };
-    return users
-      .filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id) && findable(u))
-      .flatMap((user) => {
-        const seen = lastSeen[user.id];
-        if (!seen) return [];
-        const miles = milesBetween(from, seen);
-        return miles <= IN_TOWN_MILES ? [{ user, miles, rough: isRoughSpot(seen) }] : [];
-      })
-      .sort((a, b) => a.miles - b.miles);
-  }, [adult, cityLat, cityLng, users, currentUserId, blockedIds, findable, lastSeen]);
-
-  // Settled once, so the list never changes under the player's finger;
-  // the people offered stay put as they are followed (they read "Following").
-  const [picks, setPicks] = useState<Pick[] | null>(null);
-  useEffect(() => {
-    if (picks || !currentUser) return;
-    // Whoever invited you is waited for too (never past LOOK_MS), so they are not left off a list that settled first.
-    const settled = (inviter !== undefined || waited) && (!adult || heard || waited || (!city && !cityPending)) && (!fillPending || waited);
-    if (!settled) return;
-    const list: Pick[] = inviter ? [{ user: inviter, meta: 'Invited you' }] : [];
-    const add = (user: User, meta: string) => {
-      if (list.length < MOST && !list.some((p) => p.user.id === user.id) && !followingIds.includes(user.id)) list.push({ user, meta });
-    };
-    suggested.filter((s) => s.reason.startsWith('Followed by')).forEach((s) => add(s.user, s.reason));
-    near.forEach((p) => add(p.user, formatSpotMiles(p.miles, p.rough)));
-    // An adult: townmates and people who have talked to you. A teen: only ever those who follow them (the suggestions' rule).
-    suggested.forEach((s) => {
-      if (adult && !/^(Plays in|Interacted)/.test(s.reason)) return;
-      add(s.user, adult || (s.kind !== 'other' && s.kind !== 'level' && s.kind !== 'new') ? s.reason : 'Follows you');
-    });
-    // The sign-up redraw (ONBOARDING_V2): an adult's list is filled up to MOST with the rest of the
-    // suggestions, in their own order ("Coach on CourtSide", "Suggested for you"): the same people,
-    // under the same rules, the app's own Suggested players row already shows them. A teen's list is as before.
-    if (ONBOARDING_V2 && !overApp && adult) suggested.forEach((s) => add(s.user, s.reason));
-    if (fills) {
-      // Never anyone blocked either way, anyone who may not be found, anyone followed already or already listed.
-      const fits = (u: User | undefined): u is User => !!u && u.id !== currentUserId && !blockedIds.includes(u.id) && !blockedMeIds.includes(u.id)
-        && findable(u) && !followingIds.includes(u.id) && !list.some((p) => p.user.id === u.id);
-      const byId = new Map(users.map((u) => [u.id, u]));
-      // The coaches the Coaching tab shows (listed unless switched off), verified only.
-      const verified = coaches.filter((c) => c.listed !== false && c.verified);
-      // CourtSide's own account first, when the app has it (the demo has none).
-      const official = users.find((u) => isOfficial(u.id));
-      if (fits(official) && list.length < MOST) list.push({ user: official, meta: 'Official · tips and events' });
-      if (adult) {
-        cityFill.filter((f) => fits(f.user)).slice(0, 4).forEach((f) => { if (list.length < MOST) list.push({ user: f.user, meta: f.lines.join(' '), section: 'city' }); });
-        const myTown = townLabel(currentUser.location);
-        if (myTown) {
-          verified.map((c) => byId.get(c.userId)).filter((u): u is User => fits(u) && townLabel(u.location) === myTown).slice(0, 2)
-            .forEach((u) => { if (list.length < MOST) list.push({ user: u, meta: `Coach · ${myTown}`, section: 'coaches' }); });
-        }
-        // A quiet city (round 2 review: Austin left @courtside and one person over an empty page): the rest of the
-        // verified coaches, from any town, by what they teach, never with a town or distance (the teen rows' look).
-        verified.flatMap((c) => { const u = byId.get(c.userId); return fits(u) ? [{ u, c }] : []; })
-          .forEach(({ u, c }) => { if (list.length < MOST) list.push({ user: u, meta: c.headline, section: 'coaches' }); });
-      } else {
-        // A teen: other teens (above), public accounts only, by name, face and level, never by where they are.
-        (teens ?? []).map((id) => byId.get(id)).filter((u): u is User => fits(u) && !u.isPrivate)
-          .forEach((u) => { if (list.length < MOST) list.push({ user: u, meta: levelLine(u) }); });
-      }
-      if (!adult && TEEN_COACHES) {
-        // A teen: the coaches the Coaching tab already shows them, by what they teach, never by where they are.
-        verified.flatMap((c) => { const u = byId.get(c.userId); return fits(u) ? [{ u, c }] : []; }).slice(0, 3)
-          .forEach(({ u, c }) => { if (list.length < MOST) list.push({ user: u, meta: c.headline, section: 'coaches' }); });
-      }
-    }
-    setPicks(forced('first-move-empty') ? [] : list);
-  }, [picks, currentUser, adult, heard, waited, city, cityPending, near, suggested, followingIds, inviter, overApp, fills, fillPending, cityFill, teens, coaches, users, blockedIds, blockedMeIds, currentUserId, findable]);
+  const { picks, adult, city, homeCityName } = usePeoplePicks({ overApp });
   const empty = !!picks && !picks.length;
 
   const nearCourts = useNearCourts(empty && adult ? city : null);
@@ -245,12 +116,16 @@ export default function FirstMove() {
 
   // Setup's last page: setup's one step count (Oct 20 sweep); none when opened again from the profile.
   const setupCount = useSetupCount('first-move', !overApp);
+  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+  useBrowserBack(() => true, !overApp);
   // `chosen` left out (Continue, Finish): the move is what was done here, counting a Follow tapped a moment ago
   // whose follow the app has not caught up with yet (flushQuickFollows: taps answering sooner, admins first).
   const done = (chosen: FirstMove | null, then?: () => void) => {
     const waiting = flushQuickFollows();
     const move = chosen ?? moveWith(waiting);
-    actions.noteFirstMove(move);
+    // Opened from the profile, what they said brought them here (features/dayOne) stays on their account.
+    if (!DAY_ONE) actions.noteFirstMove(move);
+    else if (currentUserId && move !== 'later') markFirstMoveDone(currentUserId);
     if (overApp && move === 'later') { goBack('/(tabs)/profile'); return; }
     // Three to get in (Dec 25, features/three): the last page, for a new account.
     if (!overApp && threeAsks(currentUser)) { router.replace('/three'); if (then) setTimeout(then, 380); return; }
@@ -328,7 +203,7 @@ export default function FirstMove() {
         <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
       </Pressable>
     );
-    const sectionLabel = (section: Pick['section']) => (section === 'city' ? `Most active in ${homeCityName ?? cityName ?? 'your city'}` : section === 'coaches' ? 'Coaches' : null);
+    const sectionLabel = (section: PersonPick['section']) => (section === 'city' ? `Most active in ${homeCityName ?? cityName ?? 'your city'}` : section === 'coaches' ? 'Coaches' : null);
     // No boxes: with nobody to suggest, inviting is the page's point: an ink button, Search by @username as words beside it.
     const plainInvite = PLAIN && empty;
     const ways = plainInvite ? (
@@ -377,7 +252,7 @@ export default function FirstMove() {
                 <View style={[styles.v2PersonWords, i > 0 && !label && styles.v2PersonLine]}>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <View style={styles.v2NameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={15} /></View>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={2}>{meta}</Text>
                   </View>
                   <FollowPill small soft ink={ASK_PAGES} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
                 </View>
@@ -602,7 +477,7 @@ const styleDefinitions = StyleSheet.create({
   v2AllText: { ...typography.bodyStrong, color: colors.brand },
   v2Person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64 },
   // The hairline starts at the name, not the photo, as on the iPhone's own lists and Instagram's.
-  v2PersonWords: { flex: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  v2PersonWords: { flex: 1, minWidth: 0, alignSelf: 'stretch', paddingVertical: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   v2PersonLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   v2InviteGap: { marginTop: 20 },
   v2Inset: { ...setupLook.inset },

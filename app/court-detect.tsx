@@ -61,7 +61,7 @@ function CourtDetect() {
       return;
     }
     if (key === 'lightUp' && mapVisibility === 'none') {
-      showToast({ title: seenWords('You chose No one on the map', 'You chose No one'), body: 'Change it in Privacy first, then turn this on.', icon: 'information-circle-outline' });
+      showToast({ title: seenWords('You chose No one on the map', 'You chose No one'), body: 'Change it in Privacy center first, then turn this on.', icon: 'information-circle-outline' });
       return;
     }
     setBusy(true);

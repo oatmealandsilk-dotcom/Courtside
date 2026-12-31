@@ -57,7 +57,7 @@ function useAfter(ms: number) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. The map: courts nearby, open hits popping onto them, Sam's hit at 5pm.
+// 1. The map: courts nearby, open hits popping onto them, Sam's hit at 5:00pm.
 // Never a person's face on the map (Apple 5.1.2(i), Oct 27 audit): the map
 // shows strangers only courts and what was posted at them.
 // ---------------------------------------------------------------------------
@@ -105,7 +105,7 @@ function MapMoment() {
       <Animated.View entering={FadeInUp.delay(900).duration(450)} style={styles.chip}>
         <Avatar name={PEOPLE.sam.name} seed={PEOPLE.sam.seed} size={34} />
         <View style={styles.chipWords}>
-          <Text style={styles.chipName} numberOfLines={1} maxFontSizeMultiplier={1.2}>Sam <Text style={styles.chipSoft}>· hit at 5pm</Text></Text>
+          <Text style={styles.chipName} numberOfLines={1} maxFontSizeMultiplier={1.2}>Sam <Text style={styles.chipSoft}>· hit at 5:00pm</Text></Text>
           <View style={styles.chipMeta}>
             <View style={styles.openDot} />
             <Text style={styles.chipSoft} numberOfLines={1} maxFontSizeMultiplier={1.2}>Riverside Park courts</Text>
@@ -140,7 +140,7 @@ function SessionMoment() {
 
 const STREAKS = [
   { who: PEOPLE.maya, line: 'Hit 4 times this week', days: 12 },
-  { who: PEOPLE.jonah, line: 'Match play at 6pm', days: 9 },
+  { who: PEOPLE.jonah, line: 'Match play at 6:00pm', days: 9 },
   { who: PEOPLE.ana, line: 'Serve practice', days: 5 },
 ];
 

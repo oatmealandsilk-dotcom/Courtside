@@ -51,7 +51,7 @@ const firstName = (f: Found) => (f.name?.trim().split(/\s+/)[0] || `@${f.handle}
  * As a code or @username is typed (the whole short code, or 3 letters of a longer one), a list drops down of who it
  * could be (invite_code_search, migration 262): face, name, @username. They tap the one who invited them, so a stranger
  * whose name happens to match never gets the credit (owner: "That way randoms won't get credits"). The pick shows as a
- * pill under the box; "That’s Gabriel" saves exactly that account (claim_invite_code, once, never changed); "No one
+ * row under the box; Continue saves exactly that account (claim_invite_code, once, never changed); "No one
  * invited me" goes on to setup. A code an invite link left on this phone is already in the box, its owner picked.
  * Saved, the screen says so ("You're in with Gabriel") and hands over. An older server with no list: the exact match
  * alone (invite_code_preview, migration 261), or before that, the code saved on Continue.
@@ -81,7 +81,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
   // The server has no preview yet (an older database): the code is saved on Continue, as the old box did.
   const [blind, setBlind] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ name: string } | null>(null);
+  const [saved, setSaved] = useState<{ name: string; lead: string } | null>(null);
   const asked = useRef(0);
   const input = useRef<TextInput>(null);
 
@@ -96,8 +96,9 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
     setError(null);
     setFound(null);
     setMatches([]);
-    if (!code || code.length < 2) { setLooking(false); return; }
+    // Counted before the box is found empty, so an answer still on its way is an old one there too.
     const mine = ++asked.current;
+    if (!code || code.length < 2) { setLooking(false); return; }
     const fromLink = !!initial && code === handleFromText(initial);
     setLooking(true);
     const t = setTimeout(async () => {
@@ -144,7 +145,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
     if (r.ok) {
       haptics.reward();
       const name = found ? firstName(found) : `@${r.handle}`;
-      setSaved({ name });
+      // The follow that comes with it is said here too (the claim shows no toast over this page).
+      setSaved({ name, lead: !r.followed || r.asked === undefined ? 'They get the credit for bringing you.' : r.asked ? 'They get the credit for bringing you, and you asked to follow them.' : 'They get the credit for bringing you, and you follow them now.' });
       input.current?.blur();
       setTimeout(() => onDone(r), still ? 600 : 1500);
       return;
@@ -154,8 +156,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
   };
 
   const canSave = !!found || (blind && !!handleFromText(text));
-  // Names who it is, so the tap reads as a yes to that person.
-  const label = found ? `That’s ${firstName(found)}` : 'Continue';
+  // Always the same word (Dec 28, owner: "Should it just say continue"): the row above, with its tick, says who it is.
+  const label = 'Continue';
 
   // Who it could be, under the box: a list to tap, then the one picked as a row. Below everything else, so nothing above
   // it moves as it opens.
@@ -209,7 +211,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
           count={null}
           step={saved ? 'saved' : 'ask'}
           title={saved ? `You’re in with ${saved.name}.` : 'Who invited you?'}
-          lead={saved ? 'They get the credit for bringing you.' : lead}
+          lead={saved ? saved.lead : lead}
           foot={(under) => (
             <View style={saved && styles.footGone} pointerEvents={saved ? 'none' : 'auto'}>
               <SetupFooter
@@ -249,7 +251,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
   return (
     <View style={styles.page} accessibilityViewIsModal>
       <CourtGlowBand bleed={0} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
         <View style={[styles.body, { paddingTop: insets.top + spacing.xxl }]}>
           {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. Kept
               through both states, so nothing slides when it saves. */}
@@ -261,7 +263,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite">
                 You’re in with {saved.name}.
               </Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>They get the credit for bringing you.</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{saved.lead}</Text>
             </Animated.View>
           ) : (
             <Animated.View key="ask" exiting={FadeOut.duration(160)}>

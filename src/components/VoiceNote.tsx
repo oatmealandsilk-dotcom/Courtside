@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Press } from '@/components/Press';
 import Reanimated, { Easing, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -19,21 +20,23 @@ import { corner } from '@/theme/look';
  * color runs along them as it plays), and its length. The player is only made when it is first played, so a long
  * chat full of voice notes costs nothing until one is tapped.
  */
-export function VoiceNote({ url, ms, levels, mine, sentAt }: {
+export function VoiceNote({ url, ms, levels, mine, sentAt, onLongPress }: {
   url: string; ms: number; mine: boolean;
   /** How loud it is along the way (features/voice/levels). */
   levels?: string;
   /** When it was sent ("9:41 AM"), for a screen reader. */
   sentAt?: string;
+  /** Held: the message's menu, as on every other message, playing or not (sweep Dec 29: a hold on a phone did nothing). What plays plays on. */
+  onLongPress?: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const [started, setStarted] = useState(false);
   const ink = mine ? colors.brandInk : colors.text;
   const measured = useFileLevels(url, ms, !readLevels(levels));
   const bars = useBars(levels, measured, ms);
-  if (started) return <Playing url={url} ms={ms} bars={bars} mine={mine} onDone={() => setStarted(false)} />;
+  if (started) return <Playing url={url} ms={ms} bars={bars} mine={mine} onDone={() => setStarted(false)} onLongPress={onLongPress} />;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Play voice note, ${clock(ms)}${sentAt ? `, sent ${sentAt}` : ''}`} onPress={() => setStarted(true)} style={[styles.note, mine ? styles.mine : styles.theirs]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Play voice note, ${clock(ms)}${sentAt ? `, sent ${sentAt}` : ''}`} onPress={() => setStarted(true)} onLongPress={onLongPress} delayLongPress={HOLD_MS} style={[styles.note, mine ? styles.mine : styles.theirs]}>
       <PlayDisc icon="play" mine={mine} />
       <Bars bars={bars} color={ink} />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]}>{clock(ms)}</Text>
@@ -41,10 +44,13 @@ export function VoiceNote({ url, ms, levels, mine, sentAt }: {
   );
 }
 
+/** How long a hold takes to open the menu: the same as on a bubble, a photo or a card in the chat. */
+const HOLD_MS = 320;
+
 /** How long a voice note may take to start before it counts as one this phone can't play. */
 const LOAD_LIMIT_MS = 10_000;
 
-function Playing({ url, ms, bars, mine, onDone }: { url: string; ms: number; bars: number[]; mine: boolean; onDone: () => void }) {
+function Playing({ url, ms, bars, mine, onDone, onLongPress }: { url: string; ms: number; bars: number[]; mine: boolean; onDone: () => void; onLongPress?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   // The sound is left on when a note ends or is paused (keepAudioSessionActive). Turned off, the phone tells the
   // music it stopped as CourtSide opened that it may play again, and Spotify or Apple Music would start up mid-chat;
@@ -92,14 +98,14 @@ function Playing({ url, ms, bars, mine, onDone }: { url: string; ms: number; bar
   const width = barsWidth(bars.length);
   const fill = useAnimatedStyle(() => ({ width: width * played.value }));
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'} onPress={() => { if (status.playing) { player.pause(); return; } nowPlaying(note); player.play(); }} style={[styles.note, mine ? styles.mine : styles.theirs]}>
+    <Press accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'} onPress={() => { if (status.playing) { player.pause(); return; } nowPlaying(note); player.play(); }} onLongPress={onLongPress} delayLongPress={HOLD_MS} style={[styles.note, mine ? styles.mine : styles.theirs]}>
       <PlayDisc icon={status.playing ? 'pause' : 'play'} mine={mine} />
       <View>
         <View style={styles.ahead}><Bars bars={bars} color={ink} /></View>
         <Reanimated.View style={[styles.behind, fill]}><Bars bars={bars} color={ink} /></Reanimated.View>
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]}>{clock(status.playing || at > 0 ? at : total)}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

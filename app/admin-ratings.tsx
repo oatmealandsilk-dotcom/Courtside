@@ -6,10 +6,11 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, EmptyState, Field, Screen } from '@/components/ui';
 import type { RatingCheckEntry } from '@/data/types';
-import { PROOF_LINE } from '@/features/players/ratingProof';
+import { NOT_VERIFIED, PROOF_LINE, shownUnverified } from '@/features/players/ratingProof';
 import { goBack } from '@/lib/goBack';
 import { relativeTime } from '@/lib/format';
 import { confirm } from '@/lib/confirm';
@@ -24,8 +25,9 @@ const shownRating = (system: string, rating: number) => `${system} ${system === 
  * Admin: ratings above the line waiting for a check (Dec 16, owner: "any utr above 10 needs to link their utr or usta
  * profile"; migration 241), beside Coaches in Settings → Admin. Each shows the number the player gave and the link
  * they sent. Open the link by hand, look at the number on that page, then Approve (the number shows on their profile
- * for everyone) or Decline (it stays hidden, and the app asks them, with your note, for a different link). CourtSide
- * reads nothing from those sites itself.
+ * for everyone) or Decline (it stays as it was, and the app asks them, with your note, for a different link). Until then
+ * others see a UTR marked "Not verified" and no NTRP at all (migration 250, the owner, Dec 19): every line here says which,
+ * by shownUnverified (it called a UTR hidden, sweep Dec 30). CourtSide reads nothing from those sites itself.
  */
 export default function AdminRatings() {
   const styles = useThemedStyles(styleDefinitions);
@@ -35,15 +37,17 @@ export default function AdminRatings() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
+  // The list didn't come: said as such, never as "No ratings waiting".
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
-    try { setChecks(await actions.loadRatingChecks()); } catch (e) { setChecks([]); setError(e instanceof Error ? e.message : 'Could not load the ratings.'); }
+    try { setChecks(await actions.loadRatingChecks()); setFailed(false); } catch { setFailed(true); }
   }, [actions]);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
 
   if (!currentUser?.isAdmin) {
-    return <Screen title="Ratings" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
+    return <AdminsOnly title="Ratings" />;
   }
 
   const decide = async (check: RatingCheckEntry, approve: boolean) => {
@@ -51,27 +55,36 @@ export default function AdminRatings() {
     setError('');
     try {
       const done = approve ? await actions.approveRating(check) : await actions.declineRating(check, note.trim() || undefined);
-      if (!done) setError(approve ? 'That one changed or was already answered, so nothing was approved. The list is up to date now.' : 'That one was already answered.');
       setNote('');
       setOpenId(null);
       await load();
+      // After the list, which clears what was said before it (and says so itself when it couldn't load).
+      if (!done) setError((said) => said || `That one changed or was already answered, so nothing was ${approve ? 'approved' : 'declined'}. The list is up to date now.`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That did not save.');
+      setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
     } finally {
       setBusy(null);
     }
   };
 
   const waiting = (checks ?? []).filter((c) => c.status === 'pending');
-  const noLink = (checks ?? []).filter((c) => c.status === 'needs_link').length;
+  const unsent = (checks ?? []).filter((c) => c.status === 'needs_link');
+  const noLink = unsent.length;
+  const unsentShown = unsent.filter((c) => shownUnverified(c.system, c.rating)).length;
+  const their = noLink === 1 ? 'Their' : 'Each';
+  const meanwhile = unsentShown === noLink ? `${their} UTR shows as “${NOT_VERIFIED}” until it’s approved.`
+    : unsentShown ? `A UTR shows as “${NOT_VERIFIED}” until it’s approved, and an NTRP stays hidden.`
+      : `${their} number stays hidden until it’s approved.`;
 
   return (
     <Screen title="Ratings" compactTitle onBack={() => goBack()} onRefresh={load}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-        {`Ratings above UTR ${PROOF_LINE.UTR} or NTRP ${PROOF_LINE.NTRP} show to other players only once approved. Open the player’s link, check the number on that page, then approve or decline.`}
+        {`A UTR above ${PROOF_LINE.UTR} shows as “${NOT_VERIFIED}” until you approve it. An NTRP above ${PROOF_LINE.NTRP} doesn’t show at all until then. Open the player’s link, check the number on that page, then approve or decline.`}
       </Text>
       {error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-      {checks === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : waiting.length === 0 ? (
+      {failed && !checks ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load ratings" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
+      ) : checks === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : waiting.length === 0 ? (
         <EmptyState icon="checkmark-done-outline" title="No ratings waiting" body="A rating sent with a link arrives here." />
       ) : (
         <View style={styles.group}>
@@ -101,7 +114,7 @@ export default function AdminRatings() {
                     </View>
                     <Field label="Note to them if you decline (optional)" value={note} onChangeText={setNote} multiline minHeight={60} maxLength={300} />
                     <View style={styles.buttons}>
-                      <View style={{ flex: 1 }}><Button label="Decline" variant="secondary" disabled={!!busy} full onPress={() => confirm({ title: 'Decline this rating?', message: `${c.name || `@${c.handle}`}’s ${claimed} stays hidden, and the app asks them for a different link.`, confirmLabel: 'Decline', destructive: true, onConfirm: () => decide(c, false) })} /></View>
+                      <View style={{ flex: 1 }}><Button label="Decline" variant="secondary" disabled={!!busy} full onPress={() => confirm({ title: 'Decline this rating?', message: `${c.name || `@${c.handle}`}’s ${claimed} ${shownUnverified(c.system, c.rating) ? `still shows, as “${NOT_VERIFIED}”` : 'stays hidden'}, and the app asks them for a different link.`, confirmLabel: 'Decline', destructive: true, onConfirm: () => decide(c, false) })} /></View>
                       <View style={{ flex: 1 }}><Button label="Approve" loading={busy === c.userId} disabled={!!busy} full onPress={() => void decide(c, true)} /></View>
                     </View>
                   </View>
@@ -111,7 +124,7 @@ export default function AdminRatings() {
           })}
         </View>
       )}
-      {noLink ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footnote}>{`${noLink} more ${noLink === 1 ? 'player hasn’t' : 'players haven’t'} sent a link yet. Their number stays hidden until they do.`}</Text> : null}
+      {noLink ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footnote}>{`${noLink} more ${noLink === 1 ? 'player hasn’t' : 'players haven’t'} sent a link yet. ${meanwhile}`}</Text> : null}
     </Screen>
   );
 }

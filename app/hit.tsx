@@ -9,9 +9,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { goBack, useStillInFront } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
 import { InstantsGate } from '@/features/stories/InstantsGate';
 import { useApp } from '@/store/AppContext';
@@ -106,7 +108,7 @@ function Hit() {
       // browser hands back the un-mirrored frame, so it is flipped here.
       setShot(Platform.OS === 'web' ? await mirrorPhoto(photo.uri) : photo.uri);
     } catch (err) {
-      setFailed(err instanceof Error ? err.message : 'Could not take the photo.');
+      setFailed(err instanceof Error ? err.message : 'Couldn’t take the photo.');
     }
   };
 
@@ -114,26 +116,35 @@ function Hit() {
   // over the picture, the way a story is sent — no second page.
   const [caption, setCaption] = useState('');
   const [posting, setPosting] = useState(false);
+  const inFront = useStillInFront();
+  // Posted, with another page over this one by then: Cancel and Retake work again when it is back in front.
+  const up = useRef(false);
+  // The line as it is once it has been looked at, not as it was at the tap.
+  const line = useRef(caption);
+  line.current = caption;
   const post = () => {
     if (!shot || posting) return;
     setPosting(true);
     // Words CourtSide refuses (migration 117) are said before the photo goes up, and the line stays to change.
-    void actions.wordsRefused([caption]).then((refused) => {
+    void refusedAsTyped(actions.wordsRefused, () => [line.current]).then((refused) => {
       if (refused) {
         setPosting(false);
         haptics.reject();
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true });
         return;
       }
-      actions.addStory({ caption: caption.trim() || undefined, imageUrl: shot, mediaLabel: 'Instant', thumbnailUrl: shot });
-      // Back to the tabs, on Home ('/' is also the splash screen's address).
-      router.dismissTo('/(tabs)');
+      actions.addStory({ caption: line.current.trim() || undefined, imageUrl: shot, mediaLabel: 'Instant', thumbnailUrl: shot });
+      up.current = true;
+      // Back to the tabs, on Home ('/' is also the splash screen's address). Left with Back meanwhile, it posts, and the
+      // page you went to stays, as Ask a coach's.
+      if (inFront()) router.dismissTo('/(tabs)');
     });
   };
   // Another go: the count starts again the moment the camera is back.
   // The camera is drawn afresh after the photo, so the count waits for it to say it is ready again: started on the
   // old camera's "ready", it could reach zero before the new one could take a picture.
-  const retake = () => { setShot(null); setReady(false); setCount(null); };
+  // Not once Post is tapped, nor Cancel: the photo thrown away was posted all the same (sweep Dec 29).
+  const retake = () => { if (posting && !up.current) return; up.current = false; setPosting(false); setShot(null); setReady(false); setCount(null); };
 
   if (!permission) return <View style={styles.root} />;
   // An iPhone or iPad, the camera never asked yet (Apple's 5.1.1(iv), build 22 review, Nov 12): Apple's own camera
@@ -147,7 +158,7 @@ function Hit() {
       // plain white words, one small white button, and Not now under it.
       <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} hitSlop={8} style={styles.iconButton}>
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack()} hitSlop={8} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
           </Press>
         </View>
@@ -164,7 +175,7 @@ function Hit() {
           >
             <Text style={styles.gateAllowText}>{permission.canAskAgain ? 'Allow camera' : 'Open Settings'}</Text>
           </Press>
-          <Press accessibilityRole="button" accessibilityLabel="Not now" onPress={() => router.back()} hitSlop={8}>
+          <Press accessibilityRole="button" accessibilityLabel="Not now" onPress={() => goBack()} hitSlop={8}>
             <Text style={styles.gateLaterText}>Not now</Text>
           </Press>
         </View>
@@ -174,39 +185,43 @@ function Hit() {
 
   if (shot) {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.root}>
+      <View style={styles.root}>
         <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Instant" />
         <ShadeGradient colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']} pointerEvents="none" style={styles.scrimTop} />
         <ShadeGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']} pointerEvents="none" style={styles.scrimBottom} />
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-          <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
+          <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => { if (!posting || up.current) goBack(); }} hitSlop={4} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
           </Press>
-          <Press accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
+          <Press accessibilityRole="button" accessibilityLabel="Retake" hitSlop={4} onPress={retake} style={styles.retake}>
             <Ionicons name="refresh" size={16} color="white" />
             <Text style={styles.retakeText}>Retake</Text>
           </Press>
         </View>
-        <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.md }]}>
-          <TextBox
-            value={caption}
-            onChangeText={setCaption}
-            placeholder="Say something…"
-            placeholderTextColor="rgba(255,255,255,0.6)"
-            maxLength={120}
-            returnKeyType="done"
-            accessibilityLabel="A line to go with it"
-            style={styles.caption}
-          />
-          <View style={styles.actions}>
-            <View style={styles.hours}><Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.85)" /><Text style={styles.hoursText}>On the feed for 24 hours</Text></View>
-            <Press accessibilityRole="button" accessibilityLabel="Post Instant" accessibilityState={{ disabled: posting }} disabled={posting} onPress={post} style={[styles.post, posting && { opacity: 0.6 }]}>
-              <Text style={styles.postText}>Post</Text>
-              <Ionicons name="arrow-forward" size={17} color={colors.bg} />
-            </Press>
+        {/* Only the line and Post rise with the keyboard (as padding, which moves nothing that is pinned to the foot): they lay
+            under the keys while you typed. The photo stays where it is. */}
+        <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.lift}>
+          <View style={[styles.bottom, styles.bottomLifted, { paddingBottom: insets.bottom + spacing.md }]}>
+            <TextBox
+              value={caption}
+              onChangeText={setCaption}
+              placeholder="Say something…"
+              placeholderTextColor="rgba(255,255,255,0.6)"
+              maxLength={120}
+              returnKeyType="done"
+              accessibilityLabel="A line to go with it"
+              style={styles.caption}
+            />
+            <View style={styles.actions}>
+              <View style={styles.hours}><Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.85)" /><Text style={styles.hoursText}>On the feed for 24 hours</Text></View>
+              <Press accessibilityRole="button" accessibilityLabel="Post Instant" accessibilityState={{ disabled: posting }} disabled={posting} onPress={post} style={[styles.post, posting && { opacity: 0.6 }]}>
+                <Text style={styles.postText}>Post</Text>
+                <Ionicons name="arrow-forward" size={17} color={colors.bg} />
+              </Press>
+            </View>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </View>
     );
   }
 
@@ -224,7 +239,7 @@ function Hit() {
       />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'white', opacity: flash }]} />
       <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-        <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
+        <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => goBack()} hitSlop={4} style={styles.iconButton}>
           <Ionicons name="close" size={24} color="white" />
         </Press>
         {/* The word alone in a quiet frosted pill: the cartoon ball read as childish (Oct 2). */}
@@ -236,7 +251,7 @@ function Hit() {
         ) : count === null ? (
           <Text style={styles.getReady}>Getting the camera ready…</Text>
         ) : count > 0 ? (
-          <Animated.Text style={[styles.count, { transform: [{ scale: pulse }] }]}>{count}</Animated.Text>
+          <Animated.Text allowFontScaling={false} style={[styles.count, { transform: [{ scale: pulse }] }]}>{count}</Animated.Text>
         ) : null}
       </View>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.xl }]} pointerEvents="none">
@@ -272,6 +287,8 @@ const styleDefinitions = StyleSheet.create({
   getReady: { ...typography.body, color: 'white' },
   hint: { ...typography.small, color: 'rgba(255,255,255,0.8)', textAlign: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: spacing.lg, gap: spacing.md },
+  lift: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end' },
+  bottomLifted: { position: 'relative' },
   scrimTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 140 },
   scrimBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 260 },
   caption: { ...typography.body, fontSize: 17, color: 'white', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.4)' },

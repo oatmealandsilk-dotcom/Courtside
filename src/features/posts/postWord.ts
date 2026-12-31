@@ -15,7 +15,8 @@ export function postWord(post: Pick<Post, 'kind' | 'videoUrl' | 'imageUrl' | 'im
   return 'Post';
 }
 
-/** The kind as the grids read it aloud ("Open photo: …"): the post's kind, except a photo kept as a note says photo. */
-export function spokenKind(post: Pick<Post, 'kind' | 'imageUrl' | 'imageUrls'>): string {
+/** The kind as the grids read it aloud ("Open photo: …"): the post's kind, except a video or a photo kept as a note says clip or photo. */
+export function spokenKind(post: Pick<Post, 'kind' | 'videoUrl' | 'imageUrl' | 'imageUrls'>): string {
+  if (post.kind === 'note' && post.videoUrl) return 'clip';
   return post.kind === 'note' && (post.imageUrl || post.imageUrls?.length) ? 'photo' : post.kind;
 }

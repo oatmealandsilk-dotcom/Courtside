@@ -10,13 +10,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Screen } from '@/components/ui';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Highlighted, score } from '@/components/CourtSearch';
+import { nameWords } from '@/features/places/courtName';
 import type { TaggedCourt } from '@/data/types';
 import { takePlacePicker } from '@/features/places/picker';
 import { recentPlaces, rememberPlace, sameCourtPlace, warmRecentPlaces, type RecentPlace } from '@/features/places/recents';
 import { courtRows, fetchCourts, peekCourts, searchCourtsByName, type Court, type CourtRow } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
-import { searchPlacesLocal, searchPlacesRemote, townAt, type PlaceHit } from '@/features/places/search';
-import { homeFor, placeFor, type LatLng } from '@/features/players/positions';
+import { regionsAgree, searchPlacesLocal, searchPlacesRemote, townAt, type PlaceHit } from '@/features/places/search';
+import { homeFor, homeIsStandIn, nearCityWords, placeFor, type LatLng } from '@/features/players/positions';
+import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { plain, startsWord } from '@/features/search/words';
 import { useApp } from '@/store/AppContext';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -78,8 +80,9 @@ export default function PickLocation() {
   // Where you are now, else where you last shared your location, else your
   // profile town's own spot. A town the built-in list does not know ("Cary,
   // NC") is looked up by name first, rather than guessing a city in your
-  // state; only if that cannot answer does the guess stand in. Never nothing
-  // just because Location is off.
+  // state. When none of that says where you are, a guess only leans the place
+  // search (`near`): no court is listed from it (`from`), and the page says
+  // what to do instead (`lost`).
   const mine = currentUser ? lastSeen[currentUser.id] : undefined;
   const fix = detectedCoords ?? (mine ? { lat: mine.lat, lng: mine.lng } : null);
   const town = currentUser?.location?.trim() ?? '';
@@ -98,16 +101,19 @@ export default function PickLocation() {
   const nearLat = spot?.lat;
   const nearLng = spot?.lng;
   const near = useMemo<LatLng | null>(() => (nearLat !== undefined && nearLng !== undefined ? { lat: nearLat, lng: nearLng } : null), [nearLat, nearLng]);
+  // The same, for the courts near you and how far they are: none when it only stands in for a town that isn't known (homeIsStandIn).
+  const from = currentUser && homeIsStandIn(currentUser, fix, townSpot) ? null : near;
+  const lost = useNoHomeLine(currentUser, !!near && !from);
 
   /* --------------------------------- Courts --------------------------------- */
   // The courts around you, kept as they arrive: the close ring (the map has
   // usually loaded it), then the ~15-mile ring. A later spot (Location
   // answering after the page opened) adds its courts to these; the list is
   // always sorted from where you are now.
-  const [courts, setCourts] = useState<Court[]>(() => courtsOnPhone(near));
+  const [courts, setCourts] = useState<Court[]>(() => courtsOnPhone(from));
   const [loadingCourts, setLoadingCourts] = useState(true);
   useEffect(() => {
-    if (!near) return;
+    if (!from) return;
     let on = true;
     let tries = 0;
     const add = (list: Court[]) => {
@@ -120,7 +126,7 @@ export default function PickLocation() {
     };
     const load = () => {
       setLoadingCourts(true);
-      void Promise.allSettled([fetchCourts(near).then(add), fetchCourts(near, 25000).then(add)]).then((done) => {
+      void Promise.allSettled([fetchCourts(from).then(add), fetchCourts(from, 25000).then(add)]).then((done) => {
         if (!on) return;
         // The wide ring did not answer (no signal for a moment): try again shortly, twice, rather than leave the list short.
         if (done[1].status === 'rejected' && tries < 2) { tries += 1; setTimeout(() => { if (on) load(); }, 2500); return; }
@@ -129,7 +135,7 @@ export default function PickLocation() {
     };
     load();
     return () => { on = false; };
-  }, [near]);
+  }, [from]);
   // One row per place, nearest first: the same park split across a few cells is one row with its courts added up.
   const rows = useMemo(() => courtRows(courts, near).filter((r) => r.c.name !== 'Tennis courts'), [courts, near]);
 
@@ -137,18 +143,18 @@ export default function PickLocation() {
   const typed = query.trim();
   const key = plain(typed);
   const words = useMemo(() => key.split(' ').filter(Boolean), [key]);
-  const first = words[0] ?? '';
+  const courtWords = useMemo(() => nameWords(key), [key]);
 
   // Courts further away whose names match, from our own database, a beat
   // after the second letter ("god" finds Godbold Park across the county).
   // Kept for the page; every letter filters them like the rest.
   const [far, setFar] = useState<Court[]>([]);
   useEffect(() => {
-    if (!near || first.length < 2) return;
-    const control = new AbortController();
+    if (!near || courtWords.join('').length < 2) return;
+    // (An answer that comes after the next letter still counts: it only adds.)
     const t = setTimeout(() => {
-      searchCourtsByName(first, near, control.signal)
-        .then((list) => {
+      searchCourtsByName(key, near, !!lost)
+        .then(({ courts: list }) => {
           if (!list.length) return;
           setFar((prev) => {
             const byId = new Map(prev.map((c) => [c.id, c]));
@@ -158,8 +164,8 @@ export default function PickLocation() {
         })
         .catch(() => undefined);
     }, 120);
-    return () => { clearTimeout(t); control.abort(); };
-  }, [first, near]);
+    return () => clearTimeout(t);
+  }, [key, courtWords, near, lost]);
   const farRows = useMemo(() => {
     // Only what the courts around you do not already have.
     const ids = new Set(rows.map((r) => r.c.id));
@@ -174,13 +180,13 @@ export default function PickLocation() {
   // then nearest. The ones further away come after all of these, so their
   // late arrival only ever adds rows at the bottom.
   const typedCourts = useMemo(() => {
-    if (!words.length) return [];
+    if (!courtWords.length) return [];
     const pick = (list: CourtRow[]) => list
-      .flatMap((r) => { const rank = score(r.c.name, words); return rank === null ? [] : [{ r, rank }]; })
+      .flatMap((r) => { const rank = score(r.c.name, courtWords); return rank === null ? [] : [{ r, rank }]; })
       .sort((a, b) => a.rank - b.rank || a.r.miles - b.r.miles)
       .map((x) => x.r);
     return [...pick(rows), ...pick(farRows)].slice(0, TYPED_ROWS);
-  }, [rows, farRows, words]);
+  }, [rows, farRows, courtWords]);
 
   /* --------------------------------- Places --------------------------------- */
   const local = useMemo(() => searchPlacesLocal(query, near), [query, near]);
@@ -206,7 +212,7 @@ export default function PickLocation() {
     if (!words.length) return [];
     // A place that is one of the courts listed is already there, as the court.
     const seen = new Set<string>(typedCourts.map((r) => plain(r.c.name)));
-    const titles = new Set<string>();
+    const kept: PlaceHit[] = [];
     return [
       // A stand-in answer from a shorter search keeps only what still matches every word, from the start of a word.
       ...remote.filter((h) => words.every((w) => startsWord(plain(`${h.title} ${h.sub}`), w))).slice(0, 8),
@@ -214,9 +220,11 @@ export default function PickLocation() {
     ].filter((h) => {
       const title = plain(h.title);
       const value = plain(h.value);
-      if (seen.has(value) || seen.has(title) || titles.has(title)) return false;
+      // The built-in "Raleigh, NC" is the world's "Raleigh, North Carolina"; two towns of one name each stay, with their state.
+      const again = (k: PlaceHit) => plain(k.title) === title && (plain(k.sub) === plain(h.sub) || (local.includes(h) && regionsAgree(`${title}, ${k.sub}`, h.value)));
+      if (seen.has(value) || seen.has(title) || kept.some(again)) return false;
       seen.add(value);
-      titles.add(title);
+      kept.push(h);
       return true;
     });
   }, [remote, local, words, typedCourts]);
@@ -266,7 +274,7 @@ export default function PickLocation() {
       <View style={[styles.disc, styles.discCourt]}><CourtGlyph size={15} color={colors.brand} /></View>
       <View style={styles.words}>
         <Highlighted text={c.name} words={highlight} lines={1} style={highlight.length ? styles.titleSoft : styles.title} strong={styles.titleMatch} wordStart />
-        <Text style={styles.sub} numberOfLines={1}>{near ? formatMiles(miles) : 'Court'}{c.count > 1 ? ` · ${c.count} courts` : ''}{c.lit ? ' · lights' : ''}</Text>
+        <Text style={styles.sub} numberOfLines={1}>{from ? formatMiles(miles) : nearCityWords(c)}{c.count > 1 ? ` · ${c.count} courts` : ''}{c.lit ? ' · Lights' : ''}</Text>
       </View>
     </Pressable>
   );
@@ -312,14 +320,14 @@ export default function PickLocation() {
                   <View style={[styles.disc, court && styles.discCourt]}>{court ? <CourtGlyph size={15} color={colors.brand} /> : <Ionicons name="time-outline" size={17} color={colors.text} />}</View>
                   <View style={styles.words}>
                     <Text style={styles.title} numberOfLines={1}>{court ? court.name : r.value}</Text>
-                    <Text style={styles.sub} numberOfLines={1}>{court ? (near ? `${formatMiles(milesBetween(near, court))} · Court` : 'Court') : 'Used before'}</Text>
+                    <Text style={styles.sub} numberOfLines={1}>{court ? (from ? `${formatMiles(milesBetween(from, court))} · Court` : 'Court') : 'Used before'}</Text>
                   </View>
                 </Pressable>
               );
             })}
             {nearCourts.length ? <Text style={styles.section}>Courts near you</Text> : null}
             {nearCourts.map((r) => courtRow(r, []))}
-            {!nearCourts.length && !!currentUser && (loadingCourts || !near) ? (
+            {lost && !nearCourts.length ? <Text style={styles.hint}>{lost}</Text> : !nearCourts.length && !!currentUser && (loadingCourts || !near) ? (
               <View style={styles.waitRow}><ActivityIndicator size="small" color={colors.textFaint} /><Text style={styles.hint}>Finding courts near you…</Text></View>
             ) : null}
           </>
@@ -327,7 +335,7 @@ export default function PickLocation() {
           <>
             {typedCourts.length ? <Text style={styles.section}>Courts</Text> : null}
             {typedCourts.map((r) => courtRow(r, words))}
-            {!typedCourts.length && loadingCourts ? (
+            {!typedCourts.length && loadingCourts && !lost ? (
               <View style={styles.waitRow}><ActivityIndicator size="small" color={colors.textFaint} /><Text style={styles.hint}>Finding courts near you…</Text></View>
             ) : null}
             {/* Right under the courts, so places arriving later never push it away from your thumb. */}
@@ -346,7 +354,7 @@ export default function PickLocation() {
                 <View style={styles.words}><Highlighted text={h.title} words={words} lines={1} style={styles.titleSoft} strong={styles.titleMatch} wordStart />{h.sub ? <Text style={styles.sub} numberOfLines={1}>{h.sub}</Text> : null}</View>
               </Pressable>
             ))}
-            {offline && !remote.length ? <Text style={styles.hint}>Could not reach the place search. Check your connection.</Text> : null}
+            {offline && !remote.length ? <Text style={styles.hint}>Couldn’t reach the place search. Check your connection.</Text> : null}
           </>
         )}
       </ScrollView>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 
 import type { FeedGroup, ID, User } from '@/data/types';
-import { cameByTrackedCode, peekReferrer, peekShareTarget } from '@/features/invite/referral';
+import { cameByLink, cameByTrackedCode, peekReferrer, peekShareTarget, peekTyped } from '@/features/invite/referral';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
@@ -70,12 +70,14 @@ export function threeAsks(user: Pick<User, 'joinedAt'> | null | undefined): bool
 
 const OPEN_PAGES = new Set([
   '/', '/three', '/sign-in', '/birthday', '/agree', '/onboarding', '/photo', '/look', '/auto-log', '/first-move', '/crew-start',
+  // Setup's last page offers "Search by @username", which opens over the page that asks.
+  '/search',
   '/settings', '/account', '/accounts', '/privacy-center', '/blocked', '/help', '/about', '/guidelines', '/privacy', '/terms', '/theme',
 ]);
 
 /**
- * The pages open while someone waits: setup, their account (logging out, deleting it, help), a person's page (People you
- * may know opens it), and the page of a group they were invited to but have not joined. Someone invited may look round any
+ * The pages open while someone waits: setup, their account (logging out, deleting it, help), search and a person's page
+ * (People you may know opens them), and the page of a group they were invited to but have not joined. Someone invited may look round any
  * group's page: theirs has just opened, and the page that asks comes as they move on.
  */
 export function openWhileWaiting(pathname: string, groups: FeedGroup[], invited = false): boolean {
@@ -101,7 +103,15 @@ export function groupLinkWaiting(pathname: string): boolean {
 
 const key = (me: ID) => `courtside-three-in-${me}`;
 const letIn = new Map<ID, boolean>();
+/** Accounts set up on this phone or browser: it kept for itself whether they were let in ('0': not yet), so nothing else is asked. */
+const setUpHere = new Set<ID>();
 const listeners = new Set<() => void>();
+
+function noteSetUpHere(me: ID) {
+  if (setUpHere.has(me)) return;
+  setUpHere.add(me);
+  void AsyncStorage.getItem(key(me)).then((v) => (v === null && !letIn.get(me) ? AsyncStorage.setItem(key(me), '0') : undefined)).catch(() => undefined);
+}
 
 /** Remembered on this phone or browser, so a friend leaving the group later never locks anyone out again. */
 async function remember(me: ID) {
@@ -117,7 +127,7 @@ function useLetIn(me: ID | null): boolean | undefined {
     const l = () => bump((n) => n + 1);
     listeners.add(l);
     if (me && !letIn.has(me)) {
-      void AsyncStorage.getItem(key(me)).catch(() => null).then((v) => { if (!letIn.has(me)) letIn.set(me, v === '1'); l(); });
+      void AsyncStorage.getItem(key(me)).catch(() => null).then((v) => { if (v === '0') setUpHere.add(me); if (!letIn.has(me)) letIn.set(me, v === '1'); l(); });
     }
     return () => { listeners.delete(l); };
   }, [me]);
@@ -151,6 +161,14 @@ function useSent(me: ID | null): number {
   return (me && sentBy.get(me)) || 0;
 }
 
+/* ------------------------------ The group made for them ------------------------------ */
+
+const madeKey = (me: ID) => `courtside-three-made-${me}`;
+
+/** The group the page made for them, kept past a reload: Skip takes that one back, never another they run. */
+export function noteMade(me: ID, group: ID) { void AsyncStorage.setItem(madeKey(me), group).catch(() => undefined); }
+export const madeHere = (me: ID): Promise<string | null> => AsyncStorage.getItem(madeKey(me)).catch(() => null);
+
 /* ------------------------------ Invited ------------------------------ */
 
 /** Whether someone brought them. Undefined while it is asked; when it cannot be, true, so they can skip. */
@@ -161,9 +179,11 @@ function useInvited(me: ID | null, ask: () => Promise<{ id?: ID; canSet: boolean
     let live = true;
     let again: ReturnType<typeof setTimeout> | undefined;
     const look = async (tries: number) => {
-      // An invite link still to be claimed counts already.
-      const [who, kept, tracked] = await Promise.all([ask().catch(() => null), peekReferrer(), cameByTrackedCode()]);
-      const link = !!kept || tracked;
+      // An invite link still to be claimed counts already, and one the server has answered about still does: it credits nobody
+      // for an account over a day old, and whoever logs in to one from a friend's link must not meet the page with no Skip.
+      // (And a friend's name they typed in setup, while its answer is still out.)
+      const [who, kept, tracked, came, typed] = await Promise.all([ask().catch(() => null), peekReferrer(), cameByTrackedCode(), cameByLink(me), peekTyped(me)]);
+      const link = !!kept || tracked || came || !!typed;
       if (!live) return;
       if (who || link || !isSupabaseConfigured) setGot({ me, invited: !!who?.id || link, canSay: who?.canSet !== false });
       else if (tries) again = setTimeout(() => { void look(tries - 1); }, 2000);
@@ -224,8 +244,11 @@ export interface ThreeView {
 }
 
 export function useThree(): ThreeView {
-  const { currentUser, currentUserId, onboardingComplete, remoteLoaded, feedGroups, feedGroupsOn, posts, sessions, actions } = useApp();
+  const app = useApp();
+  const { currentUser, currentUserId, onboardingComplete, remoteLoaded, feedGroups, feedGroupsOn, yourPosts: posts, sessions, actions } = app;
   const asks = onboardingComplete && threeAsks(currentUser);
+  const settingUp = !!currentUser && !onboardingComplete && (remoteLoaded || !isSupabaseConfigured);
+  useEffect(() => { if (settingUp && currentUserId) noteSetUpHere(currentUserId); }, [settingUp, currentUserId]);
   const already = useLetIn(asks ? currentUserId : null);
   const sent = useSent(asks ? currentUserId : null);
   const brought = useInvited(asks && already === false ? currentUserId : null, actions.myInviter);
@@ -249,7 +272,19 @@ export function useThree(): ThreeView {
   // Someone who has posted or logged tennis was in before: on a new phone or browser, whatever they sent from the old one.
   const usedIt = useMemo(() => !FORCED && asks && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || sessions.some((s) => s.userId === currentUserId)), [asks, posts, sessions, currentUserId]);
 
-  const inNow = full || usedIt;
+  // Set up somewhere else: a message, a hit, a question, an answer or a comment of theirs says the same. (Not on the phone or
+  // browser they joined on, where "I'm in" on a shared hit can come before this page; nor a follow, which setup itself offers.)
+  // (These are read only while it is still to be known: the app's shell asks this, and every message drew it again.)
+  const looking = !FORCED && asks && already === false && !!currentUserId && !setUpHere.has(currentUserId);
+  const messages = looking ? app.messages : null, hitRequests = looking ? app.hitRequests : null;
+  const questions = looking ? app.questions : null, answers = looking ? app.answers : null, comments = looking ? app.comments : null;
+  const wroteIt = useMemo(() => {
+    const mine = (x: { authorId: ID }) => x.authorId === currentUserId;
+    return !!messages?.some((m) => m.senderId === currentUserId && m.kind !== 'system') || !!hitRequests?.some((h) => mine(h) || (!!currentUserId && h.joinedIds.includes(currentUserId)))
+      || !!questions?.some(mine) || !!answers?.some(mine) || !!comments?.some(mine);
+  }, [currentUserId, messages, hitRequests, questions, answers, comments]);
+
+  const inNow = full || usedIt || wroteIt;
   useEffect(() => { if (asks && inNow && currentUserId) void remember(currentUserId); }, [asks, inNow, currentUserId]);
   const skip = useCallback(() => { if (currentUserId) void remember(currentUserId); }, [currentUserId]);
 

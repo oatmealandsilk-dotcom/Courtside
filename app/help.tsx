@@ -73,7 +73,10 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   },
   {
     title: 'How do I change the look?',
-    body: 'Profile → ☰ → Theme. Pick a city court (Melbourne, Paris, London or New York), Night, or Clean; it applies everywhere straight away.',
+    // The website has two looks (ThemeProvider's WEB); the city courts are the app's.
+    body: Platform.OS === 'web'
+      ? 'Profile → ☰ → Theme. Pick Clean or Night, or turn on Match phone to follow your device; it applies everywhere straight away.'
+      : 'Profile → ☰ → Theme. Pick a city court (Melbourne, Paris, London or New York), Night, or Clean; it applies everywhere straight away.',
   },
   ];
 }
@@ -89,7 +92,7 @@ export default function Help() {
 
   return (
     <Screen title="Help" compactTitle onBack={() => goBack()}>
-      <Text style={styles.lead}>Quick answers first. If yours is not here, the About page has a way to reach us.</Text>
+      <Text style={styles.lead}>Quick answers first. If yours isn’t here, the About page has a way to reach us.</Text>
       <View style={styles.card}>
         {TOPICS.map((topic, index) => {
           const expanded = open === index;

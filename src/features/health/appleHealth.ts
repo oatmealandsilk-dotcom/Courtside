@@ -4,6 +4,7 @@ import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
 import type { DailyHealth } from '@/data/types';
 import { appleZones, estimatedMaxHr } from '@/features/activity/appleZones';
 import { slugOfAppleWorkout } from '@/features/activity/workouts';
+import { localDay } from '@/features/practice/stats';
 
 /** A day of body numbers from the Health app. */
 export type BodyDay = Pick<DailyHealth, 'date'> & Partial<Pick<DailyHealth, 'restingHeartRate' | 'hrvMs' | 'sleepHours' | 'steps' | 'calories'>>;
@@ -206,35 +207,71 @@ export async function readTennisWorkouts(sinceIso: string, opts: { skipWhoop?: b
 
 const dayOf = (iso: string) => iso.slice(0, 10);
 
+/** Awake this long or longer, and what follows is another sleep, not the same night. */
+const NIGHT_GAP_MS = 3 * 3_600_000;
+
+/**
+ * Hours slept on each day. Health holds a night as many short pieces: they are put back together, and the whole night
+ * belongs to the day you wake up on. Every app writes its own copy, so each day counts the one source with the most.
+ */
+export function sleepByDay(samples: (SourcedSample & { value: unknown })[]): Map<string, number> {
+  const pieces = samples
+    .filter((s) => !['INBED', 'AWAKE'].includes(String(s.value).toUpperCase()))
+    .map((s) => ({ from: timeOf(s.startDate), to: timeOf(s.endDate), day: dayOf(s.endDate), source: s.sourceId || s.sourceName || '' }))
+    .filter((p) => p.to > p.from)
+    .sort((a, b) => a.from - b.from);
+  // source -> its nights; pieces that overlap are counted once.
+  const nights = new Map<string, { day: string; until: number; ms: number }[]>();
+  for (const p of pieces) {
+    const list = nights.get(p.source) ?? [];
+    nights.set(p.source, list);
+    const night = list[list.length - 1];
+    if (!night || p.from - night.until >= NIGHT_GAP_MS) { list.push({ day: p.day, until: p.to, ms: p.to - p.from }); continue; }
+    if (p.to <= night.until) continue;
+    night.ms += p.to - Math.max(p.from, night.until);
+    night.until = p.to;
+    night.day = p.day;
+  }
+  const out = new Map<string, number>();
+  for (const list of nights.values()) {
+    const mine = new Map<string, number>();
+    for (const n of list) mine.set(n.day, (mine.get(n.day) ?? 0) + n.ms / 3_600_000);
+    for (const [day, hours] of mine) out.set(day, Math.max(out.get(day) ?? 0, hours));
+  }
+  return out;
+}
+
 /** The last `days` days, newest first. Missing numbers stay missing. */
 export async function readAppleHealth(days = 7): Promise<BodyDay[]> {
   const h = load();
   if (!h) return [];
-  const end = new Date();
-  const start = new Date(end.getTime() - days * 86_400_000);
-  const range = { startDate: start.toISOString(), endDate: end.toISOString() };
+  const start = midnightDaysAgo(days - 1);
+  const range = { startDate: start.toISOString(), endDate: new Date().toISOString() };
   const out = new Map<string, BodyDay>();
   const at = (date: string) => { const have = out.get(date) ?? { date }; out.set(date, have); return have; };
   const settle = async <T,>(p: Promise<T>) => { try { return await p; } catch { return null; } };
 
+  // Steps and energy come as a row for each hour: added up by day, rounded once.
+  const byDay = (rows: Sample[] | null) => {
+    const sums = new Map<string, number>();
+    for (const s of rows ?? []) sums.set(dayOf(s.startDate), (sums.get(dayOf(s.startDate)) ?? 0) + s.value);
+    return sums;
+  };
   const steps = await settle(call<Sample[]>((cb) => h.getDailyStepCountSamples(range, cb)));
-  for (const s of steps ?? []) at(dayOf(s.startDate)).steps = Math.round(s.value);
+  for (const [d, v] of byDay(steps)) at(d).steps = Math.round(v);
   const energy = await settle(call<Sample[]>((cb) => h.getActiveEnergyBurned({ ...range, ascending: true }, cb)));
-  for (const s of energy ?? []) { const d = at(dayOf(s.startDate)); d.calories = Math.round((d.calories ?? 0) + s.value); }
+  for (const [d, v] of byDay(energy)) at(d).calories = Math.round(v);
   const hrv = await settle(call<Sample[]>((cb) => h.getHeartRateVariabilitySamples(range, cb)));
   const hrvBy = new Map<string, number[]>();
   for (const s of hrv ?? []) hrvBy.set(dayOf(s.startDate), [...(hrvBy.get(dayOf(s.startDate)) ?? []), s.value * 1000]);
   for (const [d, v] of hrvBy) at(d).hrvMs = Math.round(v.reduce((a, b) => a + b, 0) / v.length);
   const rhr = await settle(call<Sample[]>((cb) => h.getRestingHeartRateSamples(range, cb)));
   for (const s of rhr ?? []) at(dayOf(s.startDate)).restingHeartRate = Math.round(s.value);
-  const sleep = await settle(call<(Sample & { value: unknown })[]>((cb) => h.getSleepSamples(range, cb)));
-  for (const s of sleep ?? []) {
-    const v = String(s.value).toUpperCase();
-    if (v === 'INBED' || v === 'AWAKE') continue;
-    // A night belongs to the day you wake up on.
-    const d = at(dayOf(s.endDate));
-    d.sleepHours = Math.round(((d.sleepHours ?? 0) + (Date.parse(s.endDate) - Date.parse(s.startDate)) / 3_600_000) * 10) / 10;
-  }
+  // From noon the day before, so the first day's night is a whole one; that day before is not kept.
+  const noon = midnightDaysAgo(days);
+  noon.setHours(12);
+  const sleep = await settle(call<(SourcedSample & { value: unknown })[]>((cb) => h.getSleepSamples({ ...range, startDate: noon.toISOString() }, cb)));
+  for (const [d, hours] of sleepByDay(sleep ?? [])) if (d >= localDay(start)) at(d).sleepHours = Math.round(hours * 10) / 10;
   return [...out.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 

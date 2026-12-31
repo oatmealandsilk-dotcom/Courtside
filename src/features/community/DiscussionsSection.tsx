@@ -7,6 +7,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Press } from '@/components/Press';
 import { Pop } from '@/components/ui/Fold';
 import { Chip, EmptyState } from '@/components/ui';
+import { StillComing } from '@/components/StillComing';
+import { useLoadFailed, useStillLoading } from '@/lib/useStillLoading';
 import { QuestionCard, TOPIC_META } from '@/components/QuestionCard';
 import { QuestionListSkeleton } from '@/components/Skeleton';
 import { QUESTION_OF_WEEK_MS } from '@/data/api';
@@ -18,6 +20,7 @@ import * as haptics from '@/lib/haptics';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { TextScale, buttonShape, colors, lift, radius, spacing, typography } from '@/theme';
 import { LESS_AI_DISCUSS, corner } from '@/theme/look';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -69,7 +72,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   );
   const replyOf = (q: Question) => {
     const a = best ? topReplyFor(q, best) : undefined;
-    return a ? { topReply: a, topReplyBy: users.find((u) => u.id === a.authorId) } : null;
+    return a ? { topReply: a, topReplyBy: byId(users).get(a.authorId) } : null;
   };
   const channel = topicChannel(tab);
   // A topic asked for before this tab was built is kept for it, the same as the section.
@@ -179,13 +182,14 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   const slice = rest.slice(0, shownCount);
   // A guest's Discussions (guest mode, Oct 17; found in review: one page of 30, and the topics only
   // filtered those) come a page at a time from the server: a topic's own newest threads when it is
-  // picked, and older ones as they scroll to the end. Signed in, every thread is already here.
+  // picked, and older ones as they scroll to the end. Signed in, the newest 300 are already here, and
+  // older ones come a page at a time from Show more threads.
   const [guestMore, setGuestMore] = useState<Partial<Record<QuestionTopic | 'all', boolean>>>({});
   // A topic whose first page never came (offline, say): 'Try again', not 'be the first to ask'.
   const [guestFailed, setGuestFailed] = useState<Partial<Record<QuestionTopic | 'all', boolean>>>({});
   const [guestRetry, setGuestRetry] = useState(0);
   useEffect(() => {
-    if (!isGuest || !guestLoaded) return;
+    if (isGuest ? !guestLoaded : !remoteLoaded) return;
     let on = true;
     void actions.loadThreads(topic, false).then((more) => {
       if (!on) return;
@@ -194,10 +198,13 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
       setGuestMore((m) => ({ ...m, [topic]: more }));
     });
     return () => { on = false; };
-  }, [isGuest, guestLoaded, topic, actions, guestRetry]);
+  }, [isGuest, guestLoaded, remoteLoaded, topic, actions, guestRetry]);
   // Still asking the server for this topic's threads: their outline, never a flash of 'No questions here'.
   const guestWaiting = isGuest && (!guestLoaded || guestMore[topic] === undefined) && !guestFailed[topic];
-  const serverHasMore = isGuest && !!guestMore[topic];
+  // Signed in, and the account's own load is still coming (or failed, which says so).
+  const accountComing = useStillLoading();
+  const accountFailed = useLoadFailed();
+  const serverHasMore = !!guestMore[topic];
   const showMore = () => {
     if (rest.length > slice.length) { setShownCount((n) => n + 25); return; }
     if (!serverHasMore) return;
@@ -251,7 +258,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
         {anyInTopic ? (
         <View style={styles.sortRow}>
           {/* Nothing here: the empty state below says so, not "0 threads" over it. */}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sortCount}>{visible.length === 0 ? '' : visible.length === 1 ? '1 thread' : `${visible.length} threads`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sortCount}>{visible.length === 0 ? '' : visible.length === 1 && !serverHasMore ? '1 thread' : `${visible.length}${serverHasMore ? '+' : ''} threads`}</Text>
           <View>
             <Press accessibilityRole="button" accessibilityLabel={`Sort: ${SORT_LABEL[sort]}`} accessibilityState={{ expanded: sortOpen }} onPress={() => setSortOpen((o) => !o)} hitSlop={8} style={styles.sortButton}>
               <Ionicons name="swap-vertical" size={14} color={colors.textMuted} />
@@ -293,6 +300,8 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
           body="Check your connection and try again."
           action={{ label: 'Try again', onPress: () => { setGuestFailed((m) => ({ ...m, [topic]: undefined })); setGuestRetry((n) => n + 1); } }}
         />
+      ) : visible.length === 0 && !pinned && accountComing ? (
+        accountFailed ? <StillComing /> : <QuestionListSkeleton />
       ) : visible.length === 0 && !pinned ? (
         <EmptyState
           icon="help-circle-outline"
@@ -312,7 +321,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
               </View>
               <QuestionCard
                 question={pinned}
-                author={users.find((u) => u.id === pinned.authorId)}
+                author={byId(users).get(pinned.authorId)}
                 answered={Boolean(pinned.acceptedAnswerId)}
                 saved={saved.questionIds.includes(pinned.id)}
                 onToggleSave={() => actions.toggleSaveQuestion(pinned.id)}
@@ -326,7 +335,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
             <QuestionCard
               key={q.id}
               question={q}
-              author={users.find((u) => u.id === q.authorId)}
+              author={byId(users).get(q.authorId)}
               answered={Boolean(q.acceptedAnswerId)}
               saved={saved.questionIds.includes(q.id)}
               onToggleSave={() => actions.toggleSaveQuestion(q.id)}

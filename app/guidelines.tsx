@@ -283,9 +283,9 @@ const styleDefinitions = StyleSheet.create({
   // The Terms page's measure: one comfortable column, however wide the screen.
   page: { gap: spacing.md, maxWidth: 680, width: '100%', alignSelf: 'center', paddingTop: spacing.xs },
   head: { gap: 4, paddingBottom: spacing.sm },
-  // The Terms page's title: the brand's green, large and close-set. At the display's own 500 (Dec 22 polish: it was
+  // A page's own title: large, close-set, in the ink every other title has. At the display's own 500 (Dec 22 polish: it was
   // 600, and nothing above 17pt is set heavier than 500, DESIGN.md's Medium Top Rule).
-  title: { ...typography.display, color: colors.brand },
+  title: { ...typography.display, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
   body: { ...typography.body, color: colors.text, lineHeight: 23 },
   // A rule's head at 19pt, so at 500 with the tracking tightened to match (the Medium Top Rule, Dec 22 polish).

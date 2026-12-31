@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
+import { Fold } from '@/components/ui/Fold';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -10,7 +11,7 @@ import { replaceWithStart } from '@/features/navigation/startTab';
 import { countable, needGroupSoon } from '@/features/practiceGroup/practiceGroup';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { demoShared } from '@/features/three/three';
-import { goBack } from '@/lib/goBack';
+import { goBack, useOnceInFront } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { shareOutside } from '@/lib/shareOutside';
@@ -43,20 +44,22 @@ export default function NeedGroupPage() {
 
   useEffect(() => {
     const look = () => { if (AppState.currentState !== 'background') void actions.loadFeedGroups(); };
-    void actions.loadPracticeGroup();
+    if (currentUserId) void actions.loadPracticeGroup();
     const t = setInterval(look, LOOK_EVERY_MS);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') look(); });
     return () => { clearInterval(t); sub.remove(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In: on to picking their days, or into the app where the database has no practice groups yet.
-  useEffect(() => {
+  // (With Find groups or another page open over this one, once that has closed: it was replaced, whatever was typed in it.)
+  const letIn = useOnceInFront(() => {
     if (needs !== false || Date.now() - letInAt < 5000) return;
     letInAt = Date.now();
     haptics.reward();
     replaceWithStart();
     if (practiceGroup === null) setTimeout(() => router.push('/practice-group'), 400);
-  }, [needs]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => { if (needs === false) letIn(); }, [needs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async () => {
     if (busy || !currentUser) return;
@@ -78,6 +81,11 @@ export default function NeedGroupPage() {
     } catch { showToast({ title: 'The link didn’t share', body: 'Try again.', icon: 'alert-circle-outline' }); }
   };
 
+  // What happens next, under the buttons (kept while it folds away, so it never empties first).
+  const note = solo ? 'You’re in as soon as one person joins from your link.' : feedGroupsAsked.length ? `You asked to join ${feedGroupsAsked[0].name}. You’re in once they say yes.` : '';
+  const lastNote = useRef('');
+  if (note) lastNote.current = note;
+
   return (
     <Screen title="Practice group" compactTitle>
       <View style={styles.page}>
@@ -87,14 +95,13 @@ export default function NeedGroupPage() {
         </View>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{day ? `Join a practice group by ${day}` : 'Join a practice group to keep playing'}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{day ? 'From then on, CourtSide only opens for people in a group. You need at least one other person in yours.' : 'Everyone on CourtSide plays with a group now. You need at least one other person in yours.'}</Text>
-        {feedGroupInvites.length ? <GroupInvitesSection /> : null}
+        {/* The last one answered folds away, as on Groups, and the buttons glide up. */}
+        <Fold open={feedGroupInvites.length > 0} gap={spacing.md}><GroupInvitesSection invites={feedGroupInvites} /></Fold>
         {solo
           ? <Button label="Share my invite link" onPress={() => { void share(); }} full />
           : <Button label="Start a practice group" onPress={() => { void start(); }} loading={busy} disabled={busy} full />}
         <Button label="Find a group near me" variant="secondary" onPress={() => router.push('/find-groups')} full />
-        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>
-          {solo ? 'You’re in as soon as one person joins from your link.' : feedGroupsAsked.length ? `You asked to join ${feedGroupsAsked[0].name}. You’re in once they say yes.` : ''}
-        </Text>
+        <View accessibilityLiveRegion="polite"><Fold open={!!note} gap={spacing.md}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>{note || lastNote.current}</Text></Fold></View>
         {soon ? <View style={styles.links}><TextAction label="Not now" tone="muted" onPress={() => goBack('/discuss')} /></View> : <View style={styles.links}>
           <TextAction label="Messages" tone="muted" onPress={() => router.push('/messages')} />
           <TextAction label="Settings" tone="muted" onPress={() => router.push('/settings')} />

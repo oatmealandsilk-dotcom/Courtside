@@ -1,5 +1,5 @@
 import type { DetectedActivity, HealthShareKey, ID, PracticeSession, SessionDetail, SessionWith, StatsSource } from '@/data/types';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
 import { sessionPeople } from './sessionTags';
 import { withShare } from './healthShare';
 import { duration } from '@/lib/format';
@@ -62,26 +62,26 @@ function clock(at: Date): { time: string; mark: string } {
   return m ? { time: m[1], mark: m[2].replace(/[.]/g, '').toLowerCase() } : { time: s, mark: '' };
 }
 
-/** "Today, 6:12–7:36 pm", "Yesterday, …" or "Mon Sep 29, …". `sep` goes between the day and the times. */
+/** "Today, 6:12–7:36pm", "Yesterday, …" or "Mon Sep 29, …". `sep` goes between the day and the times. */
 export function activityWhen(a: Pick<DetectedActivity, 'startedAt' | 'endedAt'>, now = new Date(), sep = ', '): string {
   const start = new Date(a.startedAt);
   const from = clock(start);
   const to = clock(new Date(a.endedAt));
   const range = from.mark === to.mark
-    ? `${from.time}–${to.time}${to.mark ? ` ${to.mark}` : ''}`
-    : `${from.time} ${from.mark}–${to.time} ${to.mark}`;
+    ? `${from.time}–${to.time}${to.mark}`
+    : `${from.time}${from.mark}–${to.time}${to.mark}`;
   const day = localDay(start);
   const label = day === localDay(now) ? 'Today'
-    : day === localDay(now.getTime() - 86_400_000) ? 'Yesterday'
+    : day === previous(localDay(now)) ? 'Yesterday'
     // The locale's own order, without its commas, so the one comma left is the one before the times.
     : start.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
   return `${label}${sep}${range}`;
 }
 
-/** "Today, 6:12 pm": only when it started, beside a length its player set (sessionLength.ts), which the recording's end no longer fits. */
+/** "Today, 6:12pm": only when it started, beside a length its player set (sessionLength.ts), which the recording's end no longer fits. */
 export function activityStart(a: Pick<DetectedActivity, 'startedAt'>, now = new Date()): string {
   const from = clock(new Date(a.startedAt));
-  return `${dayWords(localDay(a.startedAt), now)}, ${from.time}${from.mark ? ` ${from.mark}` : ''}`;
+  return `${dayWords(localDay(a.startedAt), now)}, ${from.time}${from.mark}`;
 }
 
 /** Which label a session's numbers carry: an Apple Watch only when the workout says it was saved by one. */
@@ -343,14 +343,14 @@ export function loggedTitle(s: Pick<PracticeSession, 'kind' | 'day'> & { workout
 /** "Today", "Yesterday" or "Mon Sep 29", for a day in your log. */
 export function dayWords(day: string, now = new Date()): string {
   if (day === localDay(now)) return 'Today';
-  if (day === localDay(now.getTime() - 86_400_000)) return 'Yesterday';
+  if (day === previous(localDay(now))) return 'Yesterday';
   return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
 }
 
 /** "Today", "Yesterday" or "Sep 29": a day in a few letters, for a small tile. */
 export function shortDay(day: string, now = new Date()): string {
   if (day === localDay(now)) return 'Today';
-  if (day === localDay(now.getTime() - 86_400_000)) return 'Yesterday';
+  if (day === previous(localDay(now))) return 'Yesterday';
   return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }).replace(/,/g, '');
 }
 

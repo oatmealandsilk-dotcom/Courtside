@@ -10,7 +10,7 @@ import { PostsSkeleton } from '@/components/Skeleton';
 import { TipPage } from '@/components/TipPage';
 import { PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
 import { GALLERY, pictureHeight, pictureSize, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
-import { challengeFor } from '@/features/challenge/weekly';
+import { useChallenge } from '@/features/challenge/useChallenge';
 import { reachable, unfinishedClip } from '@/features/activity/feedLooks/galleryPosts';
 import { sessionOnly } from '@/features/activity/format';
 import { askActivity } from '@/features/community/activityAsk';
@@ -58,6 +58,8 @@ const NO_ROWS: InPageRow[] = [];
 const GROUP_TILE = 28;
 /** How long a deal waits for the server to say what you have seen on other phones, at most (For you's SEEN_WAIT_MS). */
 const SEEN_WAIT_MS = 1500;
+/** The server's word of what you have seen, asked for this short a while ago, is a deal's own: it is not asked twice for one. */
+const DEAL_SCORES_MS = 30_000;
 /** Posts comes back dealt afresh, from the top, after the app has been away this long (For you's AWAY_REDEAL_MS). */
 const AWAY_REDEAL_MS = 10 * 60_000;
 /** A deal held while a reel moved in from Posts covered it waits this long after Posts is back, so the shrink back into its card has landed. */
@@ -100,7 +102,8 @@ function useDiscoverPosts(deal: number, lifted: readonly string[], picture = fal
     if (!ready || kept) return undefined;
     let live = true;
     const me = currentUserId;
-    void Promise.all([loadSeen(me), Promise.race([loadFeedScores({ userId: me, force: deal > 0 }), new Promise((resolve) => setTimeout(resolve, SEEN_WAIT_MS))])])
+    // (Asked for already as the pull, the load or the return that this deal follows set off: that answer is this deal's.)
+    void Promise.all([loadSeen(me), Promise.race([loadFeedScores({ userId: me, force: deal > 0, within: DEAL_SCORES_MS }), new Promise((resolve) => setTimeout(resolve, SEEN_WAIT_MS))])])
       .then(() => { if (live) setDealtAt((was) => ({ n: (was?.n ?? 0) + 1, user: me })); });
     return () => { live = false; };
   }, [ready, deal, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -154,10 +157,9 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
    */
   picture?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const app = useApp();
-  const { feedGroups, posts, currentUserId, actions, snapshotShown, remoteLoaded } = app;
+  const { feedGroups, posts, currentUserId, actions, ready: appReady, snapshotShown, remoteLoaded, freshShown } = useApp();
   // Your groups, for the row at the top (the Feed's row asked for them; Discover does now).
-  useEffect(() => { if (currentUserId && !preview && !picture) void actions.loadFeedGroups(); }, [currentUserId, preview, picture]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (currentUserId && !preview && !picture) void actions.loadFeedGroups({ within: 10_000 }); }, [currentUserId, preview, picture]); // eslint-disable-line react-hooks/exhaustive-deps
   const [deal, setDeal] = useState(0);
   const [lifted, setLifted] = useState<string[]>([]);
   const { list, ready } = useDiscoverPosts(deal, lifted, picture);
@@ -167,7 +169,7 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   // keeps at the same places: the same pages, unchanged, each as tall as a post's picture with its words in its middle,
   // as For you's filled the screen, and edge to edge under the band (the row's own padding given back). The challenge
   // page is the iPhone's only way to /challenge. Never in an empty feed (as For you).
-  const challenge = useMemo(() => challengeFor(), []);
+  const challenge = useChallenge();
   // (On a computer, the website's: as tall as a card's picture there, in the gallery's column.)
   const pageH = Platform.OS === 'web' && screenW >= GALLERY.phoneUnder ? pictureSize(GALLERY.column, true).height : pictureHeight(screenW);
   const { submitTip } = actions;
@@ -185,7 +187,8 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   ], [styles, pageH, submitTip, challenge, peopleHere, peopleStrip]); // eslint-disable-line react-hooks/exhaustive-deps
   const feed = useGalleryInPage({ posts: list, rollup: false, nearCount: 0, paused: paused || preview || picture, postsIn: ready, start: null, slots: list.length ? forYouPages : NO_SLOTS, everything: true, sim: 'dclip' });
   const { reopen } = feed;
-  const pull = useMemo(() => (onRefresh ? async () => { try { return await onRefresh(); } finally { setLifted([]); setDeal((n) => n + 1); reopen(); } } : undefined), [onRefresh, reopen]);
+  // (What you have seen is asked for alongside the posts, not after them: the deal that follows has it at once.)
+  const pull = useMemo(() => (onRefresh ? async () => { void loadFeedScores({ force: true, userId: currentUserId }); try { return await onRefresh(); } finally { setLifted([]); setDeal((n) => n + 1); reopen(); } } : undefined), [onRefresh, reopen, currentUserId]);
   // Opened on the saved copy from last time (the app shows it at once, the server's fresh posts a moment later): when
   // the fresh load lands, Posts is dealt again, as For you is, so today's posts are not left under every post of
   // yesterday's. Unless the reader is already down the list: then what is new waits at its end until the next pull, so
@@ -206,20 +209,22 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
     return () => clearTimeout(t);
   }, []));
   const dealtFromCopy = useRef(false);
-  useEffect(() => { if (!preview && !picture && snapshotShown && !remoteLoaded && ready) dealtFromCopy.current = true; }, [preview, picture, snapshotShown, remoteLoaded, ready]);
+  // (The fresh posts can come before the rest of the load, freshShown: then they are what is dealt, and nothing is dealt again for the rest.)
+  useEffect(() => { if (!preview && !picture && snapshotShown && !remoteLoaded && !freshShown && ready) dealtFromCopy.current = true; }, [preview, picture, snapshotShown, remoteLoaded, freshShown, ready]);
+  const freshIn = remoteLoaded || freshShown;
   useEffect(() => {
-    if (!remoteLoaded || !dealtFromCopy.current) return;
+    if (!freshIn || !dealtFromCopy.current) return;
     dealtFromCopy.current = false;
     whenShown(() => {
       if ((offsetY?.value ?? 0) > 4) return;
       setDeal((n) => n + 1);
     });
-  }, [remoteLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [freshIn]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming back to the app after a while (AWAY_REDEAL_MS) is a new visit, as For you's is: the posts fetched again, the
   // server asked afresh what you have seen (on any phone), and Posts dealt again from its top. A shorter trip away
   // leaves every post exactly where it was.
-  const latest = useRef(app);
-  latest.current = app;
+  const latest = useRef({ ready: appReady, currentUserId, remoteLoaded, actions });
+  latest.current = { ready: appReady, currentUserId, remoteLoaded, actions };
   const awaySince = useRef<number | null>(null);
   useEffect(() => {
     if (preview || picture) return undefined;

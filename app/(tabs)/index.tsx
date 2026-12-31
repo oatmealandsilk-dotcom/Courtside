@@ -3,11 +3,13 @@ import { useSimTrace } from '@/lib/simTrace';
 import { asTabRoute } from '@/features/navigation/tabFocus';
 import { COUNT_EDGE, FoldedWords, InstantMeta, RailShade, ReelCaption, ReelScrim, ReelWho, SwipeHint, swipedPastHint } from '@/components/ReelCaption';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
+import { isClipPost } from '@/features/posts/personPosts';
 import { PlayersStrip } from '@/features/people/PlayersStrip';
 import { ThreadReplies } from '@/components/ThreadReplies';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Press } from '@/components/Press';
 import { Image as ExpoImage } from 'expo-image';
 import { cropLayer } from '@/lib/crop';
 import { router, useIsFocused as useRouteFocused, useNavigation } from 'expo-router';
@@ -26,7 +28,8 @@ import { useTip } from '@/features/tips/tips';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { useArrived } from '@/lib/useArrived';
 import { useTourOpen } from '@/features/tour/tourStore';
-import { goBack, onPageChange, sheetOnTop } from '@/lib/goBack';
+import { goBack, onPageChange, sheetOnTop, useBrowserBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 import { StatusBar } from 'expo-status-bar';
@@ -72,13 +75,15 @@ import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { RemovedActions, RemovedNote } from '@/features/moderation/RemovedNote';
 import { show as showToast } from '@/lib/toast';
 import { ClipPlayback } from '@/components/ClipPlayback';
+import { CropFit } from '@/components/CropFit';
 import { makeHeadStore, useSwipeFollow } from '@/features/feed/swipeFollow';
 import { FollowClock } from '@/features/feed/FollowClock';
 import { CAUGHT_UP, NEWEST_FIRST, rankFeed, sinkDemoted, type FeedItem, type RankContext } from '@/features/feed/rankFeed';
 import { demotedPosts, onDemotedChange } from '@/features/feed/demoted';
 import { feedScores, loadFeedScores } from '@/features/feed/feedScores';
 import { loadSeen, markSeen, seenOnPhone } from '@/features/feed/seenPosts';
-import { challengeFor, entriesFor } from '@/features/challenge/weekly';
+import { useChallenge } from '@/features/challenge/useChallenge';
+import { entriesFor } from '@/features/challenge/weekly';
 import { ChallengePage } from '@/components/ChallengePage';
 import { openPost } from '@/features/navigation/openPost';
 import { useSaysPosts } from '@/features/navigation/postInFront';
@@ -88,7 +93,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '@/store/AppContext';
 import { warmOpenOutside } from '@/features/share/openOutside';
 import { shareLabel, sharePost } from '@/features/share/sharePost';
-import type { Post } from '@/data/types';
+import type { MediaCrop, Post } from '@/data/types';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSidePanel } from '@/features/feed/sidePanel';
@@ -279,7 +284,7 @@ function dealScoped(data: { posts: Post[]; currentUserId: string | null }, scope
       .filter((p) => (set === 'archived'
         ? p.archived && p.authorId === userId && userId === data.currentUserId
         // A group-only post is let in only when it is the one that was tapped (a notification, Saved, a link), so it opens in place.
-        : !p.archived && (!p.groupId || p.id === scope.start) && (set === 'tagged' ? isTaggedIn(p, userId!) : p.authorId === userId && (set === 'clips' ? p.kind === 'clip' : set === 'activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p) || p.id === scope.start))))
+        : !p.archived && (!p.groupId || p.id === scope.start) && (set === 'tagged' ? isTaggedIn(p, userId!) : p.authorId === userId && (set === 'clips' ? isClipPost(p) : set === 'activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p) || p.id === scope.start))))
       // In the grid's own order: pinned first, then newest (the archive's set is newest first only),
       // so a pinned post opens where its tile sits and a swipe goes on in the grid's order.
       .sort((a, b) => (set === 'archived' ? 0 : Number(!!b.pinned) - Number(!!a.pinned)) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -336,6 +341,8 @@ const RAIL_ICONS = [['heart', 31], ['bubble', 29], ['share', 30], ['bookmark', 2
 const RAIL_DROP = 16;
 const RAIL_GLYPH = 32;
 const RAIL_SLOT = RAIL_GLYPH + 2 + 16;
+const RAIL_GAP = 14;
+const RAIL_TALL = RAIL_ICONS.length * (RAIL_SLOT + RAIL_GAP) - RAIL_GAP;
 /**
  * Something of yours taken down: the pill in the top row with "Why? See the
  * rules · Ask for a review" under it. Your page starts below the two, by
@@ -492,12 +499,11 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   const styles = useThemedStyles(styleDefinitions);
   // The US Open ground is navy; the green wordmark sinks into it, white does not.
   const { theme } = useTheme();
-  const app = useApp();
-  const { posts, questions, comments, stories, users, currentUserId, saved, actions, ready: appReady, followingIds, mutedIds, blockedIds, conversations } = app;
+  const { posts, questions, comments, stories, users, currentUserId, saved, actions, ready: appReady, followingIds, followEdges, mutedIds, blockedIds, conversations, feed: paged, feedGroups: groups, remoteLoaded, snapshotShown, freshShown, isGuest, guestLoaded } = useApp();
   // Whether this feed's page has slid in (a profile's grid, a court's clips) or a moment has passed (the tab): see the stand-ins below.
   const arrived = useArrived();
   // A guest's Feed (guest mode, Oct 17) is dealt once guest mode's posts are in, not from the empty list before them.
-  const ready = appReady && (!app.isGuest || app.guestLoaded);
+  const ready = appReady && (!isGuest || guestLoaded);
   // Instants are held back (features/stories/instantsSwitch, owner Oct 8): none dealt in and none
   // shown until the server's switch says so. Read by the deals through a ref, as `latest` is.
   const instantsOn = useInstantsOn() === true;
@@ -516,7 +522,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // tapped. Before, it was first drawn empty ("Nothing here yet") and dealt two draws later, once the router's
   // focus hook had caught up: the whole feed drawn three times before the post showed (Nov 4, owner: "profile grid
   // video ... EVERY FUCKING THING TAKES WAY TOO LONG TO RESPOND").
-  const [firstDeal] = useState(() => (scope && !scope.groupId && !scope.activities && ready && tapFastOn() ? dealScoped(app, scope) : null));
+  const [firstDeal] = useState(() => (scope && !scope.groupId && !scope.activities && ready && tapFastOn() ? dealScoped({ posts, currentUserId }, scope) : null));
   const [active, setActive] = useState(firstDeal?.active ?? 0);
   const orderRef = useRef<string[]>([]);
   // The words over a clip end 16pt above the floating tab bar on every phone:
@@ -525,6 +531,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // A computer has no bar there and keeps the phone's usual spot.
   const barInset = useBarInset();
   const wordsBottom = (barInset || BAR_OVERLAY_PX) + 6;
+  // On a short window with no bar (a phone's browser held sideways) the rail stands lower, so its heart is never above the top edge.
+  const { height: windowH } = useWindowDimensions();
+  const railBottom = barInset ? wordsBottom + RAIL_DROP : Math.min(wordsBottom + RAIL_DROP, Math.max(12, windowH - RAIL_TALL - 16));
   // A swipe on to the next clip tucks the bar down a little (labels fade); the
   // words and the rail go down with it, so the gap stays 16 rather than
   // growing to 28 and lifting the words into the picture. Phones only.
@@ -686,8 +695,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // Feed sliding in under a finger is not this (its route is the one on screen).
   const routeFocused = useRouteFocusedInBrowser();
   const warming = Platform.OS === 'web' && !scope && !routeFocused && !shownOnce.current;
-  const latest = useRef(app);
-  latest.current = app;
+  const inHand = { posts, questions, comments, stories, users, currentUserId, actions, ready: appReady, followingIds, followEdges, mutedIds, blockedIds, feed: paged, feedGroups: groups, remoteLoaded };
+  const latest = useRef(inHand);
+  latest.current = inHand;
   const [order, setOrder] = useState<string[]>(() => firstDeal?.order ?? []);
   orderRef.current = order;
   // Every page you have seen this session (on screen a moment, see GLANCE_MS); the next deal puts these at the very end.
@@ -872,7 +882,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // A group's feed takes its posts as they arrive: the first page from the
   // server deals it; after that, an older page goes on the end and anything
   // newer goes in just after the page on screen, so nothing moves under you.
-  const groupOf = scope?.groupId ? app.feedGroups.find((g) => g.id === scope.groupId) : undefined;
+  const groupOf = scope?.groupId ? groups.find((g) => g.id === scope.groupId) : undefined;
   const groupKeys = useMemo(() => {
     const g = scope?.groupId;
     if (!g) return '';
@@ -953,7 +963,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // too, as it is on the phone, so its first clip loads before you arrive;
   // only from the account's own posts, never the stand-in demo ones, which
   // are dropped once the real ones are in and would leave the Feed empty.
-  const dataIn = !isSupabaseConfigured || app.remoteLoaded || app.snapshotShown;
+  const dataIn = !isSupabaseConfigured || remoteLoaded || snapshotShown;
   useEffect(() => { if (Platform.OS === 'web' && !scope && !routeFocused && dataIn) dealOnce(); }, [dealOnce, routeFocused, scope, dataIn]);
   /**
    * Pages that reach this phone after For you was dealt (an older page as you
@@ -1044,12 +1054,14 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // is new is dealt in just ahead of where you are. The page in front of you
   // and the ones you have seen stay exactly where they were.
   const dealtFromCopy = useRef(false);
-  useEffect(() => { if (app.snapshotShown && !app.remoteLoaded && order.length) dealtFromCopy.current = true; }, [app.snapshotShown, app.remoteLoaded, order.length]);
+  // (The fresh posts can come before the rest of the load, freshShown: then those are what was dealt.)
+  useEffect(() => { if (snapshotShown && !remoteLoaded && !freshShown && order.length) dealtFromCopy.current = true; }, [snapshotShown, remoteLoaded, freshShown, order.length]);
+  const freshIn = remoteLoaded || freshShown;
   useEffect(() => {
-    if (!app.remoteLoaded || !dealtFromCopy.current || scope) return;
+    if (!freshIn || !dealtFromCopy.current || scope) return;
     dealtFromCopy.current = false;
     offStage(dealFresh);
-  }, [app.remoteLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [freshIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const dealFresh = () => {
     const data = latest.current;
     const hidden = new Set([...data.blockedIds, ...data.mutedIds]);
@@ -1126,7 +1138,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // A photo or video post's shape: who at the top, the picture's frame (its cover in it, when
   // there is one), the words, and the row of buttons under them. A written post's: who, then lines
   // of words, then the buttons (it has no picture, so no frame).
-  const postBones = useCallback((frame: 'none' | 'empty' | string) => (
+  const postBones = useCallback((frame: 'none' | 'empty' | string, crop?: MediaCrop) => (
     <View style={[styles.holdPost, { paddingTop: insets.top + 66 }]}>
       <View style={[styles.author, { alignSelf: 'stretch', marginBottom: 10 }]}>
         <View style={[styles.boneAvatar, { width: 40, height: 40, borderRadius: 20 }]} />
@@ -1138,7 +1150,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         </View>
       ) : (
         <View style={styles.boneFrame}>
-          {frame === 'empty' ? null : <ExpoImage accessibilityIgnoresInvertColors source={{ uri: frame }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={0} />}
+          {frame === 'empty' ? null : <CropFit crop={crop}><ExpoImage accessibilityIgnoresInvertColors source={{ uri: frame }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={0} /></CropFit>}
         </View>
       )}
       {frame === 'none' ? null : <View style={{ alignSelf: 'stretch', gap: 8, marginTop: 12 }}><View style={[styles.bone, { width: '80%' }]} /><View style={[styles.bone, { width: '55%' }]} /></View>}
@@ -1165,7 +1177,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         <View style={{ gap: 6 }}><View style={[styles.bone, { width: '85%' }]} /><View style={[styles.bone, { width: '55%' }]} /></View>
         <View style={[styles.bone, { width: 90, height: 10 }]} />
       </Reanimated.View>
-      <Reanimated.View style={[styles.actions, { bottom: wordsBottom + RAIL_DROP }, tuckStyle]}>
+      <Reanimated.View style={[styles.actions, { bottom: railBottom }, tuckStyle]}>
         {RAIL_ICONS.map(([name, size]) => (
           <View key={name} style={styles.action}>
             {/* No shadow here: the shadow lifts white glyphs off a video, and on the plain page it only reads as a smudge. */}
@@ -1174,7 +1186,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         ))}
       </Reanimated.View>
     </>
-  ), [styles, wordsBottom, tuckStyle]);
+  ), [styles, wordsBottom, railBottom, tuckStyle]);
   const warmWaiters = useRef<(() => void)[]>([]);
   const firstReadyRef = useRef(false);
   const activeRef = useRef(active);
@@ -1293,9 +1305,13 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   }, [order, posts, questions, stories, blockedIds, mutedIds, users, currentUserId, followingIds, scope?.set, scope?.groupId, scope?.start, scope?.reel, keepMuted, instantsOn]);
   // This week's challenge, and its top clips so far. They are settled once
   // per visit: a like arriving mid-scroll must not reshuffle the pages.
-  const challenge = useMemo(() => challengeFor(), []);
+  const challenge = useChallenge();
   const featured = useRef<string[] | null>(null);
+  // A new week's challenge has its own top clips, from the next deal on (never under a thumb).
+  const featuredFor = useRef({ startsAt: challenge.startsAt, deal: 0 });
+  if (featured.current && featuredFor.current.startsAt !== challenge.startsAt && featuredFor.current.deal !== dealCount.current) featured.current = null;
   if (featured.current === null && feedItems.length) {
+    featuredFor.current = { startsAt: challenge.startsAt, deal: dealCount.current };
     // Never one an admin pushed to the bottom: it is not lifted to the challenge.
     const down = demotedPosts();
     featured.current = entriesFor(challenge, feedItems.flatMap((i) => (i.type === 'post' && !down.has(i.post.id) ? [i.post] : [])), down).slice(0, 3).map((p) => p.id);
@@ -1571,8 +1587,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // Whether it is liked is read at the moment of the tap, not from the
   // handler's closure: the players keep the first handler they were given,
   // and a second double tap through a stale one took the like away again.
-  const likedNow = useRef({ posts, stories: app.stories, me: currentUserId });
-  likedNow.current = { posts, stories: app.stories, me: currentUserId };
+  const likedNow = useRef({ posts, stories, me: currentUserId });
+  likedNow.current = { posts, stories, me: currentUserId };
   const likeByTap = (postId: string, _alreadyLiked?: boolean) => {
     const { posts: all, me } = likedNow.current;
     const post = all.find((p) => p.id === postId);
@@ -1683,12 +1699,12 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   }, [feed, readyIds, markReady]);
   const [warmTimedOut, setWarmTimedOut] = useState(false);
   useEffect(() => {
-    if (!ready || !feed.length || !(!isSupabaseConfigured || app.remoteLoaded || app.snapshotShown)) return;
+    if (!ready || !feed.length || !(!isSupabaseConfigured || remoteLoaded || snapshotShown)) return;
     // On the saved copy the pictures are already on the phone: a clip still
     // buffering shows its cover rather than holding the logo up for long.
-    const t = setTimeout(() => setWarmTimedOut(true), app.snapshotShown && !app.remoteLoaded ? 1500 : 6000);
+    const t = setTimeout(() => setWarmTimedOut(true), snapshotShown && !remoteLoaded ? 1500 : 6000);
     return () => clearTimeout(t);
-  }, [ready, feed.length, app.remoteLoaded, app.snapshotShown]);
+  }, [ready, feed.length, remoteLoaded, snapshotShown]);
   const warmTargets = useMemo(() => feed.slice(0, FIRST).flatMap((item) => {
     if (item.type === 'hit') return item.story.videoUrl || item.story.imageUrl ? [item.story.id] : [];
     if (item.type === 'post') return item.post.videoUrl || item.post.imageUrl || item.post.thumbnailUrl ? [item.post.id] : [];
@@ -1894,7 +1910,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
       if (!post.imageUrl && !post.videoUrl) return skeletonWritten;
       // The same picture the built page shows first (a video's is its first frame: startPicture), so nothing swaps as it is built.
       const uri = post.videoUrl ? startPicture(post) : (post.imageUrl ?? post.thumbnailUrl);
-      return covered && uri ? postBones(uri) : skeletonPost;
+      return covered && uri ? postBones(uri, post.crop) : skeletonPost;
     }
     const uri = item.type === 'post' ? (item.post.videoUrl ? startPicture(item.post) : (item.post.thumbnailUrl ?? item.post.imageUrl)) : item.type === 'hit' ? (item.story.videoUrl ? item.story.thumbnailUrl : item.story.imageUrl) : undefined;
     if (!covered || !uri) return skeletonClip;
@@ -1903,7 +1919,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
       <>
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clipFrame, wide && { backgroundColor: '#000' }]}>
           <View style={wide || phone ? StyleSheet.absoluteFill : styles.clipPortrait}>
-            <View style={cropLayer(item.type === 'post' ? item.post.crop : undefined)}>
+            <View style={cropLayer(item.type === 'post' ? item.post.crop : undefined, wide ? undefined : phone ? winW / winH : 9 / 16)}>
               <ExpoImage accessibilityIgnoresInvertColors source={{ uri }} style={StyleSheet.absoluteFill} contentFit={wide ? 'contain' : 'cover'} cachePolicy="memory-disk" />
             </View>
           </View>
@@ -1995,7 +2011,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     if (showingWhole) hadPlaceholder.current = false;
   }, [windowKey, showingWhole, showingCovered]);
   // A group's feed calls its posts after the group, where For you's say "For you".
-  const groupName = scope?.groupId ? app.feedGroups.find((g) => g.id === scope.groupId)?.name : undefined;
+  const groupName = scope?.groupId ? groups.find((g) => g.id === scope.groupId)?.name : undefined;
   // A group's feed and Activities sit under the Feed's top row (handed its `row`); any other scope has a back button,
   // a group's feed opened as a page of its own too (app/group-feed.tsx, with Discover in the Feed's place).
   const rowed = (!!scope?.groupId || !!scope?.activities) && !!row;
@@ -2056,7 +2072,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
    * read yet under it, "More from the community"); as the very last page, it
    * is the way to post and back to the top instead.
    */
-  const feedCursor = app.feed.more ? app.feed.cursor : null;
+  const feedCursor = paged.more ? paged.cursor : null;
   const caughtUpDays = useMemo(() => {
     let oldest = feedCursor ? Date.parse(feedCursor) : Infinity;
     if (!feedCursor) for (const p of posts) if (forYou(p) && !p.archived) oldest = Math.min(oldest, Date.parse(p.createdAt));
@@ -2169,7 +2185,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
               </PlainPage>
             ) : (
             <View style={styles.groupEmpty}>
-              <GroupTile name={groupName ?? 'Group'} look={app.feedGroups.find((g) => g.id === scope.groupId)?.look} size={72} />
+              <GroupTile name={groupName ?? 'Group'} look={groups.find((g) => g.id === scope.groupId)?.look} size={72} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.groupEmptyTitle}>When members post, it shows up here</Text>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.groupEmptyBody}>{`${groupName ?? 'A group'}’s feed shows everything its members post.`}</Text>
               <View style={styles.groupEmptyActions}>
@@ -2184,7 +2200,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
               title={scope?.groupId ? 'Loading the group' : scope?.activities ? (ready ? 'No activities yet' : 'Loading activities') : scope ? 'Nothing here yet' : ready && !awaitingSeen ? 'Your court is quiet' : 'Loading your clips'}
               body={scope?.activities ? 'Log a session after you play, or follow players, and their sessions show up here.' : scope || awaitingSeen ? undefined : instantsOn ? 'Be the first on it: a clip, a photo, or an Instant after you play.' : 'Be the first on it: a clip or a photo after you play.'}
               // "Log a session" opens the log sheet itself (Oct 5: it opened the + menu).
-              action={(!scope || scope.activities) && ready && !awaitingSeen ? { label: scope?.activities ? 'Log a session' : 'Share something', onPress: () => router.push(scope?.activities ? '/log-session' : '/compose') } : undefined}
+              action={(!scope || scope.activities) && ready && !awaitingSeen ? { label: scope?.activities ? 'Log a session' : 'Share something', onPress: () => router.push(scope?.activities ? '/log-session' : '/compose') } : scope?.reel && ready ? wayOn.browseFeed : undefined}
             />
           )}
         </View>
@@ -2304,7 +2320,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                           would run out off screen. */}
                       {index === 0 && !scope && focused ? <SwipeHint /> : null}
                     </Reanimated.View>
-                    <Reanimated.View style={[styles.actions, { bottom: wordsBottom + RAIL_DROP }, tuckStyle]}>
+                    <Reanimated.View style={[styles.actions, { bottom: railBottom }, tuckStyle]}>
                       <RailShade />
                       <LikeButton ledgerKey={`h:${story.id}`} liked={hitLiked} count={story.likedBy.length} onToggle={() => actions.toggleLikeStory(story.id)} likesRoute={{ pathname: '/likes', params: { id: story.id, kind: 'hit' } }} pop={burst.id === story.id ? burst.n : 0} what="Instant" size={RAIL_ICONS[0][1]} style={styles.action} glyphBox={styles.glyphBox} labelStyle={styles.actionLabel} />
                       <RailTap
@@ -2445,8 +2461,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                  <PinchZone onPinchOut={() => lock(true)} onPinchIn={() => lock(false)}><Reanimated.View style={[StyleSheet.absoluteFill, pictureStyle]}>
                   {post.videoUrl ? (
                     // A clip keeps its own shape on every screen: a vertical clip is a
-                    // tall box, a landscape one a wide box, centred, with the theme
-                    // colour around it rather than black bars or a crop.
+                    // tall box, a landscape one a wide box, centred, never cropped to the
+                    // window; the page around it is black on a computer (clipFrame).
                     <View style={[styles.clipFrame, post.orientation === 'landscape' && { backgroundColor: '#000' }]}>
                       <View style={post.orientation === 'landscape' || phone ? StyleSheet.absoluteFill : styles.clipPortrait}>
                         <ClipPlayback
@@ -2484,14 +2500,14 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                         accessibilityRole="image"
                         accessibilityLabel={post.mediaLabel ? `Clip: ${post.mediaLabel}` : 'Clip'}
                         accessibilityActions={[{ name: 'like', label: liked ? 'Unlike' : 'Like' }]}
-                        onAccessibilityAction={() => likeByTap(post.id, liked)}
+                        onAccessibilityAction={() => (liked ? actions.toggleLike(post.id, false) : likeByTap(post.id, liked))}
                         onPress={doubleTapFor(post.id, liked)}
                         style={post.orientation === 'landscape' || phone ? StyleSheet.absoluteFill : styles.clipPortrait}
                       >
                         <ExpoImage
                           accessibilityIgnoresInvertColors
                           source={{ uri: post.thumbnailUrl }}
-                          style={StyleSheet.absoluteFill}
+                          style={cropLayer(post.crop, post.orientation === 'landscape' ? undefined : phone ? winW / winH : 9 / 16)}
                           contentFit="cover" cachePolicy="memory-disk"
                         />
                       </Pressable>
@@ -2501,7 +2517,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                       accessibilityRole="image"
                       accessibilityLabel={post.mediaLabel ? `Clip: ${post.mediaLabel}` : 'Clip'}
                       accessibilityActions={[{ name: 'like', label: liked ? 'Unlike' : 'Like' }]}
-                      onAccessibilityAction={() => likeByTap(post.id, liked)}
+                      onAccessibilityAction={() => (liked ? actions.toggleLike(post.id, false) : likeByTap(post.id, liked))}
                       onPress={doubleTapFor(post.id, liked)}
                       style={styles.preview}
                     >
@@ -2534,7 +2550,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                   </Reanimated.View>
 
                   {/* The rail stands on the words' bottom line, as on TikTok and Reels, so it rises only as high as it must. */}
-                  <Reanimated.View style={[styles.actions, { bottom: wordsBottom + RAIL_DROP }, tuckStyle]}>
+                  <Reanimated.View style={[styles.actions, { bottom: railBottom }, tuckStyle]}>
                     <RailShade />
                     <LikeButton ledgerKey={`p:${post.id}`} liked={liked} count={post.likedBy.length} onToggle={() => actions.toggleLike(post.id)} likesRoute={{ pathname: '/likes', params: { id: post.id } }} pop={burst.id === post.id ? burst.n : 0} what="clip" size={RAIL_ICONS[0][1]} style={styles.action} glyphBox={styles.glyphBox} labelStyle={styles.actionLabel} />
                     <RailTap
@@ -2643,10 +2659,10 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
             // The same plain chevron every other page has. Over a picture it sits on the mark's tile, in
             // the mark's ink: a bare white arrow vanished on a bright sky or a white ceiling.
             <Reanimated.View ref={scopeBackFade.ref as never} pointerEvents="box-none" style={[styles.scopeBackLayer, scopeBackFade.style]}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={10} onPress={() => goBack()} style={[styles.scopeBack, activeOnPicture && styles.scopeBackTile, activeOnPicture && liquidGlass && styles.scopeBackLiquid, { top: insets.top + (activeOnPicture ? 8 : 10) }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Go back" hitSlop={10} onPress={() => goBack()} style={[styles.scopeBack, activeOnPicture && styles.scopeBackTile, activeOnPicture && liquidGlass && styles.scopeBackLiquid, { top: insets.top + (activeOnPicture ? 8 : 10) }]}>
                 {activeOnPicture ? <GlassFill radius={19} tint={colors.brand} strength={0.22} fade={scopeBackShown} /> : null}
                 <Ionicons name="chevron-back" size={21} color={activeOnPicture ? '#FFFFFF' : colors.text} />
-              </Pressable>
+              </Press>
             </Reanimated.View>
           ) : null}
           {/* Over a clip or an Instant the phone's clock and battery turn white, as on TikTok, Reels and Shorts:
@@ -2713,7 +2729,9 @@ const styleDefinitions = StyleSheet.create({
   boneFrame: { alignSelf: 'stretch', aspectRatio: 4 / 5, maxHeight: '58%', borderRadius: corner(16), backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   boneRow: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, marginTop: 14 },
   boneAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.border },
-  clipFrame: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  // On a computer the page beside a tall clip is black, as beside a wide one: the white name, caption and buttons
+  // stand on it there (on the light courts they were white on white, Dec 29).
+  clipFrame: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: phone ? colors.bg : '#000' },
   clipPortrait: { height: '100%', aspectRatio: 9 / 16, maxWidth: '100%', overflow: 'hidden', backgroundColor: colors.bg },
   clipLandscape: { width: '100%', aspectRatio: 16 / 9, maxHeight: '100%', overflow: 'hidden', backgroundColor: '#000' },
   // Dec 22 polish: a clip with nothing to play draws on a dark media ground (the share sticker's checker, the same
@@ -2769,7 +2787,7 @@ const styleDefinitions = StyleSheet.create({
   author: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   // The rail: 12 from the edge, one item every 64pt (TikTok's and Reels' rhythm). `bottom` is set per phone.
   // A number only where there is one, but every item the same slot (RAIL_SLOT), so the icons are evenly spaced.
-  actions: { position: 'absolute', right: 12, gap: 14 },
+  actions: { position: 'absolute', right: 12, gap: RAIL_GAP },
   action: { alignItems: 'center', justifyContent: 'flex-start', gap: 2, minWidth: 48, height: RAIL_SLOT },
   // Each glyph centred in the same box, whatever its size (RAIL_ICONS are matched by eye).
   glyphBox: { height: RAIL_GLYPH, justifyContent: 'center', alignItems: 'center' },
@@ -2915,12 +2933,15 @@ function FeedLayer({ feed, shown, cut = false, children }: { feed: string; shown
 /** The top row's "Activities" word, held where a group's id would be. */
 const ACTIVITIES = 'activities';
 
+/** What the Feed's windows are worked out from, of what the app holds. */
+type FeedsHeld = Pick<ReturnType<typeof useApp>, 'posts' | 'users' | 'currentUserId' | 'followingIds' | 'blockedIds' | 'mutedIds' | 'feedGroups'>;
+
 /**
  * For the Feed's windows: the posts a feed would show, newest first (For you: everything you can
  * reach; a group: its own; Activities: your friends' sessions). Activities without the players near a
  * new player (only the Activities feed itself knows them).
  */
-function feedPostsOf(key: string, app: ReturnType<typeof useApp>): Post[] {
+function feedPostsOf(key: string, app: FeedsHeld): Post[] {
   const me = app.currentUserId;
   const hidden = new Set([...app.blockedIds, ...app.mutedIds]);
   const follows = new Set(app.followingIds);
@@ -2957,7 +2978,7 @@ function ActivitiesGallery({ paused, onChrome, row }: { paused: boolean; onChrom
 }
 
 /** For the Feed's windows: where a feed not built yet would start (its newest post), for its card. */
-function firstSpotOf(key: string, app: ReturnType<typeof useApp>): Spot | null {
+function firstSpotOf(key: string, app: FeedsHeld): Spot | null {
   const best = feedPostsOf(key, app)[0];
   if (!best) return null;
   const authorId = best.authorId;
@@ -2965,7 +2986,7 @@ function firstSpotOf(key: string, app: ReturnType<typeof useApp>): Spot | null {
 }
 
 /** For the Feed's windows: the line under a card's name (who posted, and how many this phone has not shown you). */
-function windowMetaOf(key: string, app: ReturnType<typeof useApp>): WindowMeta | null {
+function windowMetaOf(key: string, app: FeedsHeld): WindowMeta | null {
   const me = app.currentUserId;
   const posts = feedPostsOf(key, app).filter((p) => p.authorId !== me);
   if (!posts.length) return null;
@@ -2982,8 +3003,8 @@ function windowMetaOf(key: string, app: ReturnType<typeof useApp>): WindowMeta |
 }
 
 function GroupedFeed() {
-  const app = useApp();
-  const { feedGroups, feedGroupInvites, currentUserId, actions } = app;
+  const { feedGroups, feedGroupInvites, currentUserId, actions, posts, users, followingIds, blockedIds, mutedIds } = useApp();
+  const held = { posts, users, currentUserId, followingIds, blockedIds, mutedIds, feedGroups };
   const [groupId, setGroupId] = useState<string | null>(null);
   const [chrome, setChrome] = useState<FeedChrome>({ picture: false, hidden: false, pinched: false });
   // How far the top row is away (0 shown, 1 gone), moved by the scroll of whichever feed is on show.
@@ -3028,6 +3049,8 @@ function GroupedFeed() {
   // Android's Back on a group's feed goes back to For you rather than leaving
   // the Feed. A feed pinched in is let out first (its own Back, in Home).
   useAndroidBack(() => { if (closeFeedWindows()) return true; if (!groupId || chrome.hidden) return false; setGroupId(null); return true; });
+  // The browser's puts the feeds side by side away, and otherwise goes to the page before, as on any website.
+  useBrowserBack(closeFeedWindows);
   // Hold the row (or the bar's Feed tab) for every feed side by side (features/feed/feedWindows): admins first.
   const windowsOn = useFeedWindowsOn();
   const activitiesTip = useTip('activities', groupId === ACTIVITIES);
@@ -3083,8 +3106,8 @@ function GroupedFeed() {
           onChoose={(key) => setGroupId(key === FOR_YOU ? null : key)}
           onPrepare={prepareFeed}
           blocked={chrome.hidden}
-          firstSpot={(key) => firstSpotOf(key, app)}
-          metaOf={(key) => windowMetaOf(key, app)}
+          firstSpot={(key) => firstSpotOf(key, held)}
+          metaOf={(key) => windowMetaOf(key, held)}
         />
       ) : null}
     </View>

@@ -5,10 +5,9 @@ import Animated, {
   withDelay, withRepeat, withSequence, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { usePathname } from 'expo-router';
+import { barDim } from '@/lib/barTint';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Button } from '@/components/ui/Button';
 import { useCurtainDown } from '@/features/feed/warmup';
 import { setBarCompact } from '@/features/navigation/barShrink';
 import { TAB_BAR_H } from '@/features/navigation/barInset';
@@ -16,7 +15,9 @@ import { isAtStop, slidePagesTo, type PageStop } from '@/features/navigation/pag
 import { START_SECTION, START_TAB, isTabPage } from '@/features/navigation/startTab';
 import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { isPageDragging, isPageScrolling } from '@/features/navigation/swipeLock';
-import { LAST_BUTTON, TOUR_STEPS, tourPageAt, type HoleShape, type TourSpot, type TourStep, type TourTargetId } from '@/features/tour/steps';
+import { LAST_BUTTON, PRACTISED, TOUR_STEPS, tourPageAt, type HoleShape, type TourSpot, type TourStep, type TourTargetId } from '@/features/tour/steps';
+import { DAY_ONE, NEXT_HIT_FIRST, isDayOneComing } from '@/features/dayOne/dayOne';
+import { PracticeUp } from '@/features/tour/PracticeUp';
 import { useTourHeld } from '@/features/tour/tourHold';
 import { useMapLead } from '@/features/tour/mapLead';
 import { TOUR_ON, hasSeenTour, isNewAccount, markTourSeen } from '@/features/tour/tourSeen';
@@ -24,15 +25,16 @@ import {
   endTourQuietly, lastTourRect, measureTourTarget, nextStep, prevStep, openTour, setTourPending, skipTour, useTour, useTourRequest,
   type TourRect, type TourRun,
 } from '@/features/tour/tourStore';
+import * as haptics from '@/lib/haptics';
+import { useWindowBack } from '@/lib/goBack';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { sinceLastPost, useAnyUploading } from '@/lib/uploads';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, pageIsDark, radius, typography } from '@/theme';
-import { InkButton } from '@/components/plain/Plain';
-import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { buttonShape, colors, pageIsDark, radius, spacing, typography } from '@/theme';
+import { TextScale } from '@/theme/textScale';
 import { PRESS_DIM } from '@/theme/press';
 
 /**
@@ -44,8 +46,8 @@ import { PRESS_DIM } from '@/theme/press';
  * It begins on the page the app opens on (Community, on Find Players),
  * sliding there under the dim from whichever tab the player was on, and the
  * pages move along under its tips the way a swipe moves them (see each tip's
- * page in steps.ts): on to Discussions while it shows the swipe, then on to
- * the Feed and its +. On the first tip a window on the page lights the one
+ * page in steps.ts): on to the Feed while it shows the swipe, with the
+ * Feed's button lit in the bar, then its +. On the first tip a window on the page lights the one
  * thing to do on the map (the invite card, the friends card or "I'm free":
  * mapLead.ts); only if it can't be found does the bar's Community button
  * light instead (barOnlyIfNotOnPage). The card
@@ -75,9 +77,11 @@ const GAP = 14;
 /** The screen margin a card never crosses. */
 const M = 16;
 /** How far the swipe tip's demo fingertip travels, right to left, above the card. */
-const SLIDE = 72;
+const SLIDE = 110;
 /** For this long after a tip lands, a tap does not move on, so a quick double tap can't skip one unread. */
 const DWELL = 400;
+/** For this long after Next, a tap on Skip is that tap's second half. */
+const SKIP_WAIT = 500;
 /** The wait on a tab before the tour begins: the page gets a moment, and anything first-move opens wins. */
 const SETTLE_MS = 1200;
 /** A page turn, from asking for it to the page being drawn where it went (the browser's slide is 300ms). */
@@ -101,12 +105,12 @@ const TITLE_ID = 'courtside-tour-title';
 /** The phone bar's glass starts 14 points in from each side; a lit tab never spills past it. */
 const BAR_SIDE = 15;
 /**
- * How dark the dim is: light enough that the page reads clearly through it,
+ * How dark the dim is (lighter still since Dec 30: the note itself is dark, so the page can stay alive under it): light enough that the page reads clearly through it,
  * so the player sees where they are. A dark page needs a little more of the
  * same black to look dimmed at all, so both end up looking about as light.
  */
-const DIM_LIGHT = 0.36;
-const DIM_DARK = 0.5;
+const DIM_LIGHT = 0.16;
+const DIM_DARK = 0.32;
 /**
  * The soft light just outside a lit window, so it still stands out from a
  * lighter dim. White shows more on a dark page, so there it is softer, with
@@ -231,6 +235,8 @@ function useBackToStart(run: TourRun, here: React.MutableRefObject<string>) {
     const was = wasOpen.current;
     wasOpen.current = run.open;
     if (!was || run.open || (run.ended !== 'done' && run.ended !== 'skipped')) return undefined;
+    // Their own court comes next (DayOneStarter), and leaves them on the map itself.
+    if (isDayOneComing()) return undefined;
     const home: PageStop = { pathname: START_TAB, section: START_SECTION };
     // A player who taps another tab the moment it closes has gone where they
     // wanted: the glide doesn't drag them back. (A turn the tutorial itself
@@ -325,7 +331,9 @@ function useTourStarter(eligible: boolean) {
       }));
       if (cancelled) return;
       // A tip whose button isn't on screen is left out, and the dots count only the tips shown.
-      const keys = inLayout.filter((_, i) => found[i]).map((s) => s.key);
+      // A new player goes from the last tip straight onto their own court, where the + is the one thing to tap: no tip for it here.
+      const court = !forced && DAY_ONE && NEXT_HIT_FIRST && isDayOneComing();
+      const keys = inLayout.filter((s, i) => found[i] && !(court && s.key === 'create')).map((s) => s.key);
       const lit = inLayout.filter((s, i) => found[i] && s.target[layout]).length;
       // Too little of the bar to point at: try another time, and don't count this one as seen.
       if (lit < 2) { setTourPending(false); return; }
@@ -478,7 +486,7 @@ function placeCard(o: { hole: Hole | null; W: number; H: number; cardW: number; 
   return { x, y: Math.max(o.top + M, hole.y - GAP - cardH), side: 'down', ptr };
 }
 
-type Sizes = Partial<Record<TourStep['key'], { words?: number; foot?: number }>>;
+type Sizes = Partial<Record<TourStep['key'], number>>;
 
 function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -516,7 +524,10 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   // A tip left out of this layout never reaches here; the phone's words stand in for the types' sake.
   // The words for what the map leads with are about the thing lit on the page, so only while it is.
   const leadWords = (s: TourStep) => (lead && !(s === step && standIn && pageMeasured && !pageFound) ? s.byLead?.[lead] : undefined);
-  const wordsFor = (s: TourStep) => (reader && s.screenReader) || leadWords(s) || s[layout] || s.phone;
+  // The first tip is tried, not only read: a tap on your own face (or anywhere) turns its ring on, as a practice nobody sees.
+  const [practised, setPractised] = useState(false);
+  const canPractise = !reader && layout === 'phone' && step.key === 'map' && !!pageFound && (lead === 'free' || lead === 'free-friends');
+  const wordsFor = (s: TourStep) => (practised && s.key === 'map' ? PRACTISED : null) || (reader && s.screenReader) || leadWords(s) || s[layout] || s.phone;
 
   /* ---- Where the bar's targets are ---- */
   // Seeded with the measurements taken just before the tour opened, so the first tip can draw at once.
@@ -613,7 +624,10 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
       if (!since) since = Date.now();
       void measureTourTarget(pageSpot.id).then((r) => {
         if (!alive) return;
-        const whole = r && r.x >= -1 && r.y >= -1 && r.x + r.width <= W + 1 && r.y + r.height <= H + 1 ? r : null;
+        // One that runs off the foot of a phone's screen still counts until the page has been glided up: that glide is what
+        // brings it into view (the invite card on a phone with less room under the map; left out, the tip sat on top of it).
+        const canRise = layout === 'phone' && !!page && !nudged;
+        const whole = r && r.x >= -1 && r.y >= -1 && r.x + r.width <= W + 1 && (canRise || r.y + r.height <= H + 1) ? r : null;
         if (whole && prev && sameRect(whole, prev)) {
           const under = whole.y + whole.height - floor;
           if (layout === 'phone' && page && under > 0 && !nudged) {
@@ -657,13 +671,14 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const mainShape = pageHole ? pageSpot?.shape : spot?.shape;
 
   /* ---- The card's size, from a hidden copy of every tip's words ---- */
-  const cardW = layout === 'phone' ? Math.min(280, W - M * 2) : 300;
+  const cardW = layout === 'phone' ? Math.min(316, W - M * 2) : 300;
   const innerW = cardW - 2 - PAD * 2;
   const [sizes, setSizes] = useState<Sizes>({});
-  const noteSize = (key: TourStep['key'], part: 'words' | 'foot', h: number) =>
-    setSizes((s) => (s[key]?.[part] === h ? s : { ...s, [key]: { ...s[key], [part]: h } }));
-  const size = sizes[step.key];
-  const cardH = size?.words != null && size.foot != null ? 2 + PAD + size.words + FOOT_GAP + size.foot + PAD : null;
+  const noteSize = (key: TourStep['key'], h: number) => setSizes((s) => (s[key] === h ? s : { ...s, [key]: h }));
+  // The foot is the same on every tip (its button never changes size), so it is read off the card itself.
+  const [footH, setFootH] = useState<number | null>(null);
+  const wordsH = sizes[step.key];
+  const cardH = wordsH != null && footH != null ? 2 + PAD + wordsH + FOOT_GAP + footH + PAD : null;
   // The dim and the bar's window can come up (and the pages turn) once this much is known...
   const barReady = barMeasured && cardH != null;
   // ...and the card once its tip's window on the page has been looked for too.
@@ -908,10 +923,22 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const settling = () => waiting || (!reader && Date.now() - landedAt.current < (step.slidesTo ? SWIPE_DWELL : DWELL));
   const tryNext = () => {
     if (!open || settling()) return false;
+    if (canPractise && !practised) {
+      haptics.promised(1);
+      setPractised(true);
+      // Long enough for the face to land on the map before a second tap counts.
+      landedAt.current = Date.now() + 700;
+      return false;
+    }
+    movedAt.current = Date.now();
     nextStep();
     return true;
   };
   const skip = () => { if (open) skipTour(); };
+  // The next tip's Skip can stand where this one's Next was, so just after moving on the button lets a double tap's
+  // second go. Escape and Android's Back still skip at once.
+  const movedAt = useRef(0);
+  const tapSkip = () => { if (Date.now() - movedAt.current >= SKIP_WAIT) skip(); };
   const tryBack = () => { if (!open || settling()) return; prevStep(); };
   // A touch on the dim, by how far it went. A tap, or a drag up or down,
   // moves on. Sideways, the pages never move against the finger: leftward
@@ -936,7 +963,8 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   act.current = { next: tryNext, skip, touched };
   const touchFrom = useRef<{ x: number; y: number } | null>(null);
 
-  // Android's Back button skips.
+  // Android's Back button skips, and so does the browser's on the website: it went to the page before, with the tips still up over it.
+  useWindowBack(open, () => act.current.skip());
   useEffect(() => {
     if (!open || Platform.OS === 'web') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { act.current.skip(); return true; });
@@ -1066,7 +1094,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const frame = { borderWidth: reach, borderColor: `rgba(0, 0, 0, ${dimAlpha})` };
   // A soft light just outside each lit window, so it stands out from the lighter dim; on a dark page a faint light rim as well.
   const glow = [{ boxShadow: `0px 0px 14px 2px rgba(255, 255, 255, ${glowAlpha})` }, dark ? styles.holeRim : null];
-  const edge = dark ? colors.borderStrong : colors.border;
+  const edge = colors.text;
   const pointerSides = place.side === 'down' ? styles.pointerDown : place.side === 'up' ? styles.pointerUp : styles.pointerLeft;
   // The swipe tip carries the fingertip that shows the swipe. (The first
   // tip's "Tap anywhere to continue" chip went on Oct 5: Next is the one way
@@ -1100,6 +1128,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
       onAccessibilityEscape={() => act.current.skip()}
       onMagicTap={() => act.current.next()}
       {...webDialog}
+      {...barDim(open ? dimAlpha : 0)}
     >
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}>
         <View style={[styles.region, pageRegion]}>
@@ -1117,10 +1146,12 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
         <Animated.View style={[styles.ring, ringStyle]} />
       </Animated.View>
 
+      {practised && step.key === 'map' && pageHole ? <PracticeUp hole={pageHole} width={W} open={open} /> : null}
+
       {/* Stepped aside for a page turn, the card is out of sight, so its buttons don't answer either. */}
       <Animated.View style={[styles.cardWrap, { width: cardW, pointerEvents: waiting ? 'none' : 'auto' }, cardStyle]}>
         {/* A thumb's swipe means nothing to a mouse, so a computer never gets the swipe tip at all (steps.ts). */}
-        {swipeShown && layout === 'phone' && up ? <SwipeDemo reduce={reduce} cardW={cardW} fade={fade} hidden={hidden} /> : null}
+        {swipeShown && layout === 'phone' && up && !reduce ? <SwipeDemo cardW={cardW} fade={fade} hidden={hidden} /> : null}
         <Animated.View style={[styles.card, { borderColor: edge }, boxStyle]}>
           <View ref={cardRef} style={[StyleSheet.absoluteFill, styles.focusRing]} {...webFocus}>
             <Animated.View style={[styles.words, fadeStyle]}>
@@ -1130,40 +1161,38 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
                 selectable={false}
                 accessibilityRole="header"
                 accessibilityLabel={`Tip ${shownStep + 1} of ${run.total}. ${shownWords.title}.`}
-                style={styles.title}
+                style={[styles.title, !shownLast && styles.titleBesideSkip]}
               >
                 {shownWords.title}
               </Text>
               <Text selectable={false} style={styles.body}>{shownWords.body}</Text>
             </Animated.View>
-            <View style={[styles.footerRow, styles.footer]}>
-              <Dots total={run.total} at={run.step} styles={styles} hidden={hidden} />
-              <Animated.View style={[styles.actions, fadeStyle]}>
-                {/* Skip lives in the card, beside Next: with the lighter dim the page's own
-                    buttons show clearly in the top corner, where it used to sit on them. Not
-                    handed over to the dim mid-press, so a finger that moves a little still skips. */}
-                {/* Back one tip, for one read too fast (Oct 4, owner). */}
-                {run.step > 0 ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Previous tip" onPress={tryBack} style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
-                    <Text selectable={false} style={styles.skipText}>Back</Text>
-                  </Pressable>
-                ) : null}
-                {shownLast ? null : (
-                  <Pressable ref={skipRef} cancelable={false} accessibilityRole="button" accessibilityLabel="Skip tutorial" onPress={skip} style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
-                    <Text selectable={false} style={styles.skipText}>Skip</Text>
-                  </Pressable>
-                )}
-                <View ref={nextRef}>
-                  {shownLast ? (
-                    // No boxes: the last tip's button in ink, small, not a green pill.
-                    noBoxes(43) ? <InkButton small label={LAST_BUTTON} onPress={() => act.current.next()} /> : <Button label={LAST_BUTTON} onPress={() => act.current.next()} style={styles.pill} />
-                  ) : (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Next tip" onPress={() => act.current.next()} style={({ pressed }) => [styles.next, pressed && styles.pressed]}>
-                      <Text selectable={false} style={styles.nextText}>Next</Text>
-                    </Pressable>
-                  )}
-                </View>
+            {/* Skip sits in the card's top corner, away from Next: with the lighter dim the page's own
+                buttons show clearly in the screen's corner, where it used to sit on them. Not handed over
+                to the dim mid-press, so a finger that moves a little still skips. */}
+            {shownLast ? null : (
+              <Animated.View style={[styles.skipSpot, fadeStyle]}>
+                <Pressable ref={skipRef} cancelable={false} accessibilityRole="button" accessibilityLabel="Skip tutorial" onPress={tapSkip} style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
+                  <Text selectable={false} style={styles.skipText}>Skip</Text>
+                </Pressable>
               </Animated.View>
+            )}
+            <View onLayout={(e) => setFootH(e.nativeEvent.layout.height)} style={[styles.footerRow, styles.footer]}>
+              <Dots total={run.total} at={run.step} styles={styles} hidden={hidden} />
+              <View style={styles.actions}>
+                {/* Back one tip, for one read too fast (Oct 4, owner). It comes and goes with the words. */}
+                {shownStep > 0 ? (
+                  <Animated.View style={fadeStyle}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Previous tip" onPress={tryBack} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+                      <Text selectable={false} style={styles.skipText}>Back</Text>
+                    </Pressable>
+                  </Animated.View>
+                ) : null}
+                {/* One button in one place on every tip, so a thumb can stay put; only its word changes, on the last. */}
+                <View ref={nextRef}>
+                  <NextButton last={shownLast} onPress={() => act.current.next()} />
+                </View>
+              </View>
             </View>
           </View>
         </Animated.View>
@@ -1177,22 +1206,25 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
       <View pointerEvents="none" {...hidden} style={[styles.measurer, { width: innerW }]}>
         {steps.map((s, i) => (
           <View key={s.key} style={styles.measureOne}>
-            <View onLayout={(e) => noteSize(s.key, 'words', e.nativeEvent.layout.height)}>
-              <Text style={styles.title}>{wordsFor(s).title}</Text>
+            <View onLayout={(e) => noteSize(s.key, e.nativeEvent.layout.height)}>
+              <Text style={[styles.title, i < steps.length - 1 && styles.titleBesideSkip]}>{wordsFor(s).title}</Text>
               <Text style={styles.body}>{wordsFor(s).body}</Text>
-            </View>
-            <View onLayout={(e) => noteSize(s.key, 'foot', e.nativeEvent.layout.height)} style={styles.footerRow}>
-              <View style={styles.dots}><View style={styles.dotOn} /></View>
-              {i === steps.length - 1 ? (
-                <View style={[styles.pill, styles.pillShape]}><Text style={styles.pillShapeText}>{LAST_BUTTON}</Text></View>
-              ) : (
-                <View style={styles.next}><Text style={styles.nextText}>Next</Text></View>
-              )}
             </View>
           </View>
         ))}
       </View>
     </View>
+  );
+}
+
+/** The way on: "Next", and on the last tip "Got it", or "Next" too where their own court follows. */
+function NextButton({ last, onPress }: { last: boolean; onPress: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const done = last && !isDayOneComing();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={done ? LAST_BUTTON : 'Next tip'} hitSlop={6} onPress={onPress} style={({ pressed }) => [styles.pill, pressed && styles.pressed]}>
+      <Text selectable={false} maxFontSizeMultiplier={TextScale.TITLE} style={styles.pillWord}>{done ? LAST_BUTTON : 'Next'}</Text>
+    </Pressable>
   );
 }
 
@@ -1208,57 +1240,47 @@ function Dots({ total, at, styles, hidden }: { total: number; at: number; styles
 }
 
 /**
- * On the swipe tip, a small ring makes one stroke leftward above the card,
- * the way a thumb goes to reach the threads, at the very moment the pages
- * slide there underneath (DEMO_LEAD), and as quickly as they do; then a
- * still two-way arrow takes its place and stays, so the tip never ends up
- * with nothing above it. One stroke, because a second would move nothing.
- * Under Reduce Motion it is the still arrow from the start.
+ * On the swipe tip, a fingertip makes one stroke leftward above the card,
+ * the way a thumb goes to reach the Feed, at the very moment the pages slide
+ * there underneath (DEMO_LEAD), and as quickly as they do, with a short trail
+ * behind it; then it goes. One stroke, because a second would move nothing.
+ * Under Reduce Motion there is none: the lit Feed button and the words say it.
  */
-function SwipeDemo({ reduce, cardW, fade, hidden }: { reduce: boolean; cardW: number; fade: SharedValue<number>; hidden: Hidden }) {
-  const rise = useSharedValue(0);
+function SwipeDemo({ cardW, fade, hidden }: { cardW: number; fade: SharedValue<number>; hidden: Hidden }) {
+  const go = useSharedValue(0);
   const seen = useSharedValue(0);
-  const rest = useSharedValue(reduce ? 1 : 0);
   useEffect(() => {
-    if (reduce) { rest.value = 1; return; }
-    rest.value = 0;
-    rise.value = 0;
-    seen.value = 0;
     // In at its start a moment before it moves, so the eye is on it; gone once it lands.
     seen.value = withDelay(DEMO_LEAD - 200, withSequence(
       withTiming(1, { duration: 150, reduceMotion: NEVER }),
-      withDelay(50 + STROKE_MS, withTiming(0, { duration: 200, reduceMotion: NEVER })),
+      withDelay(50 + STROKE_MS, withTiming(0, { duration: 260, reduceMotion: NEVER })),
     ));
     // Across in a page turn's time, on the pages' own ease.
-    rise.value = withDelay(DEMO_LEAD, withTiming(1, { duration: STROKE_MS, easing: PAGE_EASE, reduceMotion: NEVER }));
-    // Then the still arrow, as the ring fades.
-    rest.value = withDelay(DEMO_LEAD + STROKE_MS + 100, withTiming(1, { duration: 200, reduceMotion: NEVER }));
-    return () => { cancelAnimation(rise); cancelAnimation(seen); cancelAnimation(rest); };
-  }, [reduce, rise, seen, rest]);
-  // From a little right of the middle to a little left of it, right to left, the way the finger goes.
-  const ringStyle = useAnimatedStyle(() => ({ opacity: seen.value * fade.value, transform: [{ translateX: SLIDE / 2 - SLIDE * rise.value }] }));
-  const stillStyle = useAnimatedStyle(() => ({ opacity: rest.value * fade.value }));
+    go.value = withDelay(DEMO_LEAD, withTiming(1, { duration: STROKE_MS, easing: PAGE_EASE, reduceMotion: NEVER }));
+    return () => { cancelAnimation(go); cancelAnimation(seen); };
+  }, [go, seen]);
+  // From right of the middle to left of it, the way the finger goes.
+  const tipStyle = useAnimatedStyle(() => ({ opacity: seen.value * fade.value, transform: [{ translateX: SLIDE / 2 - SLIDE * go.value }] }));
+  // The trail runs from the fingertip back to where it began.
+  const trailStyle = useAnimatedStyle(() => ({ opacity: seen.value * fade.value, width: TIP + SLIDE * go.value, transform: [{ translateX: SLIDE / 2 - SLIDE * go.value }] }));
+  const left = (cardW - TIP) / 2;
   return (
     <>
-      {reduce ? null : <Animated.View {...hidden} pointerEvents="none" style={[demo.ring, { left: (cardW - 26) / 2 }, ringStyle]} />}
-      <Animated.View {...hidden} pointerEvents="none" style={[demo.still, { left: (cardW - 24) / 2 }, stillStyle]}>
-        {/* Both ways: the words say left and right. */}
-        <Ionicons name="swap-horizontal" size={24} color="rgba(255, 255, 255, 0.95)" style={demo.shadow} />
-      </Animated.View>
+      <Animated.View {...hidden} pointerEvents="none" style={[demo.trail, { left }, trailStyle]} />
+      <Animated.View {...hidden} pointerEvents="none" style={[demo.tip, { left }, tipStyle]} />
     </>
   );
 }
 
+/** The fingertip's width. */
+const TIP = 28;
 const demo = StyleSheet.create({
-  // A faint fill makes it read as a fingertip, not an outline, over a busy page.
-  // Both sit on one line just above the card, where the ring travels sideways.
-  // A soft dark shadow keeps the white readable over a light page through the lighter dim.
-  ring: {
-    position: 'absolute', top: -46, width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: 'rgba(255, 255, 255, 0.95)',
-    backgroundColor: 'rgba(255, 255, 255, 0.3)', boxShadow: '0px 1px 6px rgba(0, 0, 0, 0.35)',
+  // Both sit on one line just above the card. A soft dark shadow keeps the white readable over a light page through the dim.
+  tip: {
+    position: 'absolute', top: -48, width: TIP, height: TIP, borderRadius: TIP / 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)', boxShadow: '0px 1px 8px rgba(0, 0, 0, 0.35)',
   },
-  still: { position: 'absolute', top: -45, width: 24, height: 24 },
-  shadow: { textShadowColor: 'rgba(0, 0, 0, 0.4)', textShadowRadius: 5, textShadowOffset: { width: 0, height: 1 } },
+  trail: { position: 'absolute', top: -48, height: TIP, borderRadius: TIP / 2, backgroundColor: 'rgba(255, 255, 255, 0.28)' },
 });
 
 const styleDefinitions = StyleSheet.create({
@@ -1277,9 +1299,10 @@ const styleDefinitions = StyleSheet.create({
   cardWrap: { position: 'absolute' },
   // The app's own card, floating: so it takes the overlay shadow, not the page's.
   card: {
-    backgroundColor: colors.surface,
+    // The note is the page's own colours turned round, so it stands out with next to no dim behind it.
+    backgroundColor: colors.text,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.text,
     borderRadius: radius.lg,
     overflow: 'hidden',
     // A touch deeper than a page's own cards: with the lighter dim, this is what lifts it off the page.
@@ -1288,34 +1311,33 @@ const styleDefinitions = StyleSheet.create({
   // A browser's focus ring would draw round the whole card each time a tip lands.
   focusRing: { outlineStyle: 'solid', outlineWidth: 0 },
   words: { position: 'absolute', top: PAD, left: PAD, right: PAD },
-  title: { ...typography.heading, color: colors.text, marginBottom: TITLE_GAP },
-  body: { ...typography.body, lineHeight: 21, color: colors.textMuted },
+  title: { ...typography.bodyStrong, fontSize: 17, lineHeight: 22, color: colors.bg, marginBottom: TITLE_GAP },
+  body: { ...typography.body, lineHeight: 21, color: colors.bg, opacity: 0.72 },
   footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: { position: 'absolute', left: PAD, right: PAD, bottom: PAD },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.borderStrong },
-  dotOn: { width: 16, height: 6, borderRadius: 3, backgroundColor: colors.brand },
-  // A full 44-point tap area that takes no room: the padding reaches out, the negative margin gives the space back,
-  // so the card keeps even air above and below its footer.
-  next: { paddingVertical: 14, marginVertical: -14, paddingLeft: 16, paddingRight: 12, marginRight: -12, alignItems: 'flex-end', justifyContent: 'center' },
-  nextText: { ...typography.smallStrong, color: colors.brand },
-  // The primary pill, trimmed to sit in the card's footer.
-  pill: { paddingVertical: 10, paddingHorizontal: 18 },
-  pillShape: { borderWidth: 1, borderRadius: radius.pill },
-  pillShapeText: { ...typography.bodyStrong },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.bg, opacity: 0.35 },
+  dotOn: { width: 16, height: 6, borderRadius: 3, backgroundColor: colors.bg },
+  // Never narrower than "Got it", so the button keeps its size from the first tip to the last.
+  pill: { minWidth: 72, height: 36, paddingHorizontal: spacing.lg, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  pillWord: { ...typography.smallStrong, color: colors.text },
   // A small square turned on its corner, edged on its two outer sides, so the card's outline runs on round it.
   // Its centre sits on the middle of the card's 1-point edge, so its tip lands about 6 points from the window.
   pointerClip: { position: 'absolute', overflow: 'hidden' },
-  pointer: { position: 'absolute', width: 12, height: 12, backgroundColor: colors.surface, borderColor: colors.border, transform: [{ rotate: '45deg' }] },
+  pointer: { position: 'absolute', width: 12, height: 12, backgroundColor: colors.text, borderColor: colors.text, transform: [{ rotate: '45deg' }] },
   pointerDown: { left: 4, top: -5.5, borderRightWidth: 1, borderBottomWidth: 1 },
   pointerUp: { left: 4, top: 3.5, borderTopWidth: 1, borderLeftWidth: 1 },
   pointerLeft: { left: 3.5, top: 4, borderBottomWidth: 1, borderLeftWidth: 1 },
   actions: { flexDirection: 'row', alignItems: 'center' },
-  // Quieter than Next, with the same 44-point reach that takes no room.
-  skip: { paddingVertical: 14, marginVertical: -14, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  skipText: { ...typography.smallStrong, color: colors.textMuted },
+  // A full 44-point tap area that takes no room: the padding reaches out, the negative margin gives the space back.
+  back: { paddingVertical: 14, marginVertical: -14, paddingHorizontal: 14, marginRight: 2, alignItems: 'center', justifyContent: 'center' },
+  // Level with the title, its word ending on the card's own margin, the tap area filling the corner.
+  skipSpot: { position: 'absolute', top: 0, right: 0 },
+  skip: { paddingTop: PAD + 2, paddingBottom: 10, paddingHorizontal: PAD, alignItems: 'center', justifyContent: 'center' },
+  titleBesideSkip: { paddingRight: 48 },
+  skipText: { ...typography.smallStrong, color: colors.bg, opacity: 0.72 },
   // Next, Skip and Back dim a little while held, as the app's other word buttons do.
   pressed: { opacity: PRESS_DIM },
   measurer: { position: 'absolute', left: 0, top: 0, opacity: 0 },
-  measureOne: { position: 'absolute', left: 0, right: 0, top: 0, gap: FOOT_GAP },
+  measureOne: { position: 'absolute', left: 0, right: 0, top: 0 },
 });

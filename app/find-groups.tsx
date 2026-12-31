@@ -1,9 +1,12 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Fold } from '@/components/ui/Fold';
+import { HeightGlide } from '@/components/ui/HeightGlide';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
+import { backToPage, goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -36,8 +39,8 @@ import { corner } from '@/theme/look';
  *     Open/Ask to join", and a button outlined in the theme's colour that
  *     fills once you're in. A search icon by the first list's title (or the
  *     "Find one" slot) opens a search box in place of the slots.
- * Nobody is in more than 3 groups: once you are, the buttons say "Full" and
- * explain why when tapped. Groups are for everyone, teens included (migration
+ * Nobody is in more than 3 groups: once you are, the buttons go quiet grey
+ * (never "Full": it is you who is full, not the group) and explain why when tapped. Groups are for everyone, teens included (migration
  * 149). The Groups page (from Profile, or "Manage" here) stays as it was.
  * Holding a group's row reports it (App Review 1.2), as holding a comment
  * does; a group you reported leaves the list. Invites waiting for your
@@ -72,18 +75,24 @@ export default function FindGroups() {
   const next = useRef<string | null>(null);
   const go = (href: string) => { next.current = href; dismiss(); };
   const done = () => {
-    router.back();
     const href = next.current;
-    if (href) router.push(href as never);
+    // Manage, opened from the Groups page (its "Find a group"): back to it, not a second copy on top.
+    if (href === '/groups' && backToPage((r) => r.name === 'groups')) return;
+    // Opened by its address, with nothing under it: going back is Groups already, and it stood there twice (sweep Dec 30).
+    const onGroups = href === '/groups' && !router.canGoBack();
+    goBack('/groups');
+    if (href && !onGroups) router.push(href as never);
   };
 
   const off = feedGroupsOn === false;
   const full = feedGroups.length >= MAX_GROUPS;
   useEffect(() => { if (currentUserId) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The groups you were already in when this opened are in the slots, not the list.
+  // The groups you were already in when this opened are in the slots, not the list (a search finds them too, as Joined).
   // One you join from here stays in the list, saying Joined.
-  const minedAtOpen = useRef(new Set(feedGroups.map((g) => g.id)));
+  // (Opened from a link: counted once they have come, or yours stood in both.)
+  const minedAtOpen = useRef<Set<ID> | null>(null);
+  if (!minedAtOpen.current && feedGroupsOn) minedAtOpen.current = new Set(feedGroups.map((g) => g.id));
 
   const [search, setSearch] = useState('');
   // The search box is open (from "Find one" or the search icon), typed in or not.
@@ -118,7 +127,7 @@ export default function FindGroups() {
 
   // Where you stand with each group: the app's own copy of your groups and requests wins over the list's.
   const listed = useMemo<Listed[]>(() => (rows ?? [])
-    .filter((r) => !minedAtOpen.current.has(r.id) && !reportedIds.includes(r.id))
+    .filter((r) => (!!search.trim() || !minedAtOpen.current?.has(r.id)) && !reportedIds.includes(r.id))
     // A group you are invited to is in Invites, at the top (not twice); a search lists it like any other.
     .filter((r) => !!search.trim() || !feedGroupInvites.some((i) => i.groupId === r.id))
     .map((r) => {
@@ -147,17 +156,19 @@ export default function FindGroups() {
   const join = (g: DiscoverGroup) => {
     if (busy) return;
     if (full) { showToast({ title: FULL_LINE, icon: 'people-outline' }); return; }
-    setBusy(g.id);
-    void actions.joinFeedGroup(g.id)
+    // One that asks first says Requested on the tap (joinFeedGroup), so nothing is held up for it; an open one is in only once the server says so.
+    if (!g.ask) setBusy(g.id);
+    void actions.joinFeedGroup(g.id, g)
       .then((how) => {
         if (how === 'requested') showToast({ title: `Asked to join ${g.name}`, body: 'You’ll be in once an admin says yes.', icon: 'hourglass-outline', href: popUp.group(g.id) });
       })
       .catch(groupFailed)
-      .finally(() => setBusy(null));
+      .finally(() => setBusy((now) => (now === g.id ? null : now)));
   };
   const cancel = (g: DiscoverGroup) => confirm({
     title: `Cancel your request to join ${g.name}?`,
     confirmLabel: 'Cancel request',
+    cancelLabel: 'Keep request',
     onConfirm: () => { void actions.leaveFeedGroup(g.id).catch(groupFailed); },
   });
 
@@ -240,12 +251,15 @@ export default function FindGroups() {
         {off ? failed : (
           <>
             {/* Invites waiting for you (migration 181) sit above your groups, before the slots. */}
-            {!searchOpen ? <GroupInvitesSection onOpen={go} /> : null}
+            {/* (Once your groups are in: they come together, so from a link they are simply there, not pushing the slots down.) */}
+            {feedGroupsOn === null ? null : <Fold open={!searchOpen && feedGroupInvites.length > 0} gap={spacing.xl}><GroupInvitesSection onOpen={go} invites={feedGroupInvites} /></Fold>}
             {!searchOpen ? (
               <Slots
                 groups={feedGroups}
                 me={currentUserId}
                 full={full}
+                // With invites above, their own note has already said it.
+                sayFull={full && !feedGroupInvites.length}
                 canFind={canFind}
                 onOpen={(g) => go(`/g/${g.id}`)}
                 onCreate={create}
@@ -297,10 +311,12 @@ function Header({ joined, off, onClose, onManage }: { joined: number; off: boole
  * starts a group; the next finds one (when there is anything to find); any
  * other free one is just its outline, so the three still read as three.
  */
-function Slots({ groups, me, full, canFind, onOpen, onCreate, onFind }: {
+function Slots({ groups, me, full, sayFull, canFind, onOpen, onCreate, onFind }: {
   groups: FeedGroup[];
   me: ID | null;
   full: boolean;
+  /** Whether to say why there is no room (not when the invites above say it). */
+  sayFull: boolean;
   canFind: boolean;
   onOpen: (g: FeedGroup) => void;
   onCreate: () => void;
@@ -310,7 +326,8 @@ function Slots({ groups, me, full, canFind, onOpen, onCreate, onFind }: {
   const slots = Array.from({ length: MAX_GROUPS }, (_, i) => groups[i] ?? null);
   const firstFree = slots.findIndex((s) => !s);
   return (
-    <View style={styles.courts}>
+    // Joining your third group adds a line below: the list under it glides down, not a jump under your finger (Dec 29).
+    <HeightGlide style={styles.glide}><View style={styles.courts}>
       <View style={styles.slots}>
         {slots.map((g, i) => {
           if (g) {
@@ -352,8 +369,8 @@ function Slots({ groups, me, full, canFind, onOpen, onCreate, onFind }: {
           );
         })}
       </View>
-      {full ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{FULL_NOTE}</Text> : null}
-    </View>
+      {sayFull ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{FULL_NOTE}</Text> : null}
+    </View></HeightGlide>
   );
 }
 
@@ -388,8 +405,8 @@ function SearchBox({ value, onChangeText }: { value: string; onChangeText: (s: s
 
 /*
  * Join or Ask: a thin ring in the theme's colour. Joined: filled, with a tick.
- * Requested: plain grey words. In 3 groups already, an open one says "Full"
- * in faint grey, and a tap explains why.
+ * Requested: plain grey words. In 3 groups already, an open one keeps its
+ * word in quiet grey, as Invites' Join does, and a tap explains why.
  */
 function RowButton({ g, state, working, full, onPress }: { g: Listed; state: RowState; working: boolean; full: boolean; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -398,9 +415,8 @@ function RowButton({ g, state, working, full, onPress }: { g: Listed; state: Row
   const active = open && !shut;
   const joined = state === 'joined';
   const label = working ? (g.ask ? 'Asking…' : 'Joining…')
-    : shut ? 'Full'
     : joined ? 'Joined' : state === 'requested' ? 'Requested' : state === 'request' ? 'Ask' : 'Join';
-  const ink = shut ? colors.textFaint : active ? brandOn(colors.bg) : joined ? colors.brandInk : colors.textMuted;
+  const ink = active ? colors.text : joined ? colors.brandInk : colors.textMuted;
   const a11y = joined ? `You’re in ${g.name}. Open it`
     : state === 'requested' ? `You asked to join ${g.name}. Cancel the request`
     : shut ? `${g.ask ? 'Ask to join' : 'Join'} ${g.name}. ${FULL_LINE}`
@@ -412,7 +428,7 @@ function RowButton({ g, state, working, full, onPress }: { g: Listed; state: Row
       disabled={working}
       hitSlop={BTN_SLOP}
       onPress={onPress}
-      style={({ pressed }) => [styles.btn, active && styles.btnRing, joined && styles.btnIn, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.btn, active && styles.btnRing, shut && styles.btnShut, joined && styles.btnIn, pressed && styles.pressed]}
     >
       {working ? <ActivityIndicator size="small" color={ink} />
         : joined ? <Ionicons name="checkmark" size={14} color={ink} /> : null}
@@ -444,7 +460,9 @@ const styleDefinitions = StyleSheet.create({
   closeDiscDark: { backgroundColor: colors.surfaceAlt },
 
   // Your three slots.
-  courts: { gap: spacing.md },
+  // Room above for the green dot, which sits 3 over its tile and would be clipped.
+  glide: { marginTop: -4 },
+  courts: { gap: spacing.md, paddingTop: 4 },
   slots: { flexDirection: 'row', gap: spacing.md },
   slot: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 4 },
   slotName: { ...typography.smallStrong, color: colors.text, marginTop: 4 },
@@ -456,11 +474,12 @@ const styleDefinitions = StyleSheet.create({
   findRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   cancel: { ...typography.smallStrong, color: colors.textMuted },
   search: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 40, paddingHorizontal: spacing.md,
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 40, paddingHorizontal: spacing.md,
     borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
   searchInput: {
-    flex: 1, ...typography.body, fontSize: 16, color: colors.text, paddingVertical: 0, height: '100%',
+    // minWidth 0: a browser's box is never narrower than 20 letters otherwise, which pushed the clear × off the field.
+    flex: 1, minWidth: 0, ...typography.body, fontSize: 16, color: colors.text, paddingVertical: 0, height: '100%',
     ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null),
   } as object,
 
@@ -474,8 +493,9 @@ const styleDefinitions = StyleSheet.create({
   // The group itself (its tile and words), which a hold reports.
   group: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 
-  btn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 30, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
-  btnRing: { borderWidth: 1, borderColor: colors.brand },
+  btn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: buttonShape.smallHeight, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
+  btnRing: { backgroundColor: colors.surfaceAlt },
+  btnShut: { backgroundColor: colors.surfaceAlt },
   btnIn: { backgroundColor: colors.brand },
   btnText: { ...typography.smallStrong },
 });

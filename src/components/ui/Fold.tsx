@@ -22,6 +22,53 @@ const BLOOM_FROM = 0.4;
 const BLOOM_SCALE = 0.965;
 
 /**
+ * Folds that move as one (Schedule a hit's lines, Dec 28). An opening can only start once its contents are built and
+ * measured, a frame or more after a close that began with the same tap has set off, so on its own the page shrinks and
+ * then grows back. Folds given the same `together` wait for each other: all that changed in one tap start in the same
+ * frame, once the last of them has its height.
+ */
+export type FoldTogether = {
+  /** Starts with the others; `ready` false: still to be measured (call `ready` then). */
+  join: (who: object, ready: boolean, start: () => void) => void;
+  ready: (who: object) => void;
+  leave: (who: object) => void;
+};
+/** The longest any fold waits for the others to be measured, should one never be. */
+const TOGETHER_WAIT = 250;
+/** The longest an opening waits for its contents' height, should it never come: it then opens without it. */
+const MEASURE_WAIT = 600;
+
+export function useFoldTogether(): FoldTogether {
+  const [group] = useState<FoldTogether>(() => {
+    const starts = new Map<object, () => void>();
+    const waiting = new Set<object>();
+    let late: ReturnType<typeof setTimeout> | null = null;
+    const go = () => {
+      if (late) clearTimeout(late);
+      late = null;
+      waiting.clear();
+      const all = [...starts.values()];
+      starts.clear();
+      all.forEach((start) => start());
+    };
+    const goIfAll = () => { if (starts.size && !waiting.size) go(); };
+    return {
+      join: (who, ready, start) => {
+        starts.set(who, start);
+        if (ready) waiting.delete(who);
+        else waiting.add(who);
+        if (!late) late = setTimeout(go, TOGETHER_WAIT);
+        // After every fold of this draw has joined.
+        queueMicrotask(goIfAll);
+      },
+      ready: (who) => { waiting.delete(who); goIfAll(); },
+      leave: (who) => { starts.delete(who); waiting.delete(who); goIfAll(); },
+    };
+  });
+  return group;
+}
+
+/**
  * Something that comes and goes inside a page (a reply box, a folded reply,
  * more cards under "Further away"), opening and closing with a real height
  * change and a fade, so everything under it glides instead of jumping
@@ -53,7 +100,7 @@ const BLOOM_SCALE = 0.965;
  * is still more than half there: so it never shows cut, never lies over its neighbours, and the parts under it glide.
  * Shutting, it keeps its own height (lifted, as an opening is). With Reduce Motion on, a plain fade.
  */
-export function Fold({ open, children, appear = false, gap = 0, room = 0, duration = 240, bloom = false, style, onClosed }: {
+export function Fold({ open, children, appear = false, gap = 0, room = 0, duration = 240, closeDuration, together, bloom = false, style, onClosed }: {
   open: boolean;
   children: React.ReactNode;
   appear?: boolean;
@@ -67,6 +114,10 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
    */
   room?: number | { top: number; bottom: number };
   duration?: number;
+  /** Folding shut, when it must keep step with another one opening (Schedule a hit's lines); else a little quicker than opening. */
+  closeDuration?: number;
+  /** Starts in the same frame as the other folds given this (useFoldTogether). */
+  together?: FoldTogether;
   style?: StyleProp<ViewStyle>;
   /** Called once it has folded shut and taken its contents down. */
   onClosed?: () => void;
@@ -96,6 +147,8 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   // Opening, built but not yet measured: the unfold starts on the first measure.
   const waiting = useRef(animateFirst);
   const first = useRef(true);
+  // The same height as `height`, to read here; -1 until first measured.
+  const lastHeight = useRef(-1);
   const closedRef = useRef(onClosed);
   closedRef.current = onClosed;
   const openRef = useRef(open);
@@ -132,21 +185,29 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
       });
       return;
     }
-    const ms = still ? 160 : to ? duration : Math.max(140, duration - 50);
+    const ms = still ? 160 : to ? duration : closeDuration ?? Math.max(140, duration - 50);
     progress.value = withTiming(to, { duration: ms, easing: CURVE }, (done) => {
       if (!done) return;
       // Open: back to its own height. Shut: it stays at none until it is taken down.
       if (to === 1) moving.value = 0;
       runOnJS(settle)(to === 1);
     });
-  }, [bloom, duration, lift, moving, progress, settle, still]);
+  }, [bloom, closeDuration, duration, lift, moving, progress, settle, still]);
 
+  // Who it is among the folds it moves with; taken down, it holds none of them up.
+  const [who] = useState(() => ({}));
+  useEffect(() => () => together?.leave(who), [together, who]);
+
+  // Whether the draw before this one had its contents up (set after the opening below has looked at it).
+  const up = useRef(open);
+  const late = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(late.current), []);
   // Before the screen is drawn, so the opening's first frame is already at no height.
   useLayoutEffect(() => {
     if (first.current) { first.current = false; return; }
     if (open) {
       // Opened again as it folded shut: it unfolds from where it is (or still waits for its height).
-      if (mounted) { if (!waiting.current) run(1); return; }
+      if (mounted) { if (!waiting.current) { together?.leave(who); run(1); } return; }
       // Built now, lifted, in a box at no height; the unfold starts once their height is known (onLayout).
       progress.value = 0;
       moving.value = 1;
@@ -155,11 +216,24 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
       setBusy(true);
       setLifted(true);
       setMounted(true);
+      const start = () => { if (waiting.current) { waiting.current = false; run(1); } };
+      // Its close had only just landed, and it was opened again before the draw that takes its contents down: they never
+      // left, at the same size, so nothing measures them again. It waited for that for good, shut (a reply refused at
+      // once came back into a box nobody could see, sweep Dec 30). Their height is known: it unfolds straight away.
+      const kept = up.current && lastHeight.current >= 0;
+      if (together) together.join(who, kept, start);
+      else if (kept) start();
+      else {
+        clearTimeout(late.current);
+        late.current = setTimeout(start, MEASURE_WAIT);
+      }
     } else if (mounted) {
-      if (waiting.current) { waiting.current = false; settle(false); return; }
-      run(0);
+      if (waiting.current) { waiting.current = false; together?.leave(who); settle(false); return; }
+      if (together) together.join(who, true, () => { if (!openRef.current) run(0); });
+      else run(0);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { up.current = open || mounted; });
 
   // Its contents back in the flow (drawn): only now does the box stop following the fold, so it never
   // has a frame with neither their height nor the fold's.
@@ -167,7 +241,6 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
     if (!lifted) lift.value = 0;
   }, [lifted, lift]);
 
-  const lastHeight = useRef(-1);
   const onLayout = useCallback((e: { nativeEvent: { layout: { width: number; height: number } } }) => {
     if (!measurable.current) return;
     // A browser's page out of sight (another page open over it, display: none) measures everything at 0 by 0: that
@@ -176,8 +249,11 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
     if (Platform.OS === 'web' && e.nativeEvent.layout.width === 0 && e.nativeEvent.layout.height === 0) return;
     lastHeight.current = e.nativeEvent.layout.height;
     height.value = e.nativeEvent.layout.height;
-    if (waiting.current) { waiting.current = false; run(1); }
-  }, [height, run]);
+    if (!waiting.current) return;
+    if (together && !animateFirst) { together.ready(who); return; }
+    waiting.current = false;
+    run(1);
+  }, [animateFirst, height, run, together, who]);
 
   const animated = useAnimatedStyle(() => {
     const p = opening ? 0 : progress.value;

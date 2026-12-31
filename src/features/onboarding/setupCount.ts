@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 
 import { useAutoLog } from '@/features/activity/autoLog';
 import { peekShareTarget } from '@/features/invite/referral';
+import { DAY_ONE } from '@/features/dayOne/dayOne';
 import { TERMS_VERSION } from '@/lib/legal';
 import { useApp } from '@/store/AppContext';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
@@ -28,11 +29,12 @@ export interface SetupCount { index: number; total: number }
  * Where this page sits in setup ("Step 3 of 6"), or null when the page was
  * opened outside the first run (the birthday from Settings, new terms for a
  * set-up account, the profile's "finish setting up"): then no count shows.
+ * `seen` false: a page that may step straight past itself, before it has anything to show; it is not counted as passed.
  */
-export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | null {
+export function useSetupCount(page: SetupPage, inSetup: boolean, seen = true): SetupCount | null {
   const { currentUser, currentUserId, termsVersion, onboardingComplete, posts, questions, answers } = useApp();
   const auto = useAutoLog();
-  useEffect(() => { if (inSetup) passed.add(page); }, [page, inSetup]);
+  useEffect(() => { if (inSetup && seen) passed.add(page); }, [page, inSetup, seen]);
   // About you and Your game are setup whenever they open as it; the pages around them
   // count only on the way into the app (the gates while About you is still ahead, the
   // last two once it has been passed).
@@ -56,7 +58,8 @@ export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | n
   // Pick your look (Dec 23): after the photo, for everyone on the way to the pages after it.
   if (here('look') || (afterSetup && !passed.has('auto-log') && !passed.has('first-move') && page !== 'auto-log' && page !== 'first-move')) pages.push('look');
   if (here('auto-log') || (afterSetup && autoOffer && !passed.has('first-move') && page !== 'first-move')) pages.push('auto-log');
-  if (here('first-move') || afterSetup) pages.push('first-move');
+  // (With the first day's question, DAY_ONE, it steps past itself.)
+  if (!DAY_ONE && (here('first-move') || afterSetup)) pages.push('first-move');
   // Three to get in (Dec 25): after the rest, so People you may know is not called the last page. It draws no count itself.
   if (afterSetup && threeAsks(currentUser)) pages.push('three');
   const index = pages.indexOf(page);

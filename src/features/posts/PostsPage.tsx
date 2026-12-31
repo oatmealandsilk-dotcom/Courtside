@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import type { Post } from '@/data/types';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PlainPage } from '@/components/plain/Plain';
 import { Screen } from '@/components/ui';
 import { useGalleryInPage, type FeedSlot, type GalleryEmpty, type GalleryPaging } from '@/features/activity/feedLooks/ActivitiesList';
 import { useSaysPosts } from '@/features/navigation/postInFront';
@@ -116,7 +117,7 @@ export function PostsPage({ title, posts, start, ready = true, paging, empty, em
       {!ready ? (
         <View style={styles.wait}><CourtSpinner size={28} /></View>
       ) : nothing && emptyPage ? (
-        emptyPage
+        <PlainPage center>{emptyPage}</PlainPage>
       ) : (
         <View ref={column} style={styles.column}>
           <PostsList feed={feed} startKey={start} />

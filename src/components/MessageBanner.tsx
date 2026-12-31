@@ -26,6 +26,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { anyModalOpen } from '@/lib/modalOpen';
 import type { User } from '@/data/types';
 import { buttonShape, colors, spacing, typography } from '@/theme';
@@ -331,7 +332,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
         const last = c.messages[c.messages.length - 1];
         // Who wrote the newest: its live copy says; a phone alert alone only
         // says it in a one-to-one chat. Never the alert's whole title.
-        const who = last && (!c.alertNewest || !c.alerts) ? users.find((u) => u.id === last.senderId)
+        const who = last && (!c.alertNewest || !c.alerts) ? byId(users).get(last.senderId)
           : chat && !isGroupChat(chat) ? othersIn(chat, users, currentUserId)[0] : undefined;
         if (who && !senders.includes(who)) senders.push(who);
         if (who) return named(who, users).first;
@@ -359,7 +360,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
         : other[0] ? { kind: 'person', user: other[0] } : { kind: 'none' };
       return { title, body, count, label: body ? `${title}: ${body}` : title, face, href };
     }
-    const sender = users.find((u) => u.id === last.senderId);
+    const sender = byId(users).get(last.senderId);
     const said = messageSummary(last, last.kind === 'post' && last.sharedId ? posts.find((p) => p.id === last.sharedId) : undefined);
     // In a group, their whole name only if someone else in this chat (you
     // included) shares their first name, the way the chat's own notes name

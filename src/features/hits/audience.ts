@@ -1,4 +1,5 @@
 import type { HitAudience, HitRequest, ID } from '@/data/types';
+import { clockShort } from '@/lib/format';
 import { daysAhead } from './format';
 
 /*
@@ -24,9 +25,14 @@ export const AUDIENCES: { value: HitAudience; title: string; line: string }[] = 
 
 /**
  * "Everyone" for someone not known to be an adult: their hit reaches only
- * the people who follow them (hits/visible), so the card says that instead.
+ * the friends who follow each other with them (hits/visible), so the card says that instead.
  */
-export const EVERYONE_FRIENDS_LINE = 'Friends who follow you see it.';
+export const HIT_FRIENDS = 'friends who follow you back';
+export const EVERYONE_FRIENDS_LINE = 'Friends who follow you back see it.';
+export const INVITE_FIRST_FRIENDS_LINE = `Your invites get first go, then it opens to ${HIT_FRIENDS}.`;
+
+/** The button (and its question) that opens an invite-first hit before its time. */
+export const openNowWords = (forFriends: boolean) => (forFriends ? 'Open to friends now' : 'Open to everyone now');
 
 /** When an invite-first hit posted now opens to everyone: an hour from now, or three hours before it starts if that is sooner (the server's rule). */
 export function opensAtFor(startsAt: string, now = Date.now()): string {
@@ -41,14 +47,27 @@ export function savedUntilFor(startsAt: string, now = Date.now()): string {
   return new Date(Math.min(now + 3 * HOUR, Math.max(Date.parse(startsAt) - HOUR, now + HOUR / 4))).toISOString();
 }
 
+/** The most players a hit can need besides whoever posts it: eight in all (Dec 28, owner: "up to 8", "So 8 total"; the database's own limit, migration 279). */
+export const MAX_SPOTS = 7;
+
 /** How many are in a hit, counting the people this account is not shown (hiddenJoins): what takes its spots. */
 export const joinedCount = (hit: Pick<HitRequest, 'joinedIds' | 'hiddenJoins'>): number => hit.joinedIds.length + (hit.hiddenJoins ?? 0);
+
+/** Over: an hour after its start nobody can join it any more (the server's rule, join_hit). */
+export const hitPlayed = (hit: Pick<HitRequest, 'startsAt'>, now = Date.now()): boolean => Date.parse(hit.startsAt) < now - HOUR;
 
 /** How many of a hit's free spots are being saved for invited players right now. */
 export function savedSpots(hit: HitRequest, now = Date.now()): number {
   if (hit.audience !== 'save_spot' || !hit.savedUntil || Date.parse(hit.savedUntil) <= now) return 0;
   return Math.min(hit.savedFor ?? 0, Math.max(0, hit.spots - joinedCount(hit)));
 }
+
+/**
+ * A hit for everyone whose saved spots have run out or been let go: the server saves spots once per hit and asks nobody
+ * more after that (save_hit_spots, invite_to_hit). A group's own hit can always ask its people.
+ */
+export const invitesOver = (hit: HitRequest, now = Date.now()): boolean =>
+  !hit.forGroup && (!!hit.savedBefore || (hit.audience === 'save_spot' && !!hit.savedUntil && Date.parse(hit.savedUntil) <= now));
 
 /** How many spots this account could take, or for the poster, how many are not taken: a spot saved for someone else is not free to anyone else. */
 export function spotsFor(hit: HitRequest, me: ID | null, now = Date.now()): number {
@@ -83,10 +102,10 @@ export function hitReaches(hit: HitRequest, me: ID | null, now = Date.now()): bo
   return hit.authorId === me || !!hit.invitedIds?.includes(me) || hit.joinedIds.includes(me) || !!hit.includeGroups;
 }
 
-/** "5:30 PM", or "tomorrow at 5:30 PM", or "Sat at 5:30 PM": when it opens, said from today. */
+/** "5:30pm", or "tomorrow at 5:30pm", or "Sat at 5:30pm": when it opens, said from today. */
 function opensWhen(at: string, now = new Date()): string {
   const d = new Date(at);
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = clockShort(d);
   // Calendar days, so a day the clocks change on never says "tomorrow" for tonight.
   const days = daysAhead(d, now);
   if (days <= 0) return `at ${time}`;
@@ -96,10 +115,10 @@ function opensWhen(at: string, now = new Date()): string {
 
 /**
  * The one line a hit that is not out for everyone (or that is saving a spot) carries, or null once it
- * is: for its poster, when it goes out ("Opens to everyone at 5:30 PM");
- * for someone invited, that they were.
+ * is: for its poster, when it goes out ("Opens to everyone at 5:30pm");
+ * for someone invited, that they were. `forFriends`: you are not known to be an adult, so your own opens to friends.
  */
-export function audienceLine(hit: HitRequest, me: ID | null, now = Date.now()): string | null {
+export function audienceLine(hit: HitRequest, me: ID | null, forFriends = false, now = Date.now()): string | null {
   const saved = savedSpots(hit, now);
   if (saved) {
     const until = opensWhen(hit.savedUntil!, new Date(now)).replace(/^at /, '');
@@ -116,7 +135,7 @@ export function audienceLine(hit: HitRequest, me: ID | null, now = Date.now()): 
   const when = hit.opensAt ? opensWhen(hit.opensAt, new Date(now)) : null;
   if (mine) {
     if (!when) return 'Invite first';
-    if (Date.parse(hit.opensAt!) > now) return full ? `Full · stays with your invites` : `Opens to everyone ${when}`;
+    if (Date.parse(hit.opensAt!) > now) return full ? `Full · stays with your invites` : forFriends ? `Opens ${when} to ${HIT_FRIENDS}` : `Opens to everyone ${when}`;
     return 'Full · stays with your invites';
   }
   const invited = !!me && !!hit.invitedIds?.includes(me);

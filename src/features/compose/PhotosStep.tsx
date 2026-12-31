@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -41,7 +42,7 @@ const CHIP_REACH = { top: 7, bottom: 7, left: 6, right: 6 } as const;
  * One file for phones and browsers: a sideways scroll that stops on each photo (snapToInterval on a phone; in a
  * browser, react-native-web's pagingEnabled is CSS scroll-snap, each page stopping at its start).
  */
-export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, onCrop, onRemove, onCover, onAdd, title = 'New post', nextLabel = 'Next', canCrop, onMove }: {
+export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, onCrop, onRemove, onCover, onAdd, title = 'New post', nextLabel = 'Next', canCrop, onMove, addsPhotosOnly = false }: {
   /** The post's photos in order, the cover first. */
   photos: PickedMedia[];
   /** The photo to open on (Edit on step 2's photo in view). */
@@ -61,6 +62,8 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
   canCrop?: (index: number) => boolean;
   /** Moves a photo one place along (adding photos to a post already up): a pair of arrows under each photo. */
   onMove?: (from: number, to: number) => void;
+  /** The + brings photos only, though there are videos here (a post already up). */
+  addsPhotosOnly?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
@@ -187,7 +190,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
             <View style={{ paddingLeft: GAP, height: photoH, justifyContent: 'center' }}>
               <Press
                 accessibilityRole="button"
-                accessibilityLabel={anyVideo ? 'Add more photos or videos' : 'Add more photos'}
+                accessibilityLabel={anyVideo && !addsPhotosOnly ? 'Add more photos or videos' : 'Add more photos'}
                 accessibilityState={{ busy: adding }}
                 onPress={onAdd}
                 style={[styles.add, { width: ADD_W, height: photoH }]}
@@ -198,7 +201,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
           ) : null}
         </ScrollView>
         <View style={styles.dots} accessible accessibilityLabel={`${word(at)} ${at + 1} of ${photos.length}`}>
-          {photos.map((_, i) => <View key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
+          {photos.map((_, i) => <PickBox key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
         </View>
         <Text style={styles.hint} maxFontSizeMultiplier={TextScale.CARD}>{onMove ? `Swipe through your ${things}. The arrows change the order.` : 'Swipe through your photos. Tap one to crop it.'}</Text>
       </View>
@@ -213,8 +216,8 @@ const styleDefinitions = StyleSheet.create({
   barSide: { minWidth: 72 },
   barRight: { alignItems: 'flex-end' },
   barTitle: { ...typography.smallStrong, color: colors.onMedia },
-  next: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
-  nextText: { ...typography.smallStrong, color: colors.bg },
+  next: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
+  nextText: { ...typography.smallStrong, color: colors.brandInk },
   stage: { flex: 1, justifyContent: 'center' },
   photo: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   chip: { height: 30, minWidth: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },

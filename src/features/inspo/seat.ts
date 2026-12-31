@@ -16,7 +16,8 @@ import { useApp } from '@/store/AppContext';
  * off, for comparison pictures (any other ?r1= value shows today). Undo: SEAT_LOOK = 'off', then an update.
  */
 export const SEAT_LOOK: 'off' | 'on' = 'on';
-export const SEAT_FOR: 'admins' | 'everyone' = 'admins';
+// Dec 30, owner: "Everyone get jt" (it was 'admins' until then).
+export const SEAT_FOR: 'admins' | 'everyone' = 'everyone';
 
 const ASK_KEY = 'courtside-r1';
 

@@ -3,7 +3,7 @@ import { Animated, Pressable, StyleSheet, type GestureResponderEvent, type Inset
 
 import { withWebReach } from '@/components/WebHitSlop';
 import { useSwipePressLook } from '@/features/navigation/swipePress';
-import { PRESS_DIM } from '@/theme/press';
+import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -13,6 +13,8 @@ const BACK_MS = 160;
 interface Props extends PressableProps {
   /** Off where the button already draws its own reach in a browser (webHitArea), so it never reaches twice as far. */
   reach?: boolean;
+  /** A filled button: it shrinks slightly instead of dimming (as Button does), and eases back the same way. */
+  dip?: boolean;
 }
 
 /**
@@ -23,15 +25,15 @@ interface Props extends PressableProps {
  *
  * Only its opacity moves, so nothing on the page shifts. On a page that swipes sideways it waits as every other button
  * there does (swipePress). In a browser its hitSlop is drawn (WebHitSlop), as a browser ignores the prop.
- * Filled buttons use Tappable (they shrink); rows in a list keep their own tint.
+ * Filled buttons use Tappable or `dip` (they shrink); rows in a list keep their own tint.
  */
-export const Press = forwardRef<View, Props>(function Press({ reach = true, ...props }, ref) {
+export const Press = forwardRef<View, Props>(function Press({ reach = true, dip = false, ...props }, ref) {
   const { style, children, onPress, onPressIn, onPressOut, onTouchStart, onPressMove, hitSlop, delayLongPress } = props;
   const [down, setDown] = useState(false);
   const fade = useRef(new Animated.Value(1)).current;
   const asks = typeof style === 'function' || typeof children === 'function';
   const look = (on: boolean) => {
-    if (on) { fade.stopAnimation(); fade.setValue(PRESS_DIM); } else Animated.timing(fade, { toValue: 1, duration: BACK_MS, useNativeDriver: true }).start();
+    if (on) { fade.stopAnimation(); fade.setValue(dip ? PRESS_SHRINK : PRESS_DIM); } else Animated.timing(fade, { toValue: 1, duration: BACK_MS, useNativeDriver: true }).start();
     // Drawn again only for a button that draws itself differently while held.
     if (asks) setDown(on);
   };
@@ -54,7 +56,7 @@ export const Press = forwardRef<View, Props>(function Press({ reach = true, ...p
       onPressIn={(e: GestureResponderEvent) => { press.pressIn(); onPressIn?.(e); }}
       onPressOut={(e: GestureResponderEvent) => { press.pressOut(); onPressOut?.(e); }}
       onPress={press.wrapPress(onPress)}
-      style={[drawn, { opacity: typeof own === 'number' && own !== 1 ? Animated.multiply(fade, own) : fade }]}
+      style={[drawn, dip ? { transform: [{ scale: fade }] } : { opacity: typeof own === 'number' && own !== 1 ? Animated.multiply(fade, own) : fade }]}
     >
       {reach ? withWebReach(kids, hitSlop as number | Insets | null | undefined) : kids}
     </AnimatedPressable>

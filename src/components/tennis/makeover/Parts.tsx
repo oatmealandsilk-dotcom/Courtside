@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '@/components/ui/Avatar';
 import { upcoming } from '@/components/tennis/PlayerCard';
 import type { DetectedActivity, PracticeSession, SessionTag, User } from '@/data/types';
+import { askRemoveSession } from '@/features/activity/autoPostsGo';
 import { KIND_LABEL } from '@/features/activity/format';
 import { canScore } from '@/features/activity/score';
 import { firstName, peopleWords } from '@/features/activity/sessionTags';
@@ -16,9 +17,9 @@ import { isTennisActivity } from '@/features/activity/workouts';
 import { whenWord } from '@/features/players/makeover/facts';
 import { gearValue, goalLeft, healthValue, inDays, sessionScore, sessionTitle, whoFrom } from '@/features/players/month/words';
 import { shortDate, shortLength, tournamentName } from '@/features/players/tennisProfile';
+import { lostOf } from '@/features/practice/stats';
 import { wrappedYear } from '@/features/wrapped/yearInTennis';
 import { evaluateAchievements } from '@/lib/badges';
-import { confirm } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
 import { PRESS_DIM } from '@/theme/press';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -50,10 +51,12 @@ export function ActionWord({ label, spoken, onPress }: { label: string; spoken?:
 }
 
 /** A part of the page: its name (and a quiet line under it), one action at the right, then what it holds. */
-export function Section({ title, line, action, children, first = false, big = false }: {
+export function Section({ title, line, action, right, children, first = false, big = false }: {
   title: string;
   line?: string;
   action?: { label: string; spoken?: string; onPress: () => void };
+  /** Words at the right in the action's place. */
+  right?: React.ReactNode;
   children: React.ReactNode;
   first?: boolean;
   /** C's larger section names. */
@@ -68,7 +71,7 @@ export function Section({ title, line, action, children, first = false, big = fa
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={big ? styles.titleBig : styles.title}>{title}</Text>
           {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
         </View>
-        {action ? <ActionWord {...action} /> : null}
+        {action ? <ActionWord {...action} /> : right}
       </View>
       {children}
     </View>
@@ -164,7 +167,7 @@ export function ResultTag({ s }: { s: PracticeSession }) {
 export function SessionLine({ s, words, first = false, showTag = true }: { s: PracticeSession; words: ReturnType<ReturnType<typeof useSessionWords>>; first?: boolean; showTag?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
-  const remove = () => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.deleteSession(s.id) });
+  const remove = () => askRemoveSession(s, () => actions.deleteSession(s.id));
   const sub = [words.score, words.line].filter(Boolean).join(' · ');
   const when = whenWord(s.day);
   return (
@@ -227,7 +230,7 @@ export function GoalRows({ user, max = 3 }: { user: User; max?: number }) {
   return (
     <View>
       {goals.slice(0, max).map((g, i) => {
-        const by = g.targetDate ? `By ${shortDate(g.targetDate)}${g.done ? '' : `, ${goalLeft(g.targetDate)}`}` : '';
+        const by = g.targetDate ? `By ${shortDate(g.targetDate)}${g.done ? '' : ` · ${goalLeft(g.targetDate)}`}` : '';
         return (
           <React.Fragment key={g.id}>
             {i ? <Hairline /> : null}
@@ -259,7 +262,7 @@ export function MoreRows({ user, leave = [] }: { user: User; leave?: ('health' |
   const goalsOpen = user.profile.goals.filter((g) => !g.done).length;
   const health = healthKnown ? healthValue(healthHistory[0], integrations) : undefined;
   const rows: React.ReactElement[] = [];
-  if (!leave.includes('record')) rows.push(<GoRow key="record" name="Match record" value={s.matchesPlayed ? `${s.matchesWon} won, ${s.matchesPlayed - s.matchesWon} lost` : 'No matches yet'} onPress={go('/your-sessions')} />);
+  if (!leave.includes('record')) rows.push(<GoRow key="record" name="Match record" value={s.matchesWon + lostOf(s) ? `${s.matchesWon} won, ${lostOf(s)} lost` : s.matchesPlayed ? `${s.matchesPlayed} played` : 'No matches yet'} onPress={go('/your-sessions')} />);
   if (!leave.includes('sessions')) rows.push(<GoRow key="sessions" name="All your sessions" value={s.sessionsLogged ? `${s.sessionsLogged} logged` : undefined} onPress={go('/your-days')} />);
   if (!leave.includes('tournament')) rows.push(<GoRow key="t" name="Next tournament" value={next ? `${tournamentName(next.name)}, ${inDays(next.startsAt)}` : 'Add one'} short={next ? inDays(next.startsAt).replace(/^./, (c) => c.toUpperCase()) : undefined} onPress={next ? go('/tournaments') : go(EDIT_TOURNAMENTS)} />);
   if (!leave.includes('goals')) rows.push(<GoRow key="g" name="Goals" value={user.profile.goals.length ? (goalsOpen ? `${goalsOpen} in progress` : 'All done') : 'Set one'} onPress={user.profile.goals.length ? go('/goals') : go(ADD_GOAL)} />);

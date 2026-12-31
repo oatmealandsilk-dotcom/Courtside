@@ -3,7 +3,7 @@ import { Press } from '@/components/Press';
 import { PlayerName } from '@/components/PlayerName';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { MenuSheet } from '@/components/MenuSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -29,7 +29,7 @@ import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useAskedAt } from '@/features/notifications/lookFor';
-import { coachRepliesTo, findSaid, pageKey, toCoachQuestion } from '@/features/notifications/whereTo';
+import { canMiss, coachRepliesTo, findSaid, pageKey, toCoachQuestion } from '@/features/notifications/whereTo';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { RichText } from '@/components/RichText';
@@ -54,7 +54,7 @@ export default function CoachQuestionDetail() {
   // answer this phone did not have yet opens it there too, once that answer has come in (useAskedAt).
   const { id, at: atParam } = useLocalSearchParams<{ id: string; at?: string }>();
   const { coachQuestions, coachReplies, users, coaches, currentUser, currentUserId, ready, remoteLoaded, error, actions } = useApp();
-  const { at, asked } = useAskedAt(pageKey(toCoachQuestion(String(id))), atParam, (look, late) => findSaid(coachRepliesTo({ coachReplies }, String(id)), look, users, late), [coachReplies, users]);
+  const { at, asked, missing } = useAskedAt(pageKey(toCoachQuestion(String(id))), atParam, (look, late) => findSaid(coachRepliesTo({ coachReplies }, String(id)), look, users, late), [coachReplies, users], (look) => canMiss(look, users));
   // An answer left half-written here is still in the box (a coach's only).
   const [draft, setDraft] = useState(() => peekCoachAnswer(currentUserId, String(id)));
   const writeDraft = (text: string) => { keepCoachAnswer(currentUserId, String(id), text); setDraft(text); };
@@ -98,6 +98,8 @@ export default function CoachQuestionDetail() {
   // Not held yet is not gone: it waits for that answer too.
   // (One posted from here was on the page before the server had it: nothing to wait for.)
   const loading = stillLoading || (looked !== round && !coachQuestionAskedHere(String(id)));
+  // Opened at a reply that isn't in it, now that they are read: the page says so, as a thread's does.
+  const replyNotHere = !stillLoading && looked === round && !failed && (at ? !coachReplies.some((r) => r.id === at) : missing);
   // What the page last showed, kept while it slides away after its own
   // delete, so it leaves as it was instead of flashing "gone" on the way out.
   const shown = useRef<{ question: CoachQuestion; replies: CoachReply[] } | null>(null);
@@ -152,6 +154,11 @@ export default function CoachQuestionDetail() {
   const admin = Boolean(currentUser?.isAdmin);
   // Taken down by an admin: only its asker and admins can open it, and coaches can no longer answer.
   const removed = question.removed;
+  const noAnswer = !replies.length && !hiddenReplies.length;
+  // Marked answered, with an answer still here to read. When that answer has gone since (deleted by its coach, taken down, or
+  // the coach's account is), the question waits again, and its asker can open it again: it said "Answered" over "No replies
+  // yet" for good (sweep Dec 30).
+  const answered = question.resolved && !noAnswer;
   const postAnswer = () => {
     const text = draft.trim();
     if (text.length < 20) return;
@@ -227,7 +234,7 @@ export default function CoachQuestionDetail() {
 
   return (
     <Screen
-      title="Ask a coach"
+      title="Question"
       compactTitle
       onBack={() => goBack('/coaches')}
       scrollRef={jump.scrollRef}
@@ -240,6 +247,7 @@ export default function CoachQuestionDetail() {
     >
       {/* What is here on arrival just shows; a new answer fades in and the box below glides (Oct 22 sweep). */}
       <LayoutAnimationConfig skipEntering>
+      {replyNotHere ? <Text accessibilityLiveRegion="polite" style={[styles.meta, { textAlign: 'center' }]}>This reply isn’t here anymore.</Text> : null}
       <View style={styles.head}>
         {removed ? <RemovedNote removed={removed} align="start" item={{ kind: 'coach-question', id: question.id, authorId: question.authorId }} /> : null}
         <View style={styles.authorRow}>
@@ -265,18 +273,19 @@ export default function CoachQuestionDetail() {
           <MediaPlaceholder label={question.mediaLabel} seed={question.id} />
         ) : null}
 
-        <View style={styles.statusRow}>
-          <Reanimated.View key={question.resolved ? 'answered' : 'open'} entering={FADE} style={styles.statusRow}>
+        {/* Taken down with no answer: it waits for nobody, as no coach can see it (it said "Waiting for a coach", sweep Dec 30). */}
+        {removed && noAnswer ? null : <View style={styles.statusRow}>
+          <Reanimated.View key={answered ? 'answered' : 'open'} entering={FADE} style={styles.statusRow}>
           {/* The tick once answered, the clock only while no coach has replied; "2 coach replies" needs neither. */}
-          {question.resolved || (!replies.length && !hiddenReplies.length) ? (
+          {answered || noAnswer ? (
             <Ionicons
-              name={question.resolved ? 'checkmark-circle' : 'time-outline'}
+              name={answered ? 'checkmark-circle' : 'time-outline'}
               size={16}
-              color={question.resolved ? colors.success : colors.textMuted}
+              color={answered ? colors.success : colors.textMuted}
             />
           ) : null}
           <Text style={styles.meta}>
-            {question.resolved
+            {answered
               ? 'Answered'
               : replies.length
                 ? `${replies.length} coach ${replies.length === 1 ? 'reply' : 'replies'}`
@@ -284,17 +293,17 @@ export default function CoachQuestionDetail() {
                 : hiddenReplies.length ? 'A coach replied' : 'Waiting for a coach'}
           </Text>
           </Reanimated.View>
-          {question.authorId === currentUserId && replies.length ? (
+          {question.authorId === currentUserId && (replies.length || question.resolved) ? (
             <Press reach={false} accessibilityRole="button" accessibilityLabel={question.resolved ? 'Reopen the question' : 'This answered it'} onPress={() => actions.resolveCoachQuestion(question.id)} hitSlop={8} style={{ marginLeft: 'auto' }}>
               {withWebReach(<Reanimated.Text key={question.resolved ? 'reopen' : 'resolve'} entering={FADE} style={[styles.meta, { color: colors.brand, ...font('600') }]}>{question.resolved ? 'Reopen' : 'This answered it'}</Reanimated.Text>, 8)}
             </Press>
           ) : null}
-        </View>
+        </View>}
       </View>
 
-      <Reanimated.Text key={replies.length || hiddenReplies.length ? 'some' : 'none'} entering={FADE} style={styles.sectionTitle}>
-        {replies.length || hiddenReplies.length ? 'Coach replies' : 'No replies yet'}
-      </Reanimated.Text>
+      {removed && noAnswer ? null : <Reanimated.Text key={noAnswer ? 'none' : 'some'} entering={FADE} style={styles.sectionTitle}>
+        {!noAnswer ? 'Coach replies' : question.resolved ? 'No replies' : 'No replies yet'}
+      </Reanimated.Text>}
 
       {/* The replies change their real height (never a scale), so the answer box below glides
           when one arrives, and the box itself never trails behind a growing answer field. */}
@@ -374,8 +383,8 @@ export default function CoachQuestionDetail() {
                   style={styles.helpful}
                 >
                   {withWebReach(<>
-                  <Ionicons name="person-circle-outline" size={16} color={colors.info} />
-                  <Text style={[styles.meta, { color: colors.info }]}>Coach’s page</Text>
+                  <Ionicons name="person-circle-outline" size={16} color={colors.textMuted} />
+                  <Text style={styles.meta}>Coach’s page</Text>
                   </>, ACTION_REACH)}
                 </Press>
               ) : null}
@@ -392,10 +401,12 @@ export default function CoachQuestionDetail() {
         );
       })}
 
-      {!replies.length && !hiddenReplies.length ? (
+      {noAnswer && !removed ? (
         <Reanimated.Text exiting={FadeOut.duration(160)} style={styles.waiting}>
           {/* Only the asker is told when a coach replies; anyone else reading is not promised a notification. */}
-          {mine ? 'Your question stays up until a coach answers. You’ll get an alert when one does.' : 'No coach has answered yet.'}
+          {question.resolved
+            ? mine ? 'The answer you had isn’t here anymore. Tap Reopen if you still want one.' : 'The answer isn’t here anymore.'
+            : mine ? 'Your question stays up until a coach answers. You’ll get an alert when one does.' : 'No coach has answered yet.'}
         </Reanimated.Text>
       ) : null}
 
@@ -424,6 +435,8 @@ export default function CoachQuestionDetail() {
             disabled={draft.trim().length < 20}
             full
           />
+          {/* Why the button is still grey, once there is something in the box. */}
+          {draft.trim() && draft.trim().length < 20 ? <Text style={styles.short}>A little more, please: {20 - draft.trim().length} more {20 - draft.trim().length === 1 ? 'character' : 'characters'}.</Text> : null}
         </View>
       ) : (
         <Press
@@ -440,8 +453,8 @@ export default function CoachQuestionDetail() {
       </LayoutAnimationConfig>
 
       {/* The question's menu, the same sheet a profile's "…" opens: Delete for the asker, Report for anyone else. */}
-      <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
-          <View style={styles.grabber} />
+      <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
+          <SheetGrabber style={styles.grabber} />
           {mine ? (
             <Pressable
               accessibilityRole="button"
@@ -515,11 +528,13 @@ const styleDefinitions = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   // With large text the last of them goes to a second line rather than off the side.
-  replyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xl, rowGap: spacing.md },
+  // 16 between them: at 24, Report fell to a line of its own on a small phone.
+  replyActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg, rowGap: spacing.md },
   helpful: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   waiting: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
   // Hidden replies (migration 117) sit clear of the line above them and of the answer box below.
   hiddenReplies: { marginTop: spacing.lg, marginBottom: spacing.lg },
+  short: { ...typography.small, color: colors.textMuted, textAlign: 'center' },
   composer: { gap: spacing.md, paddingTop: spacing.xl },
   applyPrompt: {
     flexDirection: 'row',

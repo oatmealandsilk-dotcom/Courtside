@@ -14,7 +14,8 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmReport } from '@/lib/confirm';
 import { tillWords } from '@/features/places/courtTime';
 import type { CourtToFollow } from '@/store/courtLife';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 
@@ -185,8 +186,9 @@ export function useCourtSaid(courtId: string, note = true) {
 export function RegularsRow({ court, closed = false }: { court: { id: string; name: string; lat: number; lng: number }; closed?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { courtRegulars, courtNow, users, actions } = useApp();
+  useReach();
   const onCourt = new Set(courtNow[court.id]?.friendIds ?? []);
-  const people = (courtRegulars[court.id] ?? []).filter((id) => !onCourt.has(id)).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
+  const people = (courtRegulars[court.id] ?? []).filter((id) => !onCourt.has(id)).map((id) => byId(users).get(id)).filter((u): u is User => !!u);
   const line = regularsLine(people);
   if (!line) return null;
   const askable = people.filter((u) => actions.canMessage(u.id)).map((u) => u.id);
@@ -238,6 +240,6 @@ const styleDefinitions = StyleSheet.create({
   faceOver: { marginLeft: -8 },
   face: { borderWidth: 2, borderColor: colors.surface, borderRadius: 14 },
   regularsText: { ...typography.small, color: colors.textMuted, flex: 1, minWidth: 0 },
-  ask: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim },
-  askText: { ...typography.smallStrong, color: colors.brand },
+  ask: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  askText: { ...typography.smallStrong, color: colors.text },
 });
