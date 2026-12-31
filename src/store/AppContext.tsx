@@ -68,6 +68,7 @@ import { OPPONENT_MAX, REFUSALS, andList, maxTagsFor, canTagKind, firstName, isA
 import { duration } from '@/lib/format';
 import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
 import { forgetReferrer, forgetTyped, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer, peekTyped } from '@/features/invite/referral';
+import { groupCodeIn } from '@/lib/shareLink';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
@@ -13069,6 +13070,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (stateRef.current.currentUserId !== me) return { error: 'offline' };
     // A code counted on its own (referral.ts), typed rather than tapped: its sign-up counted too, once per account.
     const typed = handleFromText(code);
+    // A group's code can have put them in it already (migration 311): their groups are read again.
+    if (r.ok && groupCodeIn(typed)) void loadGroupsRef.current?.().catch(() => undefined);
     if (r.ok && isTrackedCode(typed)) void remote.noteSignupSource(typed);
     if (r.ok && r.followed) return { ...r, asked: showInviterFollow(r.id, r.handle, quiet) };
     return r;

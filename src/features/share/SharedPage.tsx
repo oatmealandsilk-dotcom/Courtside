@@ -60,7 +60,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
   const space = useGateSpace();
   // A visitor's page keeps the tab bar on a phone: the last buttons scroll clear of it.
   const barInset = useBarInset();
-  const params = useLocalSearchParams<{ ref?: string; code?: string; name?: string; lat?: string; lng?: string }>();
+  const params = useLocalSearchParams<{ ref?: string; gc?: string; name?: string; lat?: string; lng?: string }>();
   const [preview, setPreview] = useState<SharePreview | null | undefined>(undefined);
 
   // The "shared this with you" line only names someone the server vouches for.
@@ -119,7 +119,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
   };
 
   // A friend's group link on an iPhone (Dec 31): the iPhone app, with the code that brings them into the group from there.
-  const code = kind === 'group' && isAppleMobileBrowser() ? groupCodeIn(params.code) : null;
+  const code = kind === 'group' && isAppleMobileBrowser() ? groupCodeIn(params.gc) : null;
   if (code && !waiting) return <InvitedOnIphone handle="" group={{ code, by: sharer ? first(sharer) : undefined }} onWebsite={() => { void go(true); }} />;
 
   // No boxes: a locked page states one thing, so it is placed as one (PlainPage) rather than stacked under the bar.

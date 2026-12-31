@@ -1410,7 +1410,7 @@ const STEPS = [
     async run(page) {
       await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
       try {
-        await page.goto('/g/g-silverlake?ref=samhits&code=k7q2m');
+        await page.goto('/g/g-silverlake?ref=samhits&gc=k7q2m');
         await page.waitFor({ text: 'Join Sam’s hitting group' }, 45000);
         await page.waitFor({ label: 'Copy K7Q2M' });
         await page.waitFor({ label: 'Get the iPhone app' });
@@ -3759,10 +3759,10 @@ const STEPS = [
       await page.waitFor({ text: 'Who invited you?' }, 45000);
       await sleep(700);
       await page.tap({ label: 'Who invited you' });
-      await page.type('K7Q2M');
+      await page.type('https://share.courtsidebase.com/g/g-silverlake?ref=miraplays&gc=k7q2m');
       await page.waitFor({ text: 'Invited you to Silver Lake sunrise' }, 15000);
       await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'You join Silver Lake sunrise once you’re set up.' }, 10000);
+      await page.waitFor({ text: 'Your invite to Silver Lake sunrise is saved.' }, 10000);
       await page.waitFor({ text: 'Pick your court' }, 15000);
       // Through setup to its last page, tapping what each page offers (a page that moved on first is simply looked at again).
       const until = Date.now() + 40000;
@@ -3778,7 +3778,7 @@ const STEPS = [
     expect: [{ text: 'You’re in Silver Lake sunrise' }, { label: 'Send my link' }, { label: 'Skip for now' }],
     after: async (page) => {
       await page.tap({ label: 'Send my link' });
-      await page.waitUntil(() => page.eval("/code=k7q2m/.test(JSON.stringify(window.__shared || ''))"), 10000, 'the code to be on the link');
+      await page.waitUntil(() => page.eval("/gc=k7q2m/.test(JSON.stringify(window.__shared || ''))"), 10000, 'the code to be on the link');
       await page.tap({ label: 'Enter CourtSide' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
       await page.eval("['courtside-three', 'courtside-demo-invite'].forEach((k) => sessionStorage.removeItem(k)); ['courtside-ref', 'courtside-three-in-u-you', 'courtside-three-sent-u-you', 'courtside-three-asked-u-you'].forEach((k) => localStorage.removeItem(k)); true");

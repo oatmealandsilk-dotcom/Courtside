@@ -28,7 +28,7 @@ const withRef = (url: string, ref?: string | null) => {
  */
 export function shareLink(kind: 'post' | 'profile' | 'question' | 'hit-request' | 'group', id: string, ref?: string | null, code?: string | null): string {
   const url = withRef(`${PREVIEWS_LIVE && PREVIEWED.has(kind) ? SHARE : APP}/${kind === 'profile' ? 'user' : kind === 'group' ? 'g' : kind}/${encodeURIComponent(id)}`, ref);
-  return kind === 'group' && code ? `${url}${url.includes('?') ? '&' : '?'}code=${encodeURIComponent(code)}` : url;
+  return kind === 'group' && code ? `${url}${url.includes('?') ? '&' : '?'}gc=${encodeURIComponent(code)}` : url;
 }
 
 /** A group's code as its link carries it, or null for anything that isn't one. */

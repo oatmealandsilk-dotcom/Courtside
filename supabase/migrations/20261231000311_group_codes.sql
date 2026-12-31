@@ -11,7 +11,8 @@
 -- Only someone who was given a code gets in: an @username or an affiliate's code credits a person and never opens a group.
 -- A code stops working when its sender leaves the group, is suspended, or is blocked either way. 20 wrong guesses a day
 -- and an account's codes are not looked up until tomorrow. Joining goes by the group's own rules (join_feed_group): a group
--- that asks first gets a request. A code is letters and digits, never spelled like a username or an affiliate's code.
+-- that asks first gets a request. A code is letters and digits, never one that is a username or an affiliate's code already;
+-- a username changed to match one later doesn't take it over.
 -- Safe to run more than once. Undo: supabase/rollback/311_undo.sql.
 
 begin;
@@ -27,7 +28,7 @@ begin
   end if;
   -- The two functions replaced below are copied from the ones live now (284 and 116). If either is another version, stop.
   select md5(prosrc) into was from pg_proc where oid = to_regprocedure('public.invite_code_search(text)');
-  if was is null or was not in ('3a47ad90c1b5a2fa99a7f86a26881d95', '19b62052fb93c4bcd759eeea678308ca') then
+  if was is null or was not in ('3a47ad90c1b5a2fa99a7f86a26881d95', '3d02e91baabb3e5868901139901ffd61') then
     raise exception 'Migration 311 stopped before changing anything: invite_code_search is not the version it was written for.';
   end if;
   select md5(prosrc) into was from pg_proc where oid = to_regprocedure('public.claim_invite_code(text)');
@@ -111,8 +112,6 @@ declare
   today date := (now() at time zone 'utc')::date;
 begin
   if who is null or c !~ '^[a-hjkmnp-z2-9]{5}$' or c !~ '[a-z]' or c !~ '[2-9]' then return; end if;
-  -- A username or an affiliate's code spelled the same means that person, as before.
-  if exists (select 1 from public.profiles p where p.handle = c) or exists (select 1 from public.affiliate_codes a where a.code = c) then return; end if;
   if coalesce((select m.n from public.group_code_misses m where m.user_id = who and m.day = today), 0) >= 20 then return; end if;
   return query
     select k.code, k.group_id, k.sender
@@ -120,7 +119,8 @@ begin
     join public.feed_group_members m on m.group_id = k.group_id and m.user_id = k.sender
     join public.profiles p on p.id = k.sender
     where k.code = c and k.sender <> who and p.suspended_at is null and not public.is_blocked_between(who, k.sender);
-  if not found then
+  -- (Someone's username or an affiliate's code is no guess.)
+  if not found and not exists (select 1 from public.profiles p where p.handle = c) and not exists (select 1 from public.affiliate_codes a where a.code = c) then
     insert into public.group_code_misses (user_id, day) values (who, today)
       on conflict (user_id, day) do update set n = group_code_misses.n + 1;
   end if;
@@ -128,7 +128,7 @@ end $$;
 revoke all on function public.group_code_for(text, uuid) from public, anon, authenticated;
 
 -- ------------------------------------------------------------------ 4. "Who invited you?": who a code is from
--- Migration 284's, word for word, plus the last part: a group code answers with its sender, and the group's name.
+-- Migration 284's, word for word, plus the part marked 311: a group code answers with its sender, and the group's name.
 create or replace function public.invite_code_search(p_q text)
 returns jsonb
 language plpgsql
@@ -150,6 +150,13 @@ begin
     return '[]'::jsonb;
   end if;
   if q !~ '^[a-z0-9_]{2,24}$' then return '[]'::jsonb; end if;
+  -- (311) A group's code: first, so a username changed to match one later never takes its place.
+  select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', p.id, 'handle', p.handle, 'name', p.name, 'avatar_url', p.avatar_url, 'code', k.code, 'group', g.name)))
+    into found_one
+    from public.group_code_for(q, me) k
+    join public.profiles p on p.id = k.sender
+    join public.feed_groups g on g.id = k.group_id;
+  if found_one is not null then return found_one; end if;
   select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', p.id, 'handle', p.handle, 'name', p.name, 'avatar_url', p.avatar_url, 'code', c.code)))
     into found_one
     from (
@@ -162,14 +169,7 @@ begin
     where p.id <> me
       and p.suspended_at is null
       and not public.is_blocked_between(me, p.id);
-  if found_one is not null then return found_one; end if;
-  -- (311) A group's code.
-  return coalesce((
-    select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', p.id, 'handle', p.handle, 'name', p.name, 'avatar_url', p.avatar_url, 'code', k.code, 'group', g.name)))
-    from public.group_code_for(q, me) k
-    join public.profiles p on p.id = k.sender
-    join public.feed_groups g on g.id = k.group_id
-  ), '[]'::jsonb);
+  return coalesce(found_one, '[]'::jsonb);
 end $$;
 revoke all on function public.invite_code_search(text) from public, anon;
 grant execute on function public.invite_code_search(text) to authenticated;
@@ -184,15 +184,20 @@ declare
   g uuid;
 begin
   if me is null then return; end if;
-  delete from public.group_code_waiting where user_id = me returning * into kept;
+  select * into kept from public.group_code_waiting where user_id = me for update;
   if kept.user_id is null then return; end if;
   -- The same questions again: the sender may have left, or been blocked, since.
   select k.group_id into g from public.group_code_for(kept.code, me) k;
-  if g is null then return; end if;
-  begin
-    perform public.join_feed_group(g);
-  exception when others then null; -- in too many groups, or asked too often: they are in CourtSide all the same
-  end;
+  if g is not null then
+    begin
+      perform public.join_feed_group(g);
+    exception
+      -- Only busy: kept, for the next time they save their profile.
+      when deadlock_detected or lock_not_available or serialization_failure or query_canceled then return;
+      when others then null; -- in too many groups, or asked too often: they are in CourtSide all the same
+    end;
+  end if;
+  delete from public.group_code_waiting where user_id = me;
 end $$;
 revoke all on function public.join_waiting_group() from public, anon, authenticated;
 
