@@ -45,6 +45,7 @@ export default function HitClockPage() {
   const focused = useIsFocused();
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
+  useEffect(() => { focusedRef.current = true; return () => { focusedRef.current = false; }; }, []);
   // Ended: the clock stays in place while "Good hit" comes up over it.
   const last = useRef(live);
   if (live) last.current = live;
