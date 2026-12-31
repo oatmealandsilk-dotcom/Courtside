@@ -1,0 +1,2072 @@
+diff --git a/app/(auth)/agree.tsx b/app/(auth)/agree.tsx
+index 08ffa141..e384fed5 100644
+--- a/app/(auth)/agree.tsx
++++ b/app/(auth)/agree.tsx
+@@ -15,6 +15,7 @@ import { openLegal, TERMS_VERSION } from '@/lib/legal';
+ import { isSupabaseConfigured } from '@/lib/supabase';
+ import { useApp } from '@/store/AppContext';
+ import { useGateSpace } from '@/lib/useGateSpace';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { useAndroidBack } from '@/lib/androidBack';
+ import { StatusShade } from '@/components/StatusShade';
+ import { useThemedStyles } from '@/theme/ThemeProvider';
+@@ -61,6 +62,7 @@ export default function Agree() {
+   // Android's Back leaves the app, as on any first page: popping this gate only
+   // showed the page under it for a moment before the gate came back.
+   useAndroidBack(() => { BackHandler.exitApp(); return true; });
++  useStaysPut();
+ 
+   // Already agreed (a stale link, or the back button): nothing to do here.
+   if (termsVersion === TERMS_VERSION && !busy) return <Redirect href="/" />;
+diff --git a/app/(auth)/auto-log.tsx b/app/(auth)/auto-log.tsx
+index d4a412e0..636d8e06 100644
+--- a/app/(auth)/auto-log.tsx
++++ b/app/(auth)/auto-log.tsx
+@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
+ 
+ import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
+ import { useSetupCount } from '@/features/onboarding/setupCount';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
+ import { StatusShade } from '@/components/StatusShade';
+ import { Wash } from '@/components/Wash';
+@@ -100,6 +101,7 @@ export default function AutoLog() {
+   const offering = auto.ready && !auto.connected && (auto.apple || auto.whoop);
+   const [shown, setShown] = useState(false);
+   useEffect(() => { if (offering) setShown(true); }, [offering]);
++  useStaysPut();
+   // Nothing this phone could connect (Android or a browser, WHOOP not switched on): straight on, with no page flashing first.
+   if (!shown && !offering && (auto.ready || gaveUp || (auto.known && !auto.apple && !auto.whoop))) return <Redirect href="/first-move" />;
+ 
+diff --git a/app/(auth)/birthday.tsx b/app/(auth)/birthday.tsx
+index c458ff6f..ef459255 100644
+--- a/app/(auth)/birthday.tsx
++++ b/app/(auth)/birthday.tsx
+@@ -17,6 +17,7 @@ import { useLeave } from '@/components/LeaveCurtain';
+ import { useApp } from '@/store/AppContext';
+ import { openJoinSheet } from '@/features/guest/joinAsk';
+ import { useGateSpace } from '@/lib/useGateSpace';
++import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
+ import { useAndroidBack } from '@/lib/androidBack';
+ import { goBack, pageAfterGate, useBrowserBack } from '@/lib/goBack';
+ import { TERMS_VERSION } from '@/lib/legal';
+@@ -113,6 +114,8 @@ export default function Birthday() {
+   });
+   // The browser's Back too: from the 13-or-older question to the birthday.
+   useBrowserBack(() => { setStep('date'); setError(''); return true; }, step === 'skip');
++  // An iPhone's swipe the same; from Settings the phone's own swipe closes the page.
++  useStaysPut(!fromSettings);
+   useEffect(() => { void isDeviceBlocked().then((b) => { if (b) setBlocked(true); }); }, []);
+   // An account that opened on a phone after its under-13 answer, with no age
+   // on file (a new Apple or Google sign-in takes no birthday first): one made
+@@ -198,7 +201,7 @@ export default function Birthday() {
+     // Answered, with only the tick to go: the grey button says so, as it does on the email form.
+     const wayOn = termsHold && (skipping ? answer === 'over' : ready) ? 'Agree to the terms to continue' : 'Continue';
+     return (
+-      <>
++      <StepSwipe onBack={skipping && !busy ? () => { setStep('date'); setError(''); setAnswer(null); } : undefined}>
+         <AskPage
+           count={setupCount}
+           step={step}
+@@ -237,7 +240,7 @@ export default function Birthday() {
+           {tiny && terms ? <View style={styles.termsOnPage}>{terms}</View> : null}
+         </AskPage>
+         {curtain}
+-      </>
++      </StepSwipe>
+     );
+   }
+ 
+diff --git a/app/(auth)/first-move.tsx b/app/(auth)/first-move.tsx
+index e3feb30d..c5272961 100644
+--- a/app/(auth)/first-move.tsx
++++ b/app/(auth)/first-move.tsx
+@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
+ import { useLeave } from '@/components/LeaveCurtain';
+ import { goToStart, replaceWithStart } from '@/features/navigation/startTab';
+ import { goBack } from '@/lib/goBack';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { FollowPill, flushQuickFollows, type FollowShown } from '@/components/FollowPill';
+ import { LevelPill } from '@/components/LevelPill';
+ import { useNearCourts } from '@/components/place/CourtsNear';
+@@ -116,6 +117,7 @@ function PeopleYouMayKnow() {
+ 
+   // Setup's last page: setup's one step count (Oct 20 sweep); none when opened again from the profile.
+   const setupCount = useSetupCount('first-move', !overApp);
++  useStaysPut(!overApp);
+   // `chosen` left out (Continue, Finish): the move is what was done here, counting a Follow tapped a moment ago
+   // whose follow the app has not caught up with yet (flushQuickFollows: taps answering sooner, admins first).
+   const done = (chosen: FirstMove | null, then?: () => void) => {
+diff --git a/app/(auth)/look.tsx b/app/(auth)/look.tsx
+index 519c88c5..612f1355 100644
+--- a/app/(auth)/look.tsx
++++ b/app/(auth)/look.tsx
+@@ -6,6 +6,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
+ 
+ import { catchSecondTap } from '@/components/ConfirmHost';
+ import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { StatusShade } from '@/components/StatusShade';
+ import { Wash } from '@/components/Wash';
+ import { useSetupCount } from '@/features/onboarding/setupCount';
+@@ -46,6 +47,7 @@ export default function LookStep() {
+   const setupCount = useSetupCount('look', true);
+   // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+   useBrowserBack(() => true);
++  useStaysPut();
+   const { setTheme } = useTheme();
+   const auto = useAutoDark();
+   const court = useCourtUnderneath();
+diff --git a/app/(auth)/onboarding.tsx b/app/(auth)/onboarding.tsx
+index 85291b72..ceb0286b 100644
+--- a/app/(auth)/onboarding.tsx
++++ b/app/(auth)/onboarding.tsx
+@@ -18,12 +18,15 @@ import { PlayerCard } from '@/components/tennis/PlayerCard';
+ import { StatusShade } from '@/components/StatusShade';
+ import { Wash } from '@/components/Wash';
+ import { InvitedBy } from '@/components/setup/InvitedBy';
++import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
+ import { threeAsks } from '@/features/three/three';
+ import { useSetupCount } from '@/features/onboarding/setupCount';
+ import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
+ import { AskPage } from '@/features/onboarding/ask/AskPage';
+-import { CourtPick } from '@/features/onboarding/ask/CourtPick';
+-import { TownMap, TownTaps, useTownCourts } from '@/features/onboarding/ask/TownMap';
++import { CourtPick, DEEP } from '@/features/onboarding/ask/CourtPick';
++import { TownFoot } from '@/features/onboarding/ask/TownFoot';
++import { townHere } from '@/features/onboarding/ask/townHere';
++import { TownMap, TownTaps, useTownPlaces } from '@/features/onboarding/ask/TownMap';
+ import { useMyCity } from '@/features/players/useMyCity';
+ import { AskInput, AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
+ import { CourtStage } from '@/features/onboarding/ask/CourtStage';
+@@ -38,7 +41,7 @@ import { daysUntil, perWeekText, playingFor, startedYearBounds, yearsFromStarted
+ import { useTrackerPerWeek } from '@/features/players/usePerWeek';
+ import { experienceLabel } from '@/lib/format';
+ import { writeSkipped, type SetupStep } from '@/features/onboarding/setupProgress';
+-import { forgetSetupKept, keepSetup, readSetupKept } from '@/features/onboarding/setupKept';
++import { forgetSetupKept, keepSetup, readSetupKept, type SetupKept } from '@/features/onboarding/setupKept';
+ import { replaceWithStart } from '@/features/navigation/startTab';
+ import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
+ import { forgetTyped, handleFromText, isWaitlistCode, peekReferrer, peekShareTarget, peekTyped, rememberTyped } from '@/features/invite/referral';
+@@ -289,11 +292,50 @@ function OnboardingSteps() {
+   // Where the town on the card is, kept while its name is being edited: the map stays on it until the box is left.
+   const [townAt, setTownAt] = useState({ name: location, at: cityAt });
+   const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownAt({ name: next, at }); if (onePage) Keyboard.dismiss(); } };
+-  // The town's own page stands on a map, which answers for a tap on it.
+-  const [townMapUp, setTownMapUp] = useState(false);
+-  const townPicker = useRef<((x: number, y: number, got: (town: number) => void) => void) | null>(null);
++  // The town's own page (Dec 31): asked on a map, typed on a plain page of its own, then shown on the map with its courts.
++  const townPicker = useRef<((x: number, y: number, got: (place: number) => void) => void) | null>(null);
++  const [townTyping, setTownTyping] = useState(false);
++  const [townFinding, setTownFinding] = useState(false);
++  const [townNear, setTownNear] = useState<{ lat: number; lng: number } | null>(null);
++  const [townProblem, setTownProblem] = useState('');
++  const [placePicked, setPlacePicked] = useState<string | null>(null);
++  // What the typing began from, for the way back; and which go at answering this is, so a late answer to an earlier one is let go.
++  const townBefore = useRef<{ name: string; at: { lat: number; lng: number } | null }>({ name: '', at: null });
++  const townTurn = useRef(0);
+   const { city: mapTown, pending: townPending } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
+-  const townCourts = useTownCourts(onePage ? mapTown : null);
++  const townRoom = windowHeight >= 740 ? 3 : windowHeight >= 640 ? 2 : 1;
++  const { places: townPlaces, failed: townPlacesFailed, zoom: townZoom } = useTownPlaces(onePage ? mapTown : null, townRoom, Math.max(60, (windowHeight - (townRoom === 3 ? 460 : 410)) / 2 - 44));
++  const openTownTyping = () => {
++    townTurn.current += 1;
++    townBefore.current = { name: location, at: cityAt };
++    setTownFinding(false); setTownProblem(''); setPlacePicked(null);
++    if (location) { changeTown('', null); setCardTown(''); }
++    setTownTyping(true);
++  };
++  // Back out of the typing: the town as it was before.
++  const leaveTownTyping = () => {
++    townTurn.current += 1;
++    setTownFinding(false);
++    Keyboard.dismiss();
++    const was = townBefore.current;
++    changeTown(was.name, was.at);
++    setCardTown(was.name);
++    setTownTyping(false);
++    // Half a name, left before it could be finished: finished now, unless it has been changed by then.
++    if (was.name && !was.at) void finishTown(was.name, detectedCoords).then((hit) => { if (hit && typedTown.current === was.name) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
++  };
++  // "Done": the box is left first, which finishes half a town's name (LocationField).
++  const doneTownTyping = () => { Keyboard.dismiss(); setCardTown(typedTown.current); setTimeout(() => setTownTyping(false), 200); };
++  const findTown = async () => {
++    if (townFinding) return;
++    const turn = (townTurn.current += 1);
++    setTownFinding(true); setTownProblem('');
++    const found = await townHere((near) => { if (townTurn.current === turn) setTownNear(near); });
++    if (townTurn.current !== turn) return;
++    setTownFinding(false);
++    if ('town' in found) { townTurn.current += 1; haptics.tap(); changeTown(found.town.name, { lat: found.town.lat, lng: found.town.lng }); setTownTyping(false); }
++    else setTownProblem(found.problem === 'denied' ? `Location is off for CourtSide in ${Platform.OS === 'web' ? 'this browser' : 'your phone’s Settings'}. Search for your town instead.` : 'Couldn’t find your town. Search for it instead.');
++  };
+   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
+   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
+   // beginners kept it and were matched at the wrong level. "Not sure?" under
+@@ -532,44 +574,53 @@ function OnboardingSteps() {
+   // in the demo, which has no account to keep them for and opens on the first question each time (the auto-tester counts on it).
+   const [keptFor, setKeptFor] = useState<string | null>(null);
+   useEffect(() => {
+-    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor) return;
+-    const kept = readSetupKept(currentUserId);
+-    if (kept) {
+-      whoKept.current = kept.who;
+-      if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
+-      // Never past the name with none given: it is the one question here that has to be answered.
+-      const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), looksEmpty(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
+-      setBeat((now) => now || at);
+-      setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
+-      if (!looksEmpty(kept.name)) { named.current = true; setName(kept.name); }
+-      if (kept.location.trim()) {
+-        changeTown(kept.location, kept.cityAt);
+-        setCardTown(kept.location);
+-        // Half a town's name is finished as its box is left (LocationField), and nobody is in it now to leave it: "Raleig"
+-        // was saved so, with no place on the map (sweep Dec 29). Unless it has been changed by the time the answer is in.
+-        if (!kept.cityAt) void finishTown(kept.location, detectedCoords).then((hit) => { if (hit && typedTown.current === kept.location) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
++    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor) return undefined;
++    const putBack = (kept: SetupKept | null) => {
++      if (kept) {
++        whoKept.current = kept.who;
++        if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
++        // Never past the name with none given: it is the one question here that has to be answered.
++        const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), looksEmpty(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
++        setBeat((now) => now || at);
++        setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
++        if (!looksEmpty(kept.name)) { named.current = true; setName(kept.name); }
++        if (kept.location.trim()) {
++          changeTown(kept.location, kept.cityAt);
++          setCardTown(kept.location);
++          // Half a town's name is finished as its box is left (LocationField), and nobody is in it now to leave it: "Raleig"
++          // was saved so, with no place on the map (sweep Dec 29). Unless it has been changed by the time the answer is in.
++          if (!kept.cityAt) void finishTown(kept.location, detectedCoords).then((hit) => { if (hit && typedTown.current === kept.location) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
++        }
++        setSkillSystem(kept.system === 'UTR' ? 'UTR' : 'NTRP');
++        setRating(kept.rating);
++        setRatingText(kept.ratingText);
++        setYearsText(kept.yearsText);
++        setYearsRange(kept.yearsRange);
++        setPlayStyle(kept.playStyle);
++        setHandedness(kept.handedness);
++        setBackhand(kept.backhand);
++        setSurface((now) => now ?? kept.surface);
++        if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
+       }
+-      setSkillSystem(kept.system === 'UTR' ? 'UTR' : 'NTRP');
+-      setRating(kept.rating);
+-      setRatingText(kept.ratingText);
+-      setYearsText(kept.yearsText);
+-      setYearsRange(kept.yearsRange);
+-      setPlayStyle(kept.playStyle);
+-      setHandedness(kept.handedness);
+-      setBackhand(kept.backhand);
+-      setSurface((now) => now ?? kept.surface);
+-      if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
+-    }
+-    setKeptFor(currentUserId);
++      setKeptFor(currentUserId);
++    };
++    // The app reads its own from the phone the first time after it opens, a moment later; the website has it at once.
++    const kept = readSetupKept(currentUserId);
++    if (!(kept instanceof Promise)) { putBack(kept); return undefined; }
++    let live = true;
++    void kept.then((k) => { if (live) putBack(k); });
++    return () => { live = false; };
+   }, [onePage, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+   useEffect(() => {
+     // Not before they were put back, or the page's empty start would be written over them; nor once Finish is pressed.
+     if (!onePage || !keptFor || keptFor !== currentUserId || leaving.current) return;
++    // Being changed and nothing typed yet: the town they had is what a reload brings back.
++    const town = townTyping && !location ? townBefore.current : { name: location, at: cityAt };
+     keepSetup(keptFor, {
+-      who: whoAnswered, page: BEATS[beat], inviteCode, name, location, cityAt, system: skillSystem, rating, ratingText, yearsText, yearsRange,
++      who: whoAnswered, page: BEATS[beat], inviteCode, name, location: town.name, cityAt: town.at, system: skillSystem, rating, ratingText, yearsText, yearsRange,
+       playStyle, handedness, backhand, surface, foundVia, foundTouched,
+     });
+-  }, [onePage, keptFor, currentUserId, whoAnswered, beat, inviteCode, name, location, cityAt, skillSystem, rating, ratingText, yearsText, yearsRange, playStyle, handedness, backhand, surface, foundVia, foundTouched]);
++  }, [onePage, keptFor, currentUserId, whoAnswered, beat, inviteCode, name, location, cityAt, townTyping, skillSystem, rating, ratingText, yearsText, yearsRange, playStyle, handedness, backhand, surface, foundVia, foundTouched]);
+   // Opened by the link tap (never when a link filled it in): the box takes the caret once the fold has opened, so one tap is enough to start typing.
+   const inviteInput = useRef<TextInput>(null);
+   useEffect(() => {
+@@ -760,6 +811,10 @@ function OnboardingSteps() {
+       if (beatNow.current !== beat) return;
+       haptics.tap();
+       cameBack.current = false;
++      // The name's keyboard goes with its page (Dec 31: the town's map came up behind it), and a search for where they are is let go.
++      Keyboard.dismiss();
++      if (townFinding) { townTurn.current += 1; setTownFinding(false); }
++      setTownTyping(false);
+       setBeat(beat + 1);
+       moveTo(BEATS[beat + 1] === 'game' ? 1 : 0);
+     } finally {
+@@ -768,7 +823,7 @@ function OnboardingSteps() {
+   };
+   const cameBack = useRef(false);
+   // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
+-  const beatBack = () => { if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
++  const beatBack = () => { if (BEATS[beat] === 'town') { if (townTyping) { leaveTownTyping(); return; } townTurn.current += 1; setTownFinding(false); } if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
+   const back = () => setStep(order[position - 1] ?? step - 1);
+   // Android's Back goes back a step, as the Back button on the page does. At
+   // sign-up this is the only page, so before, it left the app and lost the steps.
+@@ -778,6 +833,10 @@ function OnboardingSteps() {
+   // questions on one page, with a way back of its own, as it has for Android's.
+   const levelBack = useRef<(() => void) | null>(null);
+   useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun);
++  // An iPhone's swipe back, the same (Dec 31, owner: "it just took me out of the sign up"): one question back, never out of
++  // sign-up. The courts and the map have sideways drags of their own, so there it starts at the screen's left edge.
++  useStaysPut(setupRun);
++  const swipeBack = !onePage || asksWhoFirst ? undefined : beat > 0 ? () => { if (BEATS[beat] === 'level' && levelBack.current) levelBack.current(); else beatBack(); } : canReturnToWho ? returnToWho : undefined;
+   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
+   // making me reinput everything and my account basically got reset"): it leaves for the start page,
+   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
+@@ -1068,7 +1127,6 @@ function OnboardingSteps() {
+   ) : null;
+   if (onePage) {
+     const teen = !!currentUser && notKnownAdult(currentUser);
+-    const near = cardTown.split(',')[0].trim();
+     // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
+     const first = name.trim().split(/\s+/)[0] ?? '';
+     const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.` : '';
+@@ -1076,13 +1134,17 @@ function OnboardingSteps() {
+       { title: 'Pick your court', lead: 'The surface you play on most.' },
+       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
+       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
+-      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : mapTown || townPending ? `Your map opens on ${near}.` : 'We couldn’t find that town. Check the spelling.' },
++      { title: 'Where do you play?', lead: townProblem || (teen ? 'So your courts are close by.' : 'So your courts and players are close by.') },
+       { title: 'What’s your level?', lead: '' },
+       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
+     ][beat];
+     const page = BEATS[beat];
+-    const noTown = page === 'town' && !location.trim();
+-    const ready = page === 'about' ? !looksEmpty(name) && !claiming : page === 'town' ? !noTown : true;
++    const typingTurn = townTurn.current;
++    const ready = page === 'about' ? !looksEmpty(name) && !claiming : true;
++    // Asked, being typed, or answered: the answer takes the question's place, with what is there to play on under it.
++    const townPart = page !== 'town' ? '' : townTyping ? 'typing' : location.trim() ? 'town' : 'ask';
++    const placesSaid = townPlaces?.length ? `${townPlaces.length === 1 ? '1 place' : `${townPlaces.length} places`} to play nearby` : mapTown || townPending ? townPlaces || townPlacesFailed ? 'Your map opens here' : 'Finding its courts…' : 'We couldn’t find that town. Check the spelling.';
++    const lookAt = (id: string | null) => { haptics.tap(); setPlacePicked((was) => (was === id ? null : id)); };
+     const nameAnswer = (
+       <View style={styles.askGroups}>
+         <AskInput accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoCorrect={false} autoComplete="name" maxLength={60} returnKeyType="next" onSubmitEditing={() => { if (ready) void beatOn(); }} />
+@@ -1174,23 +1236,44 @@ function OnboardingSteps() {
+         <AskPage
+           count={setupCount}
+           step={page}
+-          hello={page === 'town' && hi ? hi : undefined}
+-          title={words.title}
+-          lead={words.lead}
++          part={townPart}
++          hello={townPart === 'town' ? 'Your town' : townPart === 'ask' && hi ? hi : undefined}
++          title={townPart === 'town' ? location.trim() : words.title}
++          aside={townPart === 'town' ? { label: 'Change', accessibilityLabel: 'Change your town', onPress: openTownTyping } : undefined}
++          lead={townPart === 'town' ? placesSaid : townPart === 'typing' ? townProblem || undefined : words.lead}
++          // Asked for, never required.
++          onSkip={townPart === 'ask' || townPart === 'typing' ? () => { if (townPart === 'typing') leaveTownTyping(); void beatOn(); } : undefined}
+           onBack={beat > 0 ? beatBack : undefined}
+-          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} courts={townCourts} picker={townPicker} onReady={() => setTownMapUp(true)} /> : undefined}
+-          bleed={page === 'town' ? <TownTaps picker={townPicker} asks={!location.trim()} onPick={changeTown} /> : undefined}
+-          foot={(under) => (
+-            <SetupFooter
+-              edge={under && page !== 'town'}
++          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} zoom={townZoom} near={townNear} places={townPlaces} picked={placePicked} covered={townTyping} picker={townPicker} /> : undefined}
++          bleed={townPart === 'town' || townPart === 'ask' ? <TownTaps picker={townPicker} onPick={(i) => { const p = townPlaces?.[i]; if (p) lookAt(p.id); else if (placePicked) lookAt(null); }} /> : undefined}
++          foot={(under) => (townPart === 'ask' ? <TownFoot ask={{ finding: townFinding, onLocate: () => void findTown(), onSearch: openTownTyping }} />
++            : townPart === 'typing' ? <TownFoot typing={{ ready: !!location.trim(), onDone: doneTownTyping }} />
++            : townPart === 'town' ? <TownFoot town={{ waiting: !townPlaces && !townPlacesFailed && (!!mapTown || townPending), rows: (townPlaces ?? []).filter((p) => p.top), room: townRoom, picked: placePicked, onPick: lookAt, onContinue: () => void beatOn() }} />
++            : <SetupFooter
++              edge={under}
+               primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
+-              // Asked for, never required: with no town yet the way past it is its own words, and Continue waits for one.
+-              link={noTown ? { label: 'Skip for now', onPress: () => void beatOn() } : undefined}
+             />
+           )}
+         >
+           {page === 'about' ? nameAnswer
+-            : page === 'town' ? <LocationField big value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
++            : townPart === 'typing' ? (
++              <View>
++                <LocationField big openAtOnce value={location} onSettle={() => setCardTown(typedTown.current)} onChange={(next, at) => {
++                  // The page has moved on: only the rest of the half name it was left with is still wanted.
++                  if (townTurn.current !== typingTurn) { if (at && location && typedTown.current === location) changeTown(next, at); return; }
++                  // Typing instead of waiting for where they are: that answer is let go.
++                  if (!at && townFinding) { townTurn.current += 1; setTownFinding(false); }
++                  setTownProblem(''); setPlacePicked(null); changeTown(next, at); if (at) { townTurn.current += 1; setTownTyping(false); }
++                }} />
++                {location ? null : (
++                  <Pressable accessibilityRole="button" accessibilityLabel="Use my location" accessibilityState={{ busy: townFinding }} onPress={() => void findTown()} style={({ pressed }) => [styles.townHere, pressed && { opacity: PRESS_DIM }]}>
++                    {townFinding ? <CourtSpinner size={16} ink={colors.brand} /> : <Ionicons name="navigate" size={16} color={colors.brand} />}
++                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.askLabel}>{townFinding ? 'Finding your town…' : 'Use my location'}</Text>
++                  </Pressable>
++                )}
++              </View>
++            )
++            : page === 'town' ? null
+             : gameAnswer}
+         </AskPage>
+       </>
+@@ -1199,9 +1282,11 @@ function OnboardingSteps() {
+     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
+     // The court waits only where that question may still turn up: not once it is answered, nor for someone signed out.
+     return (
++      <StepSwipe onBack={swipeBack} edgeOnly={page === 'court' || page === 'town'} ground={over && !invitedBy ? DEEP : undefined}>
+       <View style={styles.root}>
+         <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown && !whoAnswered && !isGuest} returned={whoReturned} />
+       </View>
++      </StepSwipe>
+     );
+   }
+   return (
+@@ -1642,6 +1727,7 @@ const styleDefinitions = StyleSheet.create({
+ 
+   // One question a page (ASK_PAGES).
+   askGroups: { gap: spacing.lg },
++  townHere: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52 },
+   askSwitch: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
+   askLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
+   askPicked: { ...font('600'), color: colors.text },
+diff --git a/app/(auth)/photo.tsx b/app/(auth)/photo.tsx
+index ea1d859f..134cb979 100644
+--- a/app/(auth)/photo.tsx
++++ b/app/(auth)/photo.tsx
+@@ -11,6 +11,7 @@ import { StatusShade } from '@/components/StatusShade';
+ import { Wash } from '@/components/Wash';
+ import { Avatar } from '@/components/ui';
+ import { useSetupCount } from '@/features/onboarding/setupCount';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { useBrowserBack } from '@/lib/goBack';
+ import { replaceWithStart } from '@/features/navigation/startTab';
+ import { peekShareTarget } from '@/features/invite/referral';
+@@ -46,6 +47,7 @@ export default function PhotoStep() {
+   const setupCount = useSetupCount('photo', true);
+   // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+   useBrowserBack(() => true);
++  useStaysPut();
+   const pick = useRef<(() => void) | null>(null);
+   const [chose, setChose] = useState(false);
+ 
+diff --git a/app/(auth)/sign-in.tsx b/app/(auth)/sign-in.tsx
+index 079e57f7..1c28ca2c 100644
+--- a/app/(auth)/sign-in.tsx
++++ b/app/(auth)/sign-in.tsx
+@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { useGateSpace } from '@/lib/useGateSpace';
+ import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/lib/keyboardScroll';
+ import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
++import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
+ import { useAndroidBack } from '@/lib/androidBack';
+ import { StatusShade } from '@/components/StatusShade';
+ import { Welcome } from '@/features/welcome/Welcome';
+@@ -541,6 +542,11 @@ export default function SignIn() {
+     if (showBack) { goBackHere(); return true; }
+     return false;
+   });
++  // An iPhone's swipe: the arrow's step back, what was typed kept. Opened over a shared page, the form's first page is still
++  // closed by the phone's own swipe, back to that page.
++  const overShared = !!asked && !sent && !secondHalf;
++  useStaysPut(!overShared);
++  const swipeBack = busy || resetting || via || switching || overShared ? undefined : sent ? backToForm : showBack ? goBackHere : undefined;
+   // Autofill hints for Android's password manager (an iPhone keeps its own way; see Field).
+   const fill = (hint: NonNullable<React.ComponentProps<typeof Field>['autoComplete']>) => (Platform.OS === 'android' ? hint : undefined);
+   const begin = (next: Mode) => {
+@@ -611,6 +617,7 @@ export default function SignIn() {
+   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
+   // Each is a layer of its own, so one fades out while the other fades in.
+   return (
++    <StepSwipe onBack={swipeBack}>
+     <View style={styles.root}>
+       {welcome || (WEB && leaving) ? (
+         <Animated.View
+@@ -946,6 +953,7 @@ export default function SignIn() {
+       <Lingering value={switchingAccount}>{(a) => <SigningInAs name={a.name} handle={a.handle} avatarUrl={a.avatarUrl} seed={a.id} />}</Lingering>
+       {curtain}
+     </View>
++    </StepSwipe>
+   );
+ }
+ 
+diff --git a/app/(auth)/three.tsx b/app/(auth)/three.tsx
+index d6afc1b2..c78e1a9b 100644
+--- a/app/(auth)/three.tsx
++++ b/app/(auth)/three.tsx
+@@ -11,6 +11,7 @@ import { plainFoot } from '@/components/plain/Plain';
+ import { InvitedBy } from '@/components/setup/InvitedBy';
+ import { Avatar } from '@/components/ui';
+ import type { ID } from '@/data/types';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { inviteLink } from '@/features/invite/referral';
+ import { replaceWithStart } from '@/features/navigation/startTab';
+ import { ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
+@@ -100,6 +101,7 @@ export default function ThreePage() {
+   };
+ 
+   const left = useRef(false);
++  useStaysPut();
+   const go = () => { if (left.current) return; left.current = true; replaceWithStart(); };
+   const leave = () => {
+     // The group made for a link that was never sent goes with it.
+diff --git a/public/privacy.html b/public/privacy.html
+index e7f42653..583bb741 100644
+--- a/public/privacy.html
++++ b/public/privacy.html
+@@ -182,7 +182,7 @@
+     <li>The nearest city name is kept on your device only. It is added to your profile or a post only if you tap “Use my location” to put it there yourself. Your profile then keeps the position of that town, never your own: its centre, rounded to about 10 kilometers (6 miles). Nobody else can read it; our server uses it only to work out who is in your town (“Near me”, the Up to hit row) and for alerts about hits in your area.</li>
+     <li><strong>Map pictures</strong> come from OpenFreeMap, using OpenStreetMap data, in the phone app and on the web. Like any map, OpenFreeMap receives the area you are looking at. When Location is on, that area is around you.</li>
+     <li><strong>The map’s code</strong> (MapLibre, a free map program) is loaded in the phone app from unpkg, or from jsDelivr if unpkg does not answer, or, if neither does, from our own site (app.courtsidebase.com). unpkg and jsDelivr are public file hosts, and they see an ordinary web request from your device. On the web it comes with the app itself.</li>
+-    <li><strong>Place search</strong> uses Photon, a free search made by komoot for OpenStreetMap places. When you search, Photon receives what you typed and a point near you, so nearby places come first. How exact that point is depends on where you search: <strong>the map’s own search</strong> rounds it to about 10 kilometers (6 miles); <strong>adding a place to a post</strong> and <strong>looking up a city for your profile</strong> send a more precise point, to about 10 to 100 meters (30 to 300 feet). That point is your own position when Location is on; when it is off, adding a place uses your profile’s town instead, and the city lookup sends no point.</li>
++    <li><strong>Place search</strong> uses Photon, a free search made by komoot for OpenStreetMap places. When you search, Photon receives what you typed and a point near you, so nearby places come first. How exact that point is depends on where you search: <strong>the map’s own search</strong> rounds it to about 10 kilometers (6 miles); <strong>adding a place to a post</strong> and <strong>looking up a city for your profile</strong> send a more precise point, to about 10 to 100 meters (30 to 300 feet). That point is your own position when Location is on; when it is off, adding a place uses your profile’s town instead, and the city lookup sends no point. The one exception is <strong>“Use my location” on sign-up’s “Where do you play?” page</strong>: it looks up where you are once, when you tap it, without turning Location on. Photon receives that position rounded to about a kilometer (under a mile) to find your town, the map there opens on that area, and only the town and its centre are kept.</li>
+     <li><strong>Town names.</strong> When Location is on, the map sends Photon your position, to about 10 meters (30 feet), to show the name of the town you are in. A court’s page sends Photon the court’s position to name its town. No account details are sent with any of these.</li>
+     <li><strong>Tennis courts</strong> on the map come from OpenStreetMap, through its Overpass service. Our server asks Overpass for the courts around the area you are looking at. If nobody has looked at that area yet, your device may ask Overpass directly, which sends it that area.</li>
+     <li><strong>Directions.</strong> If you tap Directions on a court or place, it opens in your phone’s own maps app (Apple Maps on iPhone), or Google Maps in a browser, which then receives that place. CourtSide does not use them to draw its map.</li>
+diff --git a/scripts/smoke.mjs b/scripts/smoke.mjs
+index 683b3ec1..8aea2e79 100644
+--- a/scripts/smoke.mjs
++++ b/scripts/smoke.mjs
+@@ -2990,10 +2990,14 @@ const STEPS = [
+       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
+       await page.tap({ text: 'Continue' });
+       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
+-      await page.waitFor({ text: /Where do you play\?$/ });
+-      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
+-      // Its courts are counted under the question.
+-      await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
++      await page.waitFor({ text: /Where do you play\?$|^Your town$/ });
++      await sleep(600);
++      // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
++      await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
++      await page.waitFor({ label: 'Town' });
++      await sleep(400);
++      await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' });
++      await page.waitFor({ text: /places to play nearby/ }, 15000);
+       await sleep(600);
+       await page.tap({ text: 'Continue' });
+       await page.waitFor({ text: 'What’s your level?' });
+diff --git a/src/components/AppShell.tsx b/src/components/AppShell.tsx
+index 0bce00d6..93d54d3c 100644
+--- a/src/components/AppShell.tsx
++++ b/src/components/AppShell.tsx
+@@ -46,6 +46,7 @@ import { GetAppBar } from '@/features/guest/GetAppBar';
+ import { readShareTargetFromAddress, rememberReferrer } from '@/features/invite/referral';
+ import { readLanding } from '@/features/guest/campaign';
+ import { HOME } from '@/lib/goBack';
++import { forgetSetupKept } from '@/features/onboarding/setupKept';
+ import { useShareLanding } from '@/features/share/useShareLanding';
+ import { useWorkoutWatch } from '@/features/activity/useWorkoutWatch';
+ import { useCourtDetect } from '@/features/places/courtDetect';
+@@ -536,7 +537,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
+   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
+   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
+   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
+-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
++  // Setup not done, on one of the tabs (a swipe out of setup before Dec 31, with the app's pages under it): back to setup, by the
++  // very rule the start page goes by. Only the server's own answer counts, never a saved copy, and only over the tabs.
++  const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
++  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
+   // Signed up from a shared link: once in, the app opens on what they were looking at.
+   useShareLanding({ pathname, held: !!detour });
+   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
+@@ -556,6 +560,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
+     sentTo.current = detour;
+     router.replace(detour);
+   }, [detour]);
++  // Setup's answers kept on this phone are one account's: another one logging in here lets them go (setupKept).
++  useEffect(() => { if (currentUserId) forgetSetupKept(currentUserId); }, [currentUserId]);
+   // The bar's tab taps. Made once and read through a ref (navigate below), so the bar is handed the
+   // same thing every time and is drawn again only when what it shows changes (Oct 25 audit).
+   const navigateNow = useRef<(name: string) => void>(() => undefined);
+diff --git a/src/components/LocationField.tsx b/src/components/LocationField.tsx
+index d444593a..facd9521 100644
+--- a/src/components/LocationField.tsx
++++ b/src/components/LocationField.tsx
+@@ -1,12 +1,13 @@
+ import { useThemedStyles } from '@/theme/ThemeProvider';
+ import React, { useEffect, useMemo, useRef, useState } from 'react';
+-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
++import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
+ import Ionicons from '@expo/vector-icons/Ionicons';
+ 
+ import { Field } from '@/components/ui';
+ import { AskInput } from '@/features/onboarding/ask/AskBits';
+ import { PLACES, searchPlaces } from '@/data/locations';
+ import { finishTown, searchCitiesRemote, type CityHit } from '@/features/places/search';
++import { plain } from '@/features/search/words';
+ import { useApp } from '@/store/AppContext';
+ import { currentKeyboardHeight, useRevealOnFocus } from '@/lib/keyboardScroll';
+ import { colors, radius, spacing, typography, font } from '@/theme';
+@@ -21,8 +22,8 @@ import { TextScale } from '@/theme/textScale';
+  */
+ /** How many leading letters of a place the typed text already covers. */
+ const matchLength = (name: string, typed: string) => {
+-  const t = typed.trim().toLowerCase();
+-  return t && name.toLowerCase().startsWith(t) ? t.length : 0;
++  const t = plain(typed);
++  return t && plain(name).startsWith(t) ? t.length : 0;
+ };
+ 
+ type At = { lat: number; lng: number };
+@@ -53,7 +54,7 @@ function PlacesList({ cap, children }: { cap?: number; children: React.ReactNode
+     </ScrollView>
+   );
+ }
+-export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = false, big = false }: {
++export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = false, big = false, openAtOnce = false }: {
+   value: string;
+   onChange: (next: string, at: At | null) => void;
+   /** The town is settled: the box was left, or "Use my location" was tapped (sign-up's live card shows a town only then). */
+@@ -67,21 +68,31 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+   row?: boolean;
+   /** The whole answer of its own page (sign-up, ASK_PAGES): large type on a line, the places as plain rows under it. */
+   big?: boolean;
++  /** Opened to type in (sign-up's "Search for a town"): the keyboard comes with it. */
++  openAtOnce?: boolean;
+ }) {
+   const row = inRow || big;
+   const styles = useThemedStyles(styleDefinitions);
+   const { locationEnabled, detectedLocation, detectedCoords } = useApp();
+   const [focused, setFocused] = useState(false);
++  // A box that comes in with its page can miss its own autoFocus (a browser gives the tap that opened it the focus back).
++  const field = useRef<TextInput>(null);
++  useEffect(() => {
++    if (!openAtOnce) return undefined;
++    const t = setTimeout(() => { if (!field.current?.isFocused()) field.current?.focus(); }, 120);
++    return () => clearTimeout(t);
++  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+   // A finger on one of the places takes the focus from the box: the list stays until that tap is through, however slow
+   // the phone or the finger. Closed on a timer alone, it could go from under the tap, leaving half a town's name.
+   const pressing = useRef(false);
+   const lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+   const pressIn = () => { clearTimeout(lift.current); pressing.current = true; };
+   const pressOut = () => { lift.current = setTimeout(() => { pressing.current = false; }, 400); };
+-  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } inBox.current = false; setFocused(false); onSettle?.(); if (row) finish(); }, 150); };
++  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } inBox.current = false; setFocused(false); if (onSettle) takeWhole(); onSettle?.(); if (row && !wholeNow.current) finish(); }, 150); };
+   // Sign-up: left with half a town's name (the tap on a place missed, or nobody tapped one), the name is finished for
+   // them. Also when the page has moved on by then: the answer still goes to the page's own state.
+   const inBox = useRef(false);
++  const wholeNow = useRef<CityHit | undefined>(undefined);
+   const now = useRef({ value, onChange });
+   now.current = { value, onChange };
+   const finish = () => {
+@@ -89,6 +100,10 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+     void finishTown(typed, detectedCoords).then((hit) => { if (hit && !inBox.current && now.current.value === typed) now.current.onChange(hit.name, { lat: hit.lat, lng: hit.lng }); });
+   };
+   const [remote, setRemote] = useState<CityHit[]>([]);
++  // What was typed here, letter by letter (null once a place is picked): a town typed in full stays on the list to tap.
++  const [typed, setTyped] = useState<string | null>(null);
++  const type = (next: string) => { setFocused(true); setTyped(next); onChange(next, null); };
++  const pick = (place: CityHit) => { setTyped(null); onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); };
+   // The world's towns arrive a beat after typing stops; a newer search cancels an older one.
+   useEffect(() => {
+     const typed = value.trim();
+@@ -102,8 +117,14 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+   const options = useMemo<CityHit[]>(() => {
+     const local = searchPlaces(value).map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }));
+     const names = new Set(local.map((p) => p.name.toLowerCase()));
+-    return [...local, ...remote.filter((r) => !names.has(r.name.toLowerCase()))].filter((p) => p.name !== value).slice(0, MOST);
+-  }, [value, remote]);
++    return [...local, ...remote.filter((r) => !names.has(r.name.toLowerCase()))].filter((p) => p.name !== value || typed === value).slice(0, MOST);
++  }, [value, remote, typed]);
++  // Typed in full, the same as one on the list: it is that town, with its spot, whether or not it is then tapped.
++  const whole = typed === value ? options.find((p) => plain(p.name) === plain(value)) : undefined;
++  // Sign-up (onSettle) takes it as the box is left: a town with its spot puts its keys away, which would cut the typing short.
++  wholeNow.current = whole;
++  const takeWhole = () => { if (wholeNow.current) now.current.onChange(now.current.value, { lat: wholeNow.current.lat, lng: wholeNow.current.lng }); };
++  useEffect(() => { if (!onSettle) takeWhole(); }, [whole?.name, whole?.lat, whole?.lng, value]); // eslint-disable-line react-hooks/exhaustive-deps
+   const showDetected = locationEnabled && detectedLocation && detectedLocation !== value;
+   // As the places open under the box (sweep, Nov 30: they were left behind the keys), the page lifts the box
+   // far enough for all of them under it, but never past the page's top: the box being typed in stays in sight
+@@ -142,10 +163,12 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+         <View ref={head} collapsable={false}>
+           {big ? (
+             <AskInput
++              inputRef={field}
++              autoFocus={openAtOnce}
+               accessibilityLabel="Town"
+               placeholder="Search your town"
+               value={value}
+-              onChangeText={(next) => { setFocused(true); onChange(next, null); }}
++              onChangeText={type}
+               onFocus={() => { inBox.current = true; setFocused(true); onOpen?.(); }}
+               onBlur={leave}
+               autoCapitalize="words"
+@@ -161,7 +184,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+               accessibilityLabel="Town"
+               placeholder="Search your town"
+               value={value}
+-              onChangeText={(next) => { setFocused(true); onChange(next, null); }}
++              onChangeText={type}
+               onFocus={() => { inBox.current = true; setFocused(true); onOpen?.(); }}
+               onBlur={leave}
+               autoCapitalize="words"
+@@ -179,7 +202,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+                 key={place.name}
+                 accessibilityRole="button"
+                 accessibilityLabel={`Use ${place.name}`}
+-                onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
++                onPress={() => pick(place)}
+                 onPressIn={pressIn}
+                 onPressOut={pressOut}
+                 onLayout={measureRow(index)}
+@@ -210,7 +233,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+         <Field
+           label="Location"
+           value={value}
+-          onChangeText={(next) => { setFocused(true); onChange(next, null); }}
++          onChangeText={type}
+           onFocus={() => setFocused(true)}
+           onBlur={leave}
+           autoCapitalize="words"
+@@ -227,7 +250,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+                   key={place.name}
+                   accessibilityRole="button"
+                   accessibilityLabel={`Use ${place.name}`}
+-                  onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
++                  onPress={() => pick(place)}
+                   onPressIn={pressIn}
+                   onPressOut={pressOut}
+                   onLayout={measureRow(index)}
+@@ -246,7 +269,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow =
+       </View>
+       {showDetected ? (
+         // The town's own centre, never where the phone is (Oct 27 audit #1): a profile keeps a town,
+-        // not someone's home. detectedLocation is always a town from the built-in list (nearestPlace).
++        // not someone's home. detectedLocation is always a town from the built-in list, and only one near you (knownCityNear).
+         <Pressable accessibilityRole="button" onPress={useDetected} style={styles.detected}>
+           <Ionicons name="navigate" size={16} color={colors.brand} />
+           <Text style={styles.detectedText}>Use my location · {detectedLocation}</Text>
+diff --git a/src/components/PageSwipeBack.tsx b/src/components/PageSwipeBack.tsx
+index 60ed9714..98a7b3e1 100644
+--- a/src/components/PageSwipeBack.tsx
++++ b/src/components/PageSwipeBack.tsx
+@@ -17,6 +17,8 @@ const OLD_IOS = Platform.OS === 'ios' && parseInt(String(Platform.Version), 10)
+ const SLOP = 12;
+ /** A drag that starts this close to the left edge is the system's own edge swipe, left alone. */
+ const EDGE = 28;
++/** `within` left out: wider than any screen. */
++const ANYWHERE = 100000;
+ /** Let go past this share of the width (or flicked), and the page goes back. */
+ const COMMIT_AT = 0.35;
+ /** A flick this fast (points per second) toward the right goes back however short. */
+@@ -44,6 +46,8 @@ interface PageSwipeBackProps {
+   own?: boolean;
+   /** A drag that starts this close to the left edge stays the system's (EDGE by default). */
+   edge?: number;
++  /** Only a drag that starts this close to the left edge is taken (sign-up's courts and map, which are dragged too). */
++  within?: number;
+ }
+ 
+ /**
+@@ -71,9 +75,9 @@ interface PageSwipeBackProps {
+  * The keyboard goes down as the drag starts. Android keeps its own
+  * back gesture: nothing changes there either.
+  */
+-export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE }: PageSwipeBackProps) {
++export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE, within }: PageSwipeBackProps) {
+   if (!OLD_IOS && !(own && Platform.OS === 'ios')) return <>{children}</>;
+-  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge}>{children}</DragBack>;
++  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge} within={within}>{children}</DragBack>;
+ }
+ 
+ /**
+@@ -85,13 +89,16 @@ export const pageSwipeStrip = OLD_IOS
+   ? { onTouchStart: () => lockPageSwipe(true), onTouchEnd: () => lockPageSwipe(false), onTouchCancel: () => lockPageSwipe(false) }
+   : {};
+ 
+-function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: PageSwipeBackProps) {
++function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, within = ANYWHERE }: PageSwipeBackProps) {
+   const navigation = useNavigation();
+   const x = useSharedValue(0);
+   const width = useSharedValue(Dimensions.get('window').width);
+   const sx = useSharedValue(0);
+   const sy = useSharedValue(0);
+-  const fromEdge = useSharedValue(false);
++  const reach = useSharedValue(within);
++  useEffect(() => { reach.value = within; }, [reach, within]);
++  /** Not this page's to take: the system's own edge, or past `within`. */
++  const notOurs = useSharedValue(false);
+   const leaving = useSharedValue(false);
+   const locked = useSharedValue(isPageSwipeLocked());
+   const none = useSharedValue(false);
+@@ -140,7 +147,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: Pag
+         if (!t) return;
+         sx.value = t.absoluteX;
+         sy.value = t.absoluteY;
+-        fromEdge.value = t.absoluteX < edge;
++        notOurs.value = t.absoluteX < edge || t.absoluteX > reach.value;
+       })
+       .onTouchesMove((e, state) => {
+         'worklet';
+@@ -150,7 +157,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: Pag
+         const dx = t.absoluteX - sx.value;
+         const dy = t.absoluteY - sy.value;
+         if (dx > SLOP && dx > Math.abs(dy) * 1.4) {
+-          if (fromEdge.value || leaving.value || locked.value) state.fail();
++          if (notOurs.value || leaving.value || locked.value) state.fail();
+           else if (stand.value) {
+             // A row is slid open (or the hold menu is up): not a way back, but it does shut the open row, as iOS does.
+             state.fail();
+diff --git a/src/components/PageSwipeBack.web.tsx b/src/components/PageSwipeBack.web.tsx
+index 3470200b..78d2bf0f 100644
+--- a/src/components/PageSwipeBack.web.tsx
++++ b/src/components/PageSwipeBack.web.tsx
+@@ -24,7 +24,7 @@ const EASE = 'cubic-bezier(.2,.8,.25,1)';
+  * (sliding an open row shut) is the row's. Only the page moves (a transform,
+  * never its opacity), so the glass over it stays glass.
+  */
+-export function PageSwipeBack({ children, onBack }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number }) {
++export function PageSwipeBack({ children, onBack }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number; within?: number }) {
+   const wrap = useRef<View>(null);
+   const taking = useRef(false);
+   const latest = useRef(onBack);
+diff --git a/src/components/map/TownFlight.tsx b/src/components/map/TownFlight.tsx
+index 7c76e1a8..c1071afa 100644
+--- a/src/components/map/TownFlight.tsx
++++ b/src/components/map/TownFlight.tsx
+@@ -4,16 +4,20 @@ import { WebView } from 'react-native-webview';
+ 
+ import { ENGINE_JS, PAINT_WATCH_JS } from '@/components/map/engineLoader';
+ import { STYLE } from '@/components/map/look';
+-import { TOWN_FLIGHT_JS, type Spot, type TownCourt, type TownFlightSetup, type TownPad } from '@/components/map/townFlight';
++import { TOWN_FLIGHT_JS, type Spot, type TownCourt, type TownFlightSetup, type TownPad, type TownSpot } from '@/components/map/townFlight';
+ 
+ export interface TownFlightProps {
+   /** Read once, as the map is made. */
+   setup: Omit<TownFlightSetup, 'at' | 'pad'>;
+-  at: Spot | null;
++  at: TownSpot | null;
+   courts: TownCourt[] | null;
+   pad: TownPad;
+-  /** Filled in with "which town is under this tap": answers with its place in `setup.towns`, or -1. */
+-  picker: React.RefObject<((x: number, y: number, got: (town: number) => void) => void) | null>;
++  /** Where the next town is likely to be, before it has a name. */
++  near: Spot | null;
++  /** Which of `courts` is looked at closer, or -1. */
++  look: number;
++  /** Filled in with "which court is under this tap": answers with its place in `courts`, or -1. */
++  picker: React.RefObject<((x: number, y: number, got: (court: number) => void) => void) | null>;
+   /** The map has drawn what is on screen. */
+   onReady: () => void;
+ }
+@@ -22,11 +26,11 @@ export interface TownFlightProps {
+ const TRIES = 3;
+ 
+ /** The phone's: the same map engine in a web view, as every map on the phone (MapCanvas). See townFlight. */
+-export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlightProps) {
++export function TownFlight({ setup, at, near, courts, look, pad, picker, onReady }: TownFlightProps) {
+   const web = useRef<WebView>(null);
+   const [up, setUp] = useState(false);
+   const [turn, setTurn] = useState(0);
+-  const asked = useRef<((town: number) => void) | null>(null);
++  const asked = useRef<((court: number) => void) | null>(null);
+   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+   useEffect(() => () => clearTimeout(again.current), []);
+   // Out of tries, the last one is left as it is: its streets can still come, and it goes on listening.
+@@ -38,7 +42,7 @@ export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlig
+ <body><div id="m"></div><script>
+ var post=function(o){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))},api=null;
+ function start(){
+-var map=new maplibregl.Map({container:'m',style:'${STYLE}',interactive:false,attributionControl:false,pixelRatio:Math.min(window.devicePixelRatio||1,2)});
++var map=new maplibregl.Map({container:'m',style:'${STYLE}',interactive:false,attributionControl:false,maxTileCacheSize:160,pixelRatio:Math.min(window.devicePixelRatio||1,2)});
+ (${PAINT_WATCH_JS})(map,function(w){if(w==='fail')post({type:'fail'})});
+ api=(${TOWN_FLIGHT_JS})(map,${json({ ...setup, at, pad })},function(w){post({type:w})});
+ post({type:'made'});
+@@ -49,6 +53,8 @@ ${ENGINE_JS}
+   useEffect(() => { if (up) tell(`api.pad(${json(pad)})`); }, [up, pad]);
+   useEffect(() => { if (up) tell(`api.go(${json(at)})`); }, [up, at]);
+   useEffect(() => { if (up && courts) tell(`api.courts(${json(courts)})`); }, [up, courts, at]);
++  useEffect(() => { if (up && near) tell(`api.near(${json(near)})`); }, [up, near]);
++  useEffect(() => { if (up) tell(`api.look(${look})`); }, [up, look, at]); // eslint-disable-line react-hooks/exhaustive-deps -- a new flight drops the place looked at
+   useEffect(() => {
+     picker.current = up ? (x, y, got) => { asked.current = got; tell(`post({type:'pick',i:api.pick(${x},${y})})`); } : null;
+     return () => { picker.current = null; };
+diff --git a/src/components/map/TownFlight.web.tsx b/src/components/map/TownFlight.web.tsx
+index 5a8bbe2f..0d4349a7 100644
+--- a/src/components/map/TownFlight.web.tsx
++++ b/src/components/map/TownFlight.web.tsx
+@@ -8,7 +8,7 @@ import type { TownFlightProps } from '@/components/map/TownFlight';
+ const TRIES = 3;
+ 
+ /** The browser's: the map engine on the page itself. See townFlight. */
+-export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlightProps) {
++export function TownFlight({ setup, at, near, courts, look, pad, picker, onReady }: TownFlightProps) {
+   const box = useRef<View>(null);
+   const [api, setApi] = useState<TownFlightApi | null>(null);
+   const [turn, setTurn] = useState(0);
+@@ -30,6 +30,8 @@ export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlig
+   useEffect(() => { api?.go(at); }, [api, at]);
+   // Sent again for each town: two spots close together can share one list, and a new flight clears it.
+   useEffect(() => { if (courts) api?.courts(courts); }, [api, courts, at]);
++  useEffect(() => { if (near) api?.near(near); }, [api, near]);
++  useEffect(() => { api?.look(look); }, [api, look, at]); // eslint-disable-line react-hooks/exhaustive-deps -- a new flight drops the place looked at
+   useEffect(() => { picker.current = api ? (x, y, got) => got(api.pick(x, y)) : null; return () => { picker.current = null; }; }, [api, picker]);
+   return <View ref={box} style={StyleSheet.absoluteFill} />;
+ }
+diff --git a/src/components/map/look.ts b/src/components/map/look.ts
+index 38115c06..f6a018c9 100644
+--- a/src/components/map/look.ts
++++ b/src/components/map/look.ts
+@@ -129,6 +129,9 @@ const grows = (...stops: number[]) => ['interpolate', ['exponential', 1.5], ['zo
+ /** A road's width by its kind, at each zoom: [zoom, trunk and primary, secondary, tertiary]. */
+ const byKind = (...rows: [number, number, number, number][]) => ['interpolate', ['exponential', 1.5], ['zoom'], ...rows.flatMap(([z, first, second, third]) => [z, ['match', ['get', 'class'], ['trunk', 'primary'], first, 'secondary', second, third]])];
+ 
++/** Nothing at one zoom, all there at another. */
++const slowly = (from: number, to: number) => ['interpolate', ['linear'], ['zoom'], from, 0, to, 1];
++
+ /**
+  * A whole town as the thing to look at (sign-up's "Where do you play?"), rather than quiet ground under pins: the
+  * same colours turned up. Clear blue water, green parks, soft gold freeways, and every main street drawn in fine
+@@ -161,9 +164,11 @@ export function townLook(p: MapPalette): Look {
+     highway_minor: { line: road, minZoom: 12, opacity: fadeIn({ minor: 13, service: 15.8, track: 15.8 }) },
+     highway_major_casing: { line: edge, minZoom: 9, opacity: main, width: byKind([9, 1.2, 0.8, 0.5], [11, 2.4, 1.7, 1.1], [13, 5, 4, 3], [15, 10, 8.5, 7]) },
+     highway_major_inner: { line: road, minZoom: 9, opacity: main, width: byKind([9, 0.7, 0.4, 0.3], [11, 1.6, 1.1, 0.7], [13, 3.8, 2.9, 2.1], [15, 8.4, 7, 5.6]) },
+-    highway_motorway_casing: { line: bigEdge, width: way.casing },
++    // From as far out as the freeways are known, coming up slowly: the ride down to a town has them to follow all the way
++    // (Dec 31; the ground was bare for a moment half way).
++    highway_motorway_casing: { line: bigEdge, width: way.casing, minZoom: 5, opacity: slowly(6.5, 8.5) },
+     highway_motorway_bridge_casing: { line: bigEdge, width: way.casing },
+-    highway_motorway_inner: { line: big, width: way.inner },
++    highway_motorway_inner: { line: big, width: way.inner, minZoom: 4, opacity: slowly(4.5, 7) },
+     highway_motorway_bridge_inner: { line: big, width: way.inner },
+     // One line per freeway: the style's far-out stand-in would draw over the edge.
+     highway_motorway_subtle: { hide: true },
+diff --git a/src/components/map/swoop.ts b/src/components/map/swoop.ts
+index d232a45e..760124c4 100644
+--- a/src/components/map/swoop.ts
++++ b/src/components/map/swoop.ts
+@@ -62,6 +62,10 @@ export interface SwoopAsk extends SwoopShape {
+    * what is on screen and the move is already under way, so waiting for the rest held the camera still a moment (v4).
+    */
+   now?: boolean;
++  /** The streets on the way are in already (townFlight's `ahead`): not asked for again as it sets off. */
++  fed?: boolean;
++  /** What the page covers of the map from here on: the move ends in the middle of what is left. */
++  room?: { top: number; bottom: number; left: number; right: number };
+ }
+ 
+ /** Runs a swoop on a map: `SWOOP_FN(map, ask, done)`; `done(true)` once it has arrived, `done(false)` if it was stopped part way. */
+@@ -106,7 +110,7 @@ return function(map,o,done){
+   var over=false,started=false,D=o.ms,t0=0,waitT=0,seen={};
+   // Its streets asked for now; on a map just made, as soon as its list of streets has come (or as it starts, at the latest).
+   function warmSoon(e){if(e&&e.sourceDataType!=='metadata')return;if(over||warm(map,o,seen))map.off('sourcedata',warmSoon)}
+-  if(!o.still&&!less()&&!warm(map,o,seen))map.on('sourcedata',warmSoon);
++  if(!o.still&&!less()&&!o.fed&&!warm(map,o,seen))map.on('sourcedata',warmSoon);
+   function end(arrived){if(over)return;over=true;clearTimeout(waitT);map.off('load',begin);map.off('sourcedata',warmSoon);hook(map,null);map.off('moveend',onEnd);
+     // Stopped part way: once the map has come to rest (a finger let go), it lies flat and north up again.
+     if(started&&!arrived){var flat=function(){try{if(map.isMoving()){map.once('moveend',flat);return}if(Math.abs(map.getPitch())>0.5||Math.abs(map.getBearing())>0.5)map.easeTo({pitch:0,bearing:0,duration:300})}catch(e){}};setTimeout(flat,0)}
+@@ -115,7 +119,7 @@ return function(map,o,done){
+   function begin(){
+     if(over||started)return;started=true;clearTimeout(waitT);map.off('load',begin);
+     if(o.still||less()||!(D>0)){map.jumpTo({center:[o.lng,o.lat],zoom:o.zoom,pitch:0,bearing:0});end(true);return}
+-    warm(map,o,seen);
++    if(!o.fed)warm(map,o,seen);
+     var ease=bez(o.ease[0],o.ease[1],o.ease[2],o.ease[3]);
+     // The tilt and the turn, and the takeoff's pull back, laid over the flyTo's own path on the same clock.
+     hook(map,function(c){
+@@ -126,7 +130,7 @@ return function(map,o,done){
+       var tr=window.__csSwoopTrace;if(tr&&tr.push)tr.push([Math.round(now()-t0),Math.round((r.zoom!=null?r.zoom:c.zoom)*1000)/1000,Math.round(r.pitch*10)/10,Math.round(r.bearing*10)/10]);
+       return r});
+     t0=now();
+-    map.flyTo({center:[o.lng,o.lat],zoom:o.zoom,pitch:0,bearing:0,duration:D,easing:ease,essential:true});
++    var way={center:[o.lng,o.lat],zoom:o.zoom,pitch:0,bearing:0,duration:D,easing:ease,essential:true};if(o.room)way.padding=o.room;map.flyTo(way);
+     // Listened for after the flyTo has begun: a move it stopped says it ended, and that is not this one.
+     map.on('moveend',onEnd)}
+   // A map just opened starts once it has drawn where it is (its first full drawing, 'load'), or after o.wait at most: a
+diff --git a/src/components/map/townFlight.ts b/src/components/map/townFlight.ts
+index 7f31c60a..0498f4f9 100644
+--- a/src/components/map/townFlight.ts
++++ b/src/components/map/townFlight.ts
+@@ -6,16 +6,21 @@ import { SWOOP_JS } from '@/components/map/swoop';
+  * into the city you select should also be better animation"; before, a picture of the country was blown up three times and
+  * a picture of the town faded in over it).
+  *
+- * Far out, the towns the app knows are small lights that can be tapped. A town picked is one unbroken flight of the map's
+- * own camera (the check-in zoom's swoop, slower), and its courts come up from its middle outward as the camera lands.
++ * A town picked is one unbroken flight of the map's own camera (the check-in zoom's swoop, slower), and its courts come up
++ * from its middle outward as the camera lands. The map lies flat all the way, and its names go as it sets off and come
++ * back as it lands, over ground already drawn (`ahead`): names popping in and out on the way down were what made it look rough (Dec 31, owner: "the zoom in can
++ * be still way more smooth"). The courts: the few the page lists at full size and named, the rest small and quiet
++ * (Dec 31, owner, of twenty the same size: "Needs rework"). One of them can then be looked at closer, from its row or a tap.
+  *
+  * Plain JavaScript in a string, as the swoop and the pins are: a phone's map is MapLibre in a web view (TownFlight), a
+  * browser's is on the page itself (townMapWeb), and both run this very text.
+  */
+ 
+ export interface Spot { lat: number; lng: number }
++/** A town, and how close in on it where that is not the setup's own `zoom`. */
++export interface TownSpot extends Spot { zoom?: number }
+ /** A place to play, as the map needs it. */
+-export interface TownCourt extends Spot { name: string; count: number }
++export interface TownCourt extends Spot { name: string; count: number; /** One of the few the page lists: full size, and named. */ top: boolean }
+ export interface TownPad { top: number; bottom: number }
+ 
+ export interface TownFlightSetup {
+@@ -23,11 +28,10 @@ export interface TownFlightSetup {
+   wide: { center: Spot; zoom: number };
+   /** How close in on a town. */
+   zoom: number;
+-  towns: Spot[];
+   /** What the page's words and its button cover: the camera looks at the middle of what is left. */
+   pad: TownPad;
+   /** The town to open on, if one is already picked. */
+-  at: Spot | null;
++  at: TownSpot | null;
+   colors: { dot: string; edge: string; ink: string; quiet: string };
+   /** Reduce Motion: every move is simply there. */
+   still: boolean;
+@@ -35,10 +39,14 @@ export interface TownFlightSetup {
+ 
+ /** The running map. */
+ export interface TownFlightApi {
+-  go: (at: Spot | null) => void;
++  go: (at: TownSpot | null) => void;
+   courts: (list: TownCourt[]) => void;
+   pad: (pad: TownPad) => void;
+-  /** Which of `towns` is under a tap at x, y of the map, or -1. */
++  /** Where a town may be picked next: the streets on the way there are asked for ahead. */
++  near: (at: Spot) => void;
++  /** Closer in on one of the courts sent (its place in the list), its name under it; -1 back out to the town. */
++  look: (i: number) => void;
++  /** Which of the courts sent is under a tap at x, y of the map, or -1. */
+   pick: (x: number, y: number) => number;
+   /** The map is about to go: nothing waiting to happen on it happens. */
+   stop: () => void;
+@@ -46,7 +54,9 @@ export interface TownFlightApi {
+ 
+ /** `function(map, setup, tell)`: run as the map is made. `tell('ready')` once it has drawn what is on screen. */
+ export const TOWN_FLIGHT_JS = `function(map,o,tell){
+-var swoop=${SWOOP_JS},at=o.at,list=[],up=false,landed=!!o.at,run=null,raf={},told=false,lights=[],dead=false;
++// How close in: the setup's own, or the town's.
++var base=o.zoom;function close(){o.zoom=o.at&&o.at.zoom||base}close();
++var swoop=${SWOOP_JS},at=o.at,list=[],up=false,landed=!!o.at,run=null,raf={},told=false,dead=false,shown=[],on=-1,want=-1,words=null;
+ function look(l){for(var id in l){if(!map.getLayer(id))continue;var r=l[id];
+   var paint=function(n,v){map.setPaintProperty(id,n+'-transition',{duration:0,delay:0});map.setPaintProperty(id,n,v)};
+   try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}
+@@ -57,8 +67,8 @@ function look(l){for(var id in l){if(!map.getLayer(id))continue;var r=l[id];
+ // Where a spot falls at a zoom, in points (the map's own flat projection, 512-point tiles).
+ function flat(p,z){var w=512*Math.pow(2,z),s=Math.sin(p.lat*Math.PI/180);return{x:(p.lng+180)/360*w,y:(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*w}}
+ // Spots that would touch are one, under the first of them; their courts add up.
+-function apart(all,z,gap,most){var out=[];all.forEach(function(c,i){var q=flat(c,z),j,k;for(j=0;j<out.length;j++){k=out[j];var dx=k.x-q.x,dy=k.y-q.y;if(dx*dx+dy*dy<gap*gap){k.n+=c.count||0;return}}
+-  if(out.length<most)out.push({i:i,x:q.x,y:q.y,lat:c.lat,lng:c.lng,name:c.name||'',n:c.count||0})});return out}
++function apart(all,z,gap,most){var out=[];all.forEach(function(c,i){var q=flat(c,z),j,k;for(j=0;j<out.length;j++){k=out[j];var dx=k.x-q.x,dy=k.y-q.y;if(dx*dx+dy*dy<gap*gap&&!(k.top&&c.top)){k.n+=c.count||0;return}}
++  if(out.length<most)out.push({i:i,x:q.x,y:q.y,lat:c.lat,lng:c.lng,name:c.name||'',n:c.count||0,top:!!c.top,k:c.k})});return out}
+ function shapes(a,more){return{type:'FeatureCollection',features:a.map(function(d,i){return{type:'Feature',id:i+1,properties:more(d,i),geometry:{type:'Point',coordinates:[d.lng,d.lat]}}})}}
+ // Each spot comes in on its own moment ('d', 0 to 1), by the map's own feature state: nothing is laid out again.
+ function rise(src,ds,ms){cancelAnimationFrame(raf[src]);if(o.still)ms=0;var t0=0,each=ms?320/(ms+320):1;
+@@ -80,70 +90,118 @@ function build(){
+   var labels,ls=map.getStyle().layers,i,font=['Noto Sans Regular'];
+   for(i=0;i<ls.length;i++)if(ls[i].type==='symbol'){labels=ls[i].id;break}
+   try{font=map.getLayoutProperty('label_city','text-font')||font}catch(e){}
+-  lights=apart(o.towns,o.wide.zoom,9,200);
+-  map.addSource('cs-towns',{type:'geojson',data:shapes(lights,function(){return{}})});
+   map.addSource('cs-courts',{type:'geojson',data:shapes([],null)});
+-  var z=o.wide.zoom,gone=function(v){return['interpolate',['linear'],['zoom'],z+1.2,['*',v,UP],z+3.2,0]};
+-  map.addLayer({id:'cs-town-glow',type:'circle',source:'cs-towns',paint:{'circle-color':o.colors.dot,'circle-radius':11,'circle-blur':1,'circle-opacity':gone(dark?0.34:0)}},labels);
+-  map.addLayer({id:'cs-town',type:'circle',source:'cs-towns',paint:{'circle-color':o.colors.dot,'circle-radius':['*',2.6,UP],'circle-opacity':gone(1)}},labels);
+-  // Each place to play is a small court seen from above, all one size (Dec 29, owner, of dots, courts and numbers: "Little
+-  // courts"; the ringed, glowing dots before it "kinda look disgusting").
++  // Each place to play is a small court seen from above (Dec 29, owner, of dots, courts and numbers: "Little courts"; the
++  // ringed, glowing dots before it "kinda look disgusting").
+   map.addImage('cs-mini',mini(),{pixelRatio:3});
+-  map.addLayer({id:'cs-court',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-mini','icon-allow-overlap':true,'icon-ignore-placement':true},paint:{'icon-opacity':UP}},labels);
++  map.addLayer({id:'cs-court',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-mini','icon-size':['get','size'],'symbol-sort-key':['get','size'],'icon-allow-overlap':true,'icon-ignore-placement':true},paint:{'icon-opacity':['*',UP,['get','dim']]}},labels);
+   // The town flown to: one light to follow all the way down, gone as its courts come up around it.
+   map.addSource('cs-aim',{type:'geojson',data:shapes([],null)});
+   map.addLayer({id:'cs-aim-glow',type:'circle',source:'cs-aim',paint:{'circle-color':o.colors.dot,'circle-radius':26,'circle-blur':1,'circle-opacity':0}},labels);
+   map.addLayer({id:'cs-aim',type:'circle',source:'cs-aim',paint:{'circle-color':o.colors.dot,'circle-radius':5,'circle-opacity':0,'circle-stroke-color':o.colors.edge,'circle-stroke-width':1.5,'circle-stroke-opacity':0}},labels);
+   // Unseen, over every court, and placed before the courts' names: one is laid where no court is. Both after the cities' own, which never give way.
+-  map.addImage('cs-none',{width:16,height:22,data:new Uint8Array(16*22*4)});
+-  map.addLayer({id:'cs-court-room',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-none','icon-allow-overlap':true,'icon-padding':0}},map.getLayer('label_city')?'label_city':undefined);
+-  map.addLayer({id:'cs-court-name',type:'symbol',source:'cs-courts',filter:['has','label'],layout:{'text-field':['format',['get','label'],{},'\\n',{},['get','sub'],{'font-scale':0.86,'text-color':o.colors.quiet}],'text-font':font,'text-size':12,'text-max-width':9,'text-line-height':1.25,'text-variable-anchor':['top','bottom'],'text-radial-offset':1.3,'text-justify':'auto','text-padding':3,'symbol-sort-key':['get','rank']},
++  map.addImage('cs-none',{width:14,height:16,data:new Uint8Array(14*16*4)});
++  map.addLayer({id:'cs-court-room',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-none','icon-size':['get','size'],'icon-allow-overlap':true,'icon-padding':0}},map.getLayer('label_city')?'label_city':undefined);
++  map.addLayer({id:'cs-court-name',type:'symbol',source:'cs-courts',filter:['has','label'],layout:{'text-field':['format',['get','label'],{},['get','sub'],{'font-scale':0.86,'text-color':o.colors.quiet}],'text-font':font,'text-size':12.5,'text-max-width':10,'text-line-height':1.25,'text-variable-anchor':['top','bottom','left','right'],'text-radial-offset':['get','off'],'text-justify':'auto','text-padding':2,'symbol-sort-key':['get','rank']},
+     paint:{'text-color':o.colors.ink,'text-halo-color':o.colors.edge,'text-halo-width':1.6,'text-opacity':0,'text-opacity-transition':{duration:o.still?0:420,delay:0}}},'cs-court-room');
++  // One of each drawn, unseen, while the map is still coming up: a phone readies its drawing of a new kind of thing the first
++  // time it is asked to, which held the camera still in the middle of the ride.
++  if(!landed&&!at&&!o.still){var c=o.wide.center;map.getSource('cs-courts').setData(shapes([c],function(){return{rank:0,size:1,dim:1,off:1}}));map.getSource('cs-aim').setData(shapes([c],function(){return{}}));
++    map.setPaintProperty('cs-aim','circle-opacity',.01);map.setPaintProperty('cs-aim-glow','circle-opacity',.01)}
+ }
++// Every name on the map but the courts' own, off for the flight and back after it.
++function quiet(yes,ms){if(o.still)return;try{if(!words){words=[];map.getStyle().layers.forEach(function(l){if(l.type!=='symbol'||l.id.indexOf('cs-')===0)return;
++  ['text-opacity','icon-opacity'].forEach(function(p){var v=map.getPaintProperty(l.id,p);words.push([l.id,p,v==null?1:v])})})}
++  words.forEach(function(w){map.setPaintProperty(w[0],w[1]+'-transition',{duration:ms!=null?ms:yes?240:620,delay:0});map.setPaintProperty(w[0],w[1],yes?0:w[2])})}catch(e){}}
+ function aim(on){if(o.still)return;try{if(on)map.getSource('cs-aim').setData(shapes([at],function(){return{}}));
+   [['cs-aim','circle-opacity',1],['cs-aim','circle-stroke-opacity',1],['cs-aim-glow','circle-opacity',dark?0.4:0.16]].forEach(function(l){map.setPaintProperty(l[0],l[1]+'-transition',{duration:on?260:520,delay:0});map.setPaintProperty(l[0],l[1],on?l[2]:0)})}catch(e){}}
+-function names(on){try{map.setPaintProperty('cs-court-name','text-opacity',on?1:0)}catch(e){}}
+-// The town's courts, from its middle outward, the biggest few by name.
++function names(yes){try{map.setPaintProperty('cs-court-name','text-opacity',yes?1:0)}catch(e){}}
++// The courts as they stand now: the one looked at largest, with how many courts under its name.
++function draw(){map.getSource('cs-courts').setData(shapes(shown,function(d,i){var me=d.k===on,p={rank:me?-1:i,size:me?1.35:d.top?1:.62,dim:me||(d.top&&on<0)?1:d.top?.75:.55,off:me?1.35:1.05};
++  if((d.top||me)&&d.name){p.label=d.name;p.sub=me?'\\n'+(d.n===1?'1 court':d.n+' courts'):''}return p}))}
++// The town's courts, from its middle outward, the few the page lists by name.
+ function show(){
+   if(dead||!up||!landed||!at||!list.length)return;
+-  var a=apart(list.slice().sort(function(p,q){return q.count-p.count}),o.zoom,27,60),c=flat(at,o.zoom),far=1;
+-  a.forEach(function(d){d.d=Math.sqrt(Math.pow(d.x-c.x,2)+Math.pow(d.y-c.y,2));if(d.d>far)far=d.d});
++  // The listed first, in the page's order: a court beside one of them is under it.
++  var a=apart(list.map(function(c,k){return{lat:c.lat,lng:c.lng,name:c.name,count:c.count,top:c.top,k:k}}).sort(function(p,q){return (q.top?1:0)-(p.top?1:0)||(p.top?p.k-q.k:q.count-p.count)}),o.zoom,24,40),c=flat(at,o.zoom),far=1;
++  a.forEach(function(d){d.n=list[d.k].count;d.d=Math.sqrt(Math.pow(d.x-c.x,2)+Math.pow(d.y-c.y,2));if(d.d>far)far=d.d});
+   // Only those the map is clear at: none half faded into the page, or cut by the screen's side.
+   var bx=map.getContainer(),hw=bx.clientWidth/2-14,hh=(bx.clientHeight-o.pad.top-o.pad.bottom)/2;
+-  a=a.filter(function(d){return Math.abs(d.x-c.x)<hw&&d.y-c.y>58-hh&&d.y-c.y<hh-34});
+-  a.sort(function(p,q){return q.n-p.n});
+-  map.removeFeatureState({source:'cs-courts'});var said={},most=0,box=map.getContainer(),inX=box.clientWidth/2-64,inY=(box.clientHeight-o.pad.top-o.pad.bottom)/2-44;
+-  map.getSource('cs-courts').setData(shapes(a,function(d,i){var p={rank:i};if(most<6&&Math.abs(d.x-c.x)<inX&&Math.abs(d.y-c.y)<inY&&d.name&&d.name!=='Tennis courts'&&d.n>1&&!said[d.name]){said[d.name]=1;most++;p.label=d.name;p.sub=d.n+' courts'}return p}));
+-  rise('cs-courts',a.map(function(d){return d.d/far}),620);
++  shown=a.filter(function(d){return d.top||(Math.abs(d.x-c.x)<hw&&d.y-c.y>40-hh&&d.y-c.y<hh-24)});
++  map.removeFeatureState({source:'cs-courts'});draw();
++  rise('cs-courts',shown.map(function(d){return d.d/far}),620);
+   setTimeout(function(){if(landed&&!dead)names(true)},o.still?0:560);
++  // One tapped in the list on the way down: seen in its town first, then closer.
++  if(want>=0)setTimeout(function(){var w=want;want=-1;if(w>=0&&!dead)closer(w)},o.still?0:700);
++}
++function closer(i){if(!up||!landed||!at||!shown.length){want=i;return}want=-1;if(i===on)return;var c=i<0?null:list[i];on=c?i:-1;if(run){var old=run;run=null;old.stop()}draw();
++  var to=c?{center:[c.lng,c.lat],zoom:base+1.6}:{center:[at.lng,at.lat],zoom:o.zoom};to.padding=room();if(o.still)map.jumpTo(to);else{to.duration=900;to.essential=true;to.easing=function(t){return 1-Math.pow(1-t,3)};map.easeTo(to)}}
++function clear(){cancelAnimationFrame(raf['cs-courts']);names(false);list=[];shown=[];on=-1;try{map.getSource('cs-courts').setData(shapes([],null));map.removeFeatureState({source:'cs-courts'})}catch(e){}}
++// The ground on the way down, drawn before the ride: under a still of the map as it stands, the camera stops at the zooms over
++// the spot until their streets are in, and goes back. The map keeps what it has drawn, so the ride has it at once; asked for
++// only as the camera passed, half of it came too late and the ride ran over bare ground (seen on an iPhone, Dec 31).
++// Every other zoom from the bottom up first (the map stretches one over the next), three seconds at most; then those
++// between, while it is still quick.
++var been=null,trip=null,sent={};
++function by(a,b){return !!a&&!!b&&Math.abs(a.lat-b.lat)<0.15&&Math.abs(a.lng-b.lng)<0.18}
++// All of it asked for at once, in the map's own addresses: the stops then find it on the phone.
++function fetchWay(p){try{var st=map.getStyle();Object.keys(st.sources).forEach(function(id){var src=map.getSource(id);if(!src||src.type!=='vector'||!src.tiles||!src.tiles.length)return;
++  for(var z=Math.floor(o.zoom);z>Math.ceil(o.wide.zoom);z--){var n=Math.pow(2,z),q=flat(p,z),w=map.getContainer().clientWidth/2,h=map.getContainer().clientHeight/2,x,y;
++    for(x=Math.floor((q.x-w)/512);x<=Math.floor((q.x+w)/512);x++)for(y=Math.floor((q.y-h)/512);y<=Math.floor((q.y+h)/512);y++){if(y<0||y>=n)continue;
++      var u=src.tiles[0].replace('{z}',z).replace('{x}',(x+n)%n).replace('{y}',y);if(sent[u])continue;sent[u]=1;fetch(u,{mode:'cors',credentials:'omit'}).catch(function(){})}}})}catch(e){}}
++function ahead(p,then){
++  if(o.still||by(been,p)){then();return}
++  if(trip&&by(trip.p,p)){trip.then=then;return}
++  if(trip)trip.stop();
++  fetchWay(p);
++  var must=[],more=[],z;for(z=o.zoom;z>Math.ceil(o.wide.zoom);z--)((o.zoom-z)%2?more:must).push(z);
++  var me=trip={p:p,then:then,stop:function(){if(trip===me)trip=null;clearTimeout(cap);back();lift(0)}},began=0,t0=0,pic=null,was=null,cap=setTimeout(end,3000);
++  function back(){if(was)try{map.jumpTo(was)}catch(e){}was=null}
++  function lift(ms){var c=pic;pic=null;if(!c)return;c.style.transition='opacity '+ms+'ms';c.style.opacity=0;setTimeout(function(){c.remove()},ms+30)}
++  function end(){if(trip!==me)return;trip=null;clearTimeout(cap);been=p;
++    // About to set off: the names go under the still, or those of the ground just drawn flash up in a heap as it lifts.
++    var off=!!at&&by(at,p);if(off)quiet(true,0);back();
++    // The still goes once the map stands where it stood again.
++    map.once('render',function(){if(dead)return;if(off)lift(220);else setTimeout(function(){lift(160)},380);me.then()});map.triggerRepaint()}
++  function stop(t){if(trip!==me||dead)return;if(!began)began=t;var to=must.length?must.shift():t-began<1100?more.shift():null;if(!to){end();return}
++    map.jumpTo({center:[p.lng,p.lat],zoom:to});t0=0;requestAnimationFrame(wait)}
++  function wait(t){if(trip!==me||dead)return;if(!t0){t0=t;requestAnimationFrame(wait);return}
++    var there=false;try{there=map.areTilesLoaded()}catch(e){}
++    if(there||t-t0>1200){stop(t);return}requestAnimationFrame(wait)}
++  map.once('render',function(){if(trip!==me||dead)return;
++    try{var g=map.getCanvas();pic=document.createElement('canvas');pic.width=g.width;pic.height=g.height;pic.getContext('2d').drawImage(g,0,0);pic.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';map.getContainer().appendChild(pic)}catch(e){pic=null}
++    var c=map.getCenter();was={center:[c.lng,c.lat],zoom:map.getZoom(),pitch:0,bearing:0};requestAnimationFrame(stop)});
++  map.triggerRepaint();
+ }
+-function clear(){cancelAnimationFrame(raf['cs-courts']);names(false);list=[];try{map.getSource('cs-courts').setData(shapes([],null));map.removeFeatureState({source:'cs-courts'})}catch(e){}}
+ function fly(){
+   if(run){var old=run;run=null;old.stop()}
+-  landed=false;clear();
+-  aim(!!at);
+-  if(!at){if(o.still)map.jumpTo({center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom,pitch:0,bearing:0});else map.flyTo({center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom,pitch:0,bearing:0,duration:1500,essential:true});return}
+-  var from=map.getCenter(),near=map.getZoom()>8&&Math.abs(from.lat-at.lat)<0.7&&Math.abs(from.lng-at.lng)<0.9,ms=near?1500:2800,me={};
+-  if(!near&&!o.still)under(at);
+-  // Slow away, quick through the middle, and a long soft landing; the map leans into it, then lies flat.
+-  run=me;var h=swoop(map,{lat:at.lat,lng:at.lng,zoom:o.zoom,still:o.still,up:true,now:true,wait:0,id:1,ms:ms,ease:[0.45,0,0.12,1],pitch:near?18:42,peak:0.4,turn:0,turnPeak:0.5,pull:0,pullEnd:0},function(){});
++  // Its courts can be in before it sets off: they wait for the landing.
++  var came=list;landed=false;clear();list=came;
++  aim(!!at);quiet(!!at);
++  if(!at){if(o.still)map.jumpTo({center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom,pitch:0,bearing:0,padding:room()});else map.flyTo({center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom,pitch:0,bearing:0,padding:room(),duration:1500,essential:true});return}
++  var from=map.getCenter(),near=map.getZoom()>8&&Math.abs(from.lat-at.lat)<0.7&&Math.abs(from.lng-at.lng)<0.9,ms=near?1500:3400,me={};
++  if(o.still)map.setPadding(room());
++  // Slow away, even through the middle, and a long soft landing.
++  run=me;var h=swoop(map,{lat:at.lat,lng:at.lng,zoom:o.zoom,still:o.still,up:true,now:true,wait:0,id:1,ms:ms,ease:[0.42,0,0.16,1],pitch:0,peak:0.4,turn:0,turnPeak:0.5,pull:0,pullEnd:0,fed:true,room:room()},function(){});
+   if(run===me)run=h;
+   // The last of the landing is a drift: the courts come up in it, not after it.
+-  setTimeout(function(){if(run===h&&!dead){landed=true;aim(false);show()}},o.still?0:ms*0.74);
++  setTimeout(function(){if(run===h&&!dead){landed=true;been=at;aim(false);quiet(false);show()}},o.still?0:ms*0.74);
+ }
+-// The ground the flight passes over, asked for as it sets off (the swoop asks for where it lands).
+-function under(p){try{var st=map.getStyle(),id,src,z,n,x,y,i;for(id in st.sources){src=map.getSource(id);if(!src||src.type!=='vector'||!src.tiles||!src.tiles.length)continue;
+-  for(z=4;z<=8;z++){n=Math.pow(2,z);var q=flat(p,z);x=Math.floor(q.x/512-0.5);y=Math.floor(q.y/512-0.5);
+-    for(i=0;i<4;i++){var tx=(x+i%2+n)%n,ty=y+(i>>1);if(ty<0||ty>=n)continue;fetch(src.tiles[0].replace('{z}',z).replace('{x}',tx).replace('{y}',ty),{mode:'cors',credentials:'omit'}).catch(function(){})}}}}catch(e){}}
+-function same(a,b){return a===b||(!!a&&!!b&&a.lat===b.lat&&a.lng===b.lng)}
+-map.setPadding({top:o.pad.top,bottom:o.pad.bottom,left:0,right:0});
++function room(){return{top:o.pad.top,bottom:o.pad.bottom,left:0,right:0}}
++function same(a,b){return a===b||(!!a&&!!b&&a.lat===b.lat&&a.lng===b.lng&&(a.zoom||0)===(b.zoom||0))}
++map.setPadding(room());
+ map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom});
+-function ready(){if(told||dead)return;told=true;tell('ready');if(at===null)rise('cs-towns',lights.map(function(d){return Math.max(0,Math.min(1,(d.lng+125)/60))}),900);else rise('cs-towns',lights.map(function(){return 0}),0);show()}
+-map.on('style.load',function(){if(up)return;look(o.look);try{build()}catch(e){}up=true;map.once('idle',ready);setTimeout(ready,2500);if(!landed&&at)fly()});
++function ready(){if(told||dead)return;told=true;
++  // The first drawing's stand-ins (build) go before anyone sees the map.
++  if(!at||landed){aim(false);if(!list.length)clear()}
++  tell('ready');show()}
++map.on('style.load',function(){if(up)return;look(o.look);try{build()}catch(e){}up=true;map.once('idle',ready);setTimeout(ready,4000);if(!landed&&at)fly()});
+ return{
+-  go:function(to){if(same(to,at))return;at=to;list=[];if(up)fly();else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
++  go:function(to){if(same(to,at))return;at=o.at=to;close();list=[];want=-1;if(up){if(trip&&!(at&&by(trip.p,at)))trip.stop();if(!at)fly();else{var me=at;if(run){var old=run;run=null;old.stop()}landed=false;clear();ahead(at,function(){if(at===me)fly()})}}else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
+   courts:function(l){list=l||[];if(told)show()},
+-  pad:function(p){if(p.top===o.pad.top&&p.bottom===o.pad.bottom)return;o.pad=p;var q={top:p.top,bottom:p.bottom,left:0,right:0};if(!map.isMoving())map.easeTo({padding:q,duration:o.still||!told?0:300,essential:true})},
+-  pick:function(x,y){if(!up||at)return -1;var best=-1,far=22*22;lights.forEach(function(d){var q=map.project([d.lng,d.lat]),e=Math.pow(q.x-x,2)+Math.pow(q.y-y,2);if(e<far){far=e;best=d.i}});return best},
+-  stop:function(){dead=true;for(var k in raf)cancelAnimationFrame(raf[k]);if(run){var h=run;run=null;if(h.stop)h.stop()}}
++  pad:function(p){if(p.top===o.pad.top&&p.bottom===o.pad.bottom)return;o.pad=p;if(!trip&&!map.isMoving())map.easeTo({padding:room(),duration:o.still||!told?0:300,essential:true})},
++  look:closer,
++  near:function(p){if(up&&!at&&!map.isMoving())ahead(p,function(){})},
++  pick:function(x,y){if(!up||!landed)return -1;var best=-1,far=24*24;shown.forEach(function(d){if(!d.name)return;var q=map.project([d.lng,d.lat]),e=Math.pow(q.x-x,2)+Math.pow(q.y-y,2);if(e<far){far=e;best=d.k}});return best},
++  stop:function(){dead=true;trip=null;for(var k in raf)cancelAnimationFrame(raf[k]);if(run){var h=run;run=null;if(h.stop)h.stop()}}
+ }}`;
+diff --git a/src/components/map/townMapWeb.ts b/src/components/map/townMapWeb.ts
+index bb17c231..339f7c2d 100644
+--- a/src/components/map/townMapWeb.ts
++++ b/src/components/map/townMapWeb.ts
+@@ -23,6 +23,8 @@ export async function openTownMap(box: HTMLElement, setup: TownFlightSetup, on:
+     style: STYLE,
+     interactive: false,
+     attributionControl: false,
++    // The ground drawn ahead of the flight is kept until the flight has passed it (townFlight's `ahead`).
++    maxTileCacheSize: 160,
+     // A phone's third pixel is not worth a third of the flight's frames.
+     pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+   });
+diff --git a/src/components/plain/Plain.tsx b/src/components/plain/Plain.tsx
+index 4f4613bf..adc6779a 100644
+--- a/src/components/plain/Plain.tsx
++++ b/src/components/plain/Plain.tsx
+@@ -2,6 +2,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+ import { useThemedStyles } from '@/theme/ThemeProvider';
+ import React from 'react';
+ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
++import Ionicons from '@expo/vector-icons/Ionicons';
+ 
+ import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+ import { TextScale } from '@/theme/textScale';
+@@ -31,8 +32,10 @@ const ActionsSide = React.createContext<'end' | 'start' | null>(null);
+ type Tone = 'ink' | 'danger' | 'brand' | 'quiet';
+ 
+ /** The one filled button: ink, sized to its word. `danger` for an answer that deletes or cuts someone off; `brand` is the app's green; `quiet` for one that repeats down a list. */
+-export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = false, loading = false, disabled = false, quietOff = false, accessibilityLabel, style, nativeRef }: {
++export function InkButton({ label, icon, onPress, onPressIn, tone = 'ink', small = false, loading = false, disabled = false, quietOff = false, accessibilityLabel, style, nativeRef }: {
+   label: string;
++  /** A small mark before the word. */
++  icon?: React.ComponentProps<typeof Ionicons>['name'];
+   onPress: () => void;
+   onPressIn?: () => void;
+   tone?: Tone;
+@@ -64,7 +67,7 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
+     >
+       {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : tone === 'brand' ? colors.brandInk : tone === 'quiet' ? colors.text : colors.bg} /> : (
+         // Two lines before it ever cuts a word off (a long label, a small phone, large text).
+-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</Text>
++        icon ? <View style={styles.inkWithIcon}><Ionicons name={icon} size={16} color={labelColor?.color ?? colors.bg} /><Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</Text></View> : <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</Text>
+       )}
+     </Pressable>
+   );
+@@ -312,6 +315,7 @@ const styleDefinitions = StyleSheet.create({
+   green: { backgroundColor: colors.brand },
+   quiet: { backgroundColor: colors.surfaceAlt },
+   inkText: { ...font('600'), fontSize: buttonShape.label, color: colors.bg, textAlign: 'center' },
++  inkWithIcon: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+   inkTextSmall: { fontSize: buttonShape.smallLabel },
+   link: { flexShrink: 1, alignItems: 'center', justifyContent: 'center' },
+   linkFull: { minHeight: buttonShape.height, paddingHorizontal: spacing.md },
+diff --git a/src/components/setup/StepSwipe.tsx b/src/components/setup/StepSwipe.tsx
+new file mode 100644
+index 00000000..bdfa44fa
+--- /dev/null
++++ b/src/components/setup/StepSwipe.tsx
+@@ -0,0 +1,57 @@
++import React, { useEffect } from 'react';
++import { Platform, StyleSheet, View } from 'react-native';
++import { useSharedValue } from 'react-native-reanimated';
++import { useNavigation } from 'expo-router';
++
++import { PageSwipeBack } from '@/components/PageSwipeBack';
++
++/** Where a page has sideways drags of its own (the courts, the map), only one from this close to the left edge goes back. */
++const EDGE = 40;
++
++/**
++ * An iPhone's swipe back on a page with steps of its own (sign-up; Dec 31, owner: "I swiped backwards to the right and it
++ * just took me out of the sign up"). `onBack` goes one step back, as the page's own chevron does; left out, on a first
++ * step, a swipe does nothing. The phone's own swipe closes the whole page, so useStaysPut turns it off beside this.
++ * Android has its Back (useAndroidBack), and a browser its own (useBrowserBack).
++ */
++export function StepSwipe({ onBack, edgeOnly = false, ground, children }: {
++  onBack?: () => void;
++  edgeOnly?: boolean;
++  /** Shows at the left as the page leans with the finger; the page's own colour when left out. */
++  ground?: string;
++  children: React.ReactNode;
++}) {
++  if (Platform.OS !== 'ios') return <>{children}</>;
++  return <Swipe onBack={onBack} edgeOnly={edgeOnly} ground={ground}>{children}</Swipe>;
++}
++
++function Swipe({ onBack, edgeOnly, ground, children }: { onBack?: () => void; edgeOnly: boolean; ground?: string; children: React.ReactNode }) {
++  const nowhere = useSharedValue(!onBack);
++  useEffect(() => { nowhere.value = !onBack; }, [nowhere, !onBack]); // eslint-disable-line react-hooks/exhaustive-deps
++  return (
++    <View style={[styles.fill, ground ? { backgroundColor: ground } : null]}>
++      <PageSwipeBack own edge={0} within={edgeOnly ? EDGE : undefined} standDown={nowhere} onBack={() => onBack?.()}>{children}</PageSwipeBack>
++    </View>
++  );
++}
++
++/**
++ * While `stay`, the iPhone's own swipe back does not close this page. Signing up from an app already open (Add an account,
++ * or after logging out) leaves the app's pages under setup, and a swipe dropped a new account onto them with no way back in.
++ * Turned off on setup's group as well as on the page: the page is alone in the group, so it is the group that would go.
++ */
++export function useStaysPut(stay = true): void {
++  const navigation = useNavigation();
++  useEffect(() => {
++    if (Platform.OS !== 'ios' || !stay) return undefined;
++    const group = navigation.getParent();
++    navigation.setOptions({ gestureEnabled: false });
++    group?.setOptions({ gestureEnabled: false });
++    return () => {
++      navigation.setOptions({ gestureEnabled: true });
++      group?.setOptions({ gestureEnabled: true });
++    };
++  }, [navigation, stay]);
++}
++
++const styles = StyleSheet.create({ fill: { flex: 1 } });
+diff --git a/src/components/setup/StepSwipe.web.tsx b/src/components/setup/StepSwipe.web.tsx
+new file mode 100644
+index 00000000..13e9b3ac
+--- /dev/null
++++ b/src/components/setup/StepSwipe.web.tsx
+@@ -0,0 +1,8 @@
++import React from 'react';
++
++/** The iPhone app's only (StepSwipe.tsx): a browser's own Back is the page's (useBrowserBack). */
++export function StepSwipe({ children }: { onBack?: () => void; edgeOnly?: boolean; ground?: string; children: React.ReactNode }) {
++  return <>{children}</>;
++}
++
++export function useStaysPut(_stay = true): void {}
+diff --git a/src/features/onboarding/ask/AskPage.tsx b/src/features/onboarding/ask/AskPage.tsx
+index 635cb95e..813cb2e1 100644
+--- a/src/features/onboarding/ask/AskPage.tsx
++++ b/src/features/onboarding/ask/AskPage.tsx
+@@ -1,14 +1,14 @@
+-import React, { useEffect, useState } from 'react';
++import React, { useEffect, useRef, useState } from 'react';
+ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+ import Ionicons from '@expo/vector-icons/Ionicons';
+-import Animated, { FadeInLeft, FadeInRight, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
++import Animated, { FadeIn, FadeInLeft, FadeInRight, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+ 
+ import { FullFoot, useFootEdge } from '@/components/setup/SetupBits';
+ import type { SetupCount } from '@/features/onboarding/setupCount';
+ import { useKeyboardReveal, KeyboardScrollContext } from '@/lib/keyboardScroll';
+ import { useGateSpace } from '@/lib/useGateSpace';
+ import { useReducedMotion } from '@/lib/useReducedMotion';
+-import { colors, spacing, typography, withAlpha } from '@/theme';
++import { colors, font, spacing, typography, withAlpha } from '@/theme';
+ import { EASE_OUT } from '@/theme/motion';
+ import { PRESS_DIM } from '@/theme/press';
+ import { TextScale } from '@/theme/textScale';
+@@ -23,15 +23,21 @@ export const ASK_MEASURE = 460;
+  * One page of sign-up (ASK_PAGES): the way back and how far along at the top, one question in large type, its answer on the
+  * plain page, one button across the foot. `step` names the question: a new one comes in from the side as the last one goes.
+  */
+-export function AskPage({ count, step, hello, title, lead, onBack, behind, bleed, children, foot }: {
++export function AskPage({ count, step, part = '', hello, title, aside, lead, onBack, onSkip, behind, bleed, children, foot }: {
+   count: SetupCount | null;
+   step: string;
++  /** Where the one question has got to (asked, being typed, answered): its words change with a soft fade, in place. */
++  part?: string;
+   /** Said quietly over the question. */
+   hello?: string;
+   title: string;
++  /** At the end of the title's line ("Change"). */
++  aside?: { label: string; onPress: () => void; accessibilityLabel?: string };
+   lead?: string;
+   /** The chevron at the top left; none on a page with nothing behind it. */
+   onBack?: () => void;
++  /** "Skip" at the top right, on a question that can be passed by. */
++  onSkip?: () => void;
+   /** What the whole page stands on (the map, where you are asked where you play): told where the words end and how tall the foot is. */
+   behind?: (top: number, foot: number) => React.ReactNode;
+   /** Under the answer, from edge to edge, down to the foot. */
+@@ -47,7 +53,11 @@ export function AskPage({ count, step, hello, title, lead, onBack, behind, bleed
+   const keyboard = useKeyboardReveal();
+   const way = useWay();
+   const { scroller } = keyboard;
+-  const rise = (i: number) => (still ? undefined : (way > 0 ? FadeInRight : FadeInLeft).delay(i * 60).duration(420).easing(EASE_OUT));
++  // The first part comes in with the page, from the side; the ones after it where they stand.
++  const first = useRef({ step, part });
++  if (first.current.step !== step) first.current = { step, part };
++  const moved = first.current.part !== part;
++  const rise = (i: number) => (still ? undefined : moved ? FadeIn.duration(320).easing(EASE_OUT) : (way > 0 ? FadeInRight : FadeInLeft).delay(i * 60).duration(420).easing(EASE_OUT));
+   // Where the words end, from the page's top, and the foot's height.
+   const [barTall, setBarTall] = useState(0);
+   const [wordsTall, setWordsTall] = useState(0);
+@@ -71,7 +81,13 @@ export function AskPage({ count, step, hello, title, lead, onBack, behind, bleed
+               ) : null}
+             </View>
+             {count ? <AskProgress count={count} /> : null}
+-            <View style={styles.side} />
++            <View style={[styles.side, styles.sideEnd]}>
++              {onSkip ? (
++                <Pressable accessibilityRole="button" accessibilityLabel="Skip" hitSlop={10} onPress={onSkip} style={({ pressed }) => [styles.skip, pressed && { opacity: PRESS_DIM }]}>
++                  <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.quiet}>Skip</Text>
++                </Pressable>
++              ) : null}
++            </View>
+           </View>
+           <ScrollView
+             ref={keyboard.scroller}
+@@ -84,12 +100,19 @@ export function AskPage({ count, step, hello, title, lead, onBack, behind, bleed
+           >
+             <View key={step} style={styles.words}>
+               <View onLayout={(e) => setWordsTall(Math.round(e.nativeEvent.layout.height))} style={[styles.column, !bleed && styles.grow]}>
+-                <Animated.View entering={rise(0)}>
++                <Animated.View key={`words-${part}`} entering={rise(0)}>
+                   {hello ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hello}>{hello}</Text> : null}
+-                  <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
++                  <View style={styles.titleLine}>
++                    <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, aside && styles.titleShared]}>{title}</Text>
++                    {aside ? (
++                      <Pressable accessibilityRole="button" accessibilityLabel={aside.accessibilityLabel ?? aside.label} hitSlop={12} onPress={aside.onPress} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
++                        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{aside.label}</Text>
++                      </Pressable>
++                    ) : null}
++                  </View>
+                   {lead ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{lead}</Text> : null}
+                 </Animated.View>
+-                {children ? <Animated.View entering={rise(1)} style={[styles.body, !bleed && styles.grow]}>{children}</Animated.View> : null}
++                {children ? <Animated.View key={`answer-${part}`} entering={rise(1)} style={[styles.body, !bleed && styles.grow]}>{children}</Animated.View> : null}
+               </View>
+               {bleed ? <View style={styles.bleed}>{bleed}</View> : null}
+             </View>
+@@ -125,6 +148,11 @@ const styleDefinitions = StyleSheet.create({
+   bar: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
+   // The same room at both ends, so the line stays in the middle with or without a way back.
+   side: { width: 44, height: 40, justifyContent: 'center' },
++  sideEnd: { alignItems: 'flex-end' },
++  skip: { minHeight: 40, justifyContent: 'center' },
++  quiet: { ...typography.body, ...font('500'), fontSize: 15, lineHeight: 20, color: colors.textMuted },
++  titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },
++  titleShared: { flex: 1 },
+   // Its point on the words' left edge.
+   back: { width: 44, height: 40, marginLeft: -9, justifyContent: 'center' },
+   // Its colour is set where it is drawn: a see-through one written here would stay dark on the dark look.
+diff --git a/src/features/onboarding/ask/CourtPick.tsx b/src/features/onboarding/ask/CourtPick.tsx
+index 77300938..754def1f 100644
+--- a/src/features/onboarding/ask/CourtPick.tsx
++++ b/src/features/onboarding/ask/CourtPick.tsx
+@@ -1,5 +1,5 @@
+ import React, { useRef } from 'react';
+-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
++import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+ import Ionicons from '@expo/vector-icons/Ionicons';
+ import { LinearGradient } from 'expo-linear-gradient';
+ import { StatusBar } from 'expo-status-bar';
+@@ -45,6 +45,8 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
+   go.current = (by) => {
+     const next = options[options.findIndex((o) => o.value === shown) + by];
+     if (next) onChange(next.value);
++    // An iPhone: a swipe to the right with no court before this one is the way back, as on the pages after it.
++    else if (by < 0 && Platform.OS === 'ios') onBack?.();
+   };
+   const drag = useRef(PanResponder.create({
+     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+diff --git a/src/features/onboarding/ask/TownFoot.tsx b/src/features/onboarding/ask/TownFoot.tsx
+new file mode 100644
+index 00000000..ca4e5ef7
+--- /dev/null
++++ b/src/features/onboarding/ask/TownFoot.tsx
+@@ -0,0 +1,84 @@
++import React from 'react';
++import { Pressable, StyleSheet, Text, View } from 'react-native';
++import Ionicons from '@expo/vector-icons/Ionicons';
++import Animated, { FadeIn } from 'react-native-reanimated';
++
++import { InkButton, plainFoot } from '@/components/plain/Plain';
++import { useGateSpace } from '@/lib/useGateSpace';
++import { useReducedMotion } from '@/lib/useReducedMotion';
++import { colors, font, spacing, typography } from '@/theme';
++import { EASE_OUT } from '@/theme/motion';
++import { PRESS_DIM } from '@/theme/press';
++import { TextScale } from '@/theme/textScale';
++import { useThemedStyles } from '@/theme/ThemeProvider';
++import { ASK_MEASURE } from './AskPage';
++import type { TownPlace } from './TownMap';
++
++const ROW = 48;
++
++/** The foot of "Where do you play?": its two ways to answer; then, the town known, its biggest places and the way on. */
++export function TownFoot(props: { ask: { finding: boolean; onLocate: () => void; onSearch: () => void } } | {
++  town: {
++    /** Its places are still on their way: their room is kept, so nothing moves as they come. */
++    waiting: boolean;
++    rows: TownPlace[];
++    /** How many rows this phone has room for. */
++    room: number;
++    picked: string | null;
++    onPick: (id: string) => void;
++    onContinue: () => void;
++  };
++} | { typing: { ready: boolean; onDone: () => void } }) {
++  const styles = useThemedStyles(styleDefinitions);
++  const space = useGateSpace();
++  const still = useReducedMotion();
++  const pad = { paddingBottom: plainFoot(space.footer - spacing.md) };
++  if ('ask' in props) {
++    const { finding, onLocate, onSearch } = props.ask;
++    return (
++      <View style={[styles.foot, pad]}>
++        <InkButton label="Use my location" icon="navigate" loading={finding} onPress={onLocate} style={styles.button} />
++        <InkButton label="Search for a town" tone="quiet" onPress={onSearch} style={styles.button} />
++      </View>
++    );
++  }
++  if ('typing' in props) {
++    return props.typing.ready ? <View style={[styles.foot, styles.solid, pad]}><InkButton label="Done" onPress={props.typing.onDone} style={styles.button} /></View> : <View />;
++  }
++  const { waiting, rows, room, picked, onPick, onContinue } = props.town;
++  return (
++    <View style={[styles.foot, pad]}>
++      {waiting || rows.length ? (
++        <View style={[styles.list, waiting && { height: room * ROW }]}>
++          {rows.map((r, i) => {
++            const on = r.id === picked;
++            return (
++              <Animated.View key={r.id} entering={still ? undefined : FadeIn.delay(i * 70).duration(320).easing(EASE_OUT)}>
++                <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${r.name}, ${courtsWord(r.count)}. Show on the map`} onPress={() => onPick(r.id)} style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && { opacity: PRESS_DIM }]}>
++                  <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.name, on && styles.nameOn]}>{r.name}</Text>
++                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.count}>{courtsWord(r.count)}</Text>
++                  <Ionicons name={on ? 'location' : 'location-outline'} size={17} color={on ? colors.brand : colors.textFaint} />
++                </Pressable>
++              </Animated.View>
++            );
++          })}
++        </View>
++      ) : null}
++      <InkButton label="Continue" onPress={onContinue} style={styles.button} />
++    </View>
++  );
++}
++
++const courtsWord = (n: number) => (n === 1 ? '1 court' : `${n} courts`);
++
++const styleDefinitions = StyleSheet.create({
++  foot: { width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.md, gap: spacing.sm },
++  solid: { backgroundColor: colors.bg },
++  button: { alignSelf: 'stretch', minHeight: 50 },
++  list: { marginBottom: spacing.sm },
++  row: { minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
++  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
++  name: { ...typography.body, fontSize: 16, lineHeight: 22, flex: 1, color: colors.text },
++  nameOn: { ...font('600') },
++  count: { ...typography.small, fontSize: 14, color: colors.textMuted, fontVariant: ['tabular-nums'] },
++});
+diff --git a/src/features/onboarding/ask/TownMap.tsx b/src/features/onboarding/ask/TownMap.tsx
+index 17c491a1..2c063946 100644
+--- a/src/features/onboarding/ask/TownMap.tsx
++++ b/src/features/onboarding/ask/TownMap.tsx
+@@ -1,5 +1,5 @@
+-import React, { useEffect, useMemo, useRef, useState } from 'react';
+-import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
++import React, { useEffect, useMemo, useState } from 'react';
++import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+ import { LinearGradient } from 'expo-linear-gradient';
+ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+ 
+@@ -7,8 +7,9 @@ import { TownFlight } from '@/components/map/TownFlight';
+ import { MapCreditDot } from '@/components/map/MapCreditDot';
+ import { townLook } from '@/components/map/look';
+ import type { TownPad } from '@/components/map/townFlight';
+-import { PLACES } from '@/data/locations';
+-import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
++import { bestCourts } from '@/features/places/bestCourts';
++import { courtRows, fetchCourts, isClosedCourt } from '@/features/players/courts';
++import { milesBetween } from '@/features/players/geo';
+ import { wideOn, type LatLng } from '@/features/players/positions';
+ import { useReducedMotion } from '@/lib/useReducedMotion';
+ import { colors, spacing, withAlpha } from '@/theme';
+@@ -19,91 +20,126 @@ import { themes, useTheme } from '@/theme/ThemeProvider';
+ const TOWN_ZOOM = 11;
+ /** How far round the town's middle its courts are asked for (the map's own ring, so the answer is already here later). */
+ const REACH = 9000;
+-/** How far under the words the page melts into the map, and over the button the map into the page. */
++/** How far under the words the page melts into the map, and over the foot the map into the page. */
+ const MELT = 96;
+-const RISE = 88;
++const RISE = 72;
++/** The page's new words and foot are measured by then. */
++const SETTLE_MS = 90;
+ 
+-/** Courts within reach of the town, one per place: rows of courts in one park are one dot. */
+-export function useTownCourts(at: LatLng | null): Court[] | null {
+-  const [got, setGot] = useState<{ key: string; courts: Court[] } | null>(null);
++/** A place to play near the town: the courts of one park are one place. `top`: one of the few the page lists. */
++export interface TownPlace { id: string; name: string; lat: number; lng: number; count: number; top: boolean }
++/** How far from the town's middle a listed place may be, side to side, so the map shows it: in points. */
++const LISTED_X = 150;
++/** A point of the map in degrees, at the town's zoom. */
++const POINT = 360 / (512 * 2 ** TOWN_ZOOM);
++
++/** The map never opens wider than this on a town: past it the streets say nothing. */
++const WIDEST_ZOOM = 9;
++/** A place of the courts database this near a listed one is the same place. */
++const SAME_PLACE_MILES = 0.3;
++
++/**
++ * The places to play round the town, its few best marked `top` (`most` at most) and in the order the page lists them: the
++ * best known first (bestCourts), the map open wide enough for them (`zoom`), then the town's biggest that are on the map,
++ * none further up or down than `reach` points. Places are null while they are on their way.
++ */
++export function useTownPlaces(at: LatLng | null, most: number, reach: number): { places: TownPlace[] | null; failed: boolean; zoom: number } {
++  const [got, setGot] = useState<{ key: string; all: Omit<TownPlace, 'top'>[] | null } | null>(null);
+   const key = at ? `${at.lat.toFixed(2)},${at.lng.toFixed(2)}` : '';
+   useEffect(() => {
+     if (!at) return undefined;
+     let on = true;
+     fetchCourts(at, REACH)
+-      .then((all) => { if (on) setGot({ key, courts: all.filter((c) => !isClosedCourt(c)) }); })
+-      // No signal: the town still shows, just without its courts.
+-      .catch(() => undefined);
++      .then((all) => { if (on) setGot({ key, all: courtRows(all.filter((c) => !isClosedCourt(c)), at).map(({ c }) => ({ id: c.id, name: c.name === 'Tennis courts' ? '' : c.name, lat: c.lat, lng: c.lng, count: Math.max(1, c.count) })) }); })
++      // No signal: the town still shows, with only the places the app itself lists.
++      .catch(() => { if (on) setGot({ key, all: null }); });
+     return () => { on = false; };
+   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+-  return got && got.key === key ? got.courts : null;
++  const now = got && got.key === key ? got : null;
++  // Degrees a point of the map must cover for a place to be on it.
++  const needs = (c: LatLng) => (at ? Math.max(Math.abs(c.lng - at.lng) / LISTED_X, Math.abs(c.lat - at.lat) / Math.cos((at.lat * Math.PI) / 180) / reach) : 0);
++  const best = useMemo(() => (at ? bestCourts(at) : null), [key]); // eslint-disable-line react-hooks/exhaustive-deps
++  const zoom = useMemo(() => {
++    if (!at || !best?.length) return TOWN_ZOOM;
++    const need = Math.max(...best.slice(0, most).map(needs));
++    return need > 0 ? Math.max(WIDEST_ZOOM, Math.min(TOWN_ZOOM, Math.log2(360 / (512 * need)))) : TOWN_ZOOM;
++  }, [key, best, most, reach]); // eslint-disable-line react-hooks/exhaustive-deps
++  const places = useMemo(() => {
++    if (!now || !at || !best || (!now.all && !best.length)) return null;
++    const others = (now.all ?? []).filter((p) => !best.some((c) => milesBetween(c, p) <= SAME_PLACE_MILES));
++    const onMap = others.filter((p) => p.name && Math.abs(p.lng - at.lng) < LISTED_X * POINT && Math.abs(p.lat - at.lat) < reach * POINT * Math.cos((at.lat * Math.PI) / 180)).sort((a, b) => b.count - a.count);
++    const all = [...best, ...others];
++    const listed = [...best, ...onMap];
++    const tops = listed.slice(0, most);
++    const ids = new Set(tops.map((p) => p.id));
++    return [...tops.map((p) => ({ ...p, top: true })), ...all.filter((p) => !ids.has(p.id)).map((p) => ({ ...p, top: false }))];
++  }, [now, best, most, reach]); // eslint-disable-line react-hooks/exhaustive-deps
++  return { places, failed: !!now && !now.all && !places, zoom };
+ }
+ 
+-/** Which town is under a tap, asked of the map behind the page. */
+-export type TownPicker = React.RefObject<((x: number, y: number, got: (town: number) => void) => void) | null>;
++/** Which place is under a tap, asked of the map behind the page. */
++export type PlacePicker = React.RefObject<((x: number, y: number, got: (place: number) => void) => void) | null>;
+ 
+ /**
+- * The map the whole page stands on, where sign-up asks where you play: the country with the towns the app knows as small
+- * lights, then one flight down to the town picked, and its courts. `top` and `foot`: how much of the page the words and
+- * the button take, where the map fades into the page (Dec 28, owner: "Screen could be a bit better"; it was a band
+- * between them, cut off along a line at its foot).
++ * The map the whole page stands on, where sign-up asks where you play: the country, then one flight down to the town, and
++ * its courts. `top` and `foot`: how much of the page the words and the buttons take, where the map fades into the page.
++ * `covered`: a town is being typed, on the plain page (Dec 31, owner: "This experience and screen could be better"; the
++ * keyboard and the buttons stood on the map).
+  */
+-export function TownMap({ top, foot, at, courts, picker, onReady }: { onReady?: () => void; top: number; foot: number; at: LatLng | null; courts: Court[] | null; picker: TownPicker }) {
++export function TownMap({ top, foot, at, zoom, near, places, picked, covered, picker }: { top: number; foot: number; at: LatLng | null; /** How close in on the town. */ zoom: number; near: LatLng | null; places: TownPlace[] | null; picked: string | null; covered: boolean; picker: PlacePicker }) {
+   const still = useReducedMotion();
+   const { theme } = useTheme();
+   const { width } = useWindowDimensions();
+-  const lat = at?.lat;
+-  const lng = at?.lng;
+-  const spot = useMemo(() => (lat === undefined || lng === undefined ? null : { lat, lng }), [lat, lng]);
+-  const dots = useMemo(() => courts?.map((c) => ({ lat: c.lat, lng: c.lng, name: c.name, count: Math.max(1, c.count) })) ?? null, [courts]);
+   const setup = useMemo(() => {
+     const look = townLook(themes[theme]);
+-    return { look, wide: wideOn(width), zoom: TOWN_ZOOM, towns: PLACES.map((p) => ({ lat: p.lat, lng: p.lng })), colors: { dot: themes[theme].brand, edge: look.background?.fill ?? colors.bg, ink: colors.text, quiet: colors.textMuted }, still };
++    return { look, wide: wideOn(width), zoom: TOWN_ZOOM, colors: { dot: themes[theme].brand, edge: look.background?.fill ?? colors.bg, ink: colors.text, quiet: colors.textMuted }, still };
+   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+-  // The camera keeps the room there is with the list of towns closed: the list only lies over the map for a moment.
+-  const rest = useRef(top);
+-  if (top < rest.current) rest.current = top;
+-  const restTop = rest.current;
+-  // And the foot at its tallest: "Skip for now" going as a town is picked never nudges the flight.
+-  const most = useRef(foot);
+-  if (foot > most.current) most.current = foot;
+-  const footMost = most.current;
+-  const pad = useMemo<TownPad>(() => ({ top: Math.round(restTop), bottom: Math.round(footMost) }), [restTop, footMost]);
++  // The flight sets off once the page has laid out its new words and foot, so it lands in the middle of the room they leave.
++  const lat = at?.lat;
++  const lng = at?.lng;
++  const [spot, setSpot] = useState(at && { ...at, zoom });
++  useEffect(() => {
++    if (covered) return undefined;
++    const go = setTimeout(() => setSpot(lat === undefined || lng === undefined ? null : { lat, lng, zoom }), SETTLE_MS);
++    return () => clearTimeout(go);
++  }, [lat, lng, zoom, covered]);
++  // Behind the typing the map keeps the room it had.
++  const [pad, setPad] = useState<TownPad>({ top, bottom: foot });
++  useEffect(() => { if (!covered) setPad({ top, bottom: foot }); }, [top, foot, covered]);
++  // The courts belong to the town flown to, never to one still to set off for.
++  const there = !!spot && spot.lat === lat && spot.lng === lng;
++  const courts = there ? places : null;
+   const [ready, setReady] = useState(false);
+   const seen = useSharedValue(0);
+-  useEffect(() => { seen.value = ready ? withTiming(1, { duration: still ? 0 : 700, easing: EASE_OUT }) : 0; }, [ready, still, seen]);
++  useEffect(() => { seen.value = ready && !covered ? withTiming(1, { duration: still ? 0 : 600, easing: EASE_OUT }) : withTiming(0, { duration: still ? 0 : 180 }); }, [ready, covered, still, seen]);
+   const shown = useAnimatedStyle(() => ({ opacity: seen.value }));
+   const clear = withAlpha(colors.bg, 0);
+   return (
+     <View style={[StyleSheet.absoluteFill, styles.stage]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+       <Animated.View style={[StyleSheet.absoluteFill, shown]}>
+-        <TownFlight setup={setup} at={spot} courts={dots} pad={pad} picker={picker} onReady={() => { setReady(true); onReady?.(); }} />
++        <TownFlight setup={setup} at={spot} near={near} courts={courts} look={courts && picked ? courts.findIndex((p) => p.id === picked) : -1} pad={pad} picker={picker} onReady={() => setReady(true)} />
+       </Animated.View>
+       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(0, top - spacing.md), backgroundColor: colors.bg }} />
+       <LinearGradient colors={[colors.bg, withAlpha(colors.bg, 0.72), withAlpha(colors.bg, 0.24), clear]} locations={[0, 0.32, 0.7, 1]} style={{ position: 'absolute', left: 0, right: 0, top: Math.max(0, top - spacing.md) - 1, height: MELT }} />
+-      <LinearGradient colors={[clear, withAlpha(colors.bg, 0.5), withAlpha(colors.bg, 0.94), colors.bg]} locations={[0, 0.35, 0.75, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: foot + RISE }} />
++      <LinearGradient colors={[clear, withAlpha(colors.bg, 0.55), colors.bg]} locations={[0, 0.5, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: foot - 1, height: RISE }} />
++      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: foot, backgroundColor: colors.bg }} />
+     </View>
+   );
+ }
+ 
+-/** The part of the page the map is seen through: a tap on one of its lights picks that town. */
+-export function TownTaps({ picker, asks, onPick }: { picker: TownPicker; /** The box is empty: a tap answers it. Otherwise it only puts the keyboard away, and what was typed stays. */ asks: boolean; onPick: (name: string, at: LatLng) => void }) {
++/** The part of the page the map is seen through: a tap on one of its courts looks at it closer, anywhere else steps back out. */
++export function TownTaps({ picker, onPick }: { picker: PlacePicker; onPick: (place: number) => void }) {
+   return (
+     <View style={styles.taps}>
+       <Pressable
+-        // The box above does the same by name: nothing here for a screen reader or the Tab key.
++        // The list under it does the same by name: nothing here for a screen reader or the Tab key.
+         accessible={false}
+         focusable={false} tabIndex={-1}
+         aria-hidden
+         importantForAccessibility="no"
+         style={StyleSheet.absoluteFill}
+-        onPress={(e) => {
+-          Keyboard.dismiss();
+-          if (!asks) return;
+-          // Where on the screen, which the map fills whatever has scrolled over it.
+-          const { pageX, pageY } = e.nativeEvent;
+-          picker.current?.(pageX, pageY, (i) => { const p = PLACES[i]; if (p) onPick(p.name, { lat: p.lat, lng: p.lng }); });
+-        }}
++        // Where on the screen, which the map fills whatever has scrolled over it.
++        onPress={(e) => picker.current?.(e.nativeEvent.pageX, e.nativeEvent.pageY, onPick)}
+       />
+       <MapCreditDot style={styles.credit} />
+     </View>
+diff --git a/src/features/onboarding/ask/townHere.ts b/src/features/onboarding/ask/townHere.ts
+new file mode 100644
+index 00000000..05e1f402
+--- /dev/null
++++ b/src/features/onboarding/ask/townHere.ts
+@@ -0,0 +1,36 @@
++import { nearestPlace } from '@/data/locations';
++import { milesBetween } from '@/features/players/geo';
++import type { LatLng } from '@/features/players/positions';
++import { areaOf, searchCitiesRemote, type CityHit } from '@/features/places/search';
++import { plain } from '@/features/search/words';
++import { getPosition, isVeryRoughFix } from '@/lib/geo';
++
++/** The town a spot is in has its middle no further than this. */
++const TOWN_MILES = 20;
++/** A big city the app knows stands in for a town nobody can name, this near. */
++const CITY_MILES = 30;
++/** How long the town's name may take before the nearest big city is said instead. */
++const NAME_MS = 5000;
++
++export type TownHere = { town: CityHit } | { problem: 'denied' | 'lost' };
++
++const inTime = <T,>(ask: Promise<T>): Promise<T | null> => Promise.race([ask.catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), NAME_MS))]);
++
++/**
++ * "Use my location" in sign-up: the town you are in, by name, at the town's own middle. Your own spot is never kept, and
++ * is rounded to about half a mile before the place names are asked. Location stays off in the app: this is one look.
++ */
++export async function townHere(onNear?: (near: LatLng) => void): Promise<TownHere> {
++  const fix = await getPosition();
++  if (!fix.ok) return { problem: fix.reason === 'denied' ? 'denied' : 'lost' };
++  const near: LatLng = { lat: Math.round(fix.lat * 100) / 100, lng: Math.round(fix.lng * 100) / 100 };
++  onNear?.(near);
++  // A spot miles out can't tell one town from the next: only the big city it is around.
++  const name = isVeryRoughFix(fix) ? null : await inTime(areaOf(near));
++  if (name) {
++    const same = ((await inTime(searchCitiesRemote(name, near))) ?? []).filter((p) => plain(p.name) === plain(name) && milesBetween(near, p) <= TOWN_MILES);
++    if (same[0]) return { town: { name: same[0].name, lat: same[0].lat, lng: same[0].lng } };
++  }
++  const city = nearestPlace(near.lat, near.lng);
++  return milesBetween(near, city) <= CITY_MILES ? { town: { name: city.name, lat: city.lat, lng: city.lng } } : { problem: 'lost' };
++}
+diff --git a/src/features/onboarding/setupKept.ts b/src/features/onboarding/setupKept.ts
+index c3ebdebb..7c6a2415 100644
+--- a/src/features/onboarding/setupKept.ts
++++ b/src/features/onboarding/setupKept.ts
+@@ -1,4 +1,5 @@
+ import { Platform } from 'react-native';
++import AsyncStorage from '@react-native-async-storage/async-storage';
+ 
+ import type { Backhand, FoundVia, Handedness, ID, PlayStyle, SurfacePreference } from '@/data/types';
+ 
+@@ -8,8 +9,10 @@ import type { Backhand, FoundVia, Handedness, ID, PlayStyle, SurfacePreference }
+  * again at "Who invited you?" with every answer gone (sweep Dec 29).
+  *
+  * One account's at a time, under its id: never given to another, and gone once setup is finished, the account logs out or
+- * another one logs in here. The website only (the apps stay where they are in the background). Where nothing can be
+- * kept (some private windows), setup starts over as it did.
++ * another one logs in here. Where nothing can be kept (some private windows), setup starts over as it did.
++ *
++ * The phone apps keep the same on the phone itself (Dec 31): someone who left part way, or whose app was closed, comes back
++ * to the question they were on. There it is read from the phone once, then held in memory.
+  */
+ const KEY = 'courtside-setup-answers-v1';
+ 
+@@ -41,30 +44,70 @@ const tab = (): Storage | null => {
+   try { return window.sessionStorage; } catch { return null; }
+ };
+ 
+-/** Whose they are, and them; null with none, or something that isn't what this keeps. */
+-function read(): { me: ID; kept: SetupKept } | null {
++type Mine = { me: ID; kept: SetupKept };
++
++/** What was kept, or null when it isn't what this keeps. */
++function parse(raw: string | null | undefined): Mine | null {
+   try {
+-    const { me, kept } = JSON.parse(tab()?.getItem(KEY) ?? 'null') as { me: ID; kept: SetupKept };
++    const { me, kept } = JSON.parse(raw ?? 'null') as Mine;
+     const words = [me, kept.page, kept.inviteCode, kept.name, kept.location, kept.ratingText, kept.yearsText];
+     return words.every((w) => typeof w === 'string') && Number.isFinite(kept.rating) ? { me, kept } : null;
+   } catch {
+     return null;
+   }
+ }
++const read = (): Mine | null => { try { return parse(tab()?.getItem(KEY)); } catch { return null; } };
+ 
+-/** This account's answers so far, kept over a reload. */
++const PHONE = Platform.OS !== 'web';
++/** The phone's copy: undefined until it has been read (or written) since the app opened. */
++let held: Mine | null | undefined;
++// One at a time, and always what is held by then: typing never piles up, and an old write never lands after a "forget".
++let queue: Promise<unknown> = Promise.resolve();
++const inTurn = <T,>(work: () => Promise<T>): Promise<T> => {
++  const next = queue.then(work, work);
++  queue = next.catch(() => undefined);
++  return next;
++};
++let writing = false;
++const write = () => {
++  if (writing) return;
++  writing = true;
++  void inTurn(async () => {
++    writing = false;
++    try { if (held) await AsyncStorage.setItem(KEY, JSON.stringify(held)); else await AsyncStorage.removeItem(KEY); } catch { /* Refused: setup starts over. */ }
++  });
++};
++const fromPhone = (): Promise<Mine | null> => inTurn(async () => {
++  if (held !== undefined) return held;
++  const raw = await AsyncStorage.getItem(KEY).catch(() => null);
++  // Something may have been kept, or forgotten, while it was read: that is the newer.
++  if (held === undefined) held = parse(raw);
++  return held;
++});
++
++/** This account's answers so far, kept over a reload (and, on a phone, over the app closing). */
+ export function keepSetup(me: ID, kept: SetupKept): void {
++  if (PHONE) { held = { me, kept }; write(); return; }
+   try { tab()?.setItem(KEY, JSON.stringify({ me, kept })); } catch { /* A private window: a reload starts setup over. */ }
+ }
+ 
+-/** What this tab kept for this account; null with nothing, or another account's, which goes. */
+-export function readSetupKept(me: ID): SetupKept | null {
++/** What was kept for this account; null with nothing, or another account's, which goes. A phone's first read takes a moment. */
++export function readSetupKept(me: ID): SetupKept | null | Promise<SetupKept | null> {
++  if (PHONE) {
++    const mine = (one: Mine | null) => { if (one && one.me !== me) { forgetSetupKept(); return null; } return one?.kept ?? null; };
++    return held !== undefined ? mine(held) : fromPhone().then(mine);
++  }
+   forgetSetupKept(me);
+   return read()?.kept ?? null;
+ }
+ 
+ /** Nothing is kept any more. `but`: unless it is this account's (it has just logged in, or its page was reloaded). */
+ export function forgetSetupKept(but?: ID): void {
++  if (PHONE) {
++    if (!but) { held = null; write(); return; }
++    void fromPhone().then((one) => { if (one && one.me !== but && held === one) { held = null; write(); } });
++    return;
++  }
+   if (but && read()?.me === but) return;
+   try { tab()?.removeItem(KEY); } catch { /* nothing kept */ }
+ }
+diff --git a/src/features/places/bestCourts.ts b/src/features/places/bestCourts.ts
+new file mode 100644
+index 00000000..af0cbb38
+--- /dev/null
++++ b/src/features/places/bestCourts.ts
+@@ -0,0 +1,125 @@
++import { PLACES } from '@/data/locations';
++import { milesBetween } from '@/features/players/geo';
++import type { LatLng } from '@/features/players/positions';
++
++/*
++ * The best known and biggest places to play in each city the app knows, clubs too, best first (Dec 31, owner: "sweep the
++ * internet for the best most popular biggest courts in the area for each city. Like RRC should be there in Raleigh").
++ * Picked by hand: the courts database knows how many courts a place has but not which ones players talk about, and the
++ * ask round a town's middle stops short of some (Raleigh Racquet Club is right on its edge).
++ *
++ * Name|lat|lng|courts. Spots are the courts database's own (OpenStreetMap); where a place's or its city's own page gives
++ * the number of courts, that is the number here. Leave out a place whose number or spot can't be confirmed.
++ */
++const BEST: Record<string, string> = {
++  'Los Angeles, CA': 'Los Angeles Tennis Club|34.0826|-118.3302|16;Cheviot Hills Tennis Center|34.0439|-118.4067|14;La Cienega Tennis Center|34.0620|-118.3768|16;Griffith Park Riverside Courts|34.1168|-118.2701|12;Vermont Canyon Courts|34.1215|-118.2934|12;Balboa Tennis Center|34.1733|-118.5021|16;Poinsettia Park|34.0882|-118.3490|8;Burbank Tennis Center|34.1922|-118.3208|12',
++  'San Diego, CA': 'Balboa Tennis Club|32.7396|-117.1408|25;Barnes Tennis Center|32.7540|-117.2350|23;San Diego Tennis & Racquet Club|32.7764|-117.1999|24;La Jolla Beach & Tennis Club|32.8525|-117.2590|13;Peninsula Tennis Club|32.7551|-117.2395|12;Aztec Tennis Center|32.7742|-117.0806|12',
++  'San Francisco, CA': 'Goldman Tennis Center|37.7701|-122.4589|16;California Tennis Club|37.7860|-122.4376|10;San Francisco State University|37.7256|-122.4834|14;City College of San Francisco|37.7263|-122.4470|8;Berkeley Tennis Club|37.8592|-122.2435|20',
++  'Palo Alto, CA': 'Stanford Taube Tennis Center|37.4305|-122.1623|17;Rinconada Park|37.4445|-122.1414|9;Cuesta Park|37.3714|-122.0825|12;Mitchell Park|37.4196|-122.1168|6;Cupertino Sports Center|37.3236|-122.0427|18;Sunnyvale Tennis Center|37.3659|-122.0377|13',
++  'Indian Wells, CA': 'Indian Wells Tennis Garden|33.7227|-116.3052|30;La Quinta Resort|33.6883|-116.3148|21;Mission Hills Country Club|33.7988|-116.4289|27;Desert Springs|33.7561|-116.3582|17;Rancho Las Palmas|33.7414|-116.4012|20',
++  'Sacramento, CA': 'Rio del Oro Sports Club|38.5708|-121.4070|26;McKinley Park|38.5772|-121.4602|8;North Natomas Regional Park|38.6566|-121.5155|8;Sacramento State|38.5608|-121.4267|10;American River College|38.6479|-121.3459|12',
++  'Phoenix, AZ': 'Phoenix Tennis Center|33.5306|-112.1051|25;Kiwanis Park|33.3657|-111.9350|17;Indian School Park|33.4994|-111.9072|13;Paradise Valley Country Club|33.5359|-111.9733|10;Rose Mofford Sports Complex|33.5764|-112.1105|8',
++  'Las Vegas, NV': 'Darling Tennis Center|36.1799|-115.2768|23;UNLV|36.1086|-115.1475|12;Lorenzi Park|36.1806|-115.1823|10;Whitney Mesa|36.0745|-115.0573|13;Red Rock Country Club|36.1493|-115.3484|9',
++  'Seattle, WA': 'Amy Yee Tennis Center|47.5853|-122.2969|16;Seattle Tennis Club|47.6277|-122.2801|13;Lower Woodland Park|47.6694|-122.3433|10;University of Washington|47.6529|-122.3012|7;Volunteer Park|47.6318|-122.3178|4',
++  'Portland, OR': 'Portland Tennis Center|45.5262|-122.6530|8;Tualatin Hills Tennis Center|45.5186|-122.8370|15',
++  'Denver, CO': 'Gates Tennis Center|39.7138|-104.9486|18;City Park|39.7493|-104.9573|14;Berkeley Park|39.7808|-105.0461|10;Arapahoe Tennis Club|39.6364|-104.9310|12;Utah Park|39.6837|-104.8456|10;Apex Tennis Center|39.8141|-105.1136|9',
++  'Salt Lake City, UT': 'Liberty Park Tennis Center|40.7459|-111.8757|12;11th Avenue Park|40.7836|-111.8629|6;Cottonwood Country Club|40.6508|-111.8419|11',
++  'Austin, TX': 'Texas Tennis Center|30.2813|-97.7267|12;South Austin Tennis Center|30.2415|-97.7675|12;Caswell Tennis Center|30.2879|-97.7522|8;Pharr Tennis Center|30.2971|-97.7096|10;Austin Tennis Center|30.3130|-97.6384|10;Westwood Country Club|30.3137|-97.7730|17;Whitaker Courts (UT)|30.3152|-97.7266|35',
++  'Dallas, TX': 'Samuell Grand Tennis Center|32.7977|-96.7404|20;Brookhaven Country Club|32.9331|-96.8630|24;Kiest Tennis Center|32.7138|-96.8531|16;Fretz Tennis Center|32.9483|-96.7830|15;Royal Oaks Country Club|32.8881|-96.7580|13',
++  'Houston, TX': 'Memorial Park Tennis Center|29.7764|-95.4362|18;Lee LeClear Tennis Center|29.6788|-95.5300|26;Houston Racquet Club|29.7633|-95.4983|34;River Oaks Country Club|29.7533|-95.4232|17;Homer Ford Tennis Center|29.7086|-95.3400|16;George R. Brown Tennis Center|29.7184|-95.4078|14',
++  'San Antonio, TX': 'McFarlin Tennis Center|29.4482|-98.5006|22;Blossom Tennis Center|29.5494|-98.4653|18;Fairchild Park|29.4232|-98.4686|14;San Antonio Country Club|29.4667|-98.4587|13;Alamo Heights Tennis Center|29.5260|-98.4861|12',
++  'Chicago, IL': 'XS Tennis Village|41.7985|-87.6272|27;Waveland Park|41.9514|-87.6432|20;Midtown Athletic Club|41.9262|-87.6783|16;Diversey Tennis Center|41.9341|-87.6330|10;Grant Park|41.8839|-87.6160|12;Jackson Park|41.7863|-87.5790|8;Rainbow Beach Park|41.7570|-87.5510|12;Calumet Park|41.7164|-87.5301|16',
++  'Minneapolis, MN': 'Reed-Sweatt Family Tennis Center|44.9300|-93.2767|11;Baseline Tennis Center|44.9794|-93.2306|12;Aquila Park|44.9453|-93.3851|8',
++  'Detroit, MI': 'Palmer Park|42.4228|-83.1100|9;Belle Isle|42.3396|-82.9816|9;Wayne State University|42.3557|-83.0763|7;Elworthy Field|42.3929|-82.9161|12;Stoepel Park|42.3950|-83.2359|11',
++  'Cincinnati, OH': 'Lunken Playfield|39.1160|-84.4109|16;Cincinnati Country Club|39.1291|-84.4539|9;Mariemont Racquet Club|39.1474|-84.3784|7;Queen City Racquet Club|39.2774|-84.4454|7',
++  'Columbus, OH': 'Ohio State University|40.0140|-83.0240|10;Scioto Country Club|40.0008|-83.0755|15;Swim & Racquet Club|40.0301|-83.0472|16;Whetstone Park|40.0413|-83.0217|11;Northam Park|40.0137|-83.0633|9',
++  'Nashville, TN': 'Centennial Sportsplex|36.1512|-86.8095|16;Hadley Park|36.1669|-86.8237|10;Belle Meade|36.0932|-86.8584|10;Lipscomb University|36.1023|-86.8000|8',
++  'Atlanta, GA': 'Bitsy Grant Tennis Center|33.8139|-84.4061|23;Piedmont Park|33.7875|-84.3739|12;Blackburn Tennis Center|33.8970|-84.3272|18;Sandy Springs Tennis Center|33.9384|-84.3715|24;DeKalb Tennis Center|33.8071|-84.3051|17;Cherokee Town & Country Club|33.8455|-84.3896|16;Druid Hills Golf Club|33.7754|-84.3326|11',
++  'Charlotte, NC': 'Olde Providence Racquet Club|35.1233|-80.7920|36;Jeff Adams Tennis Center|35.1722|-80.9033|13;Park Road Park|35.1474|-80.8488|12;Freedom Park|35.1950|-80.8410|10;Charlotte Country Club|35.2309|-80.7939|14;Myers Park Country Club|35.1761|-80.8285|13;Halton-Wagner Tennis Complex|35.3073|-80.7374|12',
++  'Raleigh, NC': 'Raleigh Racquet Club|35.8585|-78.6125|30;Millbrook Exchange Park|35.8727|-78.6211|23;North Hills Club|35.8474|-78.6500|22;Cary Tennis Park|35.8045|-78.8628|32;Seven Oaks Swim & Racquet Club|35.8923|-78.6809|20;Carolina Country Club|35.8171|-78.6540|12;NC State University|35.7834|-78.6735|12;Optimist Park|35.8596|-78.6436|8;Biltmore Hills Park|35.7472|-78.6272|8;Lions Park|35.7962|-78.6143|8',
++  'Miami, FL': 'Crandon Park Tennis Center|25.7097|-80.1602|27;Flamingo Park Tennis Center|25.7828|-80.1368|17;Salvadore Park Tennis Center|25.7474|-80.2779|13;Biltmore Tennis Center|25.7407|-80.2770|10;Royal Palm Tennis Club|25.6803|-80.3101|21;North Shore Tennis Center|25.8579|-80.1230|12;Tropical Park|25.7290|-80.3253|12;Moore Park|25.8105|-80.2085|12',
++  'Orlando, FL': 'USTA National Campus|28.4004|-81.2810|100;Orlando Tennis Centre|28.5683|-81.4108|17;Fort Gatlin Tennis|28.5076|-81.3540|10;Azalea Lane Tennis Center|28.5882|-81.3593|16;Sanlando Park|28.6776|-81.3969|27;Red Bug Lake Park|28.6486|-81.2887|17',
++  'Tampa, FL': 'HCC Tennis Center|27.9777|-82.5078|35;Sandra Freedman Tennis Complex|27.9335|-82.4554|8;Harbour Island Athletic Club|27.9369|-82.4515|15;University of South Florida|28.0620|-82.4075|10;Calvin Dickson Tennis Complex|27.9326|-82.5114|8',
++  'Delray Beach, FL': 'Delray Beach Tennis Center|26.4626|-80.0753|20;Patch Reef Park|26.3894|-80.1266|19;Boynton Beach Tennis Center|26.4965|-80.0909|21;Hunters Run|26.4918|-80.1009|20',
++  'Washington, DC': 'Rock Creek Park Tennis Center|38.9540|-77.0376|25;East Potomac Tennis Center|38.8786|-77.0310|24;JTCC College Park|38.9775|-76.9223|17;Chevy Chase Club|38.9764|-77.0801|17;Army Navy Country Club|38.8580|-77.0796|14',
++  'Philadelphia, PA': 'Germantown Cricket Club|40.0222|-75.1751|16;Legacy Youth Tennis|40.0126|-75.2031|14;Merion Cricket Club|40.0155|-75.2977|43;Penn Park|39.9493|-75.1876|12;Chamounix Tennis Courts|39.9992|-75.2017|12;FDR Park|39.9043|-75.1757|10;Fairmount Park|39.9909|-75.1879|10',
++  'Pittsburgh, PA': 'Mt. Lebanon Tennis Center|40.3760|-80.0554|15;Schenley Park|40.4325|-79.9421|14;Fox Chapel Racquet Club|40.5109|-79.8924|9;Frick Park Clay Courts|40.4374|-79.8975|6',
++  'New York, NY': 'Central Park Tennis Center|40.7899|-73.9621|30;USTA National Tennis Center|40.7489|-73.8469|31;West Side Tennis Club|40.7197|-73.8484|38;Cary Leeds Tennis Center|40.8399|-73.8948|22;Randall’s Island Tennis|40.7927|-73.9186|26;Cunningham Park|40.7298|-73.7727|20;Riverside Clay Tennis|40.7969|-73.9770|10;Astoria Park|40.7756|-73.9244|14;Highland Park|40.6840|-73.8876|18',
++  'Brooklyn, NY': 'Prospect Park Tennis Center|40.6513|-73.9702|11;Highland Park|40.6840|-73.8876|18;USTA National Tennis Center|40.7489|-73.8469|31;West Side Tennis Club|40.7197|-73.8484|38;Fort Greene Park|40.6906|-73.9755|6;Central Park Tennis Center|40.7899|-73.9621|30',
++  'Boston, MA': 'Longwood Cricket Club|42.3252|-71.1655|44;Sportsmen’s Tennis Center|42.2921|-71.0880|14;Harvard Beren Tennis Center|42.3695|-71.1289|18;MIT|42.3569|-71.0969|12;Carter Playground|42.3396|-71.0843|5;Boston College|42.3362|-71.1437|7',
++  'Newport, RI': 'International Tennis Hall of Fame|41.4828|-71.3083|20;Freebody Park|41.4820|-71.3067|8;Jamestown Golf Course|41.5026|-71.3697|9',
++  'Honolulu, HI': 'Ala Moana Beach Park|21.2908|-157.8510|10;Diamond Head Tennis Center|21.2631|-157.8179|11;Manoa Valley Park|21.3150|-157.8096|11;Keehi Lagoon|21.3310|-157.9010|8;Central Oahu Regional Park|21.4155|-158.0092|20;Kailua Racquet Club|21.4030|-157.7514|9',
++  'Anchorage, AK': 'West Anchorage High School|61.1992|-149.9193|6;East Anchorage High School|61.2010|-149.8019|6',
++  'San Juan, PR': 'Parque Central|18.4405|-66.0779|20;Honda Tennis Center|18.3832|-66.1540|16;Parque Barbosa|18.4517|-66.0479|4',
++  'Toronto, ON': 'High Park|43.6510|-79.4595|10;Sir Winston Churchill Park|43.6837|-79.4087|10;Kew Gardens|43.6663|-79.2999|10;Trinity Bellwoods Park|43.6465|-79.4124|8;Ramsden Park|43.6765|-79.3944|8',
++  'Montreal, QC': 'IGA Stadium at Parc Jarry|45.5335|-73.6288|25;Parc La Fontaine|45.5276|-73.5668|14;Parc Martin-Luther-King|45.5060|-73.6308|10;Parc Somerled|45.4744|-73.6353|11;Parc Louis-Riel|45.5807|-73.5535|12',
++  'Vancouver, BC': 'Stanley Park|49.2922|-123.1455|18;Queen Elizabeth Park|49.2380|-123.1127|16;Vancouver Lawn Tennis Club|49.2578|-123.1426|15;Jericho Tennis Club|49.2722|-123.1891|12;Kitsilano Beach Park|49.2738|-123.1534|11;Hollyburn Country Club|49.3426|-123.1431|13',
++  'Mexico City, MX': 'Junior Club|19.4049|-99.1727|13;Centro Deportivo Chapultepec|19.4276|-99.1800|5;Magdalena Mixhuca|19.4028|-99.0926|6;Club Asturiano|19.3172|-99.1445|9;Villa Olímpica|19.2994|-99.1893|9',
++  'London, UK': 'The Queen’s Club|51.4876|-0.2112|38;Regent’s Park|51.5258|-0.1526|12;The Hurlingham Club|51.4672|-0.2030|43;All England Club|51.4332|-0.2143|25;Battersea Park|51.4817|-0.1528|19;Hyde Park|51.5032|-0.1728|7;Clissold Park|51.5623|-0.0858|10;Wimbledon Park|51.4362|-0.2029|19',
++  'Wimbledon, UK': 'All England Club|51.4332|-0.2143|25;Wimbledon Park|51.4362|-0.2029|19;The Hurlingham Club|51.4672|-0.2031|43;Bank of England Sports Ground|51.4612|-0.2540|39;Battersea Park|51.4817|-0.1528|19',
++  'Manchester, UK': 'The Northern Tennis Club|53.4231|-2.2369|14;Brooklands Sports Club|53.4137|-2.3154|10;Wythenshawe Park|53.4047|-2.2814|10;Bowdon Lawn Tennis Club|53.3804|-2.3654|12',
++  'Dublin, IE': 'Fitzwilliam Lawn Tennis Club|53.3280|-6.2491|10;Lansdowne Tennis Club|53.3370|-6.2252|11;Herbert Park|53.3283|-6.2357|10;St Anne’s Park|53.3743|-6.1815|13;Mount Pleasant Tennis Club|53.3275|-6.2598|11;Elm Park|53.3149|-6.2187|12',
++  'Paris, FR': 'La Croix-Catelan|48.8646|2.2572|44;Tennis Club de Paris|48.8353|2.2608|13;Jardin du Luxembourg|48.8473|2.3343|4;La Faluère|48.8333|2.4399|23;La Faisanderie|48.8356|2.1959|36;Île de Puteaux|48.8743|2.2413|20',
++  'Lyon, FR': 'Tennis Club de Lyon|45.7808|4.8608|23;Tennis Club de Gerland|45.7206|4.8281|10;All In Country Club|45.7625|4.9764|12;Stade Henri Cochet|45.7934|4.8372|10',
++  'Madrid, ES': 'Caja Mágica|40.3701|-3.6855|20;Club de Campo|40.4433|-3.7455|22;Santa Ana (Madrid Federation)|40.4972|-3.6979|24;Somontes|40.4839|-3.7540|36',
++  'Barcelona, ES': 'Real Club de Tenis Barcelona|41.3935|2.1174|22;Real Club de Polo|41.3793|2.1139|27;Vall d’Hebron Tennis Center|41.4289|2.1470|20;David Lloyd Turó|41.3824|2.1084|23;Sánchez-Casal Academy|41.3154|2.0641|13',
++  'Lisbon, PT': 'Jamor National Tennis Center|38.7079|-9.2535|14;Lisboa Racket Center|38.7585|-9.1340|8;Monsanto Tennis Center|38.7173|-9.1822|7;University Stadium|38.7529|-9.1633|7;Clube de Ténis do Estoril|38.7155|-9.3921|16',
++  'Rome, IT': 'Foro Italico|41.9294|12.4562|16;Tennis Club Parioli|41.9374|12.5054|21;Due Ponti Sporting Club|41.9593|12.4796|19;Tennis Club Garden|41.8442|12.5728|14',
++  'Milan, IT': 'Tennis Club Milano Bonacossa|45.4913|9.1554|14;Tennis Club Ambrosiano|45.4924|9.2431|18;Aspria Harbour Club|45.4809|9.1040|15;Tennis Club Lombardo|45.4649|9.2255|10',
++  'Berlin, DE': 'LTTC Rot-Weiss|52.4850|13.2590|17;TC 1899 Blau-Weiss|52.4758|13.2721|19;Tennisclub Wilmersdorf|52.4827|13.2976|20;Grunewald Tennisclub|52.4835|13.2902|13;TC Grün-Gold|52.4791|13.3805|9',
++  'Munich, DE': 'MTTC Iphitos|48.1851|11.6144|16;Olympiapark|48.1723|11.5426|14;Tennis Company|48.1638|11.6460|15;TC Großhesselohe|48.0722|11.5377|16;PSV München|48.1694|11.5044|15',
++  'Hamburg, DE': 'Am Rothenbaum|53.5735|9.9903|13;Marienthaler THC|53.5591|10.0892|15;THC Horn-Hamm|53.5972|10.0298|17;Klipper THC|53.6335|10.0739|12',
++  'Amsterdam, NL': 'Amstelpark|52.3312|4.8530|20;Tenniseiland|52.3400|4.8508|27;Festina|52.3592|4.8676|18;Tie Breakers|52.3587|4.9536|16;Joy Jaagpad|52.3388|4.8449|15',
++  'Brussels, BE': 'Primerose|50.8918|4.3398|15;Royal Léopold Club|50.8071|4.3519|8;Vert Chasseur|50.8040|4.3748|13;Forest Domaine|50.8112|4.3284|11',
++  'Zurich, CH': 'Frauental and Uetliberg|47.3536|8.5067|24;Fluntern|47.3834|8.5754|14;Grasshopper Club|47.3572|8.5625|10;Hardhof|47.3964|8.4989|13;Mythenquai|47.3528|8.5337|12',
++  'Geneva, CH': 'Tennis Club des Eaux-Vives|46.2078|6.1709|20;Bout-du-Monde|46.1819|6.1548|12;Centre Sportif de Vessy|46.1830|6.1696|10',
++  'Vienna, AT': 'Wiener Athletiksport Club|48.2086|16.4011|24;Post SV Wien|48.2239|16.3269|44;Tenniszentrum Arsenal|48.1826|16.3873|19;Colony Club|48.1997|16.2590|16',
++  'Stockholm, SE': 'Kungliga Tennishallen|59.3500|18.0946|5;Haga Tennis|59.3536|18.0419|8;SALK Tennis Park|59.3422|17.9428|5',
++  'Copenhagen, DK': 'KB Tennis|55.6720|12.5295|11;B.93|55.7031|12.5752|13;Kløvermarken|55.6703|12.6056|14;Hellerup Idrætsklub|55.7445|12.5673|10',
++  'Athens, GR': 'Olympic Tennis Center|38.0407|23.7902|16;Athens Lawn Tennis Club|37.9689|23.7348|12;Filothei Tennis Club|38.0275|23.7819|5',
++  'Istanbul, TR': 'TTF Istanbul Tennis Center|41.1171|29.0374|11;ENKA Sports Club|41.1119|29.0364|9;Yeşilyurt Sports Club|40.9636|28.8427|8',
++  'Dubai, AE': 'Dubai Duty Free Tennis Stadium|25.2419|55.3422|10;Dubai Creek|25.2429|55.3348|3;Zabeel Sports Club|25.2121|55.2927|4;India Club|25.2398|55.3141|4',
++  'Doha, QA': 'Khalifa Tennis Complex|25.3130|51.5153|16;Doha College|25.2607|51.4830|4',
++  'Mumbai, IN': 'MSLTA Tennis Center|18.9232|72.8286|7;Cricket Club of India|18.9317|72.8259|7;Willingdon Sports Club|18.9761|72.8152|6;Bombay Gymkhana|18.9369|72.8312|6;Khar Gymkhana|19.0707|72.8314|4',
++  'Delhi, IN': 'Siri Fort Sports Complex|28.5528|77.2174|19;R.K. Khanna Tennis Stadium|28.5587|77.1879|10;Yamuna Sports Complex|28.6646|77.3142|10;Punjabi Bagh Club|28.6664|77.1307|10',
++  'Bangalore, IN': 'Bangalore Club|12.9663|77.5970|6;TAMS Tennis Academy|12.9548|77.7284|12',
++  'Singapore, SG': 'Kallang Tennis Hub|1.3019|103.8783|10;NUS|1.2990|103.7775|19;Yio Chu Kang Sports Complex|1.3818|103.8456|8;Singapore Recreation Club|1.2937|103.8529|6',
++  'Hong Kong, HK': 'Victoria Park Tennis Centre|22.2828|114.1895|14;Hong Kong Tennis Centre|22.2601|114.1926|19;Kowloon Tsai Park|22.3344|114.1843|10;Ladies’ Recreation Club|22.2747|114.1538|11;Aberdeen Tennis Centre|22.2472|114.1602|8',
++  'Shanghai, CN': 'Qizhong Forest Sports City|31.0413|121.3523|24;Shanghai University|31.3205|121.3832|14',
++  'Beijing, CN': 'National Tennis Center|40.0196|116.3732|22;Olympic Sports Center|39.9854|116.3993|12;Guangcai Stadium|39.8496|116.4054|11;Chaoyang Sports Center|39.9430|116.5229|9',
++  'Tokyo, JP': 'Ariake Tennis Park|35.6340|139.7868|49;Meiji Jingu Gaien|35.6740|139.7188|28;Tokyo Lawn Tennis Club|35.6525|139.7275|14;Taisho Central Mejiro|35.7162|139.7081|14;Koganei Park|35.7151|139.5275|16',
++  'Osaka, JP': 'ITC Utsubo Tennis Center|34.6843|135.4909|9;Nagai Park|34.6139|135.5151|8;Banpaku Tennis Garden|34.8141|135.5196|32',
++  'Seoul, KR': 'Olympic Park Tennis Center|37.5150|127.1289|5;Ichon Hangang Park|37.5157|126.9853|9;Gwangnaru Tennis Courts|37.5499|127.1218|10;Mangwon Hangang Park|37.5525|126.8991|6',
++  'Sydney, AU': 'Sydney Olympic Park Tennis|-33.8551|151.0719|14;White City|-33.8792|151.2314|16;Centennial Parklands|-33.8965|151.2235|11;Heffron Park|-33.9501|151.2330|13;Tennis World North Ryde|-33.7945|151.1339|14',
++  'Melbourne, AU': 'Melbourne Park|-37.8199|144.9774|35;Kooyong Lawn Tennis Club|-37.8386|145.0296|44;Royal South Yarra Tennis Club|-37.8355|145.0062|24',
++  'Brisbane, AU': 'Queensland Tennis Centre|-27.5255|153.0069|23;University of Queensland|-27.4938|153.0152|21;Frew Park|-27.4698|153.0008|7;Morningside Tennis Centre|-27.4615|153.0790|12',
++  'Perth, AU': 'South Perth Lawn Tennis Club|-31.9993|115.8739|22;Wembley Downs Tennis Club|-31.9212|115.7762|19;Claremont Lawn Tennis Club|-31.9797|115.7807|16;Rosalie Park Tennis Club|-31.9616|115.8169|11;Applecross Tennis Club|-32.0069|115.8369|14',
++  'Auckland, NZ': 'ASB Tennis Centre|-36.8540|174.7733|9;Remuera Rackets Club|-36.8760|174.7817|11;Albany Tennis Park|-36.7234|174.7007|15;Nicholson Park|-36.8834|174.7651|12;Forrest Hill Tennis Centre|-36.7721|174.7446|21',
++  'Johannesburg, ZA': 'Ellis Park|-26.1955|28.0644|12;Wanderers Club|-26.1343|28.0549|12;Marks Park|-26.1642|28.0031|10;Bryanston Country Club|-26.0634|28.0095|9',
++  'Cape Town, ZA': 'Green Point Park|-33.9063|18.4008|15;Kelvin Grove Club|-33.9714|18.4702|11;UCT Tennis Club|-33.9569|18.4586|10;Milnerton Tennis Club|-33.8847|18.4925|8;Pinelands Tennis Club|-33.9410|18.4994|8',
++  'São Paulo, BR': 'Esporte Clube Pinheiros|-23.5788|-46.6876|21;Parque Villa-Lobos|-23.5468|-46.7188|11;Club Athletico Paulistano|-23.5675|-46.6689|11;São Paulo Athletic Club|-23.5507|-46.6516|12;Clube Esperia|-23.5167|-46.6334|10',
++  'Rio de Janeiro, BR': 'Jockey Club Brasileiro|-22.9739|-43.2190|14;Tijuca Tênis Clube|-22.9280|-43.2346|9;Paissandu Atlético Clube|-22.9809|-43.2169|13;Clube de Regatas do Flamengo|-22.9777|-43.2198|8;Marina Barra Clube|-23.0048|-43.3069|14',
++  'Buenos Aires, AR': 'Buenos Aires Lawn Tennis Club|-34.5622|-58.4324|20;Tenis Club Argentino|-34.5684|-58.4140|22;Gimnasia y Esgrima|-34.5608|-58.4240|25;Club Ciudad de Buenos Aires|-34.5430|-58.4605|31;Parque Norte|-34.5452|-58.4376|16;Parque Sarmiento|-34.5588|-58.4955|18',
++  'Santiago, CL': 'Estadio Nacional|-33.4624|-70.6130|14;Prince of Wales Country Club|-33.4358|-70.5706|16;Santiago Lawn Tennis Club|-33.4589|-70.6585|12;Club Manquehue|-33.3938|-70.5756|21;Stade Français|-33.4198|-70.5951|13;Club de Tenis El Alba|-33.4051|-70.5368|16',
++  'Bogotá, CO': 'Club El Rancho|4.7747|-74.0463|29;Club Los Lagartos|4.7043|-74.0853|12;El Carmel Club|4.7404|-74.0498|13;Club Los Arrayanes|4.7897|-74.0741|26;Compensar Avenida 68|4.6617|-74.1014|12',
++};
++
++export interface BestCourt { id: string; name: string; lat: number; lng: number; count: number }
++
++/** A town this near a city's middle is that city; further out it is a town of its own. */
++const SAME_CITY_MILES = 5;
++/** Round a town of its own, the listed places this near are still its places. */
++const NEAR_TOWN_MILES = 6;
++
++const read = (city: string): BestCourt[] => (BEST[city] ?? '').split(';').filter(Boolean).map((row) => {
++  const [name, lat, lng, count] = row.split('|');
++  return { id: `best:${name}`, name, lat: Number(lat), lng: Number(lng), count: Number(count) };
++});
++
++/** The listed places for a town: a city's own list, best first, or whichever of any city's are near it, biggest first. */
++export function bestCourts(at: LatLng): BestCourt[] {
++  const near = PLACES.map((p) => ({ p, miles: milesBetween(at, p) })).sort((a, b) => a.miles - b.miles);
++  if (near[0].miles <= SAME_CITY_MILES) return read(near[0].p.name);
++  const seen = new Set<string>();
++  return near.filter((n) => n.miles < 40).flatMap((n) => read(n.p.name)).filter((c) => !seen.has(c.id) && seen.add(c.id) && milesBetween(at, c) <= NEAR_TOWN_MILES).sort((a, b) => b.count - a.count);
++}
+diff --git a/src/lib/geo.ts b/src/lib/geo.ts
+index a6c4459d..1cba354d 100644
+--- a/src/lib/geo.ts
++++ b/src/lib/geo.ts
+@@ -9,7 +9,7 @@ import * as Location from 'expo-location';
+  * revoking — nothing is stored here.
+  */
+ export type GeoResult =
+-  | { ok: true; lat: number; lng: number }
++  | { ok: true; lat: number; lng: number; accuracy?: number }
+   | { ok: false; reason: 'unavailable' | 'denied' | 'timeout' };
+ 
+ /**
+@@ -40,9 +40,9 @@ async function fromDevice({ recentMs, quiet, onAllowed }: Ask): Promise<GeoResul
+     if (!fix) {
+       const last = await Location.getLastKnownPositionAsync(recentMs ? { maxAge: recentMs } : undefined);
+       if (!last) return { ok: false, reason: 'timeout' };
+-      return { ok: true, lat: last.coords.latitude, lng: last.coords.longitude };
++      return { ok: true, lat: last.coords.latitude, lng: last.coords.longitude, accuracy: last.coords.accuracy ?? undefined };
+     }
+-    return { ok: true, lat: fix.coords.latitude, lng: fix.coords.longitude };
++    return { ok: true, lat: fix.coords.latitude, lng: fix.coords.longitude, accuracy: fix.coords.accuracy ?? undefined };
+   } catch {
+     return { ok: false, reason: 'unavailable' };
+   }
+@@ -75,7 +75,7 @@ async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
+     };
+     try {
+       geo.getCurrentPosition(
+-        (position) => done({ ok: true, lat: position.coords.latitude, lng: position.coords.longitude }),
++        (position) => done({ ok: true, lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy }),
+         (error) => done({ ok: false, reason: error.code === 1 ? 'denied' : 'timeout' }),
+         { enableHighAccuracy: false, timeout: 8000, maximumAge: recentMs ?? 300000 },
+       );
+@@ -86,6 +86,10 @@ async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
+   });
+ }
+ 
++/** How far off (metres) a spot is no place at all: miles out, or a computer's guess from its internet. */
++const VERY_ROUGH_M = 5000;
++export const isVeryRoughFix = (at: { accuracy?: number } | null | undefined): boolean => (at?.accuracy ?? 0) > VERY_ROUGH_M;
++
+ /** The last place the device answered with this session, and when (only in memory, never kept or sent). */
+ let lastFix: { lat: number; lng: number; at: number } | null = null;
+ 
