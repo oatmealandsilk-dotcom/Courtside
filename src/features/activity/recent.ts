@@ -2,7 +2,7 @@ import type { DetectedActivity, HealthShareKey, ID, Post, PracticeSession, Sessi
 import { localDay } from '@/features/practice/stats';
 import { duration } from '@/lib/format';
 import type { TennisFlags } from './flags';
-import { activityDay, activityHour, activityStart, activityTitle, activityWhen, dayWords, loggedLabel, loggedTitle, sessionFromActivity, sessionFromLogged, sessionTitle, statsSourceOf } from './format';
+import { activityDay, activityHour, activityStart, activityTitle, activityWhen, dayWords, garminName, loggedLabel, loggedTitle, sessionFromActivity, sessionFromLogged, sessionTitle, statsSourceOf } from './format';
 import { loggedNumbers, type HealthNumbers } from './healthShare';
 import { cutShort, lengthSet, sessionMinutes } from './sessionLength';
 import { isTennisActivity } from './workouts';
@@ -145,7 +145,7 @@ export function sourceWord(a: Pick<DetectedActivity, 'source' | 'device'>): stri
     case 'fitbit': return 'Fitbit';
     case 'oura': return 'Oura';
     case 'polar': return 'Polar';
-    case 'garmin': return 'Garmin';
+    case 'garmin': return garminName(a.device);
     default: return 'Health Connect';
   }
 }

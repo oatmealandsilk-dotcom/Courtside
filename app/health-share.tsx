@@ -38,7 +38,7 @@ export default function HealthShareSheet() {
     request.onChange(next);
   };
   // A tracker's numbers say whose they are ("Data by WHOOP"); ones you typed in have no one to name.
-  const source = request?.activity.source ? sourceLabel(statsSourceOf({ source: request.activity.source, device: request.activity.device })) : '';
+  const source = request?.activity.source ? sourceLabel(statsSourceOf({ source: request.activity.source, device: request.activity.device }), request.activity.device) : '';
   return (
     <DragSheet fitContent waitForFit contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} header={<SheetTitle title="Share health data" line={request ? 'Ticked numbers show on your post' : 'Open this from the post you’re writing'} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={measure}>

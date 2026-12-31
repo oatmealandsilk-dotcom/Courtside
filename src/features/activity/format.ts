@@ -96,7 +96,7 @@ export function statsSourceOf(a: Pick<DetectedActivity, 'source' | 'device'>): S
  * own attribution wording, and "From …" for Apple's, so it reads as the
  * source rather than a device tag.
  */
-export function sourceLabel(s: StatsSource): string {
+export function sourceLabel(s: StatsSource, model?: string): string {
   switch (s) {
     case 'whoop': return 'Data by WHOOP';
     case 'apple-watch': return 'From Apple Watch';
@@ -104,18 +104,30 @@ export function sourceLabel(s: StatsSource): string {
     case 'fitbit': return 'From Fitbit';
     case 'oura': return 'From Oura';
     case 'polar': return 'From Polar';
-    case 'garmin': return 'From Garmin';
+    case 'garmin': return `From ${garminName(model)}`;
     default: return 'From Health Connect';
   }
 }
 
+/** A Garmin watch's model, without "Garmin" in front ("Venu 3"); undefined when Garmin named none. As the server's garmin_model (migration 308). */
+export function garminModel(device: string | undefined | null): string | undefined {
+  const m = (device ?? '').replace(/\s+/g, ' ').trim().replace(/^garmin( |$)/i, '').slice(0, 40).trim();
+  return m && m.toLowerCase() !== 'unknown' ? m : undefined;
+}
+
+/** "Garmin Venu 3", the way Garmin's brand guide asks for it; "Garmin" when the model is not known. */
+export function garminName(device: string | undefined | null): string {
+  const model = garminModel(device);
+  return model ? `Garmin ${model}` : 'Garmin';
+}
+
 /**
- * Garmin's brand rules want its name beside a screen's heading wherever its
+ * Garmin's brand rules want its name, with the watch's model, beside a screen's heading wherever its
  * numbers show, share pictures too, never only at the foot (Dec 26). The other
  * trackers keep their line where it was: null for them, and for a typed session.
  */
-export function headSource(s: Pick<SessionDetail, 'activityId' | 'source'>): string | null {
-  return s.activityId && s.source === 'garmin' ? 'Garmin' : null;
+export function headSource(s: Pick<SessionDetail, 'activityId' | 'source' | 'model'>): string | null {
+  return s.activityId && s.source === 'garmin' ? garminName(s.model) : null;
 }
 
 /** "From your WHOOP", "from your Apple Watch". */
@@ -127,7 +139,7 @@ export function fromWho(a: DetectedActivity): string {
     case 'fitbit': return 'your Fitbit';
     case 'oura': return 'your Oura Ring';
     case 'polar': return 'your Polar';
-    case 'garmin': return 'your Garmin';
+    case 'garmin': return `your ${garminName(a.device)}`;
     default: return 'your tracker';
   }
 }
@@ -157,6 +169,7 @@ export function sessionFromActivity(a: DetectedActivity, share: HealthShareKey[]
     drills: [],
     activityId: a.id,
     source: statsSourceOf(a),
+    ...(a.source === 'garmin' && garminModel(a.device) ? { model: garminModel(a.device) } : {}),
     // The day it was played where it was played (never the time), as the server writes it (migration 65).
     ...(a.tzOffsetMin != null ? { day: activityDay(a) } : {}),
     // A workout says what it was and how far, as the server writes them from the same row (migration 107). Tennis carries neither.
@@ -223,7 +236,7 @@ export function statsChunks(s: SessionDetail, hidden: ID[] = []): StatsBit[][] {
     people.vs,
     people.with,
     s.maxHr ? [{ text: `${s.maxHr} max bpm` }] : null,
-    [{ text: sourceLabel(s.source ?? 'apple-health') }],
+    [{ text: sourceLabel(s.source ?? 'apple-health', s.model) }],
   ].filter((c): c is StatsBit[] => !!c);
 }
 
@@ -253,7 +266,7 @@ export function reelStatsChunks(s: SessionDetail, hidden: ID[] = []): StatsBit[]
   return [
     [{ text: duration(s.minutes) }],
     s.maxHr ? [{ text: `${s.maxHr} max bpm` }] : null,
-    [{ text: sourceLabel(s.source ?? 'apple-health') }],
+    [{ text: sourceLabel(s.source ?? 'apple-health', s.model) }],
     people,
   ].filter((c): c is StatsBit[] => !!c);
 }

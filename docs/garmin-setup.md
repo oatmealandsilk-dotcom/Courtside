@@ -211,8 +211,10 @@ than guessing.
 6. **Brand guidelines:** if the portal offers Garmin's "API Brand Guidelines",
    download them and send them to Claude. Garmin has rules about how its name
    appears next to data, and Claude will check CourtSide's wording against them.
-   Today CourtSide shows the word "Garmin" only ("From Garmin", "your Garmin"),
-   never a logo.
+   CourtSide writes "Garmin" and the watch's model beside a session's heading
+   ("Garmin Venu 3"), never a logo. The model needs migration 308, the matching
+   app version and the privacy page that says so, all live before anyone but
+   admins connects.
 
 ## 5. Paste the codes into Supabase
 

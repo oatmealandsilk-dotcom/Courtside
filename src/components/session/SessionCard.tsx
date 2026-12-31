@@ -470,7 +470,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
   const tracker = !!session.activityId;
   // Garmin's name goes beside the heading, the others' at the foot (headSource).
   const named = showSource ? headSource(session) : null;
-  const footSource = tracker && showSource && !named ? sourceLabel(session.source ?? 'apple-health') : null;
+  const footSource = tracker && showSource && !named ? sourceLabel(session.source ?? 'apple-health', session.model) : null;
   const spoken = [
     shownTop.toLowerCase(),
     `${spokenDuration(session.minutes)} ${onCourtWord(session)}`,
@@ -481,7 +481,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
     strain != null ? `Strain ${strain.toFixed(1)}` : null,
     kcal ? `${kcal} calories` : null,
     lead ? `${vs} ${leadWord}${lead.pending ? ', waiting to accept' : ''}${list.length > 1 ? ` and ${list.length - 1} more` : ''}` : null,
-    tracker && showSource ? sourceLabel(session.source ?? 'apple-health') : null,
+    tracker && showSource ? sourceLabel(session.source ?? 'apple-health', session.model) : null,
   ].filter(Boolean).join('. ');
 
   // The numbers under the time on the sideways card, in the order the tall card has them.

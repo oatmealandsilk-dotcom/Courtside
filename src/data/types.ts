@@ -555,6 +555,8 @@ export interface SessionDetail {
   activityId?: ID;
   /** Where the numbers came from, for the label under them. */
   source?: StatsSource;
+  /** The Garmin watch's model ("Venu 3"), which Garmin wants named beside its numbers: only on a session from Garmin's own connection, written by the server (migration 308). */
+  model?: string;
   /** Only when the author chose to share heart rate (any age once migration 72 runs; adults only before). */
   maxHr?: number;
   avgHr?: number;
@@ -2240,7 +2242,8 @@ export interface SharePreview {
     /** Demo posts carry a court card instead of a picture. */
     mediaLabel?: string;
     likes: number; comments: number; courtName?: string; courtId?: string; location?: string;
-    session?: { minutes?: number; focus?: string; kind?: PracticeSession['kind'] };
+    /** `source` and `model` only for a Garmin's session (migration 308). */
+    session?: { minutes?: number; focus?: string; kind?: PracticeSession['kind']; source?: 'garmin'; model?: string };
   };
   profile?: {
     bio?: string; followers: number; posts: number; skillSystem?: SkillSystem; rating?: number;
