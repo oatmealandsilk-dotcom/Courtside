@@ -248,7 +248,7 @@ function WhoWords({ hit, teen, near, onSent, onNobody, onLater }: { hit: HitRequ
   const taken = useMemo(() => new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]), [hit.invitedIds, hit.joinedIds]);
   const canAsk = !invitesOver(hit);
   // A link opens only what anyone may join: a hit for invites only stays between the people asked.
-  const canLink = isHitOpen(hit);
+  const canLink = isHitOpen(hit) && !hit.groupOnly;
   const link = async () => { haptics.tap(); if (await sendLink(hit, currentUser, teen)) { setOpen(false); onSent('link'); } };
   const send = async () => {
     const failed = await sendHitInvites(hit.id, picked, users, actions, true);
@@ -319,7 +319,7 @@ export function NearPage({ mine, onBack, onDone, onNext }: { mine?: HitRequest; 
   const teen = !currentUser || notKnownAdult(currentUser);
   const { offered, hits, inHit } = useNearHits();
   if (inHit) return <JoinedHit hit={inHit} onDone={onDone} />;
-  const open = !!mine && isHitOpen(mine);
+  const open = !!mine && isHitOpen(mine) && !mine.groupOnly;
   const yours = mine ? (open ? `Your hit ${soonDay(mine.startsAt)} is up too, and players nearby can join it.` : `Your hit ${soonDay(mine.startsAt)} is only for the people you ask.`) : '';
   return (
     <DayOnePage

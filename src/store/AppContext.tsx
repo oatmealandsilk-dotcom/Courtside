@@ -7957,7 +7957,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadPhoneAppSeen = useCallback(async () => (live(stateRef.current.currentUserId) ? remote.hasPhoneApp() : stateRef.current.currentUserId && !isSupabaseConfigured ? false : null), []);
   const noteDayOne = useCallback((answer: DayOneAnswer) => {
     const me = stateRef.current.currentUserId;
-    if (live(me)) void remote.updateProfile(me!, { firstMove: answer }).catch(() => undefined);
+    // Tapped, not done yet: 'ask' and 'post' would count as asked and posted in the admins' numbers.
+    if (live(me) && answer !== 'ask' && answer !== 'post') void remote.updateProfile(me!, { firstMove: answer }).catch(() => undefined);
   }, []);
   const noteFirstMove = useCallback((move: FirstMove) => {
     const me = stateRef.current.currentUserId;
