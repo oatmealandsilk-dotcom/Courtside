@@ -82,7 +82,7 @@ import { INSTANT_MAX, POST_MAX } from '@/features/feed/limits';
 import { homeFor, homeIsStandIn, type LatLng } from '@/features/players/positions';
 import { getPosition, isRoughFix } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
-import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography, font, TextScale, pageIsDark } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
 import { goHome, useBrowserBack, useDropFromUnder, useEscapeStep, useOnceInFront, useStillInFront, useTabLeave } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
@@ -1882,29 +1882,26 @@ function Compose() {
   if (stage === 'choose') stageBack.current = () => { closeMenu(); return true; };
   // A choice (Dec 28, owner: "The create page could use a little bit of polishing on UI"): the same cards in the same order,
   // each with its icon in a round tile beside its words, one short line under the name, so all are the same height.
-  const later = firstThing === 'hit' && !entering && !fromGroup;
-  const choiceTile = (icon: React.ReactNode, on = false) => <View style={[styles.choiceTile, later && styles.choiceTileLater, on && styles.choiceTileOn]}>{icon}</View>;
-  const choiceWords = (label: string, note: string) => <View style={styles.choiceWords}><Text style={[styles.choiceLabel, later && styles.choiceLabelLater]}>{label}</Text>{later ? null : <Text style={styles.choiceNote}>{note}</Text>}</View>;
+  const hitFirst = firstThing === 'hit' && !entering && !fromGroup;
+  const choiceTile = (icon: React.ReactNode, on = false) => <View style={[styles.choiceTile, on && styles.choiceTileOn]}>{icon}</View>;
+  const choiceWords = (label: string, note: string) => <View style={styles.choiceWords}><Text style={styles.choiceLabel}>{label}</Text><Text style={styles.choiceNote}>{note}</Text></View>;
   // (A key of its own, so the page after it is drawn afresh and can fade in.)
-  // From a new player's first page (features/dayOne): their next hit is what the + is for there, so it is the one button and
-  // the rest wait under it, smaller (owner, Dec 31: "when they click + they should be pushed to click the hits not posting").
-  const optionStyle = [styles.choiceOption, later && styles.choiceLater];
+  // From a new player's first page (features/dayOne): their next hit is what the + is for there, so its card is lit and the
+  // rest of the page stands in shadow (owner, Dec 31: "just shadow the other stuff and highlight the schedule a hit"). The
+  // rest can still be tapped.
+  const optionStyle = [styles.choiceOption, hitFirst && styles.choiceLater];
   if (stage === 'choose') return <View key="menu-stage" style={styles.choiceBackdrop}>
     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}><SheetBackdrop /></Reanimated.View>
     <Pressable accessibilityRole="button" accessibilityLabel="Close create menu" onPress={closeMenu} style={StyleSheet.absoluteFill}/>
     <Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
-      <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : later ? 'Set up your next hit' : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
+      {hitFirst ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.choiceShade]} /> : null}
+      <View style={styles.choiceHeader}><Text style={[styles.choiceTitle, hitFirst && styles.choiceLater]}>{entering ? challenge.title : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
       <ScrollView style={styles.choiceScroll} contentContainerStyle={styles.choiceList} bounces={false} showsVerticalScrollIndicator={false}>
       {/* Schedule a hit (Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or
           schedule a hit"): the same sheet Community opens. Not from a group: its page has its own "Set up a hit". */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Press accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={[styles.choiceOption, later && styles.choiceMain]}>
-        {later ? <>
-          <Ionicons name="calendar-outline" size={26} color={colors.bg} />
-          <View style={styles.choiceWords}><Text style={[styles.choiceLabel, styles.choiceMainWord]}>Schedule a hit</Text><Text style={[styles.choiceNote, styles.choiceMainNote]}>Pick a time and find a player.</Text></View>
-          <Ionicons name="arrow-forward" size={22} color={colors.bg} />
-        </> : <>{choiceTile(<Ionicons name="calendar-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Schedule a hit', 'Pick a time and find a player.')}</>}
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Press accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={[styles.choiceOption, hitFirst && styles.choiceMain, hitFirst && pageIsDark() && styles.choiceMainDark]}>
+        {choiceTile(<Ionicons name="calendar-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Schedule a hit', 'Pick a time and find a player.')}
       </Press></Reanimated.View>}
-      {later ? <Reanimated.View entering={arrive(1)}><Text style={styles.choiceOr}>Or something else</Text></Reanimated.View> : null}
       {/* Session (Oct 6, owner chose "A": one card for both, so the menu stays five cards): a card like the
           others. Tapped, it opens the Session sheet (new-session.tsx; Oct 16, owner: "do a with week strip"):
           your week, Start a session, your tracker's sessions waiting to log, and Log one yourself. It took the
@@ -2736,14 +2733,11 @@ const styleDefinitions = StyleSheet.create({
   // A sheet's title: medium, not bold (DESIGN.md, the Medium Top Rule).
   choiceTitle: { ...typography.title, color: colors.text },
   choiceOption: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 76, paddingVertical: 14, paddingHorizontal: 14, borderRadius: corner(16), backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  // The one thing to do, as the app's own main button.
-  choiceMain: { minHeight: 84, paddingHorizontal: 18, backgroundColor: colors.text, borderColor: colors.text },
-  choiceMainWord: { fontSize: 18, lineHeight: 23, color: colors.bg },
-  choiceMainNote: { color: colors.bg, opacity: 0.72 },
-  choiceOr: { ...typography.small, color: colors.textMuted, paddingHorizontal: 4, paddingTop: 10, paddingBottom: 2 },
-  choiceLater: { minHeight: 48, paddingVertical: 2, paddingHorizontal: 4, gap: 10, backgroundColor: 'transparent', borderWidth: 0 },
-  choiceTileLater: { width: 32, height: 32, backgroundColor: 'transparent' },
-  choiceLabelLater: { fontSize: 15, lineHeight: 20, ...font('500') },
+  // A new player's first +: the one card in the light, the sheet and the rest in shadow.
+  choiceShade: { borderRadius: corner(24), backgroundColor: 'rgba(0, 0, 0, 0.34)' },
+  choiceMain: { borderWidth: 2.5, paddingVertical: 12, paddingHorizontal: 12, borderColor: colors.brand, backgroundColor: colors.bg },
+  choiceMainDark: { backgroundColor: colors.surfaceAlt },
+  choiceLater: { opacity: 0.5 },
   choiceTile: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   choiceTileOn: { backgroundColor: colors.brandDim },
   choiceChallenge: { borderWidth: 1, borderColor: colors.brand },
