@@ -3588,19 +3588,20 @@ const STEPS = [
     // played, tapped through to the court full of them and Share. ?fullyear=1 gives the demo's player a whole year.
     name: 'your-year',
     title: 'Your year in tennis: tapped through to Share',
+    // (`any`: the whole screen is one "Next" button, and the words over it let a tap through to it.)
     async run(page) {
       await page.goto('/wrapped?as=you&fullyear=1');
-      await page.waitFor({ text: 'days playing' }, 45000);
+      await page.waitFor({ text: 'days playing', any: true }, 45000);
       await page.tap({ label: 'Next' });
-      await page.waitFor({ text: 'Your most-liked photo' });
+      await page.waitFor({ text: 'Your most-liked photo', any: true });
       await page.tap({ label: 'Next' });
-      await page.waitFor({ text: 'hours on court' });
+      await page.waitFor({ text: 'hours on court', any: true });
       await page.tap({ label: 'Next' });
-      await page.waitFor({ text: 'days in a row' });
+      await page.waitFor({ text: 'days in a row', any: true });
       await page.tap({ label: 'Next' });
-      await page.waitFor({ text: 'in matches' });
+      await page.waitFor({ text: 'in matches', any: true });
       await page.tap({ label: 'Next' });
-      await page.waitFor({ text: 'Who you played with most' });
+      await page.waitFor({ text: 'Who you played with most', any: true });
       await page.tap({ label: 'Next' });
       await page.waitFor({ text: 'Share your year' });
     },
