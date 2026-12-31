@@ -18,6 +18,7 @@ import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { InvitedBy } from '@/components/setup/InvitedBy';
+import type { SidewaysSwipe } from '@/components/PageSwipeBack';
 import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
 import { threeAsks } from '@/features/three/three';
 import { useSetupCount } from '@/features/onboarding/setupCount';
@@ -727,7 +728,9 @@ function OnboardingSteps() {
     else if (hasPosted || peekShareTarget()) replaceWithStart();
     // The photo page first (Dec 22, owner: "push for pfp"), then Log your tennis automatically, which steps on to
     // the first-move page itself. The photo page steps straight past itself for anyone who already has a photo.
-    else router.replace('/photo');
+    // Your username first (Dec 31, owner: "Why don't we have an option to change username", "Somewhere in the setup");
+    // it steps past itself too, for anyone who typed theirs on the sign-up form.
+    else router.replace('/username');
     // The next page has its own button right where Continue was: a double tap's second is let go.
     catchSecondTap();
   };
@@ -790,6 +793,7 @@ function OnboardingSteps() {
   // sign-up. The courts and the map have sideways drags of their own, so there it starts at the screen's left edge
   // (the courts take it themselves, CourtPick).
   useStaysPut(setupRun);
+  const courtSwipe = useRef<SidewaysSwipe | null>(null);
   const swipeBack = !onePage || asksWhoFirst ? undefined : beat > 0 ? () => { if (BEATS[beat] === 'level' && levelBack.current) levelBack.current(); else beatBack(); } : canReturnToWho ? returnToWho : undefined;
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
@@ -1164,7 +1168,7 @@ function OnboardingSteps() {
     // selected"); Continue is what saves it.
     const courtNow = surface ?? existing?.preferredSurface ?? 'hard';
     const over = page === 'court' ? (
-      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); void beatOn(); }} onBack={canReturnToWho ? returnToWho : undefined} />
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); void beatOn(); }} onBack={canReturnToWho ? returnToWho : undefined} swipe={courtSwipe} />
     ) : page === 'level' ? (
       <TapPick
         count={setupCount}
@@ -1213,7 +1217,7 @@ function OnboardingSteps() {
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     // The court waits only where that question may still turn up: not once it is answered, nor for someone signed out.
     return (
-      <StepSwipe onBack={swipeBack} edgeOnly={page === 'town'} off={page === 'court' && !invitedBy} ground={over && !invitedBy ? DEEP : undefined}>
+      <StepSwipe onBack={swipeBack} edgeOnly={page === 'town'} sideways={page === 'court' && !invitedBy ? courtSwipe : undefined} ground={over && !invitedBy ? DEEP : undefined}>
       <View style={styles.root}>
         <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown && !whoAnswered && !isGuest} returned={whoReturned} />
       </View>
