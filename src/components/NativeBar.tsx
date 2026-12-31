@@ -11,6 +11,7 @@ import {
   type TabsScreenAppearanceIOS,
 } from 'react-native-screens';
 
+import { EVENTS_TAB } from '@/features/events/switch';
 import { BrandWash } from '@/components/ui/BrandWash';
 import { FeedHold } from '@/features/feed/FeedHold';
 import { HOLD_MS, holdFeedTab } from '@/features/feed/feedWindows';
@@ -60,7 +61,7 @@ const SYMBOLS: Record<string, [string, string]> = {
   // Discover's compass needle (communityMapLook's DISCOVER; never 'safari', a symbol Apple keeps for its own browser),
   // or the Feed's play mark.
   index: DISCOVER ? ['location.north.circle', 'location.north.circle.fill'] : ['play.circle', 'play.circle.fill'],
-  coaches: ['list.clipboard', 'list.clipboard.fill'],
+  coaches: EVENTS_TAB === 'on' ? ['calendar', 'calendar'] : ['list.clipboard', 'list.clipboard.fill'],
   profile: ['person', 'person.fill'],
 };
 /** The middle place, under our round +: a tab that is never opened (preventNativeSelection). */
@@ -87,6 +88,8 @@ const BAR_PICTURES: Partial<Record<LookItem['icon'], ImageSourcePropType>> = {
   compass: require('../../assets/bar/compass.png'),
   'clipboard-outline': require('../../assets/bar/clipboard-outline.png'),
   clipboard: require('../../assets/bar/clipboard.png'),
+  'calendar-outline': require('../../assets/bar/calendar-outline.png'),
+  calendar: require('../../assets/bar/calendar.png'),
   'person-outline': require('../../assets/bar/person-outline.png'),
   person: require('../../assets/bar/person.png'),
 };

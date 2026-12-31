@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, type ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { TAB_WORD } from '@/features/events/switch';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { InkButton, PlainPage } from '@/components/plain/Plain';
 import { Press } from '@/components/Press';
@@ -137,7 +138,7 @@ function Start({ coach, setup, lessonsOn, questions, waiting }: { coach: Coach; 
   const steps: { key: string; done: boolean; title: string; line: string; button: string; go: () => void }[] = [
     { key: 'page', done: setup.page, title: 'Your page', line: 'A headline and what you coach', button: 'Write your page', go: () => router.push('/coach-page') },
     ...(lessonsOn ? [{ key: 'hours', done: setup.lessons, title: 'Your hours', line: 'Where, when and how much', button: 'Set your hours', go: () => router.push('/lesson-hours') }] : []),
-    { key: 'listed', done: setup.listed, title: 'Let players find you', line: setup.page ? 'Shows you on the Coaching tab' : 'After your page is written', button: 'Let players find you', go: () => { if (setup.page) void list(); else router.push('/coach-page'); } },
+    { key: 'listed', done: setup.listed, title: 'Let players find you', line: setup.page ? `Shows you on the ${TAB_WORD} tab` : 'After your page is written', button: 'Let players find you', go: () => { if (setup.page) void list(); else router.push('/coach-page'); } },
   ];
   const done = steps.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done);

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { View } from 'react-native';
 import { Redirect, Tabs, useGlobalSearchParams, usePathname } from 'expo-router';
 
+import { TAB_WORD } from '@/features/events/switch';
 import { TAB_PATHS, TabsPager } from '@/components/TabsPager';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useApp } from '@/store/AppContext';
@@ -57,7 +58,7 @@ export default function TabsLayout() {
       <Tabs tabBar={() => null} screenOptions={{ headerShown: false, animation: 'none' }}>
         <Tabs.Screen name="discuss" options={{ title: 'Community' }} />
         <Tabs.Screen name="index" options={{ title: 'Feed' }} />
-        <Tabs.Screen name="coaches" options={{ title: 'Coaching' }} />
+        <Tabs.Screen name="coaches" options={{ title: TAB_WORD }} />
         <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
       </Tabs>
     </View>

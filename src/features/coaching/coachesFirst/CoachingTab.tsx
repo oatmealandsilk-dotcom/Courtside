@@ -1,4 +1,11 @@
 import React, { useMemo, useState } from 'react';
+import { PaneFade } from '@/components/PickEase';
+import { JoinLead } from '@/features/events/Join';
+import { Run } from '@/features/events/Run';
+import { SideTabs } from '@/features/events/SideTabs';
+import { useSide } from '@/features/events/side';
+import { EVENTS_TAB, TAB_WORD } from '@/features/events/switch';
+import { useEvents } from '@/features/events/useEvents';
 import { useFloatTopOn, useTopFadeOn } from '@/features/topBar/topFade';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
@@ -85,10 +92,16 @@ export function CoachingTab() {
   const floatTop = useFloatTopOn();
   const slimTop = useSlimTopOn() || floatTop;
 
+  // Events (features/events/switch): Join is what you are going to, what is on near you and the coaches; Run is what you run.
+  const on = EVENTS_TAB === 'on';
+  const events = useEvents();
+  const [side, setSide] = useSide(me);
+  const running = on && !isGuest && side === 'run';
+
   return (
     <Screen
       memoryKey="coaches"
-      title="Coaching"
+      title={TAB_WORD}
       wash
       slimTop={topBarSlim} fadeTop={topFade}
       slimRowHold={!isGuest}
@@ -110,13 +123,17 @@ export function CoachingTab() {
         </View>
       )}
     >
-      {waiting ? (isGuest && !shape.faces ? JOIN : <Places {...shape} ai={aiOn} />) : (
+      {on && !isGuest ? <SideTabs side={side} onSide={setSide} /> : null}
+      <PaneFade of={running ? 'run' : 'join'}>
+      {running ? <Run run={events.run} unmarked={events.unmarked} studio={studio} /> : waiting ? (isGuest && !shape.faces ? JOIN : <Places {...shape} ai={aiOn} />) : (
         <>
-          {top}
+          {on && !(isGuest && !events.near.length) ? <JoinLead going={events.going} near={events.near} /> : null}
+          {on && studio ? null : top}
+          {on && faces.length ? <Head title="Coaches" /> : null}
           {toReview ? <LinkRow title={`How was your lesson with ${firstOf(users.find((u) => u.id === toReview.coachUserId)?.name, 'your coach')}?`} line="Leave a review" href={`/lesson?id=${toReview.id}`} /> : null}
-          {coming.map((l) => <LessonRow key={l.id} lesson={l} />)}
-          {faces.length ? <Faces faces={faces} below={!!top || !!toReview || coming.length > 0} /> : null}
-          {join ? JOIN : <AskField guest={isGuest} first={!asked && !failed} lead={!top && !toReview && !coming.length && !faces.length} free={faces.length > 0} />}
+          {on ? null : coming.map((l) => <LessonRow key={l.id} lesson={l} />)}
+          {faces.length ? <Faces faces={faces} below={on || !!top || !!toReview || coming.length > 0} /> : null}
+          {join ? JOIN : <AskField guest={isGuest} first={!asked && !failed} lead={!on && !top && !toReview && !coming.length && !faces.length} free={faces.length > 0} />}
           {aiOn ? <View style={styles.ai}><LinkRow title="AI coach" line="Answers now, plans your week" href="/ai-coach" spoken="AI coach" /></View> : null}
           {failed ? <Note title="Couldn’t load the coaches" line="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
             : !faces.length && !join ? <Note title="No coaches yet" line="Your questions stay up until one answers." /> : null}
@@ -130,6 +147,7 @@ export function CoachingTab() {
           {currentUser?.isCoach || applied || failed || join ? null : <ApplyLine {...application} />}
         </>
       )}
+      </PaneFade>
     </Screen>
   );
 }

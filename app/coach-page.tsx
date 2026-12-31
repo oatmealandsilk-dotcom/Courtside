@@ -1,3 +1,4 @@
+import { TAB_WORD } from '@/features/events/switch';
 import { PRESS_DIM } from '@/theme/press';
 import { Press } from '@/components/Press';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -325,7 +326,7 @@ export default function CoachPageForm() {
             value={!!coach.listed}
             haptic
             disabled={!canList || busy === 'listed'}
-            accessibilityLabel="Listed on the Coaching tab"
+            accessibilityLabel={`Listed on the ${TAB_WORD} tab`}
             onChange={(next) => void run('listed', () => actions.saveCoachListing({ listed: next }))}
           />
         </View>

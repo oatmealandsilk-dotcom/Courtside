@@ -13,6 +13,7 @@
  *
  * Only this line changes the look.
  */
+import { EVENTS_TAB } from '@/features/events/switch';
 export type TabBarLook = 'now' | 'B';
 export const TAB_BAR_LOOK = 'B' as TabBarLook;
 
@@ -181,8 +182,8 @@ const BUBBLES: Record<NativeBubble, { word: number | null; equalFrom: number }> 
  * from its ends, and what an equal button takes on top of the longest lit word.
  */
 const APPLE_BAR = { want: 30.77, least: 73.37, overlap: 20, side: 21, inset: 4, equal: 33 } as const;
-/** The four words (Community, Feed, Coaching, Profile) as Apple draws them lit (semibold), at 10 points. */
-const LIT_WORDS_10 = [57.33, 24.67, 47.33, 33] as const;
+/** The four words (Community, Feed, Events or Coaching, Profile) as Apple draws them lit (semibold), at 10 points. */
+const LIT_WORDS_10 = [57.33, 24.67, EVENTS_TAB === 'on' ? 33.33 : 47.33, 33] as const;
 
 /** How Apple's bar is set up for a screen this wide: the words' size (null: Apple's own) and the five places' middles. */
 export type NativeBarSetup = { word: number | null; places: readonly number[] };

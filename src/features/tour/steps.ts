@@ -1,3 +1,4 @@
+import { TAB_WORD } from '@/features/events/switch';
 import type { PageStop } from '@/features/navigation/pageSlide';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { DISCOVER_FEED, DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
@@ -130,7 +131,7 @@ export const TOUR_STEPS: TourStep[] = [
     // A computer has no swipe: its sidebar already names every page.
     wide: null,
     screenReader: DISCOVER
-      ? { title: 'Pages side by side', body: 'The map, Discover and Coaching sit side by side. The bar at the bottom moves between them.' }
+      ? { title: 'Pages side by side', body: `The map, Discover and ${TAB_WORD} sit side by side. The bar at the bottom moves between them.` }
       : { title: 'Pages side by side', body: 'The map, Discussions and your Feed sit side by side. The bar at the bottom moves between them.' },
   },
   {

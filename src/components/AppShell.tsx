@@ -1,3 +1,4 @@
+import { TAB_WORD } from '@/features/events/switch';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
@@ -100,7 +101,7 @@ const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/g
 const OWN_SHEETS = new Set(['/comments', '/session-stats', '/who-played', '/invite', '/flyby', '/health-share', '/shop-item']);
 const TAB_ORDER: string[] = Object.values(paths);
 /** What the browser's own tab says on each, the names the bar has (NavBar). */
-const TAB_NAMES: Record<string, string> = { [paths.discuss]: 'Community', [paths.index]: 'Feed', [paths.coaches]: 'Coaching', [paths.profile]: 'Profile' };
+const TAB_NAMES: Record<string, string> = { [paths.discuss]: 'Community', [paths.index]: 'Feed', [paths.coaches]: TAB_WORD, [paths.profile]: 'Profile' };
 /** How often an open app looks for new workouts and new Notifications rows: just over the two minutes the Apple Health look waits between looks. */
 const LIVE_LOOK_MS = 125_000;
 // The toast and the posting strip take nothing from the frame, so they are drawn again only when

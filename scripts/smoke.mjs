@@ -2174,12 +2174,22 @@ const STEPS = [
   }] : []),
   {
     name: 'coaching',
-    title: 'Coaching tab',
+    title: 'Events tab: what is on, and the coaches',
     async run(page) {
-      await page.tap({ label: 'Coaching' });
+      await page.tap({ label: 'Events' });
     },
     // The coaches first (Dec 14): their faces, the box to ask in, the AI coach, then the questions.
     expect: [{ label: /^Tomás Herrera, / }, { label: 'Ask a coach a question' }, { label: 'AI coach' }, { text: 'Questions' }],
+  },
+  {
+    // Events (Dec 30): the other side, what you run: the next one with who is coming, and what can be set up in a tap.
+    name: 'events-run',
+    title: 'Events: what you run',
+    async run(page) {
+      await page.tap({ label: 'Run' });
+    },
+    expect: [{ text: 'See who’s coming' }, { text: 'Set up' }, { label: 'Group hit, 3 to 8 players' }, { label: 'Practice, For your group' }],
+    after: async (page) => { await page.tap({ label: 'Join' }); await page.waitFor({ label: 'Ask a coach a question' }); },
   },
   {
     name: 'coach-page',
@@ -3524,7 +3534,7 @@ const STEPS = [
       await page.tap({ label: 'Go to Community' });
       await page.waitUntil(() => page.call(() => location.pathname !== '/no-such-page'), 20000, 'a wrong link to leave its address');
     },
-    expect: [{ label: 'Profile' }, { label: 'Coaching' }],
+    expect: [{ label: 'Profile' }, { label: 'Events' }],
   },
   {
     // Three to get in (features/three; Dec 25, owner: "they can't … get past a certain thing if they don't invite three

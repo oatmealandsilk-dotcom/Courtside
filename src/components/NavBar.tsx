@@ -1,3 +1,4 @@
+import { EVENTS_TAB, TAB_WORD } from '@/features/events/switch';
 import { brandShadow } from '@/theme/fillMode';
 import { remapFor, themes, useThemedStyles, type ThemeName } from '@/theme/ThemeProvider';
 import { activeFade, FadeCopy, FadeSpot, type FadeLayer } from '@/theme/ThemeFade';
@@ -102,7 +103,7 @@ const ITEMS: NavItem[] = [
   // On the iPhone with communityMapLook's DISCOVER (Nov 28, owner: "Discover tab and full screen map"): Discover, a
   // compass, in the Feed's place ("Posts | Discussions"). The website keeps the Feed.
   DISCOVER ? { route: 'index', label: 'Discover', icon: 'compass-outline', activeIcon: 'compass' } : { route: 'index', label: 'Feed', icon: 'play-circle-outline', activeIcon: 'play-circle' },
-  { route: 'coaches', label: 'Coaching', icon: 'clipboard-outline', activeIcon: 'clipboard' },
+  { route: 'coaches', label: TAB_WORD, ...(EVENTS_TAB === 'on' ? { icon: 'calendar-outline', activeIcon: 'calendar' } as const : { icon: 'clipboard-outline', activeIcon: 'clipboard' } as const) },
   { route: 'profile', label: 'Profile', icon: 'person-outline', activeIcon: 'person' },
 ];
 

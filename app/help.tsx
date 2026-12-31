@@ -1,3 +1,4 @@
+import { TAB_WORD } from '@/features/events/switch';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -49,7 +50,7 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   },
   {
     title: 'How do I ask a coach?',
-    body: 'Coaching → Ask a coach. Describe what you are stuck on and add a clip if you have one. Questions are public, so other players learn from the answer too. Asking is free. You can also message a coach from their page.',
+    body: TAB_WORD + ' → Ask a coach. Describe what you are stuck on and add a clip if you have one. Questions are public, so other players learn from the answer too. Asking is free. You can also message a coach from their page.',
   },
   ...(paidBooking ? [{
     title: 'How does paying for coaching work?',

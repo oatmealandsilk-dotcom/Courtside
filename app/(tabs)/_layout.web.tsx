@@ -1,3 +1,4 @@
+import { TAB_WORD } from '@/features/events/switch';
 import { useTheme } from '@/theme/ThemeProvider';
 import React, { startTransition, useEffect, useRef, useState } from 'react';
 import { LayoutAnimationConfig } from 'react-native-reanimated';
@@ -279,7 +280,7 @@ function TabsLayoutBody() {
           address picks its screen by name, never by this order. */}
       <Tabs.Screen name="discuss" options={{ title: 'Community' }} />
       <Tabs.Screen name="index" options={{ title: 'Feed', lazy: !feedEarly }} />
-      <Tabs.Screen name="coaches" options={{ title: 'Coaching', lazy: early < 2 }} />
+      <Tabs.Screen name="coaches" options={{ title: TAB_WORD, lazy: early < 2 }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', lazy: early < 3 }} />
     </Tabs>
     </SwipeSurface>
