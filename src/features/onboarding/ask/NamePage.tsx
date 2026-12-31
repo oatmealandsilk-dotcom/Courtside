@@ -1,0 +1,220 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { StatusBar } from 'expo-status-bar';
+import Animated, { Easing, FadeInDown, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+
+import type { SetupCount } from '@/features/onboarding/setupCount';
+import { barEdges } from '@/lib/barTint';
+import { KeyboardScrollContext, useKeyboardReveal } from '@/lib/keyboardScroll';
+import { useGateSpace } from '@/lib/useGateSpace';
+import { useReducedMotion } from '@/lib/useReducedMotion';
+import { buttonShape, colors, font, spacing, typography } from '@/theme';
+import { EASE_OUT } from '@/theme/motion';
+import { PRESS_DIM } from '@/theme/press';
+import { TextScale } from '@/theme/textScale';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+import { ASK_MEASURE, AskProgress } from './AskPage';
+import { cutFor } from './ball/ballFiles';
+import { BallStage } from './ball/BallStage';
+import { coverBox, printedName } from './ball/print';
+import { CREAM, DEEP } from './CourtPick';
+
+/** The words and the keyboard leave, and the picture comes into focus. */
+const FOCUS_MS = 480;
+/** The page moves off as any other does (CourtStage). */
+const TURN = { duration: 460, easing: Easing.bezier(0.32, 0.72, 0, 1) } as const;
+/** At rest the name is looked at this long before the next question. */
+const SEEN_MS = 350;
+/** A tap this soon after Continue is the second of a double tap, not one to move on. */
+const DOUBLE_MS = 350;
+
+/**
+ * "What's your name?" (owner, Dec 30, after many tries: "can't be like just numbers appearing and letters spawning", then of
+ * the ball "Ball is good for now"). The name is typed over a real racket on clay, out of focus. On Continue the picture
+ * comes into focus and a ball rolls in with the name printed on it, stops against the racket facing you, and the next
+ * question comes. A tap anywhere goes on at once; a video that can't play is stood in for by its last picture.
+ */
+export function NamePage({ count, title, lead, value, onChange, ready, busy, check, rolledFor, onDone, onBack, coming, leaving, onMoved, children }: {
+  count: SetupCount | null;
+  title: string;
+  lead: string;
+  value: string;
+  onChange: (next: string) => void;
+  ready: boolean;
+  busy: boolean;
+  /** Whether Continue may go on: asked before the ball comes. */
+  check: () => Promise<boolean>;
+  /** The name the ball brought in last time: unchanged, it isn't again. */
+  rolledFor: string;
+  onDone: () => void;
+  onBack?: () => void;
+  /** The next question is under it, as it comes back over it from the left, or moves off it; then `onMoved`. */
+  coming: boolean;
+  leaving: boolean;
+  onMoved: () => void;
+  /** What else is asked here (a private account, who invited them). */
+  children?: React.ReactNode;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  const space = useGateSpace();
+  const still = useReducedMotion();
+  const keyboard = useKeyboardReveal();
+  const screen = useWindowDimensions();
+  const [size, setSize] = useState({ width: screen.width, height: screen.height });
+  // The picture keeps the page's full size while an Android keyboard makes the page shorter.
+  const full = useRef(size);
+  if (size.width !== full.current.width || size.height > full.current.height) full.current = size;
+  const { width, height } = full.current;
+  const [rolling, setRolling] = useState(false);
+  const went = useRef(false);
+  const sentAt = useRef(0);
+  const input = useRef<TextInput>(null);
+  const cut = cutFor(width, height);
+  const box = coverBox(cut.wide, width, height);
+
+  // Only an empty box asks for the keyboard, once the page is in; a browser gives one only to a tap.
+  const empty = useRef(!value.trim());
+  useEffect(() => {
+    if (Platform.OS === 'web' || !empty.current) return;
+    const t = setTimeout(() => input.current?.focus(), 620);
+    return () => clearTimeout(t);
+  }, []);
+
+  const words = useSharedValue(1);
+  const wordsStyle = useAnimatedStyle(() => ({ opacity: words.value, transform: [{ translateY: (1 - words.value) * 10 }] }));
+  const blur = useAnimatedStyle(() => ({ opacity: words.value }));
+  const off = useSharedValue(coming && !still ? 1 : 0);
+  const page = useAnimatedStyle(() => ({ transform: [{ translateX: -off.value * width }] }));
+
+  const done = useRef(onDone);
+  done.current = onDone;
+  const moveOn = useCallback(() => { if (went.current) return; went.current = true; done.current(); }, []);
+  const later = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (later.current) clearTimeout(later.current); }, []);
+
+  const asking = useRef(false);
+  const go = async () => {
+    if (!ready || busy || rolling || asking.current) return;
+    asking.current = true;
+    try { if (!(await check())) return; } finally { asking.current = false; }
+    Keyboard.dismiss();
+    // Nothing of it to print (a name of pictures only), or seen already: straight on.
+    if (!printedName(value) || value.trim() === rolledFor) { moveOn(); return; }
+    sentAt.current = Date.now();
+    setRolling(true);
+    words.value = withTiming(0, { duration: still ? 0 : FOCUS_MS, easing: EASE_OUT });
+  };
+  const rested = useCallback(() => { later.current = setTimeout(moveOn, SEEN_MS); }, [moveOn]);
+  useEffect(() => { if (rolling && still) { const t = setTimeout(moveOn, 1200); return () => clearTimeout(t); } }, [rolling, still, moveOn]);
+
+  const moved = useRef(onMoved);
+  moved.current = onMoved;
+  const back = useRef(coming);
+  useEffect(() => {
+    if (!leaving && !back.current) return;
+    back.current = false;
+    const end = () => moved.current();
+    if (still) { end(); return; }
+    off.value = withTiming(leaving ? 1 : 0, TURN, (finished) => { 'worklet'; if (finished) runOnJS(end)(); });
+  }, [leaving, still, off]);
+
+  const [cameBack] = useState(coming);
+  const rise = (i: number) => (still || cameBack ? undefined : FadeInDown.delay(80 + i * 60).duration(420).easing(EASE_OUT));
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, styles.root, page]} pointerEvents={leaving ? 'none' : 'auto'} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setSize((s) => (s.width === w && s.height === h ? s : { width: w, height: h })); }} {...barEdges('#0E1413', '#3A2219')}>
+      <StatusBar style="light" animated />
+      <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        <BallStage name={value} rolling={rolling} held={rolling && still} width={width} height={height} onDone={rested} />
+        <Animated.View style={[StyleSheet.absoluteFill, blur]}>
+          <Image source={cut.blur} placeholder={{ uri: cut.soft }} placeholderContentFit="fill" style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height }} contentFit="fill" />
+          <View style={styles.dim} />
+        </Animated.View>
+      </View>
+      {rolling ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={() => { if (Date.now() - sentAt.current > DOUBLE_MS) moveOn(); }} style={StyleSheet.absoluteFill} />
+      ) : null}
+      <Animated.View style={[styles.fill, wordsStyle]} pointerEvents={rolling ? 'none' : 'auto'} accessibilityElementsHidden={rolling} importantForAccessibility={rolling ? 'no-hide-descendants' : 'auto'} aria-hidden={rolling}>
+        <KeyboardScrollContext.Provider value={Platform.OS === 'web' ? null : keyboard.reveal}>
+          <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
+            <View style={[styles.bar, { paddingTop: space.header - spacing.sm }]}>
+              <View style={styles.side}>
+                {onBack ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={onBack} style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}>
+                    <Ionicons name="chevron-back" size={24} color={CREAM} />
+                  </Pressable>
+                ) : null}
+              </View>
+              {count ? <AskProgress count={count} onPhoto /> : null}
+              <View style={styles.side} />
+            </View>
+            <ScrollView ref={keyboard.scroller} onScroll={keyboard.onScroll} scrollEventThrottle={16} style={styles.fill} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <View style={styles.column}>
+                <Animated.View entering={rise(0)}>
+                  <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{lead}</Text>
+                </Animated.View>
+                <Animated.View entering={rise(1)}>
+                  <TextInput
+                    ref={input}
+                    accessibilityLabel="Name"
+                    placeholder="Your name"
+                    placeholderTextColor="rgba(255,253,246,0.5)"
+                    selectionColor={Platform.OS === 'android' ? 'rgba(255,253,246,0.4)' : CREAM}
+                    cursorColor={CREAM}
+                    maxFontSizeMultiplier={TextScale.TITLE}
+                    value={value}
+                    onChangeText={onChange}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    autoComplete="name"
+                    maxLength={60}
+                    returnKeyType="next"
+                    editable={!rolling && !busy}
+                    onSubmitEditing={() => void go()}
+                    style={[styles.input, value.length > 16 && styles.inputLong]}
+                  />
+                </Animated.View>
+                {children}
+              </View>
+            </ScrollView>
+            <View style={[styles.foot, { paddingBottom: space.footer }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{ disabled: !ready, busy }} disabled={!ready || busy} onPress={() => void go()} style={({ pressed }) => [styles.go, !ready && styles.goQuiet, (pressed || busy) && { opacity: PRESS_DIM }]}>
+                <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.goText, !ready && styles.goTextQuiet]}>Continue</Text>
+              </Pressable>
+            </View>
+          </KeyboardAvoidingView>
+        </KeyboardScrollContext.Provider>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+/** What else the page asks, on the theme's own ground, so it reads over the picture. */
+export function NameExtras({ headed, children }: { /** Its first row has no space of its own above it. */ headed: boolean; children: React.ReactNode }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return <View style={[styles.extras, headed && styles.headed]}>{children}</View>;
+}
+
+const styleDefinitions = StyleSheet.create({
+  root: { overflow: 'hidden', backgroundColor: '#231712' },
+  fill: { flex: 1 },
+  dim: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(12,16,14,0.36)' },
+  bar: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
+  side: { width: 44, height: 40, justifyContent: 'center' },
+  back: { width: 44, height: 40, marginLeft: -9, justifyContent: 'center' },
+  scroll: { flexGrow: 1 },
+  column: { width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.lg },
+  title: { ...typography.display, fontSize: 30, lineHeight: 36, color: CREAM, textAlign: 'center' },
+  lead: { ...typography.body, fontSize: 16, lineHeight: 23, color: 'rgba(255,253,246,0.86)', marginTop: spacing.xs, textAlign: 'center' },
+  input: { ...font('600'), fontSize: 44, letterSpacing: -1.2, color: CREAM, textAlign: 'center', width: '100%', minHeight: 64, paddingVertical: 6, paddingHorizontal: 0, marginTop: spacing.lg, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
+  inputLong: { fontSize: 28, letterSpacing: -0.6 },
+  extras: { marginTop: spacing.xl, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, borderRadius: 16, backgroundColor: colors.bg },
+  headed: { paddingTop: spacing.lg },
+  foot: { width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.sm },
+  go: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, backgroundColor: CREAM },
+  goQuiet: { backgroundColor: 'rgba(255,253,246,0.24)' },
+  goText: { ...font('600'), fontSize: 16, lineHeight: 21, color: DEEP },
+  goTextQuiet: { color: 'rgba(255,253,246,0.7)' },
+});

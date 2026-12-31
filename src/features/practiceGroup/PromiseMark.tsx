@@ -16,14 +16,14 @@ const BOX = 200;
 const STROKE = 6;
 const GAP = 9;
 /** The disc for a number of days: wider with each one. */
-const disc = (days: number) => 96 + days * 9;
+const disc = (days: number) => { 'worklet'; return 96 + days * 9; };
 /** The empty disc's core, against its full size. */
 const CORE = 0.54;
 
 /** The rings that leave the mark as a promise is made or kept: more of them, going further and slower, for more days. */
 const waves = (days: number) => (days >= 6 ? 3 : days >= 3 ? 2 : 1);
 /** Never as far as the words above and below it. */
-const reach = (days: number) => 0.08 + days * 0.025;
+const reach = (days: number) => { 'worklet'; return 0.08 + days * 0.025; };
 const waveMs = (days: number) => 600 + days * 90;
 const WAVE_GAP = 170;
 /** From the finish until the last ring has gone. */

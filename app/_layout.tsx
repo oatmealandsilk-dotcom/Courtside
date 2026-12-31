@@ -285,6 +285,9 @@ function RootStack() {
       <Stack.Screen name="pick-location" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="story/[id]" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="group-memory" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
+      {/* Its own Back goes one step; a swipe from the edge would close the whole first page for good. */}
+      <Stack.Screen name="day-one" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="group-week" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="hit" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
       {/* A post's photos after it is up (Add photos on your own post, Edit's photos): the New post page's dark steps, full screen. */}
       <Stack.Screen name="post-photos" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />

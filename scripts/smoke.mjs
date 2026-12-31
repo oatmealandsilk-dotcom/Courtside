@@ -228,7 +228,7 @@ async function sheetSettled(page) {
     return same >= 2;
   }, TIMEOUT, 'the sheet to stop changing size');
 }
-/** Taps one of Schedule a hit's lines (When, Where, Game…) once the sheet has settled (sheetSettled). */
+/** Taps one of Schedule a hit's lines (When, Where, Level…) once the sheet has settled (sheetSettled). */
 async function tapLine(page, spec) {
   await sheetSettled(page);
   await page.tap(spec);
@@ -2357,7 +2357,12 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: /tennis profile\./ });
     },
-    expect: [{ text: /^\d+ days on court$/ }, { label: /^Today, / }, { label: 'Log a session' }, { label: 'Edit your tennis profile' }],
+    expect: [{ text: /^\d+ days on court$/ }, { label: /^Today, / }, { label: 'Edit your tennis profile' }],
+    // Under the day's rows: with three of them (just after midnight, yesterday is the day shown) it starts below the tab bar.
+    after: async (page) => {
+      await page.reveal({ label: 'Log a session' });
+      await page.eval(`document.querySelectorAll('div').forEach((el) => { if (el.scrollTop > 0 && el.querySelector('[aria-label="Edit your tennis profile"], [aria-label^="Today, "]')) el.scrollTop = 0; }); true`);
+    },
   },
   {
     name: 'tennis-court-day',
@@ -2731,8 +2736,6 @@ const STEPS = [
       await sheetSettled(page);
       await page.reveal({ label: 'Repeat: Never' }, 20000);
       await page.gone({ text: /^After each hit, the next one goes up/ });
-      await page.reveal({ label: /^Game: / }, 20000);
-      await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
       await tapLine(page, { label: /^Where: / });
@@ -2801,9 +2804,9 @@ const STEPS = [
       await page.waitFor({ label: 'Edit your hit' });
       await page.waitFor({ text: 'Nothing changed yet' });
       // A name (Dec 28): added to here, it leads the card.
+      await tapLine(page, { label: /^Name and note: / });
       await page.tap({ label: 'Name of the hit' });
       await page.type(' night');
-      await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.tap({ text: 'Save changes' });
       await page.gone({ label: 'Edit your hit' });
@@ -2853,9 +2856,13 @@ const STEPS = [
       await openHitSheet(page);
       await page.waitFor({ text: /^Schedule$/ });
       await sheetSettled(page);
-      // The faces sit under Repeat and Note, below the button on a small screen.
-      await page.reveal({ label: /^Invite Mira Okafor, / }, 20000);
+      // The open spot across the net (Dec 30, "The court is the form") opens the whole list; picked, she stands on it.
+      await page.tap({ label: 'Open spot. Invite a player' });
+      await page.waitFor({ text: 'People you play with' });
       await page.tap({ label: /^Invite Mira Okafor, / });
+      await page.tap({ text: 'Done · 1 added' });
+      await page.gone({ text: 'Done · 1 added' });
+      await page.waitFor({ label: 'Mira Okafor, will be invited' });
       await page.waitFor({ text: 'Schedule and invite 1' });
       // Only your group can join (Dec 28), then back to anyone. Mira is in the group, so she stays invited.
       await tapLine(page, { label: /^Who can join: Anyone/ });
@@ -2867,8 +2874,7 @@ const STEPS = [
       await page.gone({ text: 'Everyone sees it. Only Wakefield crew can join.' });
       await sheetSettled(page);
       await page.waitFor({ text: 'Schedule and invite 1' });
-      await page.reveal({ label: 'See everyone you can invite' }, 20000);
-      await page.tap({ label: 'See everyone you can invite' });
+      await page.tap({ label: 'Mira Okafor, will be invited' });
       await page.waitFor({ text: 'People you play with' });
       await page.tap({ label: /^Invite everyone in JV team, / });
       await page.waitFor({ text: 'Done · 3 added' });
@@ -3228,7 +3234,9 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: /Where do you play\?$/ });
+      // A real ball brings the name in first (Dec 30, features/onboarding/ask/NamePage), about 5 seconds.
+      await page.waitFor({ text: /Where do you play\?$/ }, 20000);
+      await sleep(600);
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
       // Its courts are counted under the question.
       await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
@@ -3263,7 +3271,7 @@ const STEPS = [
       await sleep(600);
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: /Where do you play\?$/ });
+      await page.waitFor({ text: /Where do you play\?$/ }, 20000);
       await sleep(900);
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); await sleep(600); }
       await page.tap({ text: 'Continue' });
@@ -3656,6 +3664,25 @@ const STEPS = [
     expect: [{ text: 'Photos and clips' }, { text: 'Next hit' }],
   },
   {
+    // Your group's week (Dec 30, owner: "weekly recap with the group"; features/groupWeek): its card in the Feed's
+    // Activities opens it, a tap goes on to the next part, and it ends on the card with the next hit under it.
+    name: 'group-week',
+    title: 'Your group’s week: from the Feed’s card to the one you share',
+    async run(page) {
+      await page.goto('/discuss?as=you&week=1');
+      await page.tap({ label: 'Feed' });
+      await page.tap({ label: 'Activities' });
+      await page.waitFor({ label: { re: 'week is ready' } }, 45000);
+      await page.tap({ label: { re: 'week is ready' } });
+      await page.waitFor({ label: { re: 'Tuesday. Next$' } }, 20000);
+      await page.tap({ label: { re: 'Tuesday. Next$' } });
+      // The rest plays by itself.
+      await page.waitFor({ text: 'Share this week' }, 45000);
+    },
+    expect: [{ text: 'Wakefield crew' }, { label: 'Share this week' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-week'); true"); },
+  },
+  {
     // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like
     // memories"; features/practiceGroup/GroupNumber): your hours out and back in, then a memory whole screen, and back.
     name: 'group-number',
@@ -3704,6 +3731,50 @@ const STEPS = [
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
   },
   {
+    // The welcome to Groups (features/groupsWelcome; Dec 30, owner: "instead of the app it's gonna be first like welcome to
+    // the groups feature"), shown with ?groups=welcome: it opens in the app's place, two people are added to a new group,
+    // days picked and promised, and the group's own page is the end of it.
+    name: 'groups-welcome',
+    title: 'Welcome to Groups: two people, your days, the promise, your group',
+    async run(page) {
+      await page.goto('/discuss?as=you&groups=welcome');
+      await page.waitUntil(() => page.call(() => location.pathname === '/groups-welcome'), 45000, 'the welcome to Groups in place of the app');
+      await page.waitFor({ label: 'Start my group' }, 20000); // the eight weeks play first
+      await page.tap({ label: 'Start my group' });
+      await page.tap({ label: 'Start a new group' });
+      await page.waitFor({ text: 'Add two people' });
+      await page.reveal({ label: 'Add Sam Ortiz' });
+      await page.tap({ label: 'Add Sam Ortiz' });
+      await page.reveal({ label: 'Add Marcus Lee' });
+      await page.tap({ label: 'Add Marcus Lee' });
+      await page.tap({ label: 'Next' });
+      await page.waitFor({ text: 'Which days will you play?' }, 15000);
+      await page.tap({ label: { re: '^Tuesday' } });
+      await page.tap({ label: { re: '^Saturday' } });
+      await page.tap({ label: 'Next' });
+      await page.hold({ label: 'Hold to promise 2 days' }, 2500);
+      await page.waitFor({ text: 'Promised' }, 10000);
+      await page.waitFor({ text: 'Your group’s first week' }, 15000);
+    },
+    expect: [{ text: 'Your group’s first week' }, { label: 'Set up the first hit' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-groups-welcome'); true"); },
+  },
+  {
+    // The same with nobody to add: never a lock (owner: "Push hard, but let them in").
+    name: 'groups-welcome-alone',
+    title: 'Welcome to Groups with nobody to add: into the app',
+    async run(page) {
+      await page.goto('/discuss?as=you&groups=welcome');
+      await page.waitUntil(() => page.call(() => location.pathname === '/groups-welcome'), 45000, 'the welcome to Groups in place of the app');
+      await page.waitFor({ label: 'I don’t have anyone yet' }, 20000);
+      await page.tap({ label: 'I don’t have anyone yet' });
+      await page.tap({ label: 'Not now, open CourtSide' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
+    },
+    expect: [{ label: 'Profile' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-groups-welcome'); true"); },
+  },
+  {
     // The new player tutorial (src/components/TourOverlay): its three tips by their buttons, back one, and at the end
     // the map again, where the app opens.
     name: 'tutorial',
@@ -3712,6 +3783,10 @@ const STEPS = [
       await page.goto('/discuss?as=you&tour=1');
       await page.waitFor({ label: 'Skip tutorial' }, 45000);
       await sleep(1100); // a tip lets a tap go by for its first moment, so a stray one never skips it
+      // The first tap on "Free to play? Tap your face" is a practice: the face hops onto the map, and nothing is turned on.
+      await page.tap({ label: 'Next tip' });
+      await page.waitFor({ text: 'Just practice. Nobody saw that one.' }, 15000);
+      await sleep(1300);
       await page.tap({ label: 'Next tip' });
       await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
       await page.waitUntil(() => page.call(() => location.pathname === '/'), 15000, 'the pages to slide to the Feed');
@@ -3727,6 +3802,49 @@ const STEPS = [
       await page.tap({ label: 'Got it' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the tutorial to end on the map');
       await page.gone({ label: 'Got it' });
+    },
+    expect: [ON_COMMUNITY],
+  },
+  {
+    // Dec 30 (owner: "schedule his next hit … in the + button like we got"): a new account's first page (features/dayOne)
+    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Not yet" offers
+    // other things to start with.
+    name: 'day-one',
+    title: 'First login: the next hit behind the +, who it is with, and Not yet',
+    async run(page) {
+      const first = async () => {
+        await page.goto('/discuss?as=you&tour=new');
+        await page.waitFor({ label: 'Skip tutorial' }, 45000);
+        await sleep(1100);
+        await page.tap({ label: 'Skip tutorial' });
+        await page.waitFor({ text: 'Who’s your next hit with?' }, 20000);
+        await page.waitUntil(() => page.call(() => location.pathname === '/day-one'), 15000, 'the first page to open');
+      };
+      await first();
+      await page.tap({ label: 'Not yet' });
+      await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
+      for (const [answer, there] of [
+        ['Meet tennis people', /^Players (around|worth)/],
+      ]) {
+        await page.tap({ label: answer });
+        await page.waitFor({ text: there }, 15000);
+        await page.tap({ label: 'Back' });
+        await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
+      }
+      await page.tap({ label: 'Back' });
+      await page.waitFor({ text: 'Who’s your next hit with?' }, 15000);
+      await page.tap({ label: 'Create' });
+      await page.tap({ label: 'Schedule a hit' });
+      await page.waitFor({ text: 'Just hitting' }, 15000);
+      await page.tap({ text: 'Schedule' });
+      await page.waitFor({ text: 'Who’s it with?' }, 20000);
+      await page.tap({ text: 'Nobody in mind? See who’s near' });
+      await page.waitFor({ text: 'Hits near you' }, 15000);
+      await page.tap({ text: 'Done' });
+      await page.waitFor({ text: 'See my hit' }, 15000);
+      await page.tap({ text: 'See my hit' });
+      await page.waitUntil(() => page.call(() => location.pathname.startsWith('/hit-request/')), 15000, 'the hit to open');
+      await page.goto('/discuss?as=you');
     },
     expect: [ON_COMMUNITY],
   },

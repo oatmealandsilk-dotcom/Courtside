@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,11 +7,12 @@ import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { FoldTogether } from '@/components/ui/Fold';
 import { Collapse } from '@/components/ui/Collapse';
+import { PickBox, PickWords } from '@/components/PickEase';
 import { Toggle } from '@/components/ui/Toggle';
 import { InkButton } from '@/components/plain/Plain';
-import type { HitAudience, HitRequest, User } from '@/data/types';
+import type { HitRequest, User } from '@/data/types';
 import { dayMoment, isAnytime } from '@/features/hits/anytime';
-import { AUDIENCES, EVERYONE_FRIENDS_LINE, MAX_SPOTS, spotsFor } from '@/features/hits/audience';
+import { spotsFor } from '@/features/hits/audience';
 import { otherClockLine } from '@/features/hits/courtClock';
 import { FORMAT_LABEL, daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
@@ -26,7 +27,7 @@ import { DayStrip, type DayItem } from './DayStrip';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel, type WheelItem } from './WhenWheel';
 
 /*
- * The "Schedule a hit" sheet (now "Black and white", Dec 28: a court photo, CourtTop, over the time and plain lines). It began
+ * The "Schedule a hit" sheet (now "The court is the form", Dec 30: HitCourt over the time, the court, the game and three answers side by side). It began
  * as look 1 "Ready to go" (Dec 17, owner: "1 is best show all screens in 1 like the drop downs";
  * pictures: ~/Desktop/CourtSide-Schedule-Hit-10/1-flow). It opens already filled in, one line each for When, Where, the
  * game, who can join and a note, so the quickest post is two taps. A tap on a line opens it in place like a drop-down:
@@ -49,12 +50,14 @@ export type LineState = 'rest' | 'small' | 'open';
  * When and Where, the sheet's headline: the time large, the court under it in grey. A tap opens either in place (look B, "Black
  * and white (like Nike)", Dec 28: the owner's pick, after turning down icons, green and boxes as "toys").
  */
-export function Line({ name, says, title, hint, big = false, state, together, onToggle, nudged = false, onLayout, children }: {
+export function Line({ name, says, title, after, hint, big = false, state, together, onToggle, nudged = false, onLayout, children }: {
   /** What the line is about, for a screen reader ("When"). */
   name: string;
   /** Its answer for a screen reader, when it is written shorter on the sheet. */
   says?: string;
   title: string;
+  /** Said after it in grey ("0.8 mi"). */
+  after?: string;
   /** One quiet line under the answer, open or not: what to do when there is nothing to answer it with (noHomeLine). */
   hint?: string | null;
   big?: boolean;
@@ -75,7 +78,7 @@ export function Line({ name, says, title, hint, big = false, state, together, on
     <View onLayout={onLayout}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}: ${says ?? title}`}
         accessibilityHint={open ? 'Folds it away' : 'Opens the choices'} onPress={onToggle} style={({ pressed }) => [styles.head, big && styles.headBig, pressed && styles.dim]}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged]}>{title}</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged]}>{title}{after ? <Text style={styles.after}>{`, ${after}`}</Text> : null}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{open ? 'Done' : 'Change'}</Text>
       </Pressable>
       {hint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.courtClock}>{hint}</Text> : null}
@@ -96,53 +99,87 @@ export function CourtClock({ startsAt, place }: { startsAt: string; place: HitRe
   return words ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.courtClock}>{words}</Text> : null;
 }
 
-/**
- * One plain line under the headline: what it is in bold, its answer in grey at the end. A tap unfolds what it holds; with
- * nothing to unfold (Players needed), its answer is the control itself.
- */
-export function Row({ label, value, control, state = 'rest', together, onToggle, onLayout, children }: {
-  label: string; value?: string; control?: React.ReactNode;
-  state?: LineState; together?: FoldTogether; onToggle?: () => void; onLayout?: (e: LayoutChangeEvent) => void; children?: React.ReactNode;
+/** A few answers in words, one of them on: what a Cell opens. Picking one folds them back. */
+export function Options<T extends string>({ label, options, value, onChange, onDone }: {
+  label: string; options: { value: T; words: string; /** Said by a screen reader in place of the words. */ a11y?: string }[]; value: T; onChange: (v: T) => void; onDone: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const open = state === 'open';
-  const words = <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowLabel}>{label}</Text>;
-  if (!onToggle) return <View onLayout={onLayout} style={[styles.rowWrap, styles.row]}>{words}{control}</View>;
   return (
-    <View onLayout={onLayout} style={styles.rowWrap}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${label}: ${value ?? ''}`} accessibilityHint={open ? 'Folds it away' : 'Opens the choices'}
-        onPress={onToggle} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
-        {words}
-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={open ? 1 : 2} style={styles.rowValue}>{value}</Text>
-      </Pressable>
-      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
-        <View style={styles.rowPanel}>{children}</View>
-      </Collapse>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.rowPanel}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.a11y ?? o.words}
+            onPress={() => { if (!on) onChange(o.value); onDone(); }} style={({ pressed }) => [styles.option, pressed && styles.dim]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.optionText, on && styles.optionOn]}>{o.words}</Text>
+            {on ? <Ionicons name="checkmark" size={20} color={colors.text} /> : null}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
-/** A line whose answers are a few words: they unfold under it, and picking one folds them back. */
-export function PickRow<T extends string>({ label, options, value, onChange, onToggle, ...line }: {
-  label: string; options: { value: T; words: string; /** Said by a screen reader in place of the words. */ a11y?: string }[]; value: T; onChange: (v: T) => void;
-  state: LineState; together?: FoldTogether; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void;
-}) {
+/** One of the answers side by side: `value` as short as it goes, `says` the whole of it for a screen reader. */
+export interface CellItem<K extends string> { key: K; label: string; value: string; says?: string; /** Its share of the width. */ wide?: number }
+
+/**
+ * Level, Who can join and Repeat, side by side: a small label and its answer (Dec 30). A tap unfolds that one's answers under
+ * them, over the whole width; the others go grey meanwhile.
+ */
+export function Cells<K extends string>({ items, open, onToggle }: { items: CellItem<K>[]; open: K | null; onToggle: (k: K) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Row label={label} value={options.find((o) => o.value === value)?.words ?? 'Choose'} onToggle={onToggle} {...line}>
-      <View accessibilityRole="radiogroup" accessibilityLabel={label}>
-        {options.map((o) => {
-          const on = o.value === value;
-          return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.a11y ?? o.words}
-              onPress={() => { if (!on) onChange(o.value); onToggle(); }} style={({ pressed }) => [styles.option, pressed && styles.dim]}>
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.optionText, on && styles.optionOn]}>{o.words}</Text>
-              {on ? <Ionicons name="checkmark" size={20} color={colors.text} /> : null}
-            </Pressable>
-          );
-        })}
-      </View>
-    </Row>
+    <View style={styles.cells}>
+      {items.map((c) => {
+        const on = open === c.key;
+        return (
+          <Pressable key={c.key} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${c.label}: ${c.says ?? c.value}`} accessibilityHint={on ? 'Folds it away' : 'Opens the choices'}
+            onPress={() => onToggle(c.key)} style={({ pressed }) => [styles.cell, { flex: c.wide ?? 1 }, pressed && styles.dim]}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.cellLabel}>{c.label}</Text>
+            <PickWords maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.cellValue, { color: open && !on && items.some((x) => x.key === open) ? colors.textMuted : colors.text }]}>{c.value}</PickWords>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Singles, Doubles or Just hitting: three words, the one chosen in ink over a line. One tap, nothing to open. */
+export function GameTabs({ value, onChange }: { value: HitRequest['format']; onChange: (f: HitRequest['format']) => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Game" style={styles.tabs}>
+      {GAME_OPTIONS.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.words}
+            onPress={() => { if (!on) onChange(o.value); }} style={({ pressed }) => [styles.tab, pressed && styles.dim]}>
+            <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.tabText, { color: on ? colors.text : colors.textMuted }]}>{o.words}</PickWords>
+            <PickBox style={[styles.tabLine, { backgroundColor: on ? colors.text : 'transparent' }]} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The name and the note, one quiet line until there is something in them; open, the two boxes. */
+export function WordsRow({ title, note, open, together, onToggle, onLayout, children }: {
+  title: string; note: string; open: boolean; together?: FoldTogether; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void; children: React.ReactNode;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  const said = [title.trim(), note.trim()].filter(Boolean).join(' · ');
+  return (
+    <View onLayout={onLayout}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Name and note: ${said || 'Add'}`} onPress={onToggle} style={({ pressed }) => [styles.head, pressed && styles.dim]}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={[styles.wordsText, !!said && !open && { color: colors.text }]}>{open || !said ? 'Add a name or note' : said}</Text>
+        {open || said ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{open ? 'Done' : 'Change'}</Text> : null}
+      </Pressable>
+      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+        <View style={styles.panel}>{children}</View>
+      </Collapse>
+    </View>
   );
 }
 
@@ -221,39 +258,11 @@ export function WhereList({ rows, chosen, onPick }: { rows: WhereChoice[]; chose
 
 const FORMATS: HitRequest['format'][] = ['singles', 'doubles', 'hit'];
 
-/** Singles, Doubles or Just hitting: PickRow's answers. */
+/** Singles, Doubles or Just hitting: GameTabs's answers. */
 export const GAME_OPTIONS = FORMATS.map((f) => ({ value: f, words: FORMAT_LABEL[f] }));
 
-/** Around your level (said as the levels it comes to, "3.5 to 4.5"), or any: PickRow's answers. */
+/** Around your level (said as the levels it comes to, "3.5 to 4.5"), or any: Options' answers. */
 export const levelOptions = (range: string): { value: 'mine' | 'any'; words: string }[] => [{ value: 'mine', words: range }, { value: 'any', words: 'Any level' }];
-
-/* -------------------------------- Players -------------------------------- */
-
-/**
- * How many more players are needed, always in view with its own minus and plus (Dec 28, owner: "Players needed is tucked
- * away"; up to 8 in all, MAX_SPOTS besides you).
- */
-export function PlayersRow({ spots, fewest = 1, onSpots }: {
-  spots: number; onSpots: (n: number) => void;
-  /** The fewest it can say: a hit being edited never needs fewer than are in it already. */
-  fewest?: number;
-}) {
-  const styles = useThemedStyles(styleDefinitions);
-  const step = (by: 1 | -1, label: string, icon: 'remove' | 'add', off: boolean) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: off }} disabled={off} onPress={() => onSpots(spots + by)} style={({ pressed }) => [styles.step, pressed && styles.dim]}>
-      <Ionicons name={icon} size={22} color={off ? colors.borderStrong : colors.text} />
-    </Pressable>
-  );
-  return (
-    <Row label="Players needed" control={(
-      <View style={styles.stepper}>
-        {step(-1, 'One fewer player', 'remove', spots <= fewest)}
-        <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.stepValue} accessibilityLiveRegion="polite" accessibilityLabel={`${spots} ${spots === 1 ? 'player' : 'players'} needed`}>{spots}</Text>
-        {step(1, 'One more player', 'add', spots >= MAX_SPOTS)}
-      </View>
-    )} />
-  );
-}
 
 /* ------------------------- A hit already up then ------------------------- */
 
@@ -296,25 +305,28 @@ const styleDefinitions = StyleSheet.create({
   // The headline.
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 44 },
   headBig: { minHeight: 46 },
-  title: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted, flexShrink: 1 },
+  title: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text, flexShrink: 1 },
   titleBig: { ...font('700'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, color: colors.text },
   titleSmall: { fontSize: 25, lineHeight: 31, letterSpacing: -0.9 },
-  titleNudged: { ...font('600'), color: colors.text },
+  titleNudged: { ...font('700') },
   change: { ...typography.body, fontSize: 15, lineHeight: 20, color: colors.textMuted },
   panel: { paddingTop: spacing.xs, paddingBottom: spacing.md, gap: spacing.md },
-  // The lines under it.
-  rowWrap: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg, minHeight: 54 },
-  rowLabel: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text, flexShrink: 0 },
-  rowValue: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted, flexShrink: 1, textAlign: 'right' },
+  after: { color: colors.textMuted },
+  // The game: words over a hairline, the chosen one's own line on it.
+  tabs: { flexDirection: 'row', gap: 22, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  tab: { minHeight: 44, justifyContent: 'center' },
+  tabText: { ...font('600'), fontSize: 16, lineHeight: 21, letterSpacing: -0.3 },
+  tabLine: { position: 'absolute', left: 0, right: 0, bottom: -StyleSheet.hairlineWidth, height: 2 },
+  // Three answers side by side.
+  cells: { flexDirection: 'row', gap: spacing.md, paddingTop: spacing.xs },
+  cell: { minWidth: 0, minHeight: 56, paddingVertical: spacing.sm, gap: 2 },
+  cellLabel: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
+  cellValue: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.3 },
+  wordsText: { ...typography.body, fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.textMuted, flexShrink: 1 },
   rowPanel: { paddingBottom: spacing.md },
   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   optionText: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted },
   optionOn: { ...font('500'), color: colors.text },
-  // The minus and plus reach past the edge, so their marks line up with the answers above and below.
-  stepper: { flexDirection: 'row', alignItems: 'center', marginRight: -11 },
-  step: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  stepValue: { minWidth: 20, textAlign: 'center', ...font('600'), fontSize: 17, color: colors.text, fontVariant: ['tabular-nums'] },
   // When: the days, then the time wheel straight on the open line's ground, the middle row's band behind it.
   when: { gap: spacing.sm },
   anytime: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingHorizontal: spacing.xs },
