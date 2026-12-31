@@ -25,6 +25,7 @@ sh('xcrun', 'simctl', 'boot', U); sh('xcrun', 'simctl', 'bootstatus', U, '-b', t
 sh('xcrun', 'simctl', 'install', U, glob.glob('built/*.app')[0]); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app')
 D = sh('xcrun', 'simctl', 'get_app_container', U, 'co.courtside.app', 'data').stdout.strip() + '/Documents'
 os.makedirs(D, exist_ok=True)
+T1 = time.time()
 def log():
     try: return open(D + '/sim-log.txt').read().splitlines()
     except FileNotFoundError: return []
@@ -70,6 +71,8 @@ def part(name):
     if app_dead():
         ok = False; say(f'CRASH before {name}', why()); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(25); cmd('mapvis v=none', 2)
 from urllib.parse import quote
+while not log() and time.time() - T1 < 420: time.sleep(2)
+say('app up', f'{time.time() - T1:.0f}s after launch, a simctl call takes ' + (lambda a: (sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list', t=120), f'{time.time() - a:.0f}s')[1])(time.time()))
 def press(t, wait=4, name=None):
     """One button pressed through the app's own code, then a picture of what came."""
     global ok, n

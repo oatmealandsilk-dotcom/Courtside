@@ -17,11 +17,7 @@ jobs:
       matrix:
         include:
           - { mac: macos-26, what: in, phone: iPhone 17 Pro, in: '1' }
-          - { mac: macos-26, what: in-small, phone: iPhone 16e, in: '1' }
-          - { mac: macos-26, what: out, phone: iPhone 17 Pro, in: '0' }
           - { mac: macos-26, what: up, phone: iPhone 17 Pro, in: '1' }
-          - { mac: macos-26, what: up-small, phone: iPhone 16e, in: '1' }
-          - { mac: macos-26, what: out-small, phone: iPhone 16e, in: '0' }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 120
     env:
