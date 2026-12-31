@@ -15,6 +15,9 @@ export const badName = (name: string): boolean => looksEmpty(name) || hasEmail(n
 export const standInName = (handle: string): string =>
   handle.replace(/_/g, ' ').toLowerCase().replace(/(^|[^a-z0-9])([a-z])/g, (_m, before: string, letter: string) => before + letter.toUpperCase());
 
+/** Words the server made from a name ("Jo joined the chat"): an email address in them reads "A player". */
+export const withoutEmail = (text: string): string => text.replace(EMAIL, 'A player');
+
 /** A person's name as the app shows it: without an email address, and made from their username when nothing else is left. */
 export function shownName(name: string, handle: string | null | undefined): string {
   if (typeof name !== 'string' || !hasEmail(name)) return name;

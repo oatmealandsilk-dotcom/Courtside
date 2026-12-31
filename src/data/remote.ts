@@ -34,7 +34,7 @@ import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/a
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
 import { CAROUSEL_MAX } from '@/features/compose/carousel';
-import { hasEmail, shownName, standInName } from '@/lib/shownName';
+import { hasEmail, shownName, standInName, withoutEmail } from '@/lib/shownName';
 export { standInName };
 import { readinessOf, sessionTagNamesLive, sessionToSend, setSessionTagNamesLive, trustedSession } from './sessionTagGate';
 import { isMapCourtId } from '@/features/places/courtName';
@@ -744,7 +744,9 @@ const toSession = (r: SessionRow): PracticeSession => {
   // with its tiebreak points put back on (migration 158; absent before it runs).
   const sets = canScore(r.kind) ? withTiebreaks(validSets(r.sets), r.set_tiebreaks) : undefined;
   return {
-    id: r.id, userId: r.user_id, day: r.day, minutes: r.minutes, kind: r.kind, won: r.won ?? undefined, opponent: r.opponent ?? undefined, note: r.note ?? undefined,
+    id: r.id, userId: r.user_id, day: r.day, minutes: r.minutes, kind: r.kind, won: r.won ?? undefined, opponent: r.opponent ? withoutEmail(r.opponent) : undefined,
+    // A note on a copy of someone else's session was made by the server from their name; your own is left as you wrote it.
+    note: r.note && r.from_session_id ? withoutEmail(r.note) : r.note ?? undefined,
     activityId: r.activity_id ?? undefined, fromSessionId: r.from_session_id ?? undefined, ...(sets ? { sets } : {}),
     // Logged for you by the server (migration 185; absent before it runs).
     ...(r.auto_logged ? { autoLogged: true } : {}),
@@ -3871,7 +3873,7 @@ export const remote = {
   async fetchMyInvitees(): Promise<Invitee[] | null> {
     const { data, error } = await need().rpc('my_invitees');
     if (error || !Array.isArray(data)) return null;
-    return data as Invitee[];
+    return (data as Invitee[]).map((r) => (r.name ? { ...r, name: shownName(r.name, r.handle) } : r));
   },
   /**
    * My own numbers as an affiliate (migration 147): earned, paid, owed, counted,
