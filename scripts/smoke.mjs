@@ -2815,6 +2815,27 @@ const STEPS = [
     expect: [{ text: 'Your hit is changed' }, { text: /(^| )night$/ }, { text: 'No one in yet' }],
     },
     {
+    // Dec 31, owner: "You can also delete a hit when you edit it": Delete asks first, and Cancel leaves the hit and the page.
+    name: 'edit-hit-delete',
+    title: 'Your hit: Delete asks first',
+    async run(page) {
+      await page.reveal({ label: 'Edit this hit' }, 20000);
+      await page.tap({ label: 'Edit this hit' });
+      await page.waitFor({ label: 'Edit your hit' });
+      await sheetSettled(page);
+      await page.reveal({ label: 'Delete this hit' }, 20000);
+      await page.tap({ label: 'Delete this hit' });
+      await page.waitFor({ text: 'Delete this hit?' });
+      await sleep(500); // a tap in the question's first moments is ignored as the second half of a double tap
+      await page.tap({ text: 'Cancel' });
+      await page.gone({ text: 'Delete this hit?' });
+      await page.waitFor({ label: 'Edit your hit' });
+      await page.tap({ label: 'Close' });
+      await page.gone({ label: 'Edit your hit' });
+    },
+    expect: [{ text: /(^| )night$/ }],
+    },
+    {
     // Dec 28, owner: "I have an rrc group I should be able to send a hit to a groupchat": a group whose chat you are not in
     // yet (the demo's JV team) is offered all the same, and the hit goes to its chat.
     name: 'hit-to-group',
