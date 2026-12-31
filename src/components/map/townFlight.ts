@@ -140,8 +140,10 @@ function clear(){cancelAnimationFrame(raf['cs-courts']);names(false);list=[];sho
 // The ground on the way down, drawn before the ride: under a still of the map as it stands, the camera stops at the zooms over
 // the spot until their streets are in, and goes back. The map keeps what it has drawn, so the ride has it at once; asked for
 // only as the camera passed, half of it came too late and the ride ran over bare ground (seen on an iPhone, Dec 31).
-// Every other zoom from the bottom up first (the map stretches one over the next), three seconds at most; then those
-// between, while it is still quick.
+// Every other zoom from the bottom up first (the map stretches one over the next), four and a half seconds at most; then those
+// between, while it is still quick. Before the town has a name its zoom is not known: from 9, which most towns' ground stretches
+// from. Where time runs out first there is no ride: the still stays up, the camera goes straight to the town, and the still
+// fades once its streets are in ("arrive").
 var been=null,trip=null,sent={};
 function by(a,b){return !!a&&!!b&&Math.abs(a.lat-b.lat)<0.15&&Math.abs(a.lng-b.lng)<0.18}
 // All of it asked for at once, in the map's own addresses: the stops then find it on the phone.
@@ -149,25 +151,31 @@ function fetchWay(p){try{var st=map.getStyle();Object.keys(st.sources).forEach(f
   for(var z=Math.floor(o.zoom);z>Math.ceil(o.wide.zoom);z--){var n=Math.pow(2,z),q=flat(p,z),w=map.getContainer().clientWidth/2,h=map.getContainer().clientHeight/2,x,y;
     for(x=Math.floor((q.x-w)/512);x<=Math.floor((q.x+w)/512);x++)for(y=Math.floor((q.y-h)/512);y<=Math.floor((q.y+h)/512);y++){if(y<0||y>=n)continue;
       var u=src.tiles[0].replace('{z}',z).replace('{x}',(x+n)%n).replace('{y}',y);if(sent[u])continue;sent[u]=1;fetch(u,{mode:'cors',credentials:'omit'}).catch(function(){})}}})}catch(e){}}
+// A map still waiting for its list of streets has none missing: not drawn yet, all the same.
+function drawn(){try{var st=map.getStyle().sources;return map.areTilesLoaded()&&Object.keys(st).every(function(id){return st[id].type!=='vector'||!!map.getSource(id).tiles})}catch(e){return false}}
 function ahead(p,then){
   if(o.still||by(been,p)){then();return}
   if(trip&&by(trip.p,p)){trip.then=then;return}
   if(trip)trip.stop();
   fetchWay(p);
-  var must=[],more=[],z;for(z=o.zoom;z>Math.ceil(o.wide.zoom);z--)((o.zoom-z)%2?more:must).push(z);
-  var me=trip={p:p,then:then,stop:function(){if(trip===me)trip=null;clearTimeout(cap);back();lift(0)}},began=0,t0=0,pic=null,was=null,cap=setTimeout(end,3000);
+  var must=[],more=[],due=false,ok=true,known=!!at&&by(at,p),top=known?o.zoom:Math.min(o.zoom,9),z;for(z=known?top:Math.min(o.zoom,top+1);z>Math.ceil(o.wide.zoom);z--)(Math.abs(top-z)%2?more:must).push(z);
+  var me=trip={p:p,then:then,stop:function(){if(trip===me)trip=null;clearTimeout(cap);back();lift(0)}},began=0,t0=0,pic=null,was=null,cap=setTimeout(end,4500);
   function back(){if(was)try{map.jumpTo(was)}catch(e){}was=null}
   function lift(ms){var c=pic;pic=null;if(!c)return;c.style.transition='opacity '+ms+'ms';c.style.opacity=0;setTimeout(function(){c.remove()},ms+30)}
-  function end(){if(trip!==me)return;trip=null;clearTimeout(cap);been=p;
+  function end(){if(trip!==me)return;clearTimeout(cap);ok=ok&&!must.length&&!due;if(!ok&&at&&by(at,p)){arrive();return}trip=null;if(ok)been=p;
     // About to set off: the names go under the still, or those of the ground just drawn flash up in a heap as it lifts.
     var off=!!at&&by(at,p);if(off)quiet(true,0);back();
     // The still goes once the map stands where it stood again.
     map.once('render',function(){if(dead)return;if(off)lift(220);else setTimeout(function(){lift(160)},380);me.then()});map.triggerRepaint()}
-  function stop(t){if(trip!==me||dead)return;if(!began)began=t;var to=must.length?must.shift():t-began<1100?more.shift():null;if(!to){end();return}
+  function arrive(){me.landing=true;var t1=0,there=function(){map.jumpTo({center:[at.lng,at.lat],zoom:o.zoom,pitch:0,bearing:0,padding:room()})};was=null;there();
+    requestAnimationFrame(function look(t){if(trip!==me||dead)return;if(!t1){t1=t;requestAnimationFrame(look);return}
+      var come=drawn();if(!come&&t-t1<5000){requestAnimationFrame(look);return}
+      trip=null;landed=true;been=at;there();lift(520);show()})}
+  function stop(t){if(trip!==me||dead)return;if(!began)began=t;due=must.length>0;var to=due?must.shift():t-began<1100?more.shift():null;if(!to){end();return}
     map.jumpTo({center:[p.lng,p.lat],zoom:to});t0=0;requestAnimationFrame(wait)}
   function wait(t){if(trip!==me||dead)return;if(!t0){t0=t;requestAnimationFrame(wait);return}
-    var there=false;try{there=map.areTilesLoaded()}catch(e){}
-    if(there||t-t0>1200){stop(t);return}requestAnimationFrame(wait)}
+    var there=drawn();
+    if(there||t-t0>(due?2200:1200)){if(due&&!there)ok=false;due=false;stop(t);return}requestAnimationFrame(wait)}
   map.once('render',function(){if(trip!==me||dead)return;
     try{var g=map.getCanvas();pic=document.createElement('canvas');pic.width=g.width;pic.height=g.height;pic.getContext('2d').drawImage(g,0,0);pic.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';map.getContainer().appendChild(pic)}catch(e){pic=null}
     var c=map.getCenter();was={center:[c.lng,c.lat],zoom:map.getZoom(),pitch:0,bearing:0};requestAnimationFrame(stop)});
@@ -197,7 +205,7 @@ function ready(){if(told||dead)return;told=true;
   tell('ready');show()}
 map.on('style.load',function(){if(up)return;look(o.look);try{build()}catch(e){}up=true;map.once('idle',ready);setTimeout(ready,4000);if(!landed&&at)fly()});
 return{
-  go:function(to){if(same(to,at))return;at=o.at=to;close();list=[];want=-1;if(up){if(trip&&!(at&&by(trip.p,at)))trip.stop();if(!at)fly();else{var me=at;if(run){var old=run;run=null;old.stop()}landed=false;clear();ahead(at,function(){if(at===me)fly()})}}else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
+  go:function(to){if(same(to,at))return;at=o.at=to;close();list=[];want=-1;if(up){if(trip&&(trip.landing||!(at&&by(trip.p,at))))trip.stop();if(!at)fly();else{var me=at;if(run){var old=run;run=null;old.stop()}landed=false;clear();ahead(at,function(){if(at===me)fly()})}}else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
   courts:function(l){list=l||[];if(told)show()},
   pad:function(p){if(p.top===o.pad.top&&p.bottom===o.pad.bottom)return;o.pad=p;if(!trip&&!map.isMoving())map.easeTo({padding:room(),duration:o.still||!told?0:300,essential:true})},
   look:closer,
