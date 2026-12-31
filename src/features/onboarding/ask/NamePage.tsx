@@ -171,7 +171,7 @@ export function NamePage({ count, title, lead, value, onChange, ready, busy, che
                     autoComplete="name"
                     maxLength={60}
                     returnKeyType="next"
-                    editable={!rolling}
+                    editable={!rolling && !busy}
                     onSubmitEditing={() => void go()}
                     style={[styles.input, value.length > 16 && styles.inputLong]}
                   />

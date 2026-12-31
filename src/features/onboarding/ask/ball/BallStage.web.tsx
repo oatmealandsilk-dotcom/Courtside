@@ -38,7 +38,7 @@ export function BallStage({ name, rolling, held, width, height, onDone }: BallSt
   useEffect(() => {
     if (!rolling && !still) return;
     const el = video.current, board = canvas.current, pen = board?.getContext('2d');
-    if (!board || !pen) return;
+    if (!board || !pen) { const t = setTimeout(() => done.current(), HELD_MS); return () => clearTimeout(t); }
     const print = printOf(name);
     const dpr = Math.min(2.5, window.devicePixelRatio || 1);
     board.width = Math.round(width * dpr); board.height = Math.round(height * dpr);

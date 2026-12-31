@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Asset } from 'expo-asset';
 import { Image } from 'expo-image';
 import { useFonts } from 'expo-font';
 import { createVideoPlayer, VideoView } from 'expo-video';
@@ -42,7 +41,8 @@ export function BallStage({ name, rolling, held, width, height, onDone }: BallSt
   // Made and freed by hand, as every other video of ours is (VideoSurface).
   const player = useMemo(() => {
     try {
-      const p = createVideoPlayer(Asset.fromModule(cut.video));
+      // As the number itself: after an over-the-air update an Asset has no address a player can read.
+      const p = createVideoPlayer(cut.video);
       p.loop = false;
       p.muted = true;
       // Their music plays on: this has no sound.
