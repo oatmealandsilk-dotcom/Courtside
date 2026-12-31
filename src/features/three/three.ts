@@ -44,7 +44,7 @@ export const THREE_SINCE = '2026-12-27T05:03:00Z';
  * signed up on the code a new download comes with (older than the newest update), as the app next opens (useThreeOnOpen).
  */
 export const THREE_ON_PHONES: boolean = true;
-export const THREE_SINCE_PHONES = '2027-01-01T02:00:00Z';
+export const THREE_SINCE_PHONES = '2027-01-01T00:30:00Z';
 
 /** How many links have to be sent. */
 export const FRIENDS_NEEDED = 2;

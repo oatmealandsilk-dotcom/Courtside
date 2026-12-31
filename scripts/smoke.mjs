@@ -3769,7 +3769,7 @@ const STEPS = [
       while (!(await page.call(() => location.pathname === '/three'))) {
         if (Date.now() > until) throw new Error('setup did not end on the invite page');
         await sleep(900);
-        const next = await page.call(() => (/What’s your level/.test(document.body.innerText) ? 'Casual' : /How do you play/.test(document.body.innerText) ? 'Finish' : 'Continue'));
+        const next = await page.call(() => (/What’s your level/.test(document.body.innerText) ? 'Casual' : /How do you play/.test(document.body.innerText) ? 'Finish' : /Search your town/.test(document.body.innerText) ? 'Skip for now' : 'Continue'));
         await page.tap({ text: next }, 3000).catch(() => undefined);
       }
       await page.waitFor({ text: 'You’re in Silver Lake sunrise' }, 15000);
