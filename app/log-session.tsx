@@ -21,7 +21,6 @@ import { PlayedAt, type PlayedAtValue } from '@/components/session/PlayedAt';
 import { ScoreField } from '@/components/session/ScoreField';
 import { ManualStats } from '@/components/session/ManualStats';
 import { readManualStats, type ManualRead } from '@/features/activity/manualStats';
-import { notTagged, sayNotTagged } from '@/features/activity/notTagged';
 import { canScore, readScore, scoreText, setsWinner, tookScoreNotKept } from '@/features/activity/score';
 import { computeStats } from '@/features/practice/stats';
 import { andList, canTagKind, firstName as firstOfName, isActive, tagsOnSession } from '@/features/activity/sessionTags';
@@ -29,9 +28,7 @@ import { pickSource, postOf, postedIndex, sourceOn } from '@/features/activity/r
 import { canSetLength, cutShort, wholeLine, withLength } from '@/features/activity/sessionLength';
 import { formatDistance, isTennisActivity, workoutIcon, workoutName } from '@/features/activity/workouts';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
-import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
-import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
-import { useHitReady } from '@/features/hits/useHitReady';
+import { hitPrefill, prefillFor } from '@/features/hits/followUp';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
 import { popUp } from '@/features/notifications/whereTo';
@@ -48,7 +45,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
-import { goBack, useTabLeave } from '@/lib/goBack';
+import { goBack } from '@/lib/goBack';
 
 const KINDS: { value: PracticeSession['kind']; label: string }[] = [
   { value: 'practice', label: 'Practice' },
@@ -103,7 +100,7 @@ const WORKOUT_KINDS: { value: string; label: string }[] = ['run', 'ride', 'swim'
  * "Who was there" (a match or a practice) tags CourtSide players, up to
  * 3 on a match or 20 on a practice, each asked to accept before their name shows on a post; a name
  * typed that isn't on CourtSide stays private, as before (migration 62).
- * From a hit, its people are tagged already (Dec 29; useHitPlayers), a tap to take off. Opened on a session already
+ * From a hit, its people are offered first. Opened on a session already
  * logged (?edit=, a row in Your sessions), the sheet is its score and that
  * part, so people can be tagged after the fact; one logged by hand can also
  * change its length and day there (Oct 6), and one that logged itself its
@@ -141,8 +138,6 @@ export default function LogSessionRoute() {
   // (features/activity/sessionNudge); it comes back here with ?nudged=1 and the same params. Never for a tracker's
   // session, an edit, or the live session's Finish.
   const nudge = useSessionNudge(() => sessionHref('/log-session', params), params.nudged === '1' || !!activity || !!edit || live === '1');
-  // Opened for a hit after a reload, the hit is read again first.
-  const hitReady = useHitReady(activity || edit || live === '1' ? undefined : hit);
   if (nudge) return <Redirect href={nudge} />;
   // A tracker's session is logged from the composer now (Oct 2): "Log it"
   // opens a new post with the session on it, with "Save privately" beside Post session.
@@ -151,7 +146,6 @@ export default function LogSessionRoute() {
   if (activity && !edit) return <ToComposer activity={activity} hit={hit} />;
   // A live session's Finish: the same composer, filled in from the clock (Oct 7).
   if (live === '1' && !edit) return <ToLiveLog />;
-  if (!hitReady) return null;
   return <LogSession />;
 }
 
@@ -199,10 +193,6 @@ function LogSession() {
     return h && currentUserId ? prefillFor(h, currentUserId, users) : null;
   });
   const [closeSignal, setCloseSignal] = useState(0);
-  // The sheet has landed: the long list of names, below the fold, is drawn only then, so nothing holds up the slide (Dec 28).
-  // The timer is for a rise that never says it ended (a finger caught it on the way).
-  const [landed, setLanded] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setLanded(true), 900); return () => clearTimeout(t); }, []);
   // Whether the sheet has started to close (any close: x, Save, a drag, a tap outside, Back) or is gone. A save
   // that fails after that is said in the app's own note, as nobody is left to read the words under the button.
   const sheetGone = useRef(false);
@@ -249,7 +239,7 @@ function LogSession() {
   // One session, one post: a logged session already on one of your posts
   // offers no "Post it". Your posts with a session are asked for fresh, as
   // the app may hold only the newest few (the post page checks again).
-  useEffect(() => { if (activity) void actions.loadMySessionPosts(); }, [activity, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (activity) void actions.loadMySessionPosts(); }, [activity]); // eslint-disable-line react-hooks/exhaustive-deps
   const alreadyPosted = !!done && !!postOf({ type: 'tracker', activity: done }, postedIndex(posts, currentUserId));
 
   const [kind, setKind] = useState<PracticeSession['kind']>(fromHit?.kind ?? 'practice');
@@ -270,18 +260,11 @@ function LogSession() {
   const decided = kind === 'match' ? setsWinner(scored.sets) : undefined;
   const shownWon: 'won' | 'lost' | null = decided === undefined ? won : decided ? 'won' : 'lost';
   // Who you played: CourtSide players to tag, and any name typed that isn't on CourtSide.
-  // From a hit, its people are tagged already; with no tagging yet, their names start in the box.
-  const hitPlayers = useHitPlayers(fromHit, kind);
-  const { players, setPlayers, touched: pickedWho } = usePickedPlayers(hitPlayers);
+  // From a hit, its people are offered to tag; with no tagging yet, their names start in the box.
+  const [players, setPlayers] = useState<SessionPlayer[]>([]);
   const [opponent, setOpponent] = useState(fromHit && !sessionTagsReady ? fromHit.who : '');
   // The words it opened with, so closing asks only about words typed here.
   const [hitWords] = useState(opponent);
-  // The hit's names in the title's line, until the list is changed by hand: then the list says who was there.
-  const hitWho = pickedWho ? '' : fromHit?.who ?? '';
-  // Tagging answered after the sheet opened: the hit's people are tagged instead, so their names leave the box (unless it was typed in).
-  useEffect(() => {
-    if (sessionTagsReady && hitWords) setOpponent((now) => (now === hitWords ? '' : now));
-  }, [sessionTagsReady, hitWords]);
   // The day it was played (Oct 6: any of the last four weeks, not just today or yesterday). From a hit, the hit's day; never one still to come.
   const [playedOn, setPlayedOn] = useState(() => {
     const today = localDay(new Date());
@@ -459,10 +442,9 @@ function LogSession() {
       const before = new Set(standing.map((t) => t.taggedId));
       const added = wanted.filter((p) => !before.has(p.id));
       const refused = sessionTagsReady ? await actions.setSessionPlayers(editing.id, wanted) : [];
-      // Who wasn't tagged goes in the same note: one of its own was pushed off by "Saved" before it was drawn (sweep Dec 29).
-      const no = notTagged(refused, firstOf);
+      for (const r of refused) showToast({ title: `${firstOf(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
       const asked = andList(added.filter((p) => !refused.some((r) => r.id === p.id)).map((p) => firstOf(p.id)));
-      showToast({ title: 'Saved', body: [no && `${no.title}. ${no.body}`, asked && `${asked} will be asked to accept.`].filter(Boolean).join(' ') || undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id), ...(no ? { long: true } : {}) });
+      showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
       close();
     } catch (e) {
       const said = e instanceof Error ? e.message : 'That didn’t save. Try again.';
@@ -485,8 +467,8 @@ function LogSession() {
     if (fresh) setFrozen(fresh);
     // Who you played goes with a match or a practice only.
     const tagging = canTagKind(kind) ? players : [];
-    // From a hit, with nothing typed, anyone who couldn't be tagged for you is kept as private words, as before. Taken off by hand, they weren't there.
-    const typed = canTagKind(kind) ? (opponent.trim() || (fromHit && !pickedWho ? namesLeft(fromHit, tagging, users) : '')) : '';
+    // From a hit with nobody tagged and nothing typed, its people's names are kept as private words, as before.
+    const typed = canTagKind(kind) ? (opponent.trim() || (fromHit && !tagging.length ? fromHit.who : '')) : '';
     try {
       // A score on any tennis session (Oct 6); never on a workout.
       const sets = canScore(kind) ? scored.sets : undefined;
@@ -505,7 +487,9 @@ function LogSession() {
       });
       // Each person tagged is asked to accept; anyone the server turns away is said after.
       if (tagging.length) {
-        void actions.setSessionPlayers(id, tagging).then((refused) => sayNotTagged(refused, firstOf));
+        void actions.setSessionPlayers(id, tagging).then((refused) => {
+          for (const r of refused) showToast({ title: `${firstOf(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
+        });
       }
       const asked = andList(tagging.map((p) => firstOf(p.id)));
       // Logged by hand: straight on to its post page (POST_AFTER_HAND_LOG), which says the streak itself, so no note
@@ -560,9 +544,6 @@ function LogSession() {
   };
 
   const heroDay = playedOn;
-  // From a hit, the time it was set for goes beside its day: "MATCH · TODAY, 6:00PM". Another day picked under When is no longer that time.
-  const heroTime = fromHit?.time && playedOn === fromHit.day ? `, ${fromHit.time}` : '';
-  const eyebrow = `${sessionEyebrow({ kind, day: heroDay, workout: kind === 'fitness' ? workout : undefined })}${heroTime.toUpperCase()}`;
   const hide = (x: DetectedActivity) => confirm({
     title: 'Hide this session?',
     message: 'It won’t count toward your streak.',
@@ -574,8 +555,8 @@ function LogSession() {
 
   // ---------------------------------------------------------------- closing without losing anything
   // Asked only when something was really typed or tagged. A kind or result chip, a length (the picker's own 60
-  // included) or a day alone never ask, so the quick two-tap log stays two taps. A hit's own words (hitWords) and people don't count.
-  const typedNew = !!score.trim() || (pickedWho && (players.length > 0 || hitPlayers.length > 0)) || (opponent.trim() !== hitWords.trim() && !!opponent.trim()) || !!kcalText.trim() || !!hrText.trim();
+  // included) or a day alone never ask, so the quick two-tap log stays two taps. A hit's own words (hitWords) don't count.
+  const typedNew = !!score.trim() || players.length > 0 || opponent.trim() !== hitWords.trim() || !!kcalText.trim() || !!hrText.trim();
   const formShown = !edit && !waiting && !done && !gone && !deciding && !choosing;
   // Editing: whatever Save would change (the same tests it uses).
   const sameAs = (x: SessionPlayer[], y: SessionPlayer[]) => x.length === y.length && x.every((p) => y.some((q) => q.id === p.id && q.role === p.role));
@@ -587,22 +568,20 @@ function LogSession() {
     || drops.length > 0
   );
   /** Whether a close the person started can go ahead now; if not, the Discard question decides it. Never while saving or handing over. */
-  const mayClose = (then: () => void = close): boolean => {
+  const mayClose = (): boolean => {
     if (saving || next.current || sheetGone.current) return true;
     if (changedEdit) {
-      confirm({ title: 'Discard your changes?', message: 'Your changes to this session won’t be saved.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: then });
+      confirm({ title: 'Discard your changes?', message: 'Your changes to this session won’t be saved.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: close });
       return false;
     }
     if (formShown && typedNew) {
-      confirm({ title: 'Discard this session?', message: 'It hasn’t been logged yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: then });
+      confirm({ title: 'Discard this session?', message: 'It hasn’t been logged yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: close });
       return false;
     }
     return true;
   };
   const guard = useRef(mayClose);
   guard.current = mayClose;
-  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
-  useTabLeave((go) => !guard.current(go));
   // The x asks by itself (a close through closeSignal never is); a drag, a tap outside and Back ask through beforeClose.
   const askClose = () => { if (guard.current()) close(); };
   const beforeClose = () => {
@@ -637,7 +616,7 @@ function LogSession() {
   ) : choosing ? (
     <SheetTitle title="Log a session" line="Your tracker picked these up. Pick one, or log one yourself." lines={2} onClose={askClose} />
   ) : fromHit ? (
-    <SheetTitle title="How was the hit?" line={`${fromHit.place ? `${fromHit.place}${hitWho ? ` · with ${hitWho}` : ''}` : hitWho ? `With ${hitWho}` : 'Your hit'}. ${canTagKind(kind) && players.length ? `${players.length === 1 ? `${firstOf(players[0].id)} is` : 'They’re'} asked to accept when you save.` : 'Only you see this.'}`} lines={2} onClose={askClose} />
+    <SheetTitle title="How was the hit?" line={`${fromHit.place ? `${fromHit.place}${fromHit.who ? ` · with ${fromHit.who}` : ''}` : fromHit.who ? `With ${fromHit.who}` : 'Your hit'}. Only you see this.`} lines={2} onClose={askClose} />
   ) : (
     <SheetTitle title="Log a session" line="Counts toward your streak. Only you see it." lines={2} onClose={askClose} />
   );
@@ -648,7 +627,7 @@ function LogSession() {
     : nextLogged.current ? router.replace({ pathname: '/compose', params: { session: nextLogged.current } }) : goBack());
 
   return (
-    <DragSheet fitContent slideOpen closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} onSettled={() => setLanded(true)} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
+    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
       <KeyboardScrollContext.Provider value={reveal}>
       {edit ? (
         <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
@@ -695,7 +674,6 @@ function LogSession() {
                     text={editText}
                     onText={(next) => { touched.current = true; setEditText(next); }}
                     search={sessionTagsReady}
-                    ready={landed}
                     status={editStatus}
                     declined={editDeclined}
                     closed={editClosed}
@@ -765,8 +743,8 @@ function LogSession() {
           {numbers ? <Text style={styles.numbers}>{numbers}</Text> : null}
           {/* The session as it will go in your log, in the sessions' own look: what and when, then the time, big. */}
           {minutes && !fresh ? (
-            <View style={styles.hero} accessible accessibilityLabel={`${eyebrow.toLowerCase()}, ${duration(minutes)}`}>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.heroEyebrow}>{eyebrow}</Text>
+            <View style={styles.hero} accessible accessibilityLabel={`${sessionEyebrow({ kind, day: heroDay, workout: kind === 'fitness' ? workout : undefined }).toLowerCase()}, ${duration(minutes)}`}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.heroEyebrow}>{sessionEyebrow({ kind, day: heroDay, workout: kind === 'fitness' ? workout : undefined })}</Text>
               <View style={styles.heroRow}>
                 <Duration minutes={minutes} size={56} color={colors.text} unitColor={colors.textMuted} />
                 {kind === 'match' && shownWon ? (
@@ -827,7 +805,6 @@ function LogSession() {
                 text={opponent}
                 onText={setOpponent}
                 search={sessionTagsReady}
-                ready={landed}
                 suggested={fromHit?.playerIds ?? []}
               />
             </Section>

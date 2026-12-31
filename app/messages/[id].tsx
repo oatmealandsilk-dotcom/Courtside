@@ -6,7 +6,7 @@ import { TipBubble } from '@/components/TipBubble';
 import { learned, useTip } from '@/features/tips/tips';
 import { Wash } from '@/components/Wash';
 import { PlayerName } from '@/components/PlayerName';
-import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -26,26 +26,26 @@ import {
   type NativeSyntheticEvent,
   type ViewStyle,
 } from 'react-native';
-import { Press } from '@/components/Press';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useIsFocused } from '@/lib/useIsFocused';
-import { useGoes } from '@/lib/useGoes';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Gesture, GestureDetector, State } from 'react-native-gesture-handler';
+import * as Clipboard from 'expo-clipboard';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { Avatar, BrandWash, EmptyState } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { useRestKey } from '@/components/ui/restMotion';
-import { GROUP_CAP, GroupAvatar, chatPhoto, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
+import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
 import { HitGlyph } from '@/components/HitGlyph';
-import { useToday } from '@/components/tennis/month/useDays';
 import { spotsWords } from '@/features/hits/audience';
-import { hitWhenHere } from '@/features/hits/courtClock';
-import { isFlexibleHit } from '@/features/hits/flexible';
-import { goBack, isProfilePageOf, openOrReturn, useBrowserBack } from '@/lib/goBack';
+import { hitWhen } from '@/features/hits/format';
+import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
+import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
+import { goBack, isHitPageOf, isProfilePageOf, openOrReturn } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Bone } from '@/components/Skeleton';
@@ -53,12 +53,11 @@ import { ChatShape } from '@/features/inspo/ChatShape';
 import { hasPicture } from '@/features/activity/feedLooks/ActivitiesList';
 import { DEMO_CHAT_WAIT, useChatLoadLook } from '@/features/inspo/chatload';
 import { usePerson } from '@/features/players/usePerson';
-import { draftFor, keepDraft, keepRefused, keepReply, onRefused, replyFor } from '@/features/messages/drafts';
-import { LiveBars, VoiceNote } from '@/components/VoiceNote';
+import { draftFor, keepDraft } from '@/features/messages/drafts';
+import { VoiceNote } from '@/components/VoiceNote';
 import { EmojiKeyboard } from '@/components/EmojiKeyboard';
 import { isDesktopBrowser } from '@/lib/browserDevice';
-import { VOICE_LIMIT_MS, canRecordVoice, clock, useVoiceRecorder, type LiveLevels, type VoiceRecording } from '@/features/voice/useVoiceRecorder';
-import { sayMicBlocked, useMicSwitch } from '@/features/voice/micSwitch';
+import { VOICE_LIMIT_MS, canRecordVoice, clock, useVoiceRecorder } from '@/features/voice/useVoiceRecorder';
 import { openCourt } from '@/features/players/courtLink';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
@@ -71,9 +70,7 @@ import { PHOTO_W, PhotoStack, PhotoTray, PhotoViewer, type TileRect, type TrayPh
 import { MAX_CHAT_PHOTOS, useChatPhotosReady, useSendProgress } from '@/features/messages/chatPhotos';
 import { pickPhotos, takePhoto } from '@/components/MediaPicker';
 import { Tappable, useDoubleTap } from '@/components/Tappable';
-import { TileCover } from '@/components/TileCover';
 import { chatStamp, chatStampParts, chatTime } from '@/lib/format';
-import { tileCropLayer } from '@/lib/crop';
 import { firstLink } from '@/lib/links';
 import { LINK_CARD_W, LinkCard, linkCardShows } from '@/features/messages/LinkCard';
 import { useLinkPreview } from '@/features/messages/linkPreview';
@@ -82,30 +79,18 @@ import { PROFILE_CARD_W, ProfileCard } from '@/features/messages/ProfileCard';
 import { useDragDownDismiss, useKeyboardLift } from '@/features/messages/keyboardLift';
 import { useAndroidBack } from '@/lib/androidBack';
 import { phoneSaysCopied } from '@/lib/copied';
-import { copyLink } from '@/lib/shareOutside';
-import { useModalOpenWhile, useStandsAside } from '@/lib/modalOpen';
+import { useModalOpenWhile } from '@/lib/modalOpen';
 import * as Notifications from 'expo-notifications';
 import { clearChatPick, noteChatPick, takeRecoveredPick } from '@/features/messages/pendingPick';
 import { chatCameToFront } from '@/features/messages/chatInFront';
 import { GroupInviteCard } from '@/features/groups/GroupInviteCard';
-import { readAskWhen, askOtherReactions, askWhenText } from '@/features/messages/askWhen';
-import { AskWhenCard } from '@/features/messages/AskWhenCard';
-import { AskWhenSheet } from '@/features/messages/AskWhenSheet';
-import { ChatSheet } from '@/features/messages/ChatSheet';
-import { GroupTile } from '@/features/groups/GroupTile';
-import { NextHit } from '@/features/hits/NextHit';
-import { ahead, hitEnds, nextHitIn } from '@/features/hits/nextHit';
-import { usePassed, useWhen } from '@/features/hits/useWhen';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { Slide, TimeAnchor, TimeSwipeArea } from '@/features/messages/MessageTimes';
-import { PageSwipeBack } from '@/components/PageSwipeBack';
-import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { SwipeReply } from '@/features/messages/SwipeReply';
 import { buildRows, keepRows, type Gap, type ThreadRow } from '@/features/messages/threadRows';
 import {
-  Arrive, EmojiReactSheet, Flash, GrowRoom, LEAVE_MS, LeaveRow, MessageInfoSheet, NewMessagesButton, ReactionsSheet, ReplyBar, ReplyQuote, SeenFaces, sharedPostIcon, type ArriveMode,
+  Arrive, EmojiReactSheet, Flash, GrowRoom, LEAVE_MS, LeaveRow, MessageInfoSheet, NewMessagesButton, ReactionsSheet, ReplyBar, ReplyQuote, SeenFaces, type ArriveMode,
 } from '@/features/messages/ChatBits';
-import { riseChat } from '@/features/messages/chatRise';
 import { RichText } from '@/components/RichText';
 import { useApp } from '@/store/AppContext';
 import { MESSAGE_PAGE } from '@/data/remote';
@@ -117,8 +102,8 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { afterMenu, confirm, confirmAfterMenu, confirmBlock, confirmReport } from '@/lib/confirm';
 import { REPORT_THANKS } from '@/features/moderation/reportThanks';
 import * as haptics from '@/lib/haptics';
-import type { Conversation, HitRequest, ID, Message, Post, Question, User } from '@/data/types';
-import Reanimated, { Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, LayoutAnimationConfig, ZoomIn, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import type { HitRequest, ID, Message, Post, Question, User } from '@/data/types';
+import Reanimated, { Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, ZoomIn, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { EASE_IN, EASE_OUT } from '@/theme/motion';
 import { BlurView } from 'expo-blur';
 import { corner } from '@/theme/look';
@@ -133,7 +118,6 @@ import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { openPost } from '@/features/navigation/openPost';
 import { postWord } from '@/features/posts/postWord';
-import { MESSAGE_MAX } from '@/features/messages/groupRules';
 import { shownName } from '@/features/people/shownName';
 
 /** One line of words in the typing box, and how many it grows to before it scrolls inside. */
@@ -162,8 +146,6 @@ const HOLD_MS = 350;
 const MIC_POINTER = 3 + 20 - 6;
 /** An older page of a chat: one came (or may still), there is nothing older (or nothing to ask), or it didn't come. */
 type OlderPage = 'more' | 'end' | 'failed';
-/** How long until a reply's original that could not be loaded is asked for again. */
-const QUOTE_AGAIN_MS = 8000;
 /** How many older pages (40 messages each) a reply's quote may load looking for its original: high, only so it can never run on. */
 const JUMP_PAGES_MAX = 60;
 /** Slid this far to the left while holding the mic: the recording is thrown away. */
@@ -176,6 +158,9 @@ const webArea = (slop: { top: number; bottom: number; left: number; right: numbe
   paddingTop: slop.top, marginTop: -slop.top, paddingBottom: slop.bottom, marginBottom: -slop.bottom,
   paddingLeft: slop.left, marginLeft: marginLeft - slop.left, paddingRight: slop.right, marginRight: -slop.right,
 } : null);
+/** The camera at the start of the box: out to the box's edge and below it, never over the words beside it (a tap there is the box's). */
+const CAMERA_SLOP = { top: 5, bottom: 5, left: 8, right: 0 };
+const CAMERA_AREA = webArea(CAMERA_SLOP);
 /** The hold menu's "+": into the gap beside the last emoji (never over it), and past the bar's end. */
 const MORE_SLOP = { top: 6, bottom: 6, left: 3, right: 9 };
 const MORE_AREA = webArea(MORE_SLOP, 3);
@@ -190,6 +175,8 @@ const CHIP_AREA = webArea(CHIP_SLOP);
 const tallTo44 = (drawn: number) => { const v = Math.ceil((44 - drawn) / 2); return { top: v, bottom: v, left: 0, right: 0 }; };
 const HELLO_SLOP = tallTo44(38);
 const HELLO_AREA = webArea(HELLO_SLOP);
+const PLUS_SLOP = tallTo44(36);
+const PLUS_AREA = webArea(PLUS_SLOP);
 const NO_COURT_SLOP = tallTo44(34);
 const NO_COURT_AREA = webArea(NO_COURT_SLOP);
 
@@ -214,11 +201,11 @@ interface Calls {
   reportMessage: (message: Message) => void;
   blockSender: (userId: ID) => void;
   openPhoto: (message: Message, index: number, rects: (TileRect | undefined)[]) => void;
-  /** A shared post or thread this phone hasn't loaded: fetched, so its card can show it. */
-  loadShared: (kind: 'post' | 'question', id: ID) => Promise<Fetched>;
+  /** A shared clip this phone hasn't loaded: fetched, so its card can show it. */
+  loadPost: (postId: ID) => void;
   // The message box.
   send: (text: string) => void;
-  sendVoice: (recording: VoiceRecording) => void;
+  sendVoice: (recording: { uri: string; ms: number }) => void;
   recording: (on: boolean) => void;
   typed: (text: string) => void;
   focused: (on: boolean) => void;
@@ -227,16 +214,11 @@ interface Calls {
   camera: () => void;
   photos: () => void;
   court: () => void;
-  setUpHit: () => void;
-  /** The hit sheet on a time the chat has voted for. */
-  setUpHitAt: (at: Date) => void;
-  askWhen: () => void;
-  photo: () => void;
   escape: () => void;
 }
 const CALL_NAMES: (keyof Calls)[] = [
-  'openMenu', 'startReply', 'react', 'anyEmoji', 'copy', 'retry', 'openReactions', 'jumpTo', 'showFolded', 'reportMessage', 'blockSender', 'openPhoto', 'loadShared',
-  'send', 'sendVoice', 'recording', 'typed', 'focused', 'toggleEmoji', 'plusToggled', 'camera', 'photos', 'court', 'setUpHit', 'setUpHitAt', 'askWhen', 'photo', 'escape',
+  'openMenu', 'startReply', 'react', 'anyEmoji', 'copy', 'retry', 'openReactions', 'jumpTo', 'showFolded', 'reportMessage', 'blockSender', 'openPhoto', 'loadPost',
+  'send', 'sendVoice', 'recording', 'typed', 'focused', 'toggleEmoji', 'plusToggled', 'camera', 'photos', 'court', 'escape',
 ];
 
 /** What every row shares: the chat's look and people, and the calls. Changes only when one of those does. */
@@ -260,10 +242,8 @@ interface RowCtx {
 
 const firstName = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'Someone';
 
-/** How asking for a shared post or thread went: here now; gone (deleted, or not for you to see); or no answer, so it may be asked again. */
-type Fetched = 'here' | 'gone' | 'failed';
-/** Shared posts and threads already asked for in this chat (see Calls.loadShared), with the answer; forgotten on leaving it, as a private account may have let you in since. */
-const askedPosts = new Map<string, Promise<Fetched>>();
+/** Shared clips already asked for (see Calls.loadPost). */
+const askedPosts = new Set<string>();
 
 /**
  * One conversation: bubbles, shared-item cards and a message box.
@@ -276,44 +256,15 @@ const askedPosts = new Map<string, Promise<Fetched>>();
  * only when something of its own changes (Messages' and WhatsApp's way):
  * typing redraws only the box, and a new message only its own row and the
  * one it joins.
- *
- * A drag to the right from anywhere but a message closes the chat, as
- * Instagram's does (Dec 28, Robert; PageSwipeBack): on a message it answers
- * it (SwipeReply), and on the box at the bottom it stays the box's.
  */
 export default function Thread() {
-  // A menu or a photo is open over the chat: the page leaves every drag alone.
-  const stand = useSharedValue(false);
-  return (
-    <PageSwipeBack onBack={() => goBack('/messages')} standDown={stand}>
-      <ThreadBody stand={stand} />
-    </PageSwipeBack>
-  );
-}
-
-/** How many of the newest messages come first as a chat opens on the website; the ones above them follow a few at a time. */
-const FIRST_ROWS = 4;
-/** On a phone, which slides the whole page in: as many as fill the screen, by the least room each can take, and never more than this. */
-const FIRST_ROWS_MOST = 16;
-function rowsToFill(data: ThreadRow[], screen: number): number {
-  let room = screen;
-  let n = 0;
-  while (n < data.length && n < FIRST_ROWS_MOST && room > 0) {
-    const m = data[n].message;
-    room -= m.photos?.length || (m.kind !== 'text' && m.kind !== 'system' && m.kind !== 'voice') ? 110 : 28 + 20 * Math.ceil((m.body?.length || 1) / 46);
-    n += 1;
-  }
-  return Math.min(n + 1, FIRST_ROWS_MOST);
-}
-
-function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { id: routeId } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   /** How far the header steps in on each side to sit in the messages' column (a computer only). */
   const [headerSide, setHeaderSide] = useState(0);
-  const { width: winW, height: winH } = useWindowDimensions();
-  const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, followingIds, lastSeen, remoteLoaded, feedGroups } = useApp();
+  const { width: winW } = useWindowDimensions();
+  const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, followingIds, lastSeen, remoteLoaded } = useApp();
   // A new chat opened here that took the server's id with its first message
   // (the server already had one with them): followed to that id, and the
   // address changed to match, so a reload or a link opens the same chat.
@@ -332,11 +283,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const photosOn = useChatPhotosReady();
   // Holding a message opens its menu over the chat; Edit puts its words back in the box.
   const [menu, setMenu] = useState<MenuTarget | null>(null);
-  const covered = !!menu || !!viewing;
-  useEffect(() => { stand.value = covered; }, [stand, covered]);
-  // Left with a finger still on the box: its hold on the page's swipe goes too.
-  useEffect(() => () => lockPageSwipe(false), []);
-  useEffect(() => () => askedPosts.clear(), []);
   const [editing, setEditing] = useState<Message | null>(null);
   // What was in the box when Edit filled it with a message's words: it comes back when the edit ends.
   const draftBeforeEdit = useRef<string | null>(null);
@@ -345,11 +291,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   editingNow.current = editing;
   const pickedNow = useRef(picked);
   pickedNow.current = picked;
-  // The message being answered: "Replying to …" over the box, and quoted above what is sent. Left half-written, it is
-  // here again with its words (messages/drafts), unless that message has gone meanwhile.
-  const keptReply = () => { const to = id && currentUserId ? replyFor(currentUserId, id) : undefined; return (to && messages.find((m) => m.id === to)) || null; };
-  const [replyTo, setReplyTo] = useState<Message | null>(keptReply);
-  useEffect(() => { if (id && currentUserId) keepReply(currentUserId, id, replyTo?.id); }, [replyTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The message being answered: "Replying to …" over the box, and quoted above what is sent.
+  const [replyTo, setReplyTo] = useState<Message | null>(null);
   // The sheets a held message or a reaction chip opens.
   const [reactionsOf, setReactionsOf] = useState<Message | null>(null);
   const [infoOf, setInfoOf] = useState<Message | null>(null);
@@ -393,10 +336,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // the box, the way Instagram and WhatsApp keep it, instead of vanishing.
   const removedFrom = !liveConversation && id ? actions.removedChat(id) : undefined;
   const removed = !!removedFrom;
-  // Left from here: the chat stays as it was while it slides away, not "This chat is gone" on the way out.
-  const leftHere = useRef<{ conversation: Conversation; messages: Message[] } | null>(null);
-  const heldFrom = removedFrom ?? (!liveConversation && leftHere.current?.conversation.id === id ? leftHere.current : undefined);
-  const conversation = liveConversation ?? heldFrom?.conversation;
+  const conversation = liveConversation ?? removedFrom?.conversation;
   // Which chat is open now: refused words only come back to the chat they were written in.
   const chatNow = useRef(conversation?.id);
   chatNow.current = conversation?.id;
@@ -412,13 +352,12 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // Folded messages you chose to see, by id, for as long as the chat is open.
   const [shownIds, setShownIds] = useState<string[]>([]);
   useEffect(() => {
-    // Each stays as it is when there is nothing to clear: a chat just opened was drawn a second time for it, before it could show.
-    setShownIds((now) => (now.length ? [] : now)); setViewing(null); setReplyTo(keptReply()); setFlash(null);
+    setShownIds([]); setViewing(null); setReplyTo(null); setFlash(null);
     // An edit belongs to the chat it was opened in (the box takes this chat's own words: Composer).
     if (id && editingNow.current && actions.resolveChatId(editingNow.current.conversationId) !== id) { setEditing(null); draftBeforeEdit.current = null; }
     // Android: photos taken or chosen here just before the phone closed the app come back to the tray (see pendingPick).
     const recovered = id ? takeRecoveredPick(id) : null;
-    setPicked((now) => (recovered ? recovered.slice(0, MAX_CHAT_PHOTOS) : now.length ? [] : now));
+    setPicked(recovered ? recovered.slice(0, MAX_CHAT_PHOTOS) : []);
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While this chat is the page in front, a tapped alert about it leaves it be (see chatInFront).
@@ -457,7 +396,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   useEffect(() => {
     const seen = () => (typeof document === 'undefined' ? AppState.currentState === 'active' : document.visibilityState === 'visible');
     const mark = () => {
-      if (focused && liveConversation && seen()) actions.markConversationRead(liveConversation.id);
+      if (focused && conversation && !removed && seen()) actions.markConversationRead(conversation.id);
     };
     mark();
     if (typeof document !== 'undefined') {
@@ -466,31 +405,12 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     }
     const sub = AppState.addEventListener('change', (now) => { if (now === 'active') mark(); });
     return () => sub.remove();
-  }, [focused, liveConversation?.id, messages, currentUserId, actions]);
+  }, [focused, conversation?.id, messages, currentUserId, actions, removed]);
 
   // A group you were taken out of shows the messages it had when you were.
-  const pool = heldFrom ? heldFrom.messages : messages;
+  const pool = removedFrom ? removedFrom.messages : messages;
   // Every message by its id, once: the chat, and the messages its replies answer, are looked up here.
   const byId = useMemo(() => new Map(pool.map((m) => [m.id, m])), [pool]);
-  const byIdNow = useRef(byId);
-  byIdNow.current = byId;
-  // One taken back meanwhile (unsent) takes its full-screen photo with it, and the reply to it being written (the words
-  // typed stay): the photo could still be passed on, and the reply went out as one to a message that is gone.
-  useEffect(() => {
-    if (viewing && !byId.has(viewing.message.id)) setViewing(null);
-    if (replyTo && !byId.has(replyTo.id)) setReplyTo(null);
-    // The one being edited: the edit is over, and its new words stay in the box, to go as a new message (the tick threw them
-    // away, sweep Dec 30). Not changed yet, they go with it; either way what was being written before comes back.
-    if (editing && !byId.has(editing.id)) {
-      const words = composer.current?.getText() ?? '';
-      const before = draftBeforeEdit.current ?? '';
-      const changed = !!words.trim() && words.trim() !== editing.body.trim();
-      setEditing(null);
-      draftBeforeEdit.current = null;
-      if (!changed) composer.current?.setText(before);
-      else if (before.trim()) composer.current?.setText(`${words}\n${before}`);
-    }
-  }, [byId, viewing, replyTo, editing]);
   // A chat you deleted from your inbox shows only what came after.
   const hiddenAt = conversation?.hiddenAt;
   const thread = useMemo(
@@ -516,7 +436,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const onServer = thread.some((m) => m.kind !== 'system' && !m.sending && !m.failed);
   useEffect(() => {
     if (!id || removed) return;
-    setTyping((now) => (Object.keys(now).length ? {} : now));
+    setTyping({});
     const link = actions.watchTyping(id, (uid, stopped) => setTyping((t) => {
       if (!stopped) return { ...t, [uid]: Date.now() };
       if (!t[uid]) return t;
@@ -551,33 +471,15 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const draftNow = useRef('');
   const lastKey = useRef(0);
   // A court (or anything else) sent from elsewhere as the answer to the message being replied to: the strip has done its job.
-  // Only for one that has just come in. As the chat opens, or once a later one was taken back out (refused), the newest is an
-  // answer given before, and the strip is for the words in the box (they went out answering nothing, sweep Dec 30).
-  // (Everything here as the chat opens counts as seen: with only the newest noted, one refused just after that left an older
-  // answer as the newest, and the strip went with it.)
-  const newestOnce = useRef<Set<ID> | null>(null);
   useEffect(() => {
-    if (!lastReal || newestOnce.current?.has(lastReal.id)) return;
-    if (!newestOnce.current) { newestOnce.current = new Set(thread.map((m) => m.id)); return; }
-    newestOnce.current.add(lastReal.id);
-    if (replyTo && lastReal.senderId === currentUserId && lastReal.replyToId === replyTo.id) setReplyTo(null);
+    if (replyTo && lastReal?.senderId === currentUserId && lastReal.replyToId === replyTo.id) setReplyTo(null);
   }, [lastReal?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Words sent from here that were refused after this chat was left, and it is open again by then: back in its empty box.
-  useEffect(() => onRefused((who, chatId) => {
-    if (who !== currentUserId || chatId !== id || !composer.current || composer.current.getText().trim() || editingNow.current) return;
-    composer.current.setText(draftFor(who, chatId, actions.resolveChatId));
-    const to = replyFor(who, chatId);
-    if (to) setReplyTo((now) => now ?? byIdNow.current.get(to) ?? null);
-  }), [id, currentUserId, actions]);
 
   // A one-to-one chat with someone you are blocked with (either of you
   // blocked the other) can still be read, but not written in: the box gives
   // way to a note. A group stays open to both (the server agrees from
   // migration 54); before that, the server may still lock one, and the note
   // says so in a group's words.
-  // Ask when, and the Photo tool's two ways in.
-  const [asking, setAsking] = useState(false);
-  const [photoMenu, setPhotoMenu] = useState(false);
   const [chatBlocked, setChatBlocked] = useState(false);
   const checkBlocked = actions.isChatBlocked;
   useEffect(() => {
@@ -590,19 +492,33 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const canWrite = !removed && !blockedHere;
   // A hit's chat whose hit has no court yet (Flexible, features/hits/flexible), still ahead and not called off:
   // one line at the top says so, with Send a court, the way it gets picked.
-  // (Both are looked for again as the one on show ends, not only when something changes: a chat can stay open past it.)
-  const [hitTurn, setHitTurn] = useState(0);
-  const flexHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && isFlexibleHit(h) && ahead(h)) : undefined), [hitRequests, conversation?.id, hitTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const flexHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
+    && isFlexibleHit(h) && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
   const noCourtYet = !!flexHit;
-  // The next hit, pinned under the header: the one this chat is for, until an hour after it starts (Dec 15 sweep loop, #3:
-  // after I'm in, the chat never said when or where the hit is), else the soonest one sent here (Dec 28, groups first).
+  // The hit this chat is for, until an hour after it starts: when and where, in a line under the header that opens it
+  // (Dec 15 sweep loop, #3: after I'm in, the chat never said when or where the hit is).
+  const chatHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
+    && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
+  // Out of it from here: the chat goes with the spot, so back to the page it was opened from.
+  const cantMakeIt = useLeaveHit(chatHit, { close: () => goBack('/messages') });
   // (Drawn while the chat is on its way too, so nothing under it moves when the chat arrives.)
-  const pinnedHit = useMemo(() => (conversation ? nextHitIn(conversation, thread.filter((m) => !blockedIds.includes(m.senderId)), hitRequests) : undefined), [hitRequests, conversation, thread, blockedIds, hitTurn]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hitsShown = [flexHit, pinnedHit].filter((h) => !!h).map(hitEnds);
-  useWhen(hitsShown.length ? Math.min(...hitsShown) : undefined, () => setHitTurn((n) => n + 1));
-  const hitLine = pinnedHit && canWrite ? (
+  // Back to the hit's page when that is the page under this chat (I'm in opened it from there), never a second copy.
+  const hitLine = chatHit && canWrite ? (
     <View style={[styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }]}>
-      <NextHit hit={pinnedHit} chatId={conversation?.id} onLeft={() => goBack('/messages')} />
+      <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhen(chatHit.startsAt)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLineOpen, pressed && styles.hitLinePressed]}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLineText} numberOfLines={1}>
+          <Text style={styles.hitLineWhen}>{hitWhen(chatHit.startsAt)}</Text>
+          <Text style={styles.hitLineDot}>{'  ·  '}</Text>
+          {placeLabel(chatHit.place)}
+        </Text>
+        <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
+      </Pressable>
+      {/* You joined it: the way back out, here where "I'm in" brought you (Dec 25, owner: "Should be able to take yourself out of a hit"). */}
+      {canLeaveHit(chatHit, currentUserId) ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Can’t make it. Free your spot in this hit" hitSlop={6} onPress={cantMakeIt} style={({ pressed }) => [styles.hitLeave, pressed && styles.hitLinePressed]}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLeaveText}>Can’t make it</Text>
+        </Pressable>
+      ) : null}
     </View>
   ) : null;
   // Its poster also has Set court there (Oct 25): once it's agreed in the chat, the hit is at that court.
@@ -616,14 +532,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const loadingOlder = useRef<Promise<OlderPage> | null>(null);
   const noMoreOlder = useRef(false);
   useEffect(() => { noMoreOlder.current = false; }, [id]);
-  // A full load brings only the newest page: when the oldest message here has gone with it, there are older ones to ask for again.
-  // Done while drawing, not after: the list asks for more as soon as it is drawn.
-  const oldestAt = thread[0]?.createdAt;
-  const oldestWas = useRef(oldestAt);
-  if (oldestAt !== oldestWas.current) {
-    if (oldestAt && oldestWas.current && oldestAt > oldestWas.current) noMoreOlder.current = false;
-    oldestWas.current = oldestAt;
-  }
   const loadOlder = useCallback((): Promise<OlderPage> => {
     if (loadingOlder.current) return loadingOlder.current;
     if (noMoreOlder.current || !conversation || removed) return Promise.resolve('end');
@@ -663,11 +571,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const data = useMemo(() => [...rows].reverse(), [rows]);
   const dataRef = useRef(data);
   dataRef.current = data;
-  // The website opens the page with its header and the message box; the newest messages come just after, the ones above
-  // them a few at a time, and who the chat is with (above the first of them) last (useGoes).
-  const goes = useGoes(2, Platform.OS === 'web');
-  const firstRows = useRef(0);
-  if (!firstRows.current && data.length) firstRows.current = Platform.OS === 'web' ? FIRST_ROWS : rowsToFill(data, winH);
 
   // Scrolled up to read: the "back down" button, and how many came meanwhile.
   const [away, setAway] = useState(false);
@@ -696,12 +599,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   useEffect(() => {
     const first = !known.current;
     const seen = known.current ?? new Set<string>();
-    const isTheirs = (m: Message) => m.senderId !== currentUserId && m.kind !== 'system';
-    // For the count: all that come after the newest one here before, however long ago they were sent. What comes while the
-    // phone or the tab sleeps is older than a minute once it is fetched, and was left out (sweep Dec 30). Older pages go in before it.
-    let newest = -1;
-    thread.forEach((m, i) => { if (seen.has(m.id)) newest = i; });
-    const missed = seen.size ? thread.slice(newest + 1).filter(isTheirs).length : 0;
     const came: Message[] = [];
     for (const m of thread) {
       if (seen.has(m.id)) continue;
@@ -709,20 +606,16 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
       if (!first && Date.now() - Date.parse(m.createdAt) < 60_000) { came.push(m); arrivedAt.current.set(m.id, Date.now()); }
     }
     known.current = seen;
-    if (!came.length && !missed) return;
-    // Reading further up: counted on the "back down" button. At the bottom: the faintest tick as it lands.
-    if (!atBottom.current) { if (missed) setUnseen((n) => n + missed); } else if (came.some(isTheirs)) haptics.untap();
+    if (!came.length) return;
+    const theirs = came.filter((m) => m.senderId !== currentUserId && m.kind !== 'system');
+    if (theirs.length) {
+      // Reading further up: counted on the "back down" button. At the bottom: the faintest tick as it lands.
+      if (atBottom.current) haptics.untap();
+      else setUnseen((n) => n + theirs.length);
+    }
     // A browser has no "keep my place" for the list: at the bottom, it stays at the very bottom as one lands.
     if (Platform.OS === 'web' && atBottom.current) requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 0, animated: false }));
   }, [thread, currentUserId]);
-  // ...and it rises there, rather than stepping up by the new message's height in one frame. (A phone's list does it by itself.)
-  const newestKey = useRef<string | undefined>(undefined);
-  useLayoutEffect(() => {
-    const was = newestKey.current;
-    newestKey.current = data[0]?.key;
-    if (Platform.OS !== 'web' || !was || was === newestKey.current || !atBottom.current) return;
-    riseChat(listRef.current, data.findIndex((row) => row.key === was));
-  }, [data]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
@@ -736,25 +629,16 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     dragDown.onScrollY(y);
   };
 
-  // A reply's original from further back than this chat has loaded: fetched, so its quote can show. One the server says
-  // is gone is not asked for again; with no answer, it is, a little later, for as long as the chat is open.
+  // A reply's original from further back than this chat has loaded: fetched, so its quote can show.
   const askedFor = useRef(new Set<string>());
-  const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [quoteTries, setQuoteTries] = useState(0);
-  const quoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (quoteTimer.current) clearTimeout(quoteTimer.current); }, []);
   useEffect(() => {
     for (const m of thread) {
       const want = m.replyToId;
-      if (!want || byId.has(want) || goneIds.has(want) || askedFor.current.has(want)) continue;
+      if (!want || byId.has(want) || askedFor.current.has(want)) continue;
       askedFor.current.add(want);
-      void actions.loadMessage(want).catch(() => 'failed' as const).then((got) => {
-        askedFor.current.delete(want);
-        if (got === 'gone') setGoneIds((now) => new Set(now).add(want));
-        else if (got === 'failed' && !quoteTimer.current) quoteTimer.current = setTimeout(() => { quoteTimer.current = null; setQuoteTries((n) => n + 1); }, QUOTE_AGAIN_MS);
-      });
+      void actions.loadMessage(want);
     }
-  }, [thread, byId, actions, goneIds, quoteTries]);
+  }, [thread, byId, actions]);
 
   /**
    * Goes to the message a reply answers (loading older pages for it if need be: page after page until it is here or
@@ -828,8 +712,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
         item={item}
         ctx={rowCtx}
         original={original}
-        // From before you deleted this chat, or the server says it is gone: it will not come.
-        originalGone={!original && !!m.replyToId && (!!got || goneIds.has(m.replyToId))}
         // Answering someone you blocked, whose words are folded away here: the quote keeps them hidden too.
         originalBlocked={!!original && group && original.senderId !== currentUserId && blockedIds.includes(original.senderId) && !shownIds.includes(original.id)}
         originalHidden={!!original && !!original.hiddenByWords && original.senderId !== currentUserId && !shownIds.includes(original.id)}
@@ -843,26 +725,22 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
       />
       </LeaveRow>
     );
-  }, [rowCtx, byId, goneIds, hiddenAt, group, currentUserId, blockedIds, shownIds, menuId, flash, lastRealId, readLine, typingNow, canWrite, leaving, leavingLast, lastAnyId, leavingLine]);
+  }, [rowCtx, byId, hiddenAt, group, currentUserId, blockedIds, shownIds, menuId, flash, lastRealId, readLine, typingNow, canWrite, leaving, leavingLast, lastAnyId, leavingLine]);
 
   // Android's Back closes what is open over the typing bar before it leaves
-  // the chat: the emoji, the "+" tray, then an edit or a reply (as
+  // the chat: the "+" tray, then an edit or a reply (as
   // Escape does on a computer). With none of them open, the chat closes.
-  // The browser's Back does the same on the website.
-  // Every hook stays above the "This chat is gone" page below: the chat
+  // Every hook stays above the "Conversation not found" page below: the chat
   // can go while this screen is open (you block them, leave the group) or
   // arrive after it opened (an alert tapped at launch), and React needs the
   // same hooks on every draw, or the whole app falls over.
-  const stepBack = () => {
-    if (emojiOpen) { setEmojiOpen(false); return true; }
+  useAndroidBack(() => {
     if (composer.current?.plusIsOpen()) { composer.current.closePlus(); return true; }
     // The edit called off (endEditing's steps, written out: that is made further down).
     if (editing) { setEditing(null); composer.current?.setText(draftBeforeEdit.current ?? ''); draftBeforeEdit.current = null; return true; }
     if (replyTo) { setReplyTo(null); return true; }
     return false;
-  };
-  useAndroidBack(stepBack);
-  useBrowserBack(stepBack);
+  });
   // While a message is on the go, keep saying so, even with the keyboard put
   // away, so the dots hold steady instead of blinking off in a pause. A
   // message left sitting stops counting a minute after the last key.
@@ -927,36 +805,34 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <Wash height={320} strength={0.7} />
-        {/* A way back, even from a chat that is gone: the arrow where an open chat has it. */}
-        <View style={[styles.header, headerSide > 0 && { paddingLeft: spacing.sm + headerSide, paddingRight: spacing.md + headerSide }]} onLayout={(e) => { const side = Math.max(0, Math.floor((e.nativeEvent.layout.width - CHAT_COLUMN) / 2)); if (side !== headerSide) setHeaderSide(side); }}>
-          <Pressable onPress={() => goBack('/messages')} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={({ pressed }) => [styles.back, pressed && styles.pressedDim]}>
-            <Ionicons name="chevron-back" size={26} color={colors.text} />
+        {/* A way back, even from a chat that is gone. */}
+        <View style={styles.header}>
+          <Pressable onPress={() => goBack('/messages')} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+            <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
         </View>
-        {gone ? <EmptyState inset icon="chatbubbles-outline" title="This chat is gone" body={conversation && !group ? 'They may have deleted their account.' : 'You may have left it, or it was removed.'} action={wayOn.toMessages} />
+        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." action={wayOn.toMessages} />
           : failed ? <EmptyState inset icon="cloud-offline-outline" title="This chat didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { if (conversation) { person.retry(); return; } setSynced(null); setSyncTries((n) => n + 1); } }} />
           : <View style={styles.coming}><CourtSpinner /></View>}
       </View>
     );
   }
-  const feedGroup = conversation.feedGroupId ? feedGroups.find((g) => g.id === conversation.feedGroupId) : undefined;
   const title = group ? groupName(conversation, users, currentUserId) : other ? shownName(other) : '';
   const muted = isMuted(conversation);
   const members = conversation.participantIds.length;
   // The group's page, or a one-to-one chat's details (mute, block, report).
-  const feedGroupId = conversation.feedGroupId;
-  const openDetails = () => (feedGroupId ? router.push(`/g/${feedGroupId}`) : router.push({ pathname: '/messages/group', params: { id: conversation.id } }));
+  const openDetails = () => router.push({ pathname: '/messages/group', params: { id: conversation.id } });
   // The add-people page for a group (Add, then back here).
-  const openAddPeople = () => (feedGroupId ? router.push({ pathname: '/group-invite', params: { id: feedGroupId } }) : router.push({ pathname: '/messages/group', params: { id: conversation.id, add: '1' } }));
+  const openAddPeople = () => router.push({ pathname: '/messages/group', params: { id: conversation.id, add: '1' } });
   // Holding a message opens its menu; a group you were taken out of offers none.
   // A court card of yours on its way has nothing to offer until it lands (see onItsWay).
   const openMenu = (target: MenuTarget) => { if (!removed && !(target.message.kind === 'court' && onItsWay(target))) setMenu(target); };
   const leaveGroup = () => confirm({
     title: 'Leave this group?',
-    message: feedGroupId ? 'You stay in the group, and can join its chat again from the group’s page.' : leaveGroupMessage(conversation, hitRequests, currentUserId),
+    message: leaveGroupMessage(conversation, hitRequests, currentUserId),
     confirmLabel: 'Leave',
     destructive: true,
-    onConfirm: () => { leftHere.current = { conversation, messages }; actions.leaveGroup(conversation.id); router.dismissTo('/messages'); },
+    onConfirm: () => { actions.leaveGroup(conversation.id); router.dismissTo('/messages'); },
   });
   // Under the name in the header, something worth knowing: who is typing; in
   // a one-to-one chat, the court they are at, or that they are up to hit
@@ -969,13 +845,11 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // ("At Alder Park · here till 1:59pm", migration 204), else how long ago ("At Alder Park · 40m ago"). Dec 15, fix 5.
   const hereTill = atCourt ? tillWords(seenThere?.hereUntil) : null;
   const atCourtWhen = hereTill ? ` · here ${hereTill}` : atCourt && seenThere?.seenAt ? ` · ${agoLabel(seenThere.seenAt)}` : '';
-  const isUp = (u: User) => isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > Date.now()) || friendUp(lastSeen[u.id], followingIds);
-  const upToHit = !group && !!other && isUp(other);
-  const upHere = group && !removed ? people.filter((u) => !blockedIds.includes(u.id) && isUp(u)) : [];
+  const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()) || friendUp(seenThere, followingIds));
   const statusLine = typingLine
-    ?? (group ? (removed ? null : upHere.length ? `${firstName(upHere[0])}${upHere.length > 1 ? ` and ${upHere.length - 1} more are` : ' is'} up to hit` : members === 1 ? 'Just you' : `${members} members`)
+    ?? (group ? (removed ? null : members === 1 ? 'Just you' : `${members} members`)
       : atCourt ? `At ${atCourt}${atCourtWhen}` : upToHit ? 'Up to hit today' : null);
-  const statusLive = !typingLine && (!!atCourt || upToHit || upHere.length > 0);
+  const statusLive = !typingLine && (!!atCourt || upToHit);
   // Every message of the chat is here (nothing older left to load): its start, with who it is with, can show above the first.
   const wholeHistory = noMoreOlder.current || thread.length < MESSAGE_PAGE;
   /*
@@ -1016,11 +890,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const letGo = () => { composer.current?.blur(); Keyboard.dismiss(); };
   // Picked while answering a message: the court goes as the answer.
   const openCourtPicker = () => openSheet(() => router.push({ pathname: '/pick-court', params: { conversation: conversation.id, ...(replyTo && canWrite ? { reply: replyTo.id } : null) } }));
-  // Set up a hit: for the people in this chat, and its card lands here. With one person it is the same as Ask to hit.
-  const setUpHit = (at?: Date) => openSheet(() => router.push({
-    pathname: '/hit-request/new',
-    params: { ...(group || !other ? { chat: conversation.id, ...(members > 3 ? { format: 'doubles' } : null) } : { ask: other.id, audience: 'invite_only' }), ...(at ? { at: at.toISOString() } : null) },
-  }));
   // Set court (the hit's poster): the same way up as Send a court.
   const openSetCourt = (hitId: ID) => openSheet(() => router.push({ pathname: '/set-court', params: { id: hitId } }));
   const openSheet = (go: () => void) => {
@@ -1067,12 +936,10 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
       .finally(clearChatPick);
   };
 
-  // Editing a message of yours: its words go in the box, and whatever you were writing waits for the edit to end, with
-  // what it answers (the words came back without their "Replying to" strip, and went as no answer, sweep Dec 29). An
-  // answer with nothing written yet is not one (messages/drafts), so its strip goes.
+  // Editing a message of yours: its words go in the box, and whatever you were writing waits for the edit to end.
   const startEditing = (message: Message) => {
+    setReplyTo(null);
     if (!editingNow.current) draftBeforeEdit.current = composer.current?.getText() ?? '';
-    if (!draftBeforeEdit.current?.trim() && !picked.length) setReplyTo(null);
     setEditing(message);
     composer.current?.setText(message.body);
     setTimeout(() => composer.current?.focus(), 60);
@@ -1085,35 +952,20 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   };
 
   const send = (text: string) => {
-    // More than the server takes would never go: said now, with the words left in the box to shorten.
-    const long = [...text.trim()].length;
-    if (long > MESSAGE_MAX) {
-      haptics.reject();
-      showToast({ title: 'That message is too long', body: `Keep it under ${MESSAGE_MAX.toLocaleString('en-US')} letters. It has ${long.toLocaleString('en-US')} now.`, icon: 'alert-circle-outline', long: true });
-      return;
-    }
     if (draftNow.current.trim()) { draftNow.current = ''; lastPing.current = 0; typingLink.current?.stop(); }
     const body = text.trim();
     const answering = replyTo?.id;
     const chatId = conversation.id;
     const stillHere = () => chatNow.current === chatId;
-    // Words that come back (refused) answer the same message again, unless it has been unsent since, or another is being
-    // answered by now: without this they went out answering nothing (sweep Dec 30).
-    const answerAgain = () => { const to = answering ? byIdNow.current.get(answering) : undefined; if (to) setReplyTo((now) => now ?? to); };
-    // The box they were written in is gone by then (the chat was left, or another is open here): kept for coming back.
-    const boxGone = () => !stillHere() || !composer.current;
-    const keepBack = () => { if (currentUserId) keepRefused(currentUserId, actions.resolveChatId(chatId), body, answering); };
     // Picked photos go with whatever is in the box as their caption.
     if (picked.length && !editing) {
       const photos = picked;
       // Caption refused for its words (migration 117): the toast says why, and
       // the photos and the words come back, unless something else is in the box.
       void actions.sendPhotos(chatId, photos, body, answering).then((result) => {
-        if (result === 'blocked' && boxGone()) keepBack();
-        if (result !== 'blocked' || boxGone() || composer.current?.getText().trim() || pickedNow.current.length || editingNow.current) return;
+        if (result !== 'blocked' || !stillHere() || composer.current?.getText().trim() || pickedNow.current.length || editingNow.current) return;
         setPicked(photos);
         composer.current?.setText(body);
-        answerAgain();
       });
       setPicked([]);
       composer.current?.setText('');
@@ -1124,11 +976,11 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     if (!body) return;
     if (editing) {
       const edited = editing;
-      // Refused for its words (migration 117), or not saved: the message goes
-      // back to what it said, the toast says why, and the edit opens again with
-      // your new words (what you were writing waits, as for any edit).
+      // Refused for its words (migration 117): the message goes back to what
+      // it said, the toast says why, and the edit opens again with your new
+      // words (what you were writing waits, as for any edit).
       void actions.editMessage(edited.id, body).then((result) => {
-        if (!result || !stillHere() || editingNow.current || !byIdNow.current.has(edited.id)) return;
+        if (result !== 'blocked' || !stillHere() || editingNow.current) return;
         startEditing(edited);
         composer.current?.setText(body);
       });
@@ -1137,11 +989,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     }
     // Refused for its words (migration 117): it comes back out of the chat, and the words back into an empty box.
     void actions.sendMessage(chatId, body, answering).then((result) => {
-      if (result === 'blocked' && boxGone()) keepBack();
-      if (result !== 'blocked' || boxGone() || composer.current?.getText().trim()) return;
-      composer.current?.setText(body);
-      // (Not over an edit begun meanwhile: its strip is the one up.)
-      if (!editingNow.current) answerAgain();
+      if (result === 'blocked' && stillHere() && !composer.current?.getText().trim()) composer.current?.setText(body);
     });
     composer.current?.setText('');
     setReplyTo(null);
@@ -1150,13 +998,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     // In a browser the tap on Send then hands focus to the button as it lets go, which closed the keyboard: back to the box.
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const back = (e: FocusEvent) => { if ((e.target as HTMLElement | null)?.closest?.('[role="button"],button')) composer.current?.focus(); };
-      const done = () => { document.removeEventListener('focusin', back); document.removeEventListener('pointerdown', pressed, true); };
-      // A mouse going down again is a press of its own: taking the focus from its button ended it, and a second Send that
-      // soon did nothing (sweep Dec 30). (A finger's own press is over before the focus moves, so its keyboard stays up.)
-      const pressed = (e: PointerEvent) => { if (e.pointerType === 'mouse') done(); };
       document.addEventListener('focusin', back);
-      document.addEventListener('pointerdown', pressed, true);
-      setTimeout(done, 800);
+      setTimeout(() => document.removeEventListener('focusin', back), 800);
     }
     // Your own message always shows: from further up, the list glides down to it.
     toNewest(awayRef.current);
@@ -1178,7 +1021,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     if (!m || m.sending || m.failed) return;
     actions.reactToMessage(messageId, emoji);
   };
-  const sendVoiceNote = (got: VoiceRecording) => {
+  const sendVoiceNote = (got: { uri: string; ms: number }) => {
     actions.sendVoice(conversation.id, got, replyTo?.id);
     setReplyTo(null);
     toNewest(awayRef.current);
@@ -1197,18 +1040,12 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     setTypingFocus(on);
     if (on && emojiOpen && !desktopWeb) setEmojiOpen(false);
   };
-  /** Copies a message or a link, and says so only when it was (a browser can refuse). */
-  const copyOut = async (words: string, said: 'Copied' | 'Link copied') => {
-    if (!(await copyLink(words))) { showToast({ title: 'Your browser didn’t copy it', icon: 'alert-circle-outline' }); return; }
-    haptics.tap();
-    if (!phoneSaysCopied) showToast({ title: said, icon: said === 'Copied' ? 'copy-outline' : 'link-outline' });
-  };
   live.current = {
     openMenu,
     startReply,
     react,
     anyEmoji: (m) => setAnyEmojiFor(m),
-    copy: (text) => { void copyOut(text, 'Copied'); },
+    copy: (text) => { void Clipboard.setStringAsync(text); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Copied', icon: 'copy-outline' }); },
     retry: (messageId) => actions.retryMessage(messageId),
     openReactions: (m) => setReactionsOf(m),
     jumpTo: (messageId) => { void jumpTo(messageId); },
@@ -1232,15 +1069,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     },
     openPhoto: (m, index, rects) => { Keyboard.dismiss(); setViewing({ message: m, index, rects }); },
     // Asked once each while the app is open: one gone for good is not asked about on every draw.
-    loadShared: (kind, sharedId) => {
-      const asked = askedPosts.get(sharedId);
-      if (asked) return asked;
-      // (A thread the app still does not hold once it has been asked for is gone: its card looks for it again by then.)
-      const ask = (kind === 'post' ? actions.loadPost(sharedId) : actions.loadThread(sharedId).then(() => false))
-        .then((got) => (got ? 'here' as const : 'gone' as const), () => { askedPosts.delete(sharedId); return 'failed' as const; });
-      askedPosts.set(sharedId, ask);
-      return ask;
-    },
+    loadPost: (postId) => { if (askedPosts.has(postId)) return; askedPosts.add(postId); void actions.loadPost(postId).catch(() => { askedPosts.delete(postId); }); },
     send,
     sendVoice: sendVoiceNote,
     recording: setRecording,
@@ -1251,10 +1080,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     camera: openCamera,
     photos: choosePhotos,
     court: openCourtPicker,
-    setUpHit: () => setUpHit(),
-    setUpHitAt: (at) => setUpHit(at),
-    askWhen: () => { composer.current?.closePlus(); Keyboard.dismiss(); setAsking(true); },
-    photo: () => { composer.current?.closePlus(); if (Platform.OS === 'web') choosePhotos(); else { Keyboard.dismiss(); setPhotoMenu(true); } },
     escape: () => { if (editing) endEditing(); else if (replyTo) setReplyTo(null); },
   };
 
@@ -1282,27 +1107,19 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
       </GrowRoom>
     </View>
   );
-  // A group's photo, else its people's faces. A group's own chat takes the group's photo, and its tile while nobody else is in it.
-  const groupFace = (size: number) => (feedGroup && !feedGroup.look?.photoUrl && !people.length
-    ? <GroupTile name={title} look={feedGroup.look} size={size} />
-    : <GroupAvatar people={people} size={size} photoUrl={chatPhoto(conversation, feedGroups)} name={title} />);
   const listFooter = (
     // ...and its footer the top: a spinner while older messages load, and, once every message is here, who the chat is with.
     <View style={styles.listTop}>
       {olderLoading ? <View style={styles.olderSpinner}><ActivityIndicator size="small" color={colors.textMuted} /></View> : null}
-      {wholeHistory && !olderLoading && (goes > 1 || data.length <= FIRST_ROWS) ? (
+      {wholeHistory && !olderLoading ? (
         <View style={styles.intro}>
           {group || !other
-            ? groupFace(72)
+            ? <GroupAvatar people={people} size={72} photoUrl={conversation.photoUrl} name={title} />
             : <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={72} /></FaceLink>}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
           {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
           {group || !other ? (
             <Text style={styles.helloLine} numberOfLines={1}>{members === 1 ? 'Just you so far' : `${members} members`}</Text>
-          ) : null}
-          {feedGroupId ? (
-            // Said where the chat starts: who can read it.
-            <Text style={styles.helloLine}>Anyone who joins the group can read all of this chat.</Text>
           ) : null}
           {!group && other ? (
             <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
@@ -1333,19 +1150,14 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
         {group || !other ? (
           // A group: its photo (or faces), its name and how many are in it; tapping opens its page.
           <Pressable style={({ pressed }) => [styles.headerUser, pressed && !removed && styles.pressedDim]} accessibilityRole={removed ? undefined : 'button'} accessibilityLabel={removed ? title : `${title}, ${members} members. Group details`} disabled={removed} onPress={openDetails}>
-            {groupFace(36)}
+            <GroupAvatar people={people} size={32} photoUrl={conversation.photoUrl} name={title} />
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</Text>
                 {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
               </View>
               {/* Taken out of it: the count is no longer yours to see (the note at the bottom says why). */}
-              {statusLine ? (
-                <View style={styles.headerStatusRow}>
-                  {statusLive ? <View style={styles.liveDot} /> : null}
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headerStatus, typingLine ? styles.headerTyping : statusLive ? styles.headerLive : null]} numberOfLines={1} accessibilityLiveRegion="polite">{statusLine}</Text>
-                </View>
-              ) : null}
+              {statusLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headerStatus, typingLine ? styles.headerTyping : null]} numberOfLines={1} accessibilityLiveRegion="polite">{statusLine}</Text> : null}
             </View>
           </Pressable>
         ) : (
@@ -1353,7 +1165,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} />
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
-                <PlayerName style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</PlayerName>
+                <PlayerName userId={other.id} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</PlayerName>
                 {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
               </View>
               {statusLine ? (
@@ -1365,9 +1177,16 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
             </View>
           </Pressable>
         )}
+        {/* Adding people, one tap from the chat itself (anyone in a group can), beside its details.
+            Not on a full group: there would be nobody it could add. */}
+        {group && !removed && members < GROUP_CAP ? (
+          <Pressable onPress={openAddPeople} accessibilityRole="button" accessibilityLabel="Add people" hitSlop={10} style={({ pressed }) => [styles.headerIcon, pressed && styles.pressedDim]}>
+            <Ionicons name="person-add-outline" size={21} color={colors.text} />
+          </Pressable>
+        ) : null}
         {!removed ? (
           <Pressable onPress={openDetails} accessibilityRole="button" accessibilityLabel={group ? 'Group details' : 'Chat details'} hitSlop={10} style={({ pressed }) => [styles.headerIcon, pressed && styles.pressedDim]}>
-            <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
+            <Ionicons name="information-circle-outline" size={24} color={colors.text} />
           </Pressable>
         ) : null}
       </View>
@@ -1394,7 +1213,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           // A new chat with nobody's words in it yet: who it is with, and a first hello one tap away (Instagram's wave).
           <Reanimated.View entering={helloAtOpen.current ? undefined : FadeIn.duration(280)} style={styles.hello}>
             {group || !other
-              ? groupFace(84)
+              ? <GroupAvatar people={people} size={84} photoUrl={conversation.photoUrl} name={title} />
               : <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={84} /></FaceLink>}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
             {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
@@ -1429,7 +1248,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           // Swiping the messages to the left shows when each was sent (iMessage's way); see MessageTimes.
           // Not while a message's menu or a photo is open over the chat.
           <TimeSwipeArea enabled={!menu && !viewing}>
-            {!goes ? <View style={styles.scroll} /> : <FlatList
+            <FlatList
               ref={listRef}
               inverted
               data={data}
@@ -1445,9 +1264,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
               // A new message while you read further up leaves you where you were (the button counts it);
               // at the bottom, the list follows it in.
               maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: NEAR_PX }}
-              // The newest, then the rest in small batches: all sixteen at once held up the tap that opened the chat.
-              initialNumToRender={firstRows.current || FIRST_ROWS}
-              maxToRenderPerBatch={5}
+              initialNumToRender={16}
+              maxToRenderPerBatch={12}
               windowSize={13}
               onScroll={onScroll}
               scrollEventThrottle={32}
@@ -1457,7 +1275,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
               }}
               keyboardShouldPersistTaps="handled"
               {...dragDown.props}
-            />}
+            />
           </TimeSwipeArea>
         )}
         <NewMessagesButton visible={(away || unseen > 0) && !menu} count={unseen} onPress={() => toNewest(true)} />
@@ -1469,8 +1287,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           me={currentUserId}
           styles={styles}
           canReply={canWrite}
-          // On an Ask when your reaction is your vote, so the menu offers no other.
-          canReact={canWrite && !menuPending && !readAskWhen(menuMessage.body)}
+          canReact={canWrite && !menuPending}
           pending={menuPending}
           canDelete={!onItsWay(menu)}
           onClose={() => setMenu(null)}
@@ -1478,8 +1295,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           onMoreEmoji={() => { const m = menuMessage; afterMenu(() => setAnyEmojiFor(m)); }}
           onReply={() => startReply(menuMessage)}
           onInfo={() => { const m = menuMessage; afterMenu(() => setInfoOf(m)); }}
-          onCopy={() => { void copyOut(menuMessage.body, 'Copied'); }}
-          onCopyLink={(url) => { void copyOut(url, 'Link copied'); }}
+          onCopy={() => { void Clipboard.setStringAsync(menuMessage.body); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Copied', icon: 'copy-outline' }); }}
+          onCopyLink={(url) => { void Clipboard.setStringAsync(url); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Link copied', icon: 'link-outline' }); }}
           onEdit={() => startEditing(menuMessage)}
           // Both ask first; the card comes over the closing menu.
           onUnsend={() => { const messageId = menuMessage.id; confirmAfterMenu({ title: 'Unsend message?', message: "It’s removed for everyone in the chat.", confirmLabel: 'Unsend', destructive: true, onConfirm: () => leaveThen(messageId, () => actions.unsendMessage(messageId)) }); }}
@@ -1510,16 +1327,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
         onClose={() => setInfoOf(null)}
       />
 
-      <AskWhenSheet visible={asking} onClose={() => setAsking(false)} onSend={(times) => { void actions.sendMessage(conversation.id, askWhenText(times)); toNewest(awayRef.current); }} />
-      <ChatSheet
-        visible={photoMenu}
-        title="Photo"
-        onClose={() => setPhotoMenu(false)}
-        options={[
-          { key: 'take', label: 'Take a photo', icon: 'camera-outline', onPress: () => afterMenu(openCamera) },
-          { key: 'pick', label: 'Choose photos', icon: 'images-outline', onPress: () => afterMenu(choosePhotos) },
-        ]}
-      />
       {viewing ? (
         <PhotoViewer
           photos={viewing.message.photos ?? []}
@@ -1532,10 +1339,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
       ) : null}
 
       {/* The bar and what sits on it. The messages soften away behind it rather than ending at a hard line. */}
-      <View style={styles.dock} onTouchStart={() => lockPageSwipe(true)} onTouchEnd={() => lockPageSwipe(false)} onTouchCancel={() => lockPageSwipe(false)}>
+      <View style={styles.dock}>
         <LinearGradient pointerEvents="none" colors={[withAlpha(colors.bg, 0), colors.bg]} style={styles.dockFade} />
-        {/* What opens over the box makes its room smoothly, so the chat above glides up for it instead of jumping. */}
-        <GrowRoom>
         {editing ? (
           // In and out softly, as the Replying bar does (Oct 22 sweep).
           <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.editBar}>
@@ -1547,9 +1352,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           </Reanimated.View>
         ) : null}
         {replyTo && !editing && canWrite ? (
-          <ReplyBar to={byId.get(replyTo.id) ?? replyTo} post={replyTo.kind === 'post' ? posts.find((p) => p.id === replyTo.sharedId) : undefined} who={replyTo.senderId === currentUserId ? 'yourself' : nameOf(replyTo.senderId)} onClose={() => setReplyTo(null)} />
+          <ReplyBar to={replyTo} who={replyTo.senderId === currentUserId ? 'yourself' : nameOf(replyTo.senderId)} onClose={() => setReplyTo(null)} />
         ) : null}
-        </GrowRoom>
         {blockedInGroup.length && !blockedHere && !removed ? (
           // Someone you blocked is in this group: you both stay, their messages fold away, and leaving is one tap.
           <View style={styles.blockedBanner}>
@@ -1568,15 +1372,6 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
             <Ionicons name="people-outline" size={15} color={colors.textMuted} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.blockedNoteText}>You’re no longer in this group</Text>
           </View>
-        ) : !group && other && blockedIds.includes(other.id) ? (
-          // Someone you blocked: said as what it is, with the way back.
-          <View style={styles.blockedNote}>
-            <Ionicons name="ban-outline" size={15} color={colors.textMuted} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.blockedNoteText} numberOfLines={1}>You blocked {firstName(other)}.</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Unblock ${firstName(other)}`} hitSlop={10} onPress={() => actions.toggleBlock(other.id)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.blockedBannerLink, { color: colors.text }]}>Unblock</Text>
-            </Pressable>
-          </View>
         ) : blockedHere ? (
           <View style={styles.blockedNote}>
             <Ionicons name="lock-closed-outline" size={15} color={colors.textMuted} />
@@ -1584,19 +1379,17 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           </View>
         ) : (
           <>
-            <GrowRoom>
             {picked.length ? (
               <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(110)} style={styles.trayWrap}>
                 <PhotoTray photos={picked} max={MAX_CHAT_PHOTOS} onRemove={(i) => setPicked((now) => now.filter((_, j) => j !== i))} onAdd={choosePhotos} />
               </Reanimated.View>
             ) : null}
-            </GrowRoom>
             <Composer
               ref={composer}
               styles={styles}
               pickedCount={picked.length}
               editingBody={editing ? editing.body : null}
-              replyName={replyTo && !editing ? nameOf(replyTo.senderId) : null}
+              replyName={replyTo ? nameOf(replyTo.senderId) : null}
               photosOn={photosOn}
               emojiOpen={emojiOpen}
               mentionIds={group ? memberIds : undefined}
@@ -1674,29 +1467,10 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
   const inputRef = useRef<TextInput>(null);
   // "@" in a message offers people, following first, the same as a comment.
   const candidatesFor = useMentionCandidates(mentionIds);
-  // On a computer's keyboard: opened, the tray has the focus (it stands before the + in the page, and the next stop, the
-  // message box, shuts it); Escape shuts it, or the emoji panel, and puts you back in the box.
-  const firstTool = useRef<View>(null);
-  useEffect(() => {
-    if (!plusOpen || !desktopWeb) return undefined;
-    // (Once it has come in: nothing takes the focus while it is still on its way.)
-    const t = setTimeout(() => firstTool.current?.focus(), 180);
-    return () => clearTimeout(t);
-  }, [plusOpen]);
-  useEffect(() => {
-    if (!desktopWeb || (!plusOpen && !emojiOpen)) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (plusOpen) { setPlusOpen(false); inputRef.current?.focus(); } else call.toggleEmoji();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [plusOpen, emojiOpen, call]);
   // Voice notes: the mic sits where Send is while the box is empty. A tap
   // records until Send or the bin; held, it records while held, sends on
   // letting go, and a slide to the left throws it away (WhatsApp's).
   const voice = useVoiceRecorder();
-  const mic = useMicSwitch();
   const [recMode, setRecMode] = useState<'hold' | 'locked'>('locked');
   const recSlide = useSharedValue(0);
 
@@ -1706,8 +1480,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
     focus: () => inputRef.current?.focus(),
     blur: () => inputRef.current?.blur(),
     getText: () => now.current.draft,
-    // Words put there by the app are not you typing: the others' "typing…" goes until the next key.
-    setText: (text) => { setDraft(text); placeCaret(text.length); call.typed(''); },
+    setText: (text) => { setDraft(text); placeCaret(text.length); },
     insert: (emoji) => {
       const { draft: d, caret: c } = now.current;
       const at = Math.min(c, d.length);
@@ -1721,7 +1494,6 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
       const before = dropLastCharacter(d.slice(0, at));
       setDraft(before + d.slice(at));
       placeCaret(before.length);
-      if (!(before + d.slice(at)).trim()) call.typed('');
     },
     closePlus: () => setPlusOpen(false),
     plusIsOpen: () => plusNow.current,
@@ -1733,8 +1505,6 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
     if (got) call.sendVoice(got);
   };
   const throwRecording = () => { haptics.untap(); setRecMode('locked'); void voice.finish(); };
-  // The mic turned off mid-recording (here, or from another chat over this one): it stops, and nothing is sent.
-  useEffect(() => { if (!mic.on && voice.recording) throwRecording(); }, [mic.on, voice.recording]); // eslint-disable-line react-hooks/exhaustive-deps
   // The very first voice note: the phone's microphone question ends the hold by itself. Let go meanwhile, it records
   // nothing and says nothing until the question is answered; Allow, and the usual "Hold to record" note says how.
   const endedWhileAsking = useRef(false);
@@ -1743,7 +1513,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
     const result = await voice.start();
     const askedThrough = endedWhileAsking.current;
     endedWhileAsking.current = false;
-    if (result === 'denied') { mic.recheck(); sayMicBlocked(); }
+    if (result === 'denied') showToast({ title: 'Microphone is off for CourtSide', body: 'Turn it on in your phone’s Settings to send voice notes.', icon: 'mic-off-outline' });
     else if (result === 'failed') showToast({ title: 'Couldn’t start recording', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
     else if (result === 'cancelled' && askedThrough) showToast({ title: 'Hold to record', body: 'Keep holding the mic, then let go to send.', icon: 'mic-outline' });
   };
@@ -1779,9 +1549,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
   // A browser that can't record a voice note every phone can play offers no mic: the Send arrow stays, dim until there is something to send.
   const showSend = !!words || !!pickedCount || editing || !canRecordVoice;
   const sendReady = (!!pickedCount && !editing) || (!!words && (!editing || words !== editingBody));
-  // (Not over the + tray or the emoji panel: it lay across the very buttons just asked for.)
-  const micTipFits = mic.on && !showSend && !voice.recording && !editing && !plusOpen && !emojiOpen;
-  const micTip = useTip('hold-to-record', micTipFits);
+  const micTip = useTip('hold-to-record', !showSend && !voice.recording && !editing);
   const cameraOn = photosOn === 'on';
   const mention = activeMention(draft, caret);
   const mentionRows = mention ? candidatesFor(mention.query, 5) : [];
@@ -1795,49 +1563,41 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
 
   return (
     <>
-      <GrowRoom>
       {mention && mentionRows.length ? (
         <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.mentionTray}>
           <MentionSuggestions candidates={mentionRows} onPick={pickMention} />
         </Reanimated.View>
       ) : null}
       {plusOpen && tools && !voice.recording ? (
-        // The "+": what else can go in the chat, each with its name (Dec 28).
+        // The "+": what else can go in the chat, one tap away (iMessage's apps row).
         <Reanimated.View entering={FadeInDown.duration(160).easing(EASE_OUT)} exiting={FadeOut.duration(100)} style={styles.plusRow}>
-          {([
-            { label: 'Set up a hit', icon: null, go: call.setUpHit },
-            { label: 'Ask when', icon: 'calendar-outline', go: call.askWhen },
-            { label: 'Court', icon: 'location-outline', go: call.court },
-            ...(cameraOn ? [{ label: 'Photo', icon: 'image-outline', go: call.photo } as const] : []),
-            // The mic's switch, one tap each way (features/voice/micSwitch).
-            ...(canRecordVoice ? [{ label: mic.on ? 'Mic on' : 'Mic off', icon: mic.on ? 'mic-outline' : 'mic-off-outline', go: mic.toggle } as const] : []),
-          ] as const).map((t, i) => (
-            <Pressable key={t.label} ref={i === 0 ? firstTool : undefined} accessibilityRole="button" accessibilityLabel={t.label === 'Court' ? 'Send a court' : t.label === 'Photo' ? 'Send photos' : t.label === 'Mic on' ? 'Turn the microphone off' : t.label === 'Mic off' ? 'Turn the microphone on' : t.label} onPress={t.go} style={({ pressed }) => [styles.plusTool, pressed && styles.pressedDim]}>
-              <View style={styles.plusIcon}>{t.icon ? <Ionicons name={t.icon} size={23} color={colors.text} /> : <HitGlyph size={23} color={colors.text} />}</View>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.plusWord} numberOfLines={2}>{t.label}</Text>
-            </Pressable>
-          ))}
+          {cameraOn ? (
+            <Tappable accessibilityLabel="Send photos" onPress={call.photos} hitSlop={PLUS_SLOP} areaStyle={PLUS_AREA} style={styles.plusChip}>
+              <Ionicons name="images-outline" size={17} color={colors.brand} />
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plusChipText}>Photos</Text>
+            </Tappable>
+          ) : null}
+          <Tappable accessibilityLabel="Send a court" onPress={call.court} hitSlop={PLUS_SLOP} areaStyle={PLUS_AREA} style={styles.plusChip}>
+            <Ionicons name="location-outline" size={17} color={colors.brand} />
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plusChipText}>Court</Text>
+          </Tappable>
         </Reanimated.View>
       ) : null}
-      </GrowRoom>
       <View style={styles.composer}>
         <View style={styles.field}>
-          {/* The "+" is simply there as the chat opens: its own fade began only once the messages were built, well after the box. */}
-          <LayoutAnimationConfig skipEntering>
           {voice.recording ? (
-            <RecordingStrip mode={recMode} elapsed={voice.elapsed} levels={voice.levels} onThrow={throwRecording} styles={styles} />
+            <RecordingStrip mode={recMode} elapsed={voice.elapsed} slide={recSlide} onThrow={throwRecording} styles={styles} />
           ) : (
             <>
-              {tools ? (
-                <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(90)} style={styles.plusSpot}>
-                  <ComposerTool label={plusOpen ? 'Close' : 'More: set up a hit, ask when, court, photo, microphone'} onPress={() => { setPlusOpen((o) => !o); call.plusToggled(); }} styles={styles}>
-                    <PlusGlyph open={plusOpen} />
-                  </ComposerTool>
-                </Reanimated.View>
-              ) : <View style={styles.fieldStart} />}
+              {cameraOn ? (
+                <Tappable immediate accessibilityLabel="Take a photo" onPress={call.camera} hitSlop={CAMERA_SLOP} areaStyle={CAMERA_AREA} style={[styles.camera, pageIsDark() && styles.sendCircleDark]}>
+                  <BrandWash />
+                  <Ionicons name="camera" size={18} color={colors.brandInk} />
+                </Tappable>
+              ) : photosOn === 'unknown' ? <View style={styles.cameraSpace} /> : <View style={styles.fieldStart} />}
               {/* The box's room above and below the words stays put while they scroll inside it (iMessage's way);
                   a tap anywhere in it, padding included, puts the cursor in. */}
-              <Pressable accessible={false} tabIndex={-1} onPress={() => inputRef.current?.focus()} style={styles.inputWrap}>
+              <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={styles.inputWrap}>
                 <TextInput maxFontSizeMultiplier={TextScale.BODY}
                   ref={inputRef}
                   value={draft}
@@ -1861,9 +1621,8 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
                   submitBehavior="submit"
                   // In a browser a multi-line box would put a new line in: Return sends, Shift+Return is a new line.
                   onKeyPress={Platform.OS === 'web' ? (e) => {
-                    const key = e.nativeEvent as unknown as { key: string; keyCode?: number; shiftKey?: boolean; isComposing?: boolean };
-                    // Not the Enter that picks a Chinese, Japanese or Korean word (Safari marks that one only by 229).
-                    if (key.key === 'Enter' && !key.shiftKey && !key.isComposing && key.keyCode !== 229) { (e as unknown as { preventDefault: () => void }).preventDefault(); submit(); }
+                    const key = e.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean };
+                    if (key.key === 'Enter' && !key.shiftKey && !key.isComposing) { (e as unknown as { preventDefault: () => void }).preventDefault(); submit(); }
                     if (key.key === 'Escape') call.escape();
                   } : undefined}
                   returnKeyType="send"
@@ -1876,20 +1635,22 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
                   ? <KeyboardGlyph size={23} color={colors.textMuted} />
                   : <Ionicons name={emojiOpen ? 'happy' : 'happy-outline'} size={23} color={emojiOpen ? colors.brand : colors.textMuted} />}
               </ComposerTool>
+              {tools ? (
+                <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(90)}>
+                  <ComposerTool label={plusOpen ? 'Close' : 'More: photos and courts'} onPress={() => { setPlusOpen((o) => !o); call.plusToggled(); }} styles={styles}>
+                    <PlusGlyph open={plusOpen} />
+                  </ComposerTool>
+                </Reanimated.View>
+              ) : null}
             </>
           )}
-          </LayoutAnimationConfig>
           {/* Tip (features/tips): the mic records only while held. Drawn only while the mic is there to point at
               (Send takes its place as soon as there are words). */}
-          <TipBubble tip="hold-to-record" shown={micTip.shown && micTipFits} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
-          {voice.recording && recMode === 'hold' ? <SlideHint slide={recSlide} styles={styles} /> : null}
+          <TipBubble tip="hold-to-record" shown={micTip.shown && !showSend && !editing && !voice.recording} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
           <SendOrMic
             showSend={showSend || (voice.recording && recMode === 'locked')}
             ready={voice.recording ? true : sendReady}
             editing={editing}
-            micOn={mic.on}
-            onTurnMicOn={mic.toggle}
-            levels={voice.levels}
             recording={voice.recording}
             holding={voice.recording && recMode === 'hold'}
             slide={recSlide}
@@ -1936,7 +1697,7 @@ function KeyboardGlyph({ size, color }: { size: number; color: string }) {
 /** The "+" in the box, turning a quarter into a cross while what it holds is open. */
 function PlusGlyph({ open }: { open: boolean }) {
   const turn = useSharedValue(open ? 1 : 0);
-  useEffect(() => { turn.value = withSpring(open ? 1 : 0, { damping: 33, stiffness: 260, mass: 1 }); }, [open, turn]);
+  useEffect(() => { turn.value = withSpring(open ? 1 : 0, { damping: 33, stiffness: 260 }); }, [open, turn]);
   const look = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 45}deg` }] }));
   return (
     <Reanimated.View style={look}>
@@ -1968,12 +1729,11 @@ const noop = () => {};
  * read line), an event line, or a folded run. Drawn again only when one of
  * its own values changes (see Thread's renderRow).
  */
-const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone, originalBlocked, originalHidden = false, senderBlocked = false, held, flashKey, readLine, readGrow = false, seenHidden, canWrite }: {
+const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlocked, originalHidden = false, senderBlocked = false, held, flashKey, readLine, readGrow = false, seenHidden, canWrite }: {
   item: ThreadRow;
   ctx: RowCtx;
   /** The message it answers, when it is here (undefined: gone, or not loaded yet). */
   original?: Message;
-  originalGone: boolean;
   /** That message is from someone you blocked, folded away here. */
   originalBlocked: boolean;
   /** That message is hidden here by your Hidden words (migration 117): the quote keeps its words hidden too. */
@@ -2000,9 +1760,6 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
   const grew = useRef(false);
   if (!readLine) grew.current = false;
   else if (readGrow) grew.current = true;
-  // A hit sent into the chat, until it is called off or over (by the clock too: a chat can stay open past it).
-  const sentHit = message.kind === 'hit-request' ? ctx.hitRequests.find((h) => h.id === message.sharedId && !h.cancelled) : undefined;
-  const sentHitOver = usePassed(sentHit ? hitEnds(sentHit) : undefined);
   const mine = message.senderId === me;
   const stamp = item.stamp ? <DayLine iso={message.createdAt} styles={styles} /> : null;
   // An event line ("Mira added Dev", "You named the group…"): a quiet
@@ -2104,8 +1861,6 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
   const quote = (standalone: boolean, hold?: () => void) => (message.replyToId ? (
     <ReplyQuote
       original={original}
-      gone={originalGone}
-      post={original?.kind === 'post' ? ctx.posts.find((p) => p.id === original.sharedId) : undefined}
       blocked={originalBlocked}
       hidden={originalHidden}
       who={original ? ctx.nameOf(original.senderId) : ''}
@@ -2129,14 +1884,13 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
   // run off the side of a small phone.
   const reach = (beside: boolean) => Math.floor((Math.min(700, ctx.winW) - spacing.lg * 2 - (beside ? FACE + spacing.sm : 0)) * 0.84);
   const notSent = message.failed ? (
-    <Press accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8} style={styles.notSentWrap}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8} style={styles.notSentWrap}>
       <Text style={[styles.edited, styles.notSent]}>Not sent · Tap to retry</Text>
-    </Press>
+    </Pressable>
   ) : null;
 
   // A group invite is a plain message (its words and the group's link), drawn as the group's card.
   const invite = message.kind === 'text' ? readGroupInvite(message.body) : null;
-  const askTimes = message.kind === 'text' ? readAskWhen(message.body) : null;
 
   let body: React.ReactNode;
   if (message.kind === 'voice' && message.audio) {
@@ -2145,13 +1899,10 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
       <>
         {quoteAbove}
         <Row {...rowProps}>
-          <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <VoiceNote url={audio.url} ms={audio.ms} levels={audio.levels} mine={mine} /> })} style={held && styles.heldAway}>
-            {(hold) => (
+          <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <VoiceNote url={audio.url} ms={audio.ms} mine={mine} /> })} style={[{ opacity: message.failed ? 0.5 : message.sending ? 0.82 : 1 }, held && styles.heldAway]}>
+            {() => (
               <>
-                {/* Not sent: the note is dimmed, never the red mark beside it. */}
-                <View style={{ opacity: message.failed ? 0.5 : message.sending ? 0.82 : 1 }}>
-                  <VoiceNote url={audio.url} ms={audio.ms} levels={audio.levels} mine={mine} sentAt={sentAt} onLongPress={hold} />
-                </View>
+                <VoiceNote url={audio.url} ms={audio.ms} mine={mine} sentAt={sentAt} />
                 {failedMark}
               </>
             )}
@@ -2208,12 +1959,12 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
     // A "Looking for a hit" post sent into the chat: when, where, how
     // many spots are left; it opens the hit. Once it is gone (called
     // off, or over), the card says so.
-    const hit = sentHitOver ? undefined : sentHit;
+    const hit = ctx.hitRequests.find((h) => h.id === message.sharedId && !h.cancelled);
     // Held, the menu draws a copy lifted and bright above the dimmed chat, so this one steps out of sight.
     const hitCard = (onLongPress?: () => void) => (
       <Tappable
         accessibilityRole="link"
-        accessibilityLabel={`${hit ? `Looking for a hit, ${hit.title ? `${hit.title}, ` : ''}${hitWhenHere(hit)}, ${hit.place.name}` : 'This hit isn’t available'}, sent ${sentAt}`}
+        accessibilityLabel={`${hit ? `Looking for a hit, ${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit is over'}, sent ${sentAt}`}
         scaleTo={0.97}
         onLongPress={onLongPress}
         onPress={() => (hit ? router.push(`/hit-request/${hit.id}`) : undefined)}
@@ -2225,14 +1976,14 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
         </View>
         {hit ? (
           <>
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={hit.title ? 2 : 1} style={styles.courtName}>{hit.title ?? hitWhenHere(hit)}</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={hit.title ? 3 : 2} style={styles.sharedBody}>{hit.title ? `${hitWhenHere(hit)} · ` : ''}{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.courtName}>{hitWhen(hit.startsAt)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
           </>
         ) : (
-          // Gone (played or called off), or only for the people invited: a quiet card that says so, not a live-looking one.
+          // Gone (played or called off): a quiet card that says so, not a live-looking one.
           <>
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.courtName, styles.overTitle]}>This hit isn’t available</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.overBody}>It’s over, or it’s only for the people invited.</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.courtName, styles.overTitle]}>This hit is over</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.overBody}>It was played or called off.</Text>
           </>
         )}
       </Tappable>
@@ -2251,28 +2002,6 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
         <Reactions message={message} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
       </Row>
     );
-  } else if (askTimes) {
-    // Ask when: a plain message (its times, numbered) drawn as a card to vote on; a vote is a reaction with its number.
-    const card = (onLongPress?: () => void) => (
-      <AskWhenCard message={message} times={askTimes} me={me} faceOf={ctx.faceOf} canVote={canReact} onVote={(mark) => call.react(message.id, mark)} onHit={canReact ? call.setUpHitAt : undefined} onLongPress={onLongPress} />
-    );
-    body = (
-      <>
-        {quoteAbove}
-        <Row {...rowProps}>
-          <HoldArea hover={hover ? { ...hover, onReact: undefined } : undefined} onHold={(rect) => openMenu({ message, mine, rect, copy: card() })} style={[styles.sharedCardArea, held && styles.heldAway]}>
-            {(hold) => (
-              <>
-                {card(hold)}
-                {failedMark}
-              </>
-            )}
-          </HoldArea>
-          {notSent}
-          <Reactions message={askOtherReactions(message)} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
-        </Row>
-      </>
-    );
   } else if (invite) {
     // A group invite (Start a group's last step, or Invite on its page): a plain message (its words and the
     // group's link) drawn as the group's card, with the group's face and name; it opens the group's page.
@@ -2281,12 +2010,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
         {quoteAbove}
         <Row {...rowProps}>
           <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <GroupInviteCard groupId={invite.id} name={invite.name} sentAt={sentAt} onLongPress={() => {}} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
-            {(hold) => (
-              <>
-                <GroupInviteCard groupId={invite.id} name={invite.name} sentAt={sentAt} onLongPress={hold} />
-                {failedMark}
-              </>
-            )}
+            {(hold) => <GroupInviteCard groupId={invite.id} name={invite.name} sentAt={sentAt} onLongPress={hold} />}
           </HoldArea>
           {notSent}
           <Reactions message={message} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
@@ -2312,10 +2036,10 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
   } else if (message.kind !== 'text' && message.sharedId) {
     body = (
       <Row {...rowProps}>
-        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={() => {}} onMissing={ctx.call.loadShared} styles={styles} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
+        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={() => {}} onMissingPost={() => {}} styles={styles} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
           {(hold) => (
             <>
-              <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={hold} onMissing={ctx.call.loadShared} styles={styles} />
+              <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={hold} onMissingPost={ctx.call.loadPost} styles={styles} />
               {failedMark}
             </>
           )}
@@ -2437,35 +2161,25 @@ function Reactions({ message, me, mine, styles, onOpen, inline = false }: { mess
   );
 }
 
-/** A shared clip or thread: a small card that opens it (a clip with its picture). A profile is ProfileCard's. */
-function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissing, styles }: {
+/** A shared clip or discussion: a small card that opens it (a clip with its picture). A profile is ProfileCard's. */
+function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissingPost, styles }: {
   message: Message; posts: Post[]; questions: Question[]; sentAt: string; onLongPress: () => void;
-  /** Asks for a post or a thread this phone doesn't have yet, and says what came of it. */
-  onMissing: Calls['loadShared']; styles: any;
+  onMissingPost: (postId: ID) => void; styles: any;
 }) {
   const post = message.kind === 'post' ? posts.find((p) => p.id === message.sharedId) : undefined;
   const question = message.kind === 'question' ? questions.find((q) => q.id === message.sharedId) : undefined;
   const there = post ?? question;
   // A clip or thread this phone hasn't loaded (an older one, say) is very likely
-  // still there: its page fetches it, so the card opens it, and it is
+  // still there: its page fetches it, so the card opens it, and a clip is
   // fetched here too so its card can show it.
   const opens = !!there || ((message.kind === 'post' || message.kind === 'question') && !!message.sharedId);
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    if ((message.kind !== 'post' && message.kind !== 'question') || there || !message.sharedId) return undefined;
-    let on = true;
-    void onMissing(message.kind, message.sharedId).then((got) => { if (on) setGone(got === 'gone'); });
-    return () => { on = false; };
-  }, [message.kind, message.sharedId, there, onMissing]);
+  useEffect(() => { if (message.kind === 'post' && !post && message.sharedId) onMissingPost(message.sharedId); }, [message.kind, message.sharedId, post, onMissingPost]);
   // A post is named for what it is (a session sent from "Send to" is a session, never a "Clip"): postWord. One not
   // loaded yet is only "Post" until it arrives.
   const what = post ? postWord(post) : 'Post';
-  // Deleted, or not for you to see: said as a hit's card says it, never as a post still there. Its page is a tap away all the same.
-  // (A thread the same: sweep Dec 29, one deleted since still read "A discussion", in green.)
-  const missing = gone && !there;
-  const label = missing ? (message.kind === 'question' ? 'This thread isn’t available' : 'This post isn’t available') : question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
-    : message.kind === 'post' ? 'A post' : message.kind === 'question' ? 'A thread' : 'This item was removed';
-  const kindWord = message.kind === 'post' ? what : 'Thread';
+  const label = question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
+    : message.kind === 'post' ? 'A post' : message.kind === 'question' ? 'A discussion' : 'This item was removed';
+  const kindWord = message.kind === 'post' ? what : 'Discussion';
   const thumb = post ? clipPicture(post) : undefined;
   // Only a post with a picture has the square: a session posted with none is words only, as its card in the feed is
   // (Dec 15 sweep loop, #6: an empty green-blue square looked like a photo that failed to load).
@@ -2483,16 +2197,16 @@ function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissing,
         // A post shows its picture (or a court-coloured stand-in while it has no cover, a clip's, or a demo post's, which
         // has no picture files); only a clip has a play mark over it.
         <View style={styles.clipThumb}>
-          {thumb ? <TileCover uri={thumb} contentFit="cover" style={tileCropLayer(post)} /> : <LinearGradient colors={[colors.court, colors.hard]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+          {thumb ? <Image source={{ uri: thumb }} contentFit="cover" style={StyleSheet.absoluteFill} /> : <LinearGradient colors={[colors.court, colors.hard]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
           {what === 'Clip' ? <View style={styles.clipPlay}><Ionicons name="play" size={14} color={colors.onMedia} /></View> : null}
         </View>
       ) : null}
       <View style={styles.sharedWords}>
         <View style={styles.sharedHead}>
-          <Ionicons name={message.kind === 'post' ? sharedPostIcon(post) : 'chatbubbles-outline'} size={16} color={missing ? colors.textFaint : colors.brand} />
-          <Text style={[styles.sharedKind, missing && styles.sharedKindOver]}>{kindWord}</Text>
+          <Ionicons name={message.kind === 'post' ? (what === 'Clip' ? 'play-circle-outline' : what === 'Photo' ? 'image-outline' : 'document-text-outline') : 'chatbubbles-outline'} size={16} color={colors.brand} />
+          <Text style={styles.sharedKind}>{kindWord}</Text>
         </View>
-        <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={3} style={[styles.sharedBody, missing && styles.overTitle]}>{label}</Text>
+        <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={3} style={styles.sharedBody}>{label}</Text>
       </View>
     </Tappable>
   );
@@ -2661,9 +2375,9 @@ function Bubble({ message, rowProps, joinBottom, ctx, cardWidth, held = false, q
       </HoldArea>
       {message.editedAt ? <Text style={styles.edited}>Edited</Text> : null}
       {message.failed ? (
-        <Press accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8}>
           <Text style={[styles.edited, styles.notSent]}>Not sent · Tap to retry</Text>
-        </Press>
+        </Pressable>
       ) : null}
     </Row>
   );
@@ -2724,19 +2438,21 @@ function PhotoMessage({ message, rowProps, joinBottom, ctx, width, held = false,
       <HoldArea hover={hover ? { ...hover, onReact: canReact ? react : undefined } : undefined} onHold={(rect) => onHold(rect, copy)} style={[styles.photoWrap, mine ? styles.mineAlign : styles.theirsAlign, reacted && styles.bubbleWrapReacted, held && styles.heldAway]}>
         {(hold) => (
           <>
-            <PhotoStack
-              photos={photos}
-              width={width}
-              mine={mine}
-              tail={!!caption || joinBottom}
-              joinTop={joinTop}
-              progress={progress}
-              failed={message.failed}
-              idKey={message.id}
-              sentAt={time}
-              onTile={(index, rects) => { tapped.current = { index, rects }; tap(); }}
-              onHold={hold}
-            />
+            <View style={{ opacity: message.failed ? 0.6 : 1 }}>
+              <PhotoStack
+                photos={photos}
+                width={width}
+                mine={mine}
+                tail={!!caption || joinBottom}
+                joinTop={joinTop}
+                progress={progress}
+                failed={message.failed}
+                idKey={message.id}
+                sentAt={time}
+                onTile={(index, rects) => { tapped.current = { index, rects }; tap(); }}
+                onHold={hold}
+              />
+            </View>
             {caption ? (
               <View style={[styles.captionWrap, mine ? styles.mineAlign : styles.theirsAlign]}>
                 <Pressable
@@ -2768,9 +2484,9 @@ function PhotoMessage({ message, rowProps, joinBottom, ctx, width, held = false,
       </HoldArea>
       {message.editedAt ? <Text style={styles.edited}>Edited</Text> : null}
       {message.failed && progress === null ? (
-        <Press accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8}>
           <Text style={[styles.edited, styles.notSent]}>Not sent · Tap to retry</Text>
-        </Press>
+        </Pressable>
       ) : null}
     </Row>
   );
@@ -2814,8 +2530,7 @@ interface HoverTools { mine: boolean; styles: Styles; reaction: string; onReact?
  * on screen (and its row where to line up the time a swipe shows). On a
  * computer, a right click opens the same menu, and while the pointer is over
  * the message a small bar beside it offers React, Reply and More, as
- * Messenger's and WhatsApp's do on the web (there is no hold with a mouse). The bar is there too while a keyboard is on
- * the message, so Tab reaches it.
+ * Messenger's and WhatsApp's do on the web (there is no hold with a mouse).
  */
 function HoldArea({ onHold, style, hover, children }: { onHold: (rect: Rect) => void; style?: any; hover?: HoverTools; children: (hold: () => void) => React.ReactNode }) {
   const ref = useRef<View>(null);
@@ -2830,11 +2545,8 @@ function HoldArea({ onHold, style, hover, children }: { onHold: (rect: Rect) => 
     if (!desktopWeb) return undefined;
     const el = ref.current as unknown as HTMLElement | null;
     if (!el?.addEventListener) return undefined;
-    const onKeys = () => { const at = document.activeElement; return !!at && el.contains(at) && at.matches(':focus-visible'); };
     const enter = () => setOver(true);
-    const leave = () => setOver(onKeys());
-    const focusIn = () => { if (onKeys()) setOver(true); };
-    const focusOut = (e: FocusEvent) => { if (!el.contains(e.relatedTarget as Node | null)) setOver(el.matches(':hover')); };
+    const leave = () => setOver(false);
     const menu = (e: MouseEvent) => {
       // A link keeps the browser's own menu (copy its address, open it in a new tab).
       if ((e.target as HTMLElement | null)?.closest?.('a[href]')) return;
@@ -2845,14 +2557,10 @@ function HoldArea({ onHold, style, hover, children }: { onHold: (rect: Rect) => 
     el.addEventListener('mouseenter', enter);
     el.addEventListener('mouseleave', leave);
     el.addEventListener('contextmenu', menu);
-    el.addEventListener('focusin', focusIn);
-    el.addEventListener('focusout', focusOut);
     return () => {
       el.removeEventListener('mouseenter', enter);
       el.removeEventListener('mouseleave', leave);
       el.removeEventListener('contextmenu', menu);
-      el.removeEventListener('focusin', focusIn);
-      el.removeEventListener('focusout', focusOut);
     };
   }, []);
   return (
@@ -2939,7 +2647,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   useEffect(() => {
     if (still) return;
     p.value = withSpring(1, { damping: 31, stiffness: 340, mass: 0.7 }, (done) => { 'worklet'; if (done) runOnJS(landed)(); });
-    lift.value = withSequence(withTiming(1.055, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1.03, { damping: 34, stiffness: 280, mass: 1 }));
+    lift.value = withSequence(withTiming(1.055, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1.03, { damping: 34, stiffness: 280 }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const leaving = useRef(false);
@@ -2950,8 +2658,6 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
     lift.value = withTiming(1, { duration: 130, easing: Easing.out(Easing.quad) });
     p.value = withTiming(0, { duration: 130, easing: Easing.in(Easing.quad) }, (done) => { if (done) runOnJS(after)(); });
   };
-  // An alert tapped with the menu up: it folds away, and what the alert opens is seen.
-  useStandsAside(true, () => leave(onClose));
   const dimLook = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value) }));
   const liftLook = useAnimatedStyle(() => ({ transform: [{ scale: lift.value }] }));
   const barLook = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 1.4), transform: [{ translateY: (1 - p.value) * 10 }, { scale: 0.55 + 0.45 * p.value }] }));
@@ -2968,7 +2674,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
     ...(canReply && !pending && message.kind !== 'system' ? [{ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' as const, run: onReply }] : []),
     ...((text || caption) && !onlyLink ? [{ key: 'copy', label: caption ? 'Copy caption' : 'Copy', icon: 'copy-outline' as const, run: onCopy }] : []),
     ...(link ? [{ key: 'copy-link', label: 'Copy link', icon: 'link-outline' as const, run: () => onCopyLink(link.url) }] : []),
-    ...(!pending && mine && text && !readAskWhen(target.message.body) ? [{ key: 'edit', label: 'Edit', icon: 'create-outline' as const, run: onEdit }] : []),
+    ...(!pending && mine && text ? [{ key: 'edit', label: 'Edit', icon: 'create-outline' as const, run: onEdit }] : []),
     // Anything anyone sent can go on to other chats; an event line ("Mira added Dev") is not a message,
     // and photos stay on their own chat's private shelf.
     ...(!pending && message.kind !== 'system' && message.kind !== 'photo' ? [{ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' as const, run: onForward }] : []),
@@ -2982,9 +2688,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   const ROW = 44, CARD_W = 220, GAP = 8;
   // No reaction bar where none can be left.
   const BAR_H = canReact ? 46 : 0;
-  // Each reaction's place: 38, or less on a small phone, so the bar and its "+" never run off the side.
-  const SPOT = Math.min(38, Math.floor((W - 24 - 12) / (REACTIONS.length + 1)));
-  const BAR_W = (REACTIONS.length + (choosing ? 0 : 1)) * SPOT + 12;
+  const BAR_W = (REACTIONS.length + (choosing ? 0 : 1)) * 38 + 12;
   const cardH = rows * ROW;
   const floor = H - insets.bottom - 12;
   const ceiling = insets.top + 12;
@@ -3058,26 +2762,26 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
         {canReact ? (
           <Reanimated.View style={[styles.menuReactions, { top: top - shift, height: BAR_H, transformOrigin: mine ? 'right bottom' : 'left bottom' }, side(BAR_W), barLook, menuAtRest && MENU_POP_REST]}>
             {REACTIONS.map((emoji, i) => (
-              <Reanimated.View key={emoji} entering={still ? undefined : ZoomIn.delay(40 + i * 28).springify().damping(33).stiffness(260).mass(1)}>
-              <Press
+              <Reanimated.View key={emoji} entering={still ? undefined : ZoomIn.delay(40 + i * 28).springify().damping(13).stiffness(260)}>
+              <Pressable
                 key={emoji}
                 accessibilityRole="button"
                 accessibilityLabel={choosing ? `Double tap leaves ${emoji}` : `React with ${emoji}`}
                 onPress={() => pick(() => (choosing ? onDoubleTap(emoji) : onReact(emoji)))}
-                style={[styles.menuReaction, SPOT < 38 && { width: SPOT, height: SPOT }, (choosing ? doubleTap === emoji : mark === emoji) && styles.menuReactionOn]}
+                style={[styles.menuReaction, (choosing ? doubleTap === emoji : mark === emoji) && styles.menuReactionOn]}
               >
                 <Text style={{ fontSize: 22 }}>{emoji}</Text>
-              </Press>
+              </Pressable>
               </Reanimated.View>
             ))}
             {!choosing ? (
               // Any emoji at all, from the whole emoji keyboard (Instagram's "+").
-              <Reanimated.View entering={still ? undefined : ZoomIn.delay(40 + REACTIONS.length * 28).springify().damping(33).stiffness(260).mass(1)}>
-              <Press reach={false} accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
-                <View style={[styles.menuReaction, styles.menuReactionMore, { width: Math.min(32, SPOT - 3), height: Math.min(32, SPOT - 3) }]}>
+              <Reanimated.View entering={still ? undefined : ZoomIn.delay(40 + REACTIONS.length * 28).springify().damping(13).stiffness(260)}>
+              <Pressable accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
+                <View style={[styles.menuReaction, styles.menuReactionMore]}>
                   <Ionicons name="add" size={22} color={colors.textMuted} />
                 </View>
-              </Press>
+              </Pressable>
               </Reanimated.View>
             ) : null}
           </Reanimated.View>
@@ -3135,11 +2839,11 @@ const REACTIONS = ['❤️', '😂', '🔥', '👏', '😮', '😢', '👍', '�
 const ASKS_FIRST = new Set(['unsend', 'report', 'delete']);
 
 /**
- * While a voice note records: the time and bars that rise with your voice.
- * Held, "Slide to cancel" sits over the box (SlideHint), so the bars have all
- * of it; tapped, the bin, with Send at the end of the box.
+ * While a voice note records: held, the time and "Slide to cancel" (the
+ * words follow the finger and fade as it nears the bin); tapped, the bin
+ * and the time, with Send at the end of the box.
  */
-function RecordingStrip({ mode, elapsed, levels, onThrow, styles }: { mode: 'hold' | 'locked'; elapsed: number; levels: LiveLevels; onThrow: () => void; styles: any }) {
+function RecordingStrip({ mode, elapsed, slide, onThrow, styles }: { mode: 'hold' | 'locked'; elapsed: number; slide: SharedValue<number>; onThrow: () => void; styles: any }) {
   const still = useReducedMotion();
   const pulse = useSharedValue(1);
   useEffect(() => {
@@ -3148,6 +2852,7 @@ function RecordingStrip({ mode, elapsed, levels, onThrow, styles }: { mode: 'hol
     return () => cancelAnimation(pulse);
   }, [still, pulse]);
   const dot = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  const hint = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, -slide.value / CANCEL_AT) * 0.8, transform: [{ translateX: slide.value * 0.7 }] }));
   return (
     <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.recording}>
       {mode === 'locked' ? (
@@ -3157,20 +2862,12 @@ function RecordingStrip({ mode, elapsed, levels, onThrow, styles }: { mode: 'hol
       ) : <View style={styles.recLead} />}
       <Reanimated.View style={[styles.recDot, dot]} />
       <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.recText}>{clock(elapsed)}</Text>
-      <LiveBars levels={levels} />
-    </Reanimated.View>
-  );
-}
-
-/** Over the box while the mic is held: the words follow the finger, and fade as it nears throwing the recording away. */
-function SlideHint({ slide, styles }: { slide: SharedValue<number>; styles: any }) {
-  const look = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, -slide.value / CANCEL_AT) * 0.8, transform: [{ translateX: slide.value * 0.7 }] }));
-  return (
-    <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.recHintSpot}>
-      <Reanimated.View style={[styles.recHint, look]}>
-        <Ionicons name="chevron-back" size={14} color={colors.textMuted} />
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.recHintText}>Slide to cancel</Text>
-      </Reanimated.View>
+      {mode === 'hold' ? (
+        <Reanimated.View style={[styles.recHint, hint]}>
+          <Ionicons name="chevron-back" size={15} color={colors.textMuted} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.recHintText}>Slide to cancel</Text>
+        </Reanimated.View>
+      ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.recHintText, styles.recHintLocked]}>Recording</Text>}
     </Reanimated.View>
   );
 }
@@ -3186,8 +2883,8 @@ function SlideHint({ slide, styles }: { slide: SharedValue<number>; styles: any 
  * go, and a slide to the left throws it away), WhatsApp's and Telegram's
  * way. It stays the same button throughout, so the finger never loses it.
  */
-function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, levels, recording, holding, slide, onSend, onMicDown, onMicUp, onMicCancel, styles }: {
-  showSend: boolean; ready: boolean; editing: boolean; /** Off (features/voice/micSwitch): drawn crossed out, and a tap turns it on instead of recording. */ micOn: boolean; onTurnMicOn: () => void; levels: LiveLevels; recording: boolean; holding: boolean; slide: SharedValue<number>;
+function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend, onMicDown, onMicUp, onMicCancel, styles }: {
+  showSend: boolean; ready: boolean; editing: boolean; recording: boolean; holding: boolean; slide: SharedValue<number>;
   onSend: () => void; onMicDown: () => void; onMicUp: (heldMs: number, locked?: boolean) => void; onMicCancel: () => void; styles: any;
 }) {
   const shown = useSharedValue(showSend ? 1 : 0);
@@ -3197,96 +2894,55 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
     shown.value = showSend ? withSpring(1, { damping: 31, stiffness: 300, mass: 0.8 }) : withTiming(0, { duration: 140, easing: Easing.out(Easing.quad) });
   }, [showSend, shown]);
   useEffect(() => { live.value = withTiming(ready ? 1 : 0, { duration: 140 }); }, [ready, live]);
-  useEffect(() => { grow.value = holding ? withSpring(1, { damping: 32, stiffness: 260, mass: 1 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
-  // A soft ring round the held mic that swells with your voice.
-  const still = useReducedMotion();
-  const loud = useSharedValue(0);
-  useEffect(() => {
-    if (!holding || still) return undefined;
-    const stop = levels.watch(() => { loud.value = withTiming(levels.now().at(-1) ?? 0, { duration: 110 }); });
-    return () => { stop(); loud.value = withTiming(0, { duration: 160 }); };
-  }, [holding, still, levels, loud]);
-  const ring = useAnimatedStyle(() => ({ opacity: 0.22 * grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 1 + 0.7 * loud.value }] }));
+  useEffect(() => { grow.value = holding ? withSpring(1, { damping: 32, stiffness: 260 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
   const micLook = useAnimatedStyle(() => ({ opacity: 1 - shown.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: (1 - 0.4 * shown.value) * (1 + 0.22 * grow.value) }] }));
   const holdDisc = useAnimatedStyle(() => ({ opacity: grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 0.6 + 0.5 * grow.value }] }));
-  const waitingLook = useAnimatedStyle(() => ({ opacity: 1 - live.value }));
-  const sendLook = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value), transform: [{ scale: 0.4 + 0.6 * shown.value }] }));
+  const sendLook = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value) * (0.45 + 0.55 * live.value), transform: [{ scale: 0.4 + 0.6 * shown.value }] }));
   // The latest handlers, so the gesture (made once) always calls the current ones.
-  const latest = useRef({ onMicDown, onMicUp, onMicCancel, micAllowed, onTurnMicOn });
-  latest.current = { onMicDown, onMicUp, onMicCancel, micAllowed, onTurnMicOn };
-  // A finger's tap on Send in a browser: as it lifts, the browser moves the focus to what is under it by then, which is
-  // nothing (the arrow has gone), so a phone's keyboard closed after every message. The tap has done its work by then
-  // (immediate), so the end of the touch does nothing more and the box keeps the focus (sweep Dec 30).
-  const sendSpot = useRef<View>(null);
-  useEffect(() => {
-    const spot = Platform.OS === 'web' ? sendSpot.current as unknown as HTMLElement | null : null;
-    if (!spot) return undefined;
-    const over = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
-    spot.addEventListener('touchend', over, { passive: false });
-    return () => spot.removeEventListener('touchend', over);
-  }, []);
+  const latest = useRef({ onMicDown, onMicUp, onMicCancel });
+  latest.current = { onMicDown, onMicUp, onMicCancel };
   const downAt = useRef(0);
   const thrown = useRef(false);
-  // This press only turns the mic on: nothing records, however long it is held.
-  const turningOn = useRef(false);
   const micOn = !showSend;
   const press = useMemo(() => Gesture.Pan()
     .runOnJS(true)
     .enabled(micOn)
     .minDistance(0)
     .shouldCancelWhenOutside(false)
-    .onBegin(() => { downAt.current = Date.now(); thrown.current = false; turningOn.current = !latest.current.micAllowed; if (!turningOn.current) latest.current.onMicDown(); })
+    .onBegin(() => { downAt.current = Date.now(); thrown.current = false; latest.current.onMicDown(); })
     .onUpdate((e) => {
-      if (turningOn.current) return;
       const dx = Math.min(0, e.translationX);
       slide.value = dx;
       if (dx < -CANCEL_AT && !thrown.current) { thrown.current = true; latest.current.onMicCancel(); }
     })
-    .onFinalize((e) => {
-      if (turningOn.current) {
-        turningOn.current = false;
-        // A real tap only: not a finger that slid away, or a touch the phone interrupted. (An iPhone calls a
-        // perfectly still tap FAILED, not END.)
-        if (e.state !== State.CANCELLED && Math.abs(e.translationX) < 24 && Math.abs(e.translationY) < 24) latest.current.onTurnMicOn();
-        return;
-      }
-      slide.value = withSpring(0, { damping: 33, stiffness: 260, mass: 1 });
+    .onFinalize(() => {
+      slide.value = withSpring(0, { damping: 33, stiffness: 260 });
       if (thrown.current) return;
       latest.current.onMicUp(Date.now() - downAt.current);
     }), [micOn, slide]);
   return (
     <View style={styles.endSlot}>
-      <Reanimated.View style={[styles.holdDisc, { pointerEvents: 'none' }, ring]} />
       <Reanimated.View style={[styles.holdDisc, { pointerEvents: 'none' }, holdDisc]}><BrandWash /></Reanimated.View>
       <GestureDetector gesture={press}>
         <Reanimated.View
           aria-hidden={showSend}
-          tabIndex={showSend ? -1 : undefined}
           accessible
           accessibilityRole="button"
-          accessibilityLabel={recording ? 'Recording. Let go to send' : micAllowed ? 'Record a voice note' : 'Microphone is off. Turn it on'}
-          accessibilityHint={micAllowed ? 'Hold to record, let go to send' : undefined}
-          onAccessibilityTap={() => { if (!latest.current.micAllowed) { latest.current.onTurnMicOn(); return; } latest.current.onMicDown(); latest.current.onMicUp(0, true); }}
-          // A keyboard's way to it in a browser: Enter or Space held down records, let go sends, as a mouse does (the gesture hears those keys itself).
-          {...(Platform.OS === 'web' ? { tabIndex: showSend ? -1 : 0 } as object : null)}
+          accessibilityLabel={recording ? 'Recording. Let go to send' : 'Record a voice note'}
+          accessibilityHint="Hold to record, let go to send"
+          onAccessibilityTap={() => { latest.current.onMicDown(); latest.current.onMicUp(0, true); }}
           // Only the layer in front takes touches, and it is drawn in front: in a browser the hidden layer's
           // own insides still caught them through "none" on the layer.
           style={[styles.endLayer, { pointerEvents: showSend ? 'none' : 'auto', zIndex: showSend ? 1 : 2 }, micLook]}
         >
-          <Ionicons name={holding ? 'mic' : micAllowed ? 'mic-outline' : 'mic-off-outline'} size={22} color={holding ? colors.brandInk : colors.textMuted} />
+          <Ionicons name={holding ? 'mic' : 'mic-outline'} size={22} color={holding ? colors.brandInk : colors.textMuted} />
         </Reanimated.View>
       </GestureDetector>
       <Reanimated.View aria-hidden={!showSend} style={[styles.endLayer, { pointerEvents: showSend ? 'auto' : 'none', zIndex: showSend ? 2 : 1 }, sendLook]}>
-        <View ref={sendSpot} collapsable={false}>
         <Tappable immediate onPress={onSend} disabled={!ready} accessibilityLabel={recording ? 'Send voice note' : editing ? 'Save edit' : 'Send message'} style={[styles.sendCircle, pageIsDark() && styles.sendCircleDark]}>
           <BrandWash />
           <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={18} color={colors.brandInk} />
-          {/* Nothing to send yet: the quiet grey every waiting button wears, melting away as there is. */}
-          <Reanimated.View style={[styles.sendWaiting, waitingLook]}>
-            <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={18} color={colors.textFaint} />
-          </Reanimated.View>
         </Tappable>
-        </View>
       </Reanimated.View>
     </View>
   );
@@ -3294,8 +2950,6 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
 
 /** A day line between messages, iMessage's way: the day a little stronger than the time ("Today 9:41 AM"). */
 function DayLine({ iso, styles }: { iso: string; styles: any }) {
-  // Drawn again when the day turns: a chat left open went on calling yesterday "Today" (sweep Dec 29).
-  useToday();
   const { day, time } = chatStampParts(iso);
   return (
     <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.stamp} accessibilityRole="header">
@@ -3316,12 +2970,12 @@ function ReactionChip({ emoji, count, mine, fresh, onPress, style }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
-      <Press reach={false} onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
+      <Pressable onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
         accessibilityLabel={`${emoji} ${count}${mine ? ', yours' : ''}. Show who reacted`} style={CHIP_AREA}>
         <View style={style}>
-          <Text style={{ ...font('500'), fontSize: 13, color: colors.text }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
+          <Text style={{ fontSize: 13 }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
         </View>
-      </Press>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -3470,17 +3124,16 @@ const styleDefinitions = StyleSheet.create({
   menuHint: { position: 'absolute', alignItems: 'center' },
   // A dark pill over the dimmed chat; its words take the over-a-picture white when drawn (see menuHint).
   menuHintText: { ...typography.smallStrong, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.overlay, overflow: 'hidden' },
-  // A CSS-style shadow: an iPhone cuts the older kind off with overflow: 'hidden' (as theme's lift says).
-  menuCard: { position: 'absolute', borderRadius: radius.lg, backgroundColor: colors.bgElevated, overflow: 'hidden', boxShadow: '0px 6px 16px rgba(0, 0, 0, 0.18)' },
+  menuCard: { position: 'absolute', borderRadius: radius.lg, backgroundColor: colors.bgElevated, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } },
   menuRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg },
   menuRowRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   menuRowPressed: { backgroundColor: colors.surfaceAlt },
   menuLabel: { ...typography.body, color: colors.text },
   editBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg + 4, paddingTop: spacing.xs, paddingBottom: 2, maxWidth: 700, width: '100%', alignSelf: 'center' },
   editLabel: { ...typography.smallStrong, color: colors.brand, flex: 1 },
-  // Leaves room for the chip that hangs off the bottom of the bubble: over its bottom edge, never over the last line's words.
-  bubbleWrapReacted: { marginBottom: 17 },
-  reactions: { position: 'absolute', bottom: -17, flexDirection: 'row', gap: 3, zIndex: 2 },
+  // Leaves room for the chip that hangs off the bottom of the bubble.
+  bubbleWrapReacted: { marginBottom: 15 },
+  reactions: { position: 'absolute', bottom: -15, flexDirection: 'row', gap: 3, zIndex: 2 },
   reactionsMine: { left: 10 },
   reactionsTheirs: { right: 10 },
   // Under a card or a voice note: a small row of their own, tucked up against it.
@@ -3520,7 +3173,7 @@ const styleDefinitions = StyleSheet.create({
   hoverToolOn: { backgroundColor: colors.surfaceAlt },
   captionReacted: { paddingBottom: 11 },
   notSent: { color: colors.danger },
-  notSentWrap: { alignSelf: 'flex-end' },
+  notSentWrap: { alignSelf: 'flex-end', marginRight: spacing.xs },
   // Yours, not sent: the red mark just outside the bubble's inner side.
   failedMark: { position: 'absolute', left: -30, top: 0, bottom: 0, justifyContent: 'center' },
   // A reply over a photo, court or voice note: its quote sits just above it.
@@ -3594,18 +3247,23 @@ const styleDefinitions = StyleSheet.create({
   // A hit with no court yet: one quiet line under the header, its Send a court beside it.
   noCourt: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.bg, maxWidth: 700, width: '100%', alignSelf: 'center' },
   // The hit's when and where, a grey band the chat's full width under its header (#3): no fixed height, so larger text grows it.
-  hitLine: { paddingHorizontal: spacing.lg, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-    noCourtText: { ...typography.small, color: colors.textMuted, flex: 1, minWidth: 0 },
+  hitLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  hitLineOpen: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingVertical: 10 },
+  hitLeave: { minHeight: 44, justifyContent: 'center', paddingLeft: spacing.sm },
+  hitLeaveText: { ...typography.smallStrong, color: colors.danger },
+  hitLinePressed: { opacity: PRESS_DIM },
+  hitLineText: { ...typography.small, fontSize: 15, color: colors.textMuted, flex: 1, minWidth: 0 },
+  hitLineWhen: { ...font('600'), color: colors.text },
+  hitLineDot: { color: colors.textFaint },
+  noCourtText: { ...typography.small, color: colors.textMuted, flex: 1, minWidth: 0 },
   noCourtChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
   // The bar: on the page's own colour, the messages fading into it above.
   dock: { backgroundColor: colors.bg },
   dockFade: { position: 'absolute', left: 0, right: 0, top: -22, height: 22 },
   // The "+" row: Photos and Court as two soft chips over the box.
-  plusRow: { flexDirection: 'row', paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xs, maxWidth: 700, width: '100%', alignSelf: 'center' },
-  plusTool: { flex: 1, minWidth: 0, alignItems: 'center', gap: 6, paddingVertical: 4 },
-  plusIcon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  plusWord: { ...typography.small, fontSize: 13, color: colors.text, textAlign: 'center' },
-  plusSpot: { marginLeft: 3 },
+  plusRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md + 4, paddingTop: spacing.xs, maxWidth: 700, width: '100%', alignSelf: 'center' },
+  plusChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 36, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...lift },
+  plusChipText: { ...typography.smallStrong, color: colors.text },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -3657,7 +3315,6 @@ const styleDefinitions = StyleSheet.create({
   endLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   // Holding the mic: it sits in a brand circle a little larger than Send.
   holdDisc: { position: 'absolute', width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.brand },
-  sendWaiting: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   sendCircle: {
     width: 34,
     height: 34,
@@ -3669,14 +3326,13 @@ const styleDefinitions = StyleSheet.create({
   },
   // On a dark court the button's own colour as a shadow reads as a glow; the page's own dark shade just lifts it.
   sendCircleDark: { ...brandShadow },
-  recording: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingRight: 14, overflow: 'hidden' },
+  recording: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingRight: 6, overflow: 'hidden' },
   recLead: { width: 10 },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
   recText: { ...typography.body, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
-  // On the page's own color, so it reads over the messages it lies on.
-  recHintSpot: { position: 'absolute', right: 52, bottom: '100%', marginBottom: 1, pointerEvents: 'none' },
-  recHint: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 8, paddingRight: 12, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.bg },
+  recHint: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
   recHintText: { ...typography.small, color: colors.textMuted },
+  recHintLocked: { flex: 1 },
   // The emoji keyboard, laid over the room under the bar.
   emojiLayer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });

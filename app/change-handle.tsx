@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -7,7 +7,7 @@ import { Button, Screen } from '@/components/ui';
 import type { HandleStatus } from '@/data/remote';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { confirm } from '@/lib/confirm';
-import { goBack, useStillInFront } from '@/lib/goBack';
+import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -30,8 +30,6 @@ export default function ChangeHandle() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, actions } = useApp();
   const [handle, setHandle] = useState('');
-  const nameNow = useRef(handle);
-  nameNow.current = handle;
   const [status, setStatus] = useState<HandleStatus | null | 'checking'>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -41,7 +39,6 @@ export default function ChangeHandle() {
   const opensAt = changedAt ? changedAt + WAIT_DAYS * DAY : 0;
   const locked = opensAt > Date.now();
 
-  const inFront = useStillInFront();
   // Fill in the current handle once the account is here.
   useEffect(() => { if (current && !handle) setHandle(current); }, [current]);
 
@@ -71,7 +68,7 @@ export default function ChangeHandle() {
     if (!canSave) return;
     confirm({
       title: `Change to @${handle}?`,
-      message: `You can’t change it again for ${WAIT_DAYS} days. Nobody else can take @${current} for 14 days.`,
+      message: `You can’t change it again for ${WAIT_DAYS} days. @${current} is kept for you for 14 days.`,
       confirmLabel: 'Change',
       onConfirm: async () => {
         setBusy(true);
@@ -79,16 +76,11 @@ export default function ChangeHandle() {
         try {
           await actions.changeHandle(handle);
           showToast({ title: `You’re @${handle} now`, icon: 'at-outline' });
-          // Left while it was being changed: the page you went to stays (it closed by itself, sweep Dec 29).
-          if (!inFront()) { setBusy(false); return; }
           // Reloaded or opened from a link there is no page behind this one: Edit profile, then.
           goBack('/edit-profile');
         } catch (e) {
           setError(e instanceof Error ? e.message : 'That did not save. Try again.');
           setBusy(false);
-          // Taken between the check and the save: asked again, so it is never called free and taken on one page.
-          setStatus('checking');
-          void actions.checkHandle(handle).then((s) => { if (nameNow.current !== handle) return; setStatus(s); if (s === 'taken') setError(''); });
         }
       },
     });
@@ -147,7 +139,7 @@ export default function ChangeHandle() {
 
         <View style={styles.card}>
           <Rule icon="calendar-outline" head={`Once every ${WAIT_DAYS} days`} body="So a username keeps meaning someone. After a change, the next one opens a month later." />
-          <Rule line icon="shield-checkmark-outline" head="Your old one is held for 14 days" body="Nobody else can take it in that time." />
+          <Rule line icon="shield-checkmark-outline" head="Your old one is held for 14 days" body="Nobody else can take it in that time, so you can change back." />
           <Rule line icon="link-outline" head="Your invite links keep working" body="Links with your old username still bring people to you. Old @mentions of it stop linking." />
         </View>
 

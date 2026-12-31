@@ -8,7 +8,6 @@ import type { CourtAccess, MapVisibility, User } from '@/data/types';
 import { isDemo } from '@/features/activity/flags';
 import { notKnownAdult } from '@/features/players/age';
 import { seenWords } from '@/features/players/mapPeople';
-import { whenPageGone } from '@/lib/goBack';
 
 /*
  * "Who can see you on the map?" (migration 63; a plain yes or no since
@@ -160,8 +159,6 @@ export function askWhoSeesYou(mode: 'first' | 'manage', from?: WhoSeesFrom): Pro
     waiting = resolve;
     emitUp();
     router.push({ pathname: '/map-visibility', params: from ? { mode, from } : { mode } });
-    // Up only while its page is really on the way or on the screen: left before the page was in, it ends as "closed".
-    whenPageGone('map-visibility', () => { if (waiting === resolve) settleWhoSeesYou(null); });
   });
 }
 

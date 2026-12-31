@@ -2,13 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button, Field, Screen } from '@/components/ui';
-import { catchSecondTap } from '@/components/ConfirmHost';
 import { AskBeforeLeaving, goBack } from '@/lib/goBack';
-import { looksEmpty } from '@/lib/looksEmpty';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
-import { cutWords } from '@/lib/cutWords';
 
 /** Your gear bag, part of your Tennis profile: whatever you fill in shows there; leave the rest blank. */
 export default function EditGear() {
@@ -27,16 +24,7 @@ export default function EditGear() {
     const g = currentUser.profile.gear;
     setRacket(g?.racket ?? ''); setStrings(g?.strings ?? ''); setTension(g?.tension ?? ''); setShoes(g?.shoes ?? '');
   }, [currentUser]);
-  // Newer gear coming in (changed on another device) fills the boxes not typed in, so Save never puts the old back.
-  const seen = useRef(gear);
-  useEffect(() => {
-    const was = seen.current;
-    seen.current = gear;
-    if (was === gear || !filled.current) return;
-    const fresh = (key: keyof NonNullable<typeof gear>, now: string, set: (v: string) => void) => { if (now === (was?.[key] ?? '')) set(gear?.[key] ?? ''); };
-    fresh('racket', racket, setRacket); fresh('strings', strings, setStrings); fresh('tension', tension, setTension); fresh('shoes', shoes, setShoes);
-  }, [gear]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tidy = (v: string) => (looksEmpty(v) ? undefined : cutWords(v.trim(), 80));
+  const tidy = (v: string) => v.trim().slice(0, 80) || undefined;
   // Typed and not saved: going back asks first (AskBeforeLeaving), except as Save itself goes back.
   const leaving = useRef(false);
   const unsaved = !!currentUser && filled.current && ([[racket, gear?.racket], [strings, gear?.strings], [tension, gear?.tension], [shoes, gear?.shoes]] as const)
@@ -45,8 +33,6 @@ export default function EditGear() {
     leaving.current = true;
     actions.updateProfile({ gear: { racket: tidy(racket), strings: tidy(strings), tension: tidy(tension), shoes: tidy(shoes) } });
     goBack('/profile-details');
-    // A double tap on Save: the second one never opens what is under it on the page it goes back to.
-    catchSecondTap();
   };
   return (
     <Screen title="Gear bag" compactTitle onBack={() => goBack('/profile-details')}>

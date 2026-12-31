@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
-import { PickBox } from '@/components/PickEase';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import type { PickedMedia } from '@/components/MediaPicker';
 import { PreparingRing } from '@/components/PreparingRing';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale, buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 
 /** The feed's picture shape (ActivitiesList GALLERY.portrait): 4 wide, 5 tall. */
@@ -42,7 +41,7 @@ const CHIP_REACH = { top: 7, bottom: 7, left: 6, right: 6 } as const;
  * One file for phones and browsers: a sideways scroll that stops on each photo (snapToInterval on a phone; in a
  * browser, react-native-web's pagingEnabled is CSS scroll-snap, each page stopping at its start).
  */
-export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, onCrop, onRemove, onCover, onAdd, title = 'New post', nextLabel = 'Next', canCrop, onMove, addsPhotosOnly = false }: {
+export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, onCrop, onRemove, onCover, onAdd, title = 'New post', nextLabel = 'Next', canCrop, onMove }: {
   /** The post's photos in order, the cover first. */
   photos: PickedMedia[];
   /** The photo to open on (Edit on step 2's photo in view). */
@@ -62,8 +61,6 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
   canCrop?: (index: number) => boolean;
   /** Moves a photo one place along (adding photos to a post already up): a pair of arrows under each photo. */
   onMove?: (from: number, to: number) => void;
-  /** The + brings photos only, though there are videos here (a post already up). */
-  addsPhotosOnly?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
@@ -118,14 +115,14 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.bar}>
-        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}>
           <Ionicons name="chevron-back" size={26} color={colors.onMedia} />
-        </Press>
+        </Pressable>
         <Text style={styles.barTitle} maxFontSizeMultiplier={TextScale.CARD}>{title}</Text>
         <View style={[styles.barSide, styles.barRight]}>
-          <Press accessibilityRole="button" accessibilityLabel={nextLabel} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={onNext} style={styles.next}>
+          <Pressable accessibilityRole="button" accessibilityLabel={nextLabel} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={onNext} style={({ pressed }) => [styles.next, pressed && { opacity: PRESS_DIM }]}>
             <Text style={styles.nextText} maxFontSizeMultiplier={TextScale.CARD}>{nextLabel}</Text>
-          </Press>
+          </Pressable>
         </View>
       </View>
 
@@ -144,34 +141,34 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
         >
           {photos.map((shot, i) => (
             <View key={keys[i]} style={{ width: step, paddingLeft: GAP, height: photoH }}>
-              <Press
+              <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${word(i)} ${i + 1} of ${photos.length}${i === 0 ? ', the cover' : ''}${cropOk(i) ? '. Crop it' : ''}`}
                 disabled={!cropOk(i)}
                 onPress={() => onCrop(i)}
-                style={[styles.photo, { width: photoW, height: photoH }]}
+                style={({ pressed }) => [styles.photo, { width: photoW, height: photoH }, pressed && { opacity: PRESS_DIM }]}
               >
                 {(shot.kind === 'video' ? shot.thumbnailUrl : shot.uri) ? <Image accessibilityIgnoresInvertColors source={{ uri: (shot.kind === 'video' ? shot.thumbnailUrl : shot.uri) as string }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
                 {shot.kind === 'video' ? <View pointerEvents="none" style={styles.play}><Ionicons name="play" size={26} color={colors.onMedia} /></View> : null}
-              </Press>
-              <Press accessibilityRole="button" accessibilityLabel={`Remove ${word(i).toLowerCase()} ${i + 1}`} hitSlop={8} onPress={() => { if (Math.abs(Date.now() - removedAt) < REMOVE_GUARD_MS) return; removedAt = Date.now(); onRemove(i); }} style={[styles.chip, styles.remove]}>
+              </Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${word(i).toLowerCase()} ${i + 1}`} hitSlop={8} onPress={() => { if (Math.abs(Date.now() - removedAt) < REMOVE_GUARD_MS) return; removedAt = Date.now(); onRemove(i); }} style={({ pressed }) => [styles.chip, styles.remove, pressed && { opacity: PRESS_DIM }]}>
                 <Ionicons name="close" size={16} color={colors.onMedia} />
-              </Press>
+              </Pressable>
               <View pointerEvents="box-none" style={[styles.foot, { width: photoW }]}>
                 {cropOk(i) ? (
-                  <Press accessibilityRole="button" accessibilityLabel={`Crop photo ${i + 1}`} hitSlop={CHIP_REACH} onPress={() => onCrop(i)} style={[styles.chip, styles.chipWords]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Crop photo ${i + 1}`} hitSlop={CHIP_REACH} onPress={() => onCrop(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
                     <Ionicons name="crop" size={15} color={colors.onMedia} />
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Crop</Text>
-                  </Press>
+                  </Pressable>
                 ) : <View />}
                 {onMove && photos.length > 1 ? (
                   <View style={styles.moves}>
-                    <Press accessibilityRole="button" accessibilityLabel={`Move ${word(i).toLowerCase()} ${i + 1} earlier`} accessibilityState={{ disabled: i === 0 }} disabled={i === 0} hitSlop={6} onPress={() => onMove(i, i - 1)} style={[styles.chip, i === 0 && styles.chipOff]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Move ${word(i).toLowerCase()} ${i + 1} earlier`} accessibilityState={{ disabled: i === 0 }} disabled={i === 0} hitSlop={6} onPress={() => onMove(i, i - 1)} style={({ pressed }) => [styles.chip, i === 0 && styles.chipOff, pressed && { opacity: PRESS_DIM }]}>
                       <Ionicons name="chevron-back" size={16} color={colors.onMedia} />
-                    </Press>
-                    <Press accessibilityRole="button" accessibilityLabel={`Move ${word(i).toLowerCase()} ${i + 1} later`} accessibilityState={{ disabled: i === photos.length - 1 }} disabled={i === photos.length - 1} hitSlop={6} onPress={() => onMove(i, i + 1)} style={[styles.chip, i === photos.length - 1 && styles.chipOff]}>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Move ${word(i).toLowerCase()} ${i + 1} later`} accessibilityState={{ disabled: i === photos.length - 1 }} disabled={i === photos.length - 1} hitSlop={6} onPress={() => onMove(i, i + 1)} style={({ pressed }) => [styles.chip, i === photos.length - 1 && styles.chipOff, pressed && { opacity: PRESS_DIM }]}>
                       <Ionicons name="chevron-forward" size={16} color={colors.onMedia} />
-                    </Press>
+                    </Pressable>
                   </View>
                 ) : null}
                 {i === 0 ? (
@@ -179,29 +176,29 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Cover</Text>
                   </View>
                 ) : (
-                  <Press accessibilityRole="button" accessibilityLabel={`Make ${word(i).toLowerCase()} ${i + 1} the cover`} hitSlop={CHIP_REACH} onPress={() => makeCover(i)} style={[styles.chip, styles.chipWords]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Make ${word(i).toLowerCase()} ${i + 1} the cover`} hitSlop={CHIP_REACH} onPress={() => makeCover(i)} style={({ pressed }) => [styles.chip, styles.chipWords, pressed && { opacity: PRESS_DIM }]}>
                     <Text style={styles.chipText} maxFontSizeMultiplier={TextScale.CARD}>Make cover</Text>
-                  </Press>
+                  </Pressable>
                 )}
               </View>
             </View>
           ))}
           {canAdd ? (
             <View style={{ paddingLeft: GAP, height: photoH, justifyContent: 'center' }}>
-              <Press
+              <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={anyVideo && !addsPhotosOnly ? 'Add more photos or videos' : 'Add more photos'}
+                accessibilityLabel={anyVideo ? 'Add more photos or videos' : 'Add more photos'}
                 accessibilityState={{ busy: adding }}
                 onPress={onAdd}
-                style={[styles.add, { width: ADD_W, height: photoH }]}
+                style={({ pressed }) => [styles.add, { width: ADD_W, height: photoH }, pressed && { opacity: PRESS_DIM }]}
               >
                 {adding ? <PreparingRing size={22} /> : <Ionicons name="add" size={28} color={colors.onMedia} />}
-              </Press>
+              </Pressable>
             </View>
           ) : null}
         </ScrollView>
         <View style={styles.dots} accessible accessibilityLabel={`${word(at)} ${at + 1} of ${photos.length}`}>
-          {photos.map((_, i) => <PickBox key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
+          {photos.map((_, i) => <View key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
         </View>
         <Text style={styles.hint} maxFontSizeMultiplier={TextScale.CARD}>{onMove ? `Swipe through your ${things}. The arrows change the order.` : 'Swipe through your photos. Tap one to crop it.'}</Text>
       </View>
@@ -216,8 +213,8 @@ const styleDefinitions = StyleSheet.create({
   barSide: { minWidth: 72 },
   barRight: { alignItems: 'flex-end' },
   barTitle: { ...typography.smallStrong, color: colors.onMedia },
-  next: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  nextText: { ...typography.smallStrong, color: colors.brandInk },
+  next: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
+  nextText: { ...typography.smallStrong, color: colors.bg },
   stage: { flex: 1, justifyContent: 'center' },
   photo: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   chip: { height: 30, minWidth: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },

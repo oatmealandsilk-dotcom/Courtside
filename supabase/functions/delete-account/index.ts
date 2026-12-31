@@ -193,21 +193,16 @@ Deno.serve(async (req) => {
   // with the account, and a chat photo only opens while its message is there.
   const chatPhotos = await removeChatPhotos(admin, me);
 
-  // Every tracker is told first that CourtSide's access is over: its keys go with the account, and after that nobody here
-  // could. WHOOP's own function and the trackers' (Fitbit, Oura, Polar, Garmin) do it, refreshing a key if they must.
-  // All at once, five seconds at most, best effort.
+  // WHOOP is told first (CourtSide's access revoked, so its webhooks stop). The whoop function does it, refreshing the key if it must. Best effort.
   const { data: whoop } = await admin.from('whoop_tokens').select('user_id').eq('user_id', me).maybeSingle();
-  const { data: trackers } = await admin.from('tracker_tokens').select('provider').eq('user_id', me);
-  const goodbye = async (path: string, body: Record<string, string>) => {
+  if (whoop) {
     try {
-      const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/${path}`, { method: 'POST', headers: { Authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY')!, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) });
-      await r.body?.cancel();
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 5000);
+      await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/whoop/disconnect`, { method: 'POST', headers: { Authorization: auth, apikey: Deno.env.get('SUPABASE_ANON_KEY')!, 'content-type': 'application/json' }, body: '{}', signal: stop.signal }).then((r) => r.body?.cancel());
+      clearTimeout(timer);
     } catch { /* the account still goes */ }
-  };
-  await Promise.all([
-    ...(whoop ? [goodbye('whoop/disconnect', {})] : []),
-    ...((trackers ?? []) as { provider: string }[]).map((t) => goodbye('trackers/disconnect', { provider: t.provider })),
-  ]);
+  }
 
   // Sign in with Apple: CourtSide's link is revoked at Apple too, before the account goes. Best effort.
   const apple = isApple && appleCode ? await revokeApple(appleCode) : isApple ? 'no code' : 'not apple';

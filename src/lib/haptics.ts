@@ -87,24 +87,6 @@ export const commit = () => run(() => Haptics.impactAsync(Haptics.ImpactFeedback
 export const reward = () => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 9, { feel: A.Confirm, older: A.Context_Click });
 
 /**
- * A week's promise filling under the finger, day by day (HoldToPromise): the first days are light, the last ones firm.
- * Android has no strengths, so its later days use the fuller click.
- */
-export const promiseDay = (day: number) => run(
-  () => Haptics.impactAsync(day <= 2 ? Haptics.ImpactFeedbackStyle.Light : day <= 4 ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Heavy),
-  4 + day * 2,
-  { feel: day <= 3 ? A.Clock_Tick : A.Context_Click },
-);
-
-/** The promise made, or kept: a light tap for one or two days, a firm one for up to five, and a second beat after it for six or seven. */
-export const promised = (days: number) => {
-  const beat = (feel: Haptics.ImpactFeedbackStyle) => run(() => Haptics.impactAsync(feel), 0, { feel: A.Confirm, older: A.Context_Click });
-  if (web) { run(() => Promise.resolve(), days >= 6 ? [0, 26, 70, 16] : 8 + days * 3); return; }
-  beat(days <= 2 ? Haptics.ImpactFeedbackStyle.Light : days <= 5 ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Heavy);
-  if (days >= 6) setTimeout(() => beat(Haptics.ImpactFeedbackStyle.Medium), 140);
-};
-
-/**
  * Something arrived for you while the app is open: a message banner dropping
  * in. The soft tap the phone gives its own banners. A browser stays still: a
  * buzz out of nowhere on a web page reads as a fault.
@@ -130,3 +112,6 @@ export const asking = (serious: boolean) => run(
   serious ? [0, 12, 40, 12] : 9,
   serious ? { feel: A.Reject, older: A.Long_Press } : { feel: A.Context_Click },
 );
+
+/** The tutorial's practice tap landing: one light tap. */
+export const promised = (_days: number) => run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light), 9, { feel: A.Confirm, older: A.Context_Click });

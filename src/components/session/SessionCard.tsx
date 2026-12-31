@@ -137,7 +137,8 @@ export function boxLook(theme: ThemeName): CardLook {
  * The quiet box (Oct 25): on a light court the stats sheet's light box (the
  * page's surface a step from the page, its hairline, ink numbers, the score
  * and the result in the court's accent) with a soft wash of the court's pale
- * accent from the top corner; London's pill, rating and week bars in
+ * accent from the top corner; Melbourne's result pill a fifth deeper, as its
+ * light blue holds white at only 4.0:1; London's pill, rating and week bars in
  * its purple (touch). On New York's navy page, Night's box:
  * the page's surface a step lighter than the page with the shirt's corners
  * brought toward it, the yellow lettering, the page's hairline.
@@ -157,7 +158,7 @@ function quietLook(theme: ThemeName): CardLook {
     wash: 'soft',
     // The green wash stays: the purple is only a touch (Oct 25; a lilac wash read as a purple card, fighting the greens).
     tint: mixHex(colors.surface, colors.brandDim, QUIET_TINT),
-    pillFill: touch ?? colors.brand,
+    pillFill: touch ?? (theme === 'ao' ? mixHex(colors.brand, colors.text, 0.2) : colors.brand),
     touch,
   };
 }

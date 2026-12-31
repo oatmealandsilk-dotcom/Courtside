@@ -165,12 +165,12 @@ export function workoutIcon(slug: string | undefined): keyof typeof Ionicons.gly
   }
 }
 
-/** Metres as miles, the way the rest of the app says distance: "3.1 mi", "0.8 mi", "12 mi" (never "10.0 mi"). Null under a tenth of a mile. */
+/** Metres as miles, the way the rest of the app says distance: "3.1 mi", "0.8 mi", "12 mi". Null under a tenth of a mile. */
 export function formatDistance(m: number | undefined | null): string | null {
   if (!m || m <= 0) return null;
   const miles = m / 1609.344;
   if (miles < 0.1) return null;
-  return miles < 9.95 ? `${miles.toFixed(1)} mi` : `${Math.round(miles).toLocaleString()} mi`;
+  return miles < 10 ? `${miles.toFixed(1)} mi` : `${Math.round(miles).toLocaleString()} mi`;
 }
 
 /** The same distance as a number with its unit, for big figures: 3.1 and "mi". */

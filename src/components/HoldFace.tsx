@@ -1,8 +1,8 @@
 import React, { useRef } from 'react';
-import { Platform, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 
-import { Press } from '@/components/Press';
 import { NO_SELECT, SEE_BIGGER, faceIn, zoomFrom } from '@/features/profile/faceIn';
+import { PRESS_DIM } from '@/theme/press';
 
 /** Longer than on a profile page (HoldToZoomAvatar), where a tap does nothing: here a slow tap still opens the person. */
 export const FACE_HOLD_MS = 400;
@@ -27,7 +27,7 @@ export function HoldFace({ nested = false, style, children, ...props }: Props) {
   const ref = useRef<View>(null);
   const see = (spoken = false) => zoomFrom(ref.current, faceIn(children), spoken);
   return (
-    <Press
+    <Pressable
       {...(nested
         ? { accessible: false, tabIndex: -1 as const }
         : { accessibilityActions: SEE_BIGGER, onAccessibilityAction: (e) => { if (e.nativeEvent.actionName === 'longpress') see(true); } } as PressableProps)}
@@ -35,10 +35,10 @@ export function HoldFace({ nested = false, style, children, ...props }: Props) {
       onLongPress={() => see()}
       delayLongPress={FACE_HOLD_MS}
       pointerEvents="box-only"
-      style={[Platform.OS === 'web' && NO_SELECT, style]}
+      style={({ pressed }) => [Platform.OS === 'web' && NO_SELECT, style, pressed && { opacity: PRESS_DIM }]}
     >
       <View ref={ref} collapsable={false} style={hug}>{children}</View>
-    </Press>
+    </Pressable>
   );
 }
 

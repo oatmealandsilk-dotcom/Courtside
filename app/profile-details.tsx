@@ -7,7 +7,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type SharedValue, useSharedValue } from 'react-native-reanimated';
 
-import { StillComing } from '@/components/StillComing';
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { FollowPill } from '@/components/FollowPill';
 import { LiveDot } from '@/components/LiveDot';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
@@ -17,7 +17,6 @@ import { PlayerCard, Swatch, upcoming } from '@/components/tennis/PlayerCard';
 import { MonthPage } from '@/components/tennis/month/MonthPage';
 import { HeaderWord } from '@/components/tennis/month/PlainRows';
 import { TheirPage } from '@/components/tennis/month/TheirPage';
-import { useToday } from '@/components/tennis/month/useDays';
 import { AddRow, Box, Chip, DateTile, DayLead, EmptyRow, MedalGrid, NextMedal, Row, SectionHead, Summary, Tile } from '@/components/tennis/ProfileParts';
 import { PIN_GAP, ProfileTabs } from '@/components/tennis/ProfileTabs';
 import { SectionPager } from '@/components/SectionPager';
@@ -26,7 +25,6 @@ import { Tappable } from '@/components/Tappable';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { PracticeSession, TournamentEntry, User } from '@/data/types';
-import { askRemoveSession } from '@/features/activity/autoPostsGo';
 import { KIND_LABEL, activityDay, loggedLabel, spokenDuration } from '@/features/activity/format';
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
 import { pickSource, sourceOn, sourceWord } from '@/features/activity/recent';
@@ -35,11 +33,8 @@ import { canScore } from '@/features/activity/score';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { TrackerHelpCard } from '@/features/activity/TrackerHelpCard';
 import { isTennisActivity, workoutIcon } from '@/features/activity/workouts';
-import { CourtPage } from '@/components/tennis/court/CourtPage';
-import { TheirCourt } from '@/components/tennis/court/TheirCourt';
-import { courtPage } from '@/features/players/court/courtLook';
 import { useMonthLook } from '@/features/players/month/monthLook';
-import { DEMO_EMPTY, DEMO_LOOK, emptied, useTennisProfileLook } from '@/features/players/makeover/tennisProfileLook';
+import { DEMO_EMPTY, emptied, useTennisProfileLook } from '@/features/players/makeover/tennisProfileLook';
 import { GamePage } from '@/components/tennis/makeover/GamePage';
 import { PlayPage } from '@/components/tennis/makeover/PlayPage';
 import { ScoreboardPage } from '@/components/tennis/makeover/ScoreboardPage';
@@ -51,6 +46,7 @@ import { wrappedYear } from '@/features/wrapped/yearInTennis';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { evaluateAchievements, surfaceLabel } from '@/lib/badges';
+import { confirm } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
@@ -120,12 +116,12 @@ export default function TennisProfile() {
   const shell = (children: React.ReactNode, right?: React.ReactNode) => <Screen title="Tennis profile" compactTitle onBack={() => goBack()} offsetY={offsetY} scrollRef={scrollRef} right={right}>{children}</Screen>;
 
   if (!user) {
-    return shell(loading ? <StillComing /> : <EmptyState icon="person-outline" title="Player not found" body="They may have deleted their account." action={wayOn.findPlayers} />);
+    return shell(loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" action={wayOn.findPlayers} />);
   }
   const first = firstName(user.name);
   // The same doors as their profile page (user/[id]): blocked or suspended shows nothing.
   if (!isMe && (blockedIds.includes(user.id) || (!!user.suspended && !currentUser?.isAdmin))) {
-    return shell(<EmptyState icon="person-outline" title="This player isn’t available" action={wayOn.findPlayers} />);
+    return shell(<Text style={styles.gone}>This player isn’t available</Text>);
   }
   // A private account keeps its tennis (goals, gear, tournaments with their dates and places)
   // for followers they approved: until then, a lock and the way to ask.
@@ -150,8 +146,6 @@ export default function TennisProfile() {
     const edit = () => router.push({ pathname: '/onboarding', params: { from: 'edit', step: '0' } });
     const editWord = <HeaderWord label="Edit" spoken="Edit your tennis profile" onPress={edit} />;
     const shown = DEMO_EMPTY ? emptied(user) : user;
-    // Your own court (Dec 30): in place of both pages below, unless COURT_PAGE is 'off' or the demo asked for one of them.
-    if (courtPage && !DEMO_LOOK) return <CourtPage user={shown} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} />;
     // A tracker that stopped sending sessions, or Apple Health with no workouts: one quiet card on top (features/activity/trackerHelp).
     const help = <TrackerHelpCard style={styles.helpSpot} />;
     if (makeover === 'A') return shell(<>{help}<GamePage user={shown} /></>, editWord);
@@ -159,7 +153,6 @@ export default function TennisProfile() {
     if (makeover === 'C') return shell(<>{help}<ScoreboardPage user={shown} /></>, editWord);
     return shell(<>{help}<MonthPage user={user} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} /></>, editWord);
   }
-  if (!isMe && look.visitor && courtPage) return <TheirCourt user={user} />;
   if (!isMe && look.visitor) return shell(<TheirPage user={user} />);
   return shell(isMe ? <><TrackerHelpCard style={styles.helpSpot} /><Mine user={user} offsetY={offsetY} scrollRef={scrollRef} /></> : <Theirs user={user} />);
 }
@@ -323,11 +316,8 @@ function Theirs({ user }: { user: User }) {
 function ThisWeek({ user }: { user: User }) {
   const styles = useThemedStyles(styleDefinitions);
   const { sessions } = useApp();
-  // Moves on at midnight with the page left open: the seven days, and what is in them, stayed on yesterday's (sweep Dec 30).
-  const today = useToday();
-  const now = useMemo(() => new Date(`${today}T12:00:00`), [today]);
-  const days = useMemo(() => weekDays(sessions, user.id, now), [sessions, user.id, now]);
-  const week = useMemo(() => weekNumbers(sessions, user.id, now), [sessions, user.id, now]);
+  const days = useMemo(() => weekDays(sessions, user.id), [sessions, user.id]);
+  const week = useMemo(() => weekNumbers(sessions, user.id), [sessions, user.id]);
   const total = days.reduce((sum, d) => sum + d.minutes, 0);
   const [selected, setSelected] = useState<string | null>(null);
   // Off until the first tap, so the page opens on the week's time standing still.
@@ -350,7 +340,7 @@ function ThisWeek({ user }: { user: User }) {
       <SectionHead title="This week" onlyYou />
       <Box padded>
         {/* A tap anywhere on the card but a bar goes back to the whole week. */}
-        <Pressable accessible={false} focusable={false} tabIndex={-1} disabled={!pick} onPress={() => choose(null)} style={styles.weekCard}>
+        <Pressable accessible={false} focusable={false} disabled={!pick} onPress={() => choose(null)} style={styles.weekCard}>
           {total > 0 ? (
             <View accessible accessibilityLabel={`${spokenDuration(minutes)} on court ${when}`} accessibilityLiveRegion="polite">
               {/* A new key for each day, so the figures count up afresh with every tap. */}
@@ -454,7 +444,7 @@ function Waiting({ user }: { user: User }) {
 function Recent({ user }: { user: User }) {
   const { sessions, sessionTags, users, currentUserId, actions } = useApp();
   const recent = useMemo(() => sessions.filter((s) => s.userId === user.id).sort(newestFirst).slice(0, 3), [sessions, user.id]);
-  const remove = (s: PracticeSession) => askRemoveSession(s, () => actions.deleteSession(s.id));
+  const remove = (s: PracticeSession) => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.deleteSession(s.id) });
   return (
     <View>
       <SectionHead title="Recent sessions" link={{ label: 'See all', accessibilityLabel: 'See all your sessions', onPress: () => router.push('/your-sessions') }} />
@@ -807,6 +797,7 @@ function Achievements({ user, mine = false }: { user: User; mine?: boolean }) {
 }
 
 const styleDefinitions = StyleSheet.create({
+  wait: { paddingVertical: 60, alignItems: 'center' },
   pressed: { opacity: PRESS_DIM },
   shrink: { flexShrink: 1 },
   cardSpot: { marginTop: 6 },
@@ -825,6 +816,7 @@ const styleDefinitions = StyleSheet.create({
   // A tab's sections, each in its box, with room between them.
   tabBody: { gap: spacing.xxl, paddingTop: spacing.xl },
   theirBody: { gap: spacing.xxl, paddingTop: spacing.xxl },
+  gone: { ...typography.body, color: colors.textMuted, textAlign: 'center', paddingVertical: 64 },
   locked: { alignItems: 'center', paddingTop: 56, paddingHorizontal: spacing.xl, gap: spacing.sm },
   lockTile: { width: 56, height: 56, borderRadius: corner(16), backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   lockedTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },

@@ -5,7 +5,7 @@ import Animated, { Easing, interpolateColor, runOnJS, runOnUI, useAnimatedStyle,
 import { useTheme } from '@/theme/ThemeProvider';
 import { colors } from '@/theme';
 
-let trigger: ((go: () => void, first?: () => void) => void) | null = null;
+let trigger: ((go: () => void) => void) | null = null;
 
 /** How long the curtain, while down, takes to glide to the next page's colour (it holds 260 ms before lifting). */
 const GLIDE_MS = 240;
@@ -14,10 +14,9 @@ const GLIDE_MS = 240;
  * Logging out, switching or adding an account without a cut: the whole app
  * settles into the page colour, the change happens behind it, and the
  * curtain lifts onto the sign-in page. Without the curtain mounted it just goes.
- * `first`: what can't wait for it to come down, done as it begins to (Log out: actions.loginOff).
  */
-export function leaveGently(go: () => void, first?: () => void) {
-  if (trigger) trigger(go, first);
+export function leaveGently(go: () => void) {
+  if (trigger) trigger(go);
   else go();
 }
 
@@ -55,10 +54,9 @@ export function SignOutCurtainHost() {
         shade.value = withTiming(0, { duration: 380, easing: Easing.out(Easing.cubic) }, () => runOnJS(release)());
       }, 260);
     };
-    trigger = (go, first) => {
+    trigger = (go) => {
       if (busy.current) return;
       busy.current = true;
-      first?.();
       shade.value = withTiming(1, { duration: 240, easing: Easing.in(Easing.quad) }, (done) => { if (done) runOnJS(run)(go); });
     };
     return () => { trigger = null; };

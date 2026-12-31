@@ -10,7 +10,7 @@ import { EmptyState, Screen } from '@/components/ui';
 import { useApp } from '@/store/AppContext';
 import { colors } from '@/theme';
 import { useStillLoading } from '@/lib/useStillLoading';
-import { StillComing } from '@/components/StillComing';
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { newPostLookOn } from '@/features/posts/newPostLook';
 import { PersonPosts } from '@/features/posts/PersonPostsPage';
 import type { PostsSet } from '@/features/posts/personPosts';
@@ -31,7 +31,7 @@ export default function PlayerPosts() {
   if (!users.some((u) => u.id === userId)) {
     return (
       <Screen title="Posts" compactTitle onBack={() => goBack()}>
-        {loading ? <StillComing /> : <EmptyState icon="person-outline" title="Player not found" body="They may have deleted their account." action={wayOn.findPlayers} />}
+        {loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" action={wayOn.findPlayers} />}
       </Screen>
     );
   }

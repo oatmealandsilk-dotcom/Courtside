@@ -1,14 +1,10 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { useStillInFront } from '@/lib/goBack';
-import { show as showToast } from '@/lib/toast';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { pickFromDevice, type PickedMedia } from '@/components/MediaPicker';
-import { PickGlyph } from '@/components/PickEase';
 import { Button, Collapse, Field } from '@/components/ui';
-import { Fold } from '@/components/ui/Fold';
 import type { Coach } from '@/data/types';
 import { KIND_LABEL, turnaround } from '@/features/coaching/bookings';
 import { money } from '@/lib/format';
@@ -32,7 +28,6 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
   const [question, setQuestion] = useState('');
   const [video, setVideo] = useState<PickedMedia | null>(null);
   const [busy, setBusy] = useState(false);
-  const inFront = useStillInFront();
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   // The form folds shut around the service it was for, not an empty box.
@@ -57,9 +52,7 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
       if (outcome === 'closed') { setNote('Payment not finished, so nothing is booked yet. If you did pay, the booking will show under Coaching shortly, so check there before paying again.'); return; }
       // Paid, or sent back from Stripe before it was confirmed (it usually went through): the form clears, so it is never booked twice.
       if (outcome === 'paid' || outcome === 'pending') { setQuestion(''); setVideo(null); setSelected(null); }
-      // (Gone on to another page meanwhile: it is said there, and doesn’t open over it.)
-      if (requestId && inFront()) router.push({ pathname: '/booking-done', params: { request: requestId, paid: outcome === 'paid' ? '1' : '0' } });
-      else if (requestId) showToast({ title: outcome === 'paid' ? 'You’re booked' : 'Your booking is going through', body: 'Tap to see it.', icon: 'checkmark-circle-outline', href: `/coach-request/${requestId}` });
+      if (requestId) router.push({ pathname: '/booking-done', params: { request: requestId, paid: outcome === 'paid' ? '1' : '0' } });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not go through. Try again.');
     } finally {
@@ -71,7 +64,7 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
       const picked = await pickFromDevice('video');
       if (picked) setVideo(picked);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t open your videos.');
+      setError(e instanceof Error ? e.message : 'Could not open your videos.');
     }
   };
 
@@ -93,10 +86,10 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{s.title}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{KIND_LABEL[s.kind]} · {s.kind === 'live-session' ? 'replies' : 'answered'} within {turnaround(s.turnaroundHours)}</Text>
-                {s.description ? <Fold open={on} gap={1}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{s.description}</Text></Fold> : null}
+                {on && s.description ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{s.description}</Text> : null}
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.price}>{money(s.priceCents)}</Text>
-              {bookable ? <PickGlyph on={on} kind="round" off={colors.borderStrong} /> : null}
+              {bookable ? <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? colors.brand : colors.borderStrong} /> : null}
             </Pressable>
           );
         }) : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.none]}>{owner ? 'Add a service in your studio so players can book you.' : 'No services on offer right now.'}</Text>}
@@ -125,8 +118,8 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
                 ) : null}
               </View>
             ) : null}
-            <Fold open={!!error} gap={spacing.md}><Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={[styles.small, styles.error]}>{error}</Text></Fold>
-            <Fold open={!!note} gap={spacing.md}><Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.small}>{note}</Text></Fold>
+            {error ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={[styles.small, styles.error]}>{error}</Text> : null}
+            {note ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.small}>{note}</Text> : null}
             <Button
               label={busy ? (video ? 'Uploading your video…' : 'Opening payment…') : `Continue to payment · ${money(shown.priceCents)}`}
               onPress={book}

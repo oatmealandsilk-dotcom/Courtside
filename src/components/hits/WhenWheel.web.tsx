@@ -18,8 +18,8 @@ export interface WheelItem {
   a11y?: string;
 }
 
-export const WHEEL_ROW = 46;
-export const WHEEL_ROWS = 3;
+export const WHEEL_ROW = 40;
+export const WHEEL_ROWS = 5;
 const PAD = WHEEL_ROW * Math.floor(WHEEL_ROWS / 2);
 
 /** The scrollbar a browser would draw down the wheel's side: never (one sheet of style, added once). */
@@ -59,8 +59,8 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
       const d = (i * WHEEL_ROW - y) / WHEEL_ROW;
       const a = Math.min(3, Math.abs(d));
       const gone = i < latest.current.min;
-      row.style.opacity = String(Math.max(0.16, 1 - a * 0.42) * (gone ? 0.45 : 1));
-      row.style.transform = `perspective(480px) rotateX(${Math.max(-2.6, Math.min(2.6, d)) * -17}deg) scale(${1 - Math.min(1, a) * 0.3})`;
+      row.style.opacity = String(Math.max(0.16, 1 - a * 0.3) * (gone ? 0.45 : 1));
+      row.style.transform = `perspective(480px) rotateX(${Math.max(-2.6, Math.min(2.6, d)) * -17}deg) scale(${1 - a * 0.05})`;
     });
   }, []);
 
@@ -163,12 +163,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
     if (!d || !el) return;
     el.releasePointerCapture(e.pointerId);
     el.style.scrollSnapType = 'y mandatory';
-    if (!d.moved) {
-      // A click on a row: with the pointer held by the wheel (setPointerCapture) the row itself never hears it.
-      const row = Math.floor((e.clientY - el.getBoundingClientRect().top + el.scrollTop - PAD) / WHEEL_ROW);
-      if (row >= min && row < n) go(row);
-      return;
-    }
+    if (!d.moved) return;
     // The click that ends a drag is not a tap on the row under it.
     dragged.current = true;
     setTimeout(() => { dragged.current = false; }, 0);
@@ -219,7 +214,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
           style={{
             height: WHEEL_ROW, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px',
             scrollSnapAlign: i < min ? 'none' : 'center', whiteSpace: 'nowrap', overflow: 'hidden',
-            fontSize: 26, lineHeight: '32px', letterSpacing: -0.5, fontVariantNumeric: 'tabular-nums',
+            fontSize: 20, lineHeight: '24px', letterSpacing: -0.3, fontVariantNumeric: 'tabular-nums',
             ...font('500'), color: i < min ? colors.textFaint : colors.text,
             cursor: i < min ? 'default' : 'pointer', willChange: 'transform, opacity',
           }}

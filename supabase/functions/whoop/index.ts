@@ -44,7 +44,7 @@
 //            webhook URL = https://<project>.supabase.co/functions/v1/whoop/webhook, model version v2
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { verifyWhoop } from './verify.ts';
-import { dayThere, isTennis, sportOf, toPayload, type WhoopWorkout } from './workout.ts';
+import { isTennis, sportOf, toPayload, type WhoopWorkout } from './workout.ts';
 
 /** Supabase's runtime: keeps the function alive for work that finishes after the answer. */
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -370,16 +370,13 @@ async function sync(uid: string, only?: 'workouts', workoutDays?: number): Promi
   const sleepDay = new Map<string, string>();
   for (const s of sleep) {
     if (s.nap) continue;
-    // The day they woke up, on their own clock.
-    const date = dayThere(s.end, s.timezone_offset);
+    const date = String(s.end).slice(0, 10);
     sleepDay.set(String(s.id), date);
     const st = s.score?.stage_summary;
     if (st) { const d = at(date); d.sleep_hours = Math.round(((st.total_in_bed_time_milli - st.total_awake_time_milli) / 3_600_000) * 100) / 100; src(d, 'sleep_hours'); }
   }
-  // A recovery says no time zone of its own: its cycle's.
-  const zone = new Map(cycles.map((c) => [String(c.id), c.timezone_offset]));
   for (const r of recovery) {
-    const date = sleepDay.get(String(r.sleep_id)) ?? dayThere(r.created_at, zone.get(String(r.cycle_id)));
+    const date = sleepDay.get(String(r.sleep_id)) ?? String(r.created_at).slice(0, 10);
     const d = at(date);
     if (r.score?.recovery_score != null) { d.recovery = Math.round(r.score.recovery_score); src(d, 'recovery'); }
     if (r.score?.resting_heart_rate != null) { d.resting_hr = Math.round(r.score.resting_heart_rate); src(d, 'resting_hr'); }
@@ -387,8 +384,7 @@ async function sync(uid: string, only?: 'workouts', workoutDays?: number): Promi
   }
   for (const c of cycles) {
     if (!c.end) continue;
-    // A cycle runs from one bedtime to the next: its middle is in its day, however late they went to bed.
-    const d = at(dayThere((Date.parse(c.start) + Date.parse(c.end)) / 2, c.timezone_offset));
+    const d = at(String(c.end).slice(0, 10));
     if (c.score?.kilojoule != null) { d.calories = Math.round(c.score.kilojoule / 4.184); src(d, 'calories'); }
   }
   const rows = [...days.values()];
@@ -398,8 +394,6 @@ async function sync(uid: string, only?: 'workouts', workoutDays?: number): Promi
     // Other sources' numbers on the same day are kept: only WHOOP's columns are written.
     for (const row of rows) {
       const { data: have } = await admin.from('health_days').select('sources').eq('user_id', uid).eq('date', row.date).maybeSingle();
-      // What a food app says was eaten stays: WHOOP's calories are the ones burned.
-      if (['cronometer', 'myfitnesspal'].includes(have?.sources?.calories)) { delete row.calories; delete (row.sources as Record<string, string>).calories; }
       const sources = { ...(have?.sources ?? {}), ...(row.sources as object) };
       await admin.from('health_days').upsert({ ...row, sources, updated_at: new Date().toISOString() });
     }

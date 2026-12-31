@@ -4,7 +4,6 @@ import Animated, { Easing, interpolate, interpolateColor, runOnJS, runOnUI, useA
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Press } from '@/components/Press';
 import { GLYPH_EDGE } from '@/components/ReelCaption';
 import * as haptics from '@/lib/haptics';
 import { TOP_BAND_HEIGHT, TOP_BAND_TOP } from '@/features/feed/topBand';
@@ -392,7 +391,7 @@ export function FeedTopRow({ groups, selected, onSelect, onPlus, onPicture, hidd
   return (
     <>
     {outOfWay && !hidden ? (
-      <Press
+      <Pressable
         accessibilityRole="button"
         accessibilityLabel="Show the feed’s tabs"
         onPress={() => showRow(away)}

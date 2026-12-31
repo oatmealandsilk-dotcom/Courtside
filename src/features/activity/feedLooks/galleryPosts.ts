@@ -8,7 +8,6 @@ import { demotedPosts, onDemotedChange } from '@/features/feed/demoted';
 import { sinkDemoted } from '@/features/feed/rankFeed';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
-import { sameList, useSame } from '@/store/same';
 import { hasPicture } from './ActivitiesList';
 
 /*
@@ -50,8 +49,6 @@ const NEAR_WAIT_MS = 6000;
  * pushed-down ones last) and the same start for a new player (the follow suggestions, and the sessions near them asked
  * for once). The list decides what it draws of them. A session without a photo by someone else that an admin pushed
  * down is left out altogether: with `rollup` it would otherwise join its day's "who played" row, up where that day is.
- * What it gives is the very same object while nothing in it changed (Dec 30), so the page's list, given it by a part that
- * only calls this, is not drawn again for every like, message or page of posts elsewhere in the app.
  */
 export function useGalleryPosts(rollup: boolean) {
   const { ready, posts, users, followingIds, blockedIds, blockedMeIds, mutedIds, currentUserId, actions } = useApp();
@@ -76,7 +73,7 @@ export function useGalleryPosts(rollup: boolean) {
   }, [showStart, actions]);
   const [demotedTick, setDemotedTick] = useState(0);
   useEffect(() => onDemotedChange(() => setDemotedTick((n) => n + 1)), []);
-  const list = useSame(useMemo(() => {
+  const list = useMemo(() => {
     const follows = new Set(followingIds);
     // Whoever blocked you too (the server keeps their posts from you already; this list never relies on it).
     const hidden = new Set([...blockedIds, ...blockedMeIds, ...mutedIds]);
@@ -88,11 +85,7 @@ export function useGalleryPosts(rollup: boolean) {
       .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     const byKey = new Map(acts.map((p) => [`p:${p.id}`, p]));
     return sinkDemoted(acts.map((p) => `p:${p.id}`), down).flatMap((k) => byKey.get(k) ?? []);
-  }, [rollup, posts, users, followingIds, blockedIds, blockedMeIds, mutedIds, currentUserId, nearAuthors, demotedTick]), sameList); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rollup, posts, users, followingIds, blockedIds, blockedMeIds, mutedIds, currentUserId, nearAuthors, demotedTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearCount = useMemo(() => list.filter((p) => nearAuthors.has(p.authorId)).length, [list, nearAuthors]);
-  const nearIn = !showStart || nearAnswered;
-  return useMemo(() => ({ list, showStart, nearCount, nearAuthors, ready, nearIn }), [list, showStart, nearCount, nearAuthors, ready, nearIn]);
+  return { list, showStart, nearCount, nearAuthors, ready, nearIn: !showStart || nearAnswered };
 }
-
-/** What useGalleryPosts gives. */
-export type GalleryPosts = ReturnType<typeof useGalleryPosts>;

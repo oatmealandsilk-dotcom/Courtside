@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -106,12 +106,12 @@ export function SearchFirstLinks({ contacts }: { contacts: boolean }) {
 }
 
 /** One player you may know: face, name (with their streak), the reason line, Follow or Follow back, and an x to hide them. */
-export const KnownRow = memo(function KnownRow({ user, line, followsYou, first, onPress, onFollowed, onHide }: {
+export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, onHide }: {
   user: User;
   line: string;
   followsYou: boolean;
   first: boolean;
-  onPress: (user: User) => void;
+  onPress: () => void;
   onFollowed: (userId: string) => void;
   onHide: (userId: string) => void;
 }) {
@@ -142,10 +142,10 @@ export const KnownRow = memo(function KnownRow({ user, line, followsYou, first, 
       accessibilityLabel={`${user.name}${streakWords(streak)}${line ? `, ${line}` : ''}${user.isCoach ? ', coach' : ''}`}
       accessibilityActions={rowActions.map(({ name, label }) => ({ name, label }))}
       onAccessibilityAction={(e) => rowActions.find((a) => a.name === e.nativeEvent.actionName)?.run()}
-      onPress={() => onPress(user)}
+      onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <HoldFace nested onPress={() => onPress(user)}><Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={44} ring={user.isCoach} /></HoldFace>
+      <HoldFace nested onPress={onPress}><Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={44} ring={user.isCoach} /></HoldFace>
       <View style={[styles.main, !first && styles.rule]}>
         <View style={styles.words}>
           <View style={styles.nameLine}>
@@ -153,7 +153,7 @@ export const KnownRow = memo(function KnownRow({ user, line, followsYou, first, 
             <OfficialCheck userId={user.id} size={13} style={styles.flame} />
             <StreakFlame days={streak} size="small" style={styles.flame} maxFontSizeMultiplier={TextScale.CARD} />
           </View>
-          {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why} numberOfLines={2}>{line}</Text> : null}
+          {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why} numberOfLines={1}>{line}</Text> : null}
         </View>
         {/* Follow back and the x go together: where the name would get too little room (large text), they go under it. */}
         <View style={styles.end}>
@@ -179,7 +179,7 @@ export const KnownRow = memo(function KnownRow({ user, line, followsYou, first, 
       </View>
     </SwipePressable>
   );
-});
+}
 
 const styleDefinitions = StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceAlt },

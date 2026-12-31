@@ -26,7 +26,6 @@ import { corner } from '@/theme/look';
 import { InkButton, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
-import { tileCropLayer } from '@/lib/crop';
 
 /** No boxes (features/noBoxes): an empty section is plain words under its heading, no card or icon tile. */
 const PLAIN = noBoxes(34);
@@ -184,9 +183,6 @@ function tileCorners(i: number, n: number): { tr?: boolean; br?: boolean } | und
   return undefined;
 }
 
-/** How many lines of a post's words fit between its kind and who posted it: five, fewer on a small phone's short tiles (they ran under the name). */
-const wordLines = (height: number) => Math.max(2, Math.min(5, Math.floor((height - 60) / 16)));
-
 /** One post in the grid. */
 function GridTile({ post, author, width, height, corners, onPress }: { post: Post; author?: User; width: number; height: number; /** Its own rounded outer corners (tileCorners). */ corners?: { tr?: boolean; br?: boolean }; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -215,7 +211,7 @@ function GridTile({ post, author, width, height, corners, onPress }: { post: Pos
     >
       {picture ? (
         <>
-          <TileCover accessibilityIgnoresInvertColors uri={picture} style={tileCropLayer(post, width / height)} contentFit="cover" recyclingKey={post.id} transition={120} />
+          <TileCover accessibilityIgnoresInvertColors uri={picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} />
           {/* A shade at the foot, so who and when read on any picture. A picture, not the page, is the ground: plain black. */}
           <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={styles.tileShade} />
           {clip ? <View style={styles.playBadge}><Ionicons name="play" size={11} color={colors.onMedia} style={styles.playGlyph} /></View> : null}
@@ -230,7 +226,7 @@ function GridTile({ post, author, width, height, corners, onPress }: { post: Pos
             <Ionicons name={clip ? 'play' : 'chatbubble-outline'} size={10} color={colors.textMuted} />
             <Text style={styles.tileKindText}>{clip ? 'Clip' : 'Post'}</Text>
           </View>
-          <Text style={styles.tileText} numberOfLines={wordLines(height)}>{post.body}</Text>
+          <Text style={styles.tileText} numberOfLines={5}>{post.body}</Text>
           {foot(false)}
         </View>
       )}
@@ -242,7 +238,7 @@ function GridTile({ post, author, width, height, corners, onPress }: { post: Pos
  * The open hits here, opened like every other section ("Open hits 1 …
  * New hit"), the cards themselves the same as Find Players'. None open: the
  * grey line says so and what happens when you post one (a teen's reaches
- * only the friends who follow them back, so it says that). A members-only or
+ * only the people who follow them, so it says that). A members-only or
  * private court is never suggested for a hit: no New hit, and no section
  * at all with none open.
  */
@@ -250,7 +246,7 @@ export function HitsSection({ view, count }: { view: CourtView; count: number })
   const { currentUser } = useApp();
   if (view.closed && !count) return null;
   const forFriends = !!currentUser && notKnownAdult(currentUser);
-  const sub = count ? null : `None here yet. Schedule a time and ${forFriends ? 'friends who follow you back' : 'players nearby'} can join.`;
+  const sub = count ? null : `None here yet. Schedule a time and ${forFriends ? 'friends who follow you' : 'players nearby'} can join.`;
   return (
     <View style={sectionGap}>
       <SectionHead

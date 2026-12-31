@@ -22,17 +22,13 @@ let owner: string | null = null;
 
 export const feedScores = (): Record<ID, FeedScore> => scores;
 
-/** The posts this phone holds, as the app's state has them: what the numbers are asked for (AppContext says, as it starts). */
-let held: () => ID[] = () => [];
-export const scoresFor = (posts: () => ID[]) => { held = posts; };
-
 /**
  * Asks again when the last answer is over a minute old, or always with
- * `force` (unless it is no older than `within`: just asked for, for this very deal). Named for another account than the last answer's, that answer is
+ * `force`. Named for another account than the last answer's, that answer is
  * dropped at once and the new one asked for. Never throws: without it the
  * feed ranks from this phone's own record of what you have seen.
  */
-export function loadFeedScores({ force = false, userId, within = 0 }: { force?: boolean; userId?: string | null; within?: number } = {}): Promise<void> {
+export function loadFeedScores({ force = false, userId }: { force?: boolean; userId?: string | null } = {}): Promise<void> {
   if (userId !== undefined && userId !== owner) {
     owner = userId;
     scores = {};
@@ -44,11 +40,11 @@ export function loadFeedScores({ force = false, userId, within = 0 }: { force?: 
   // guest feed never holds a pushed-down post anyway (guest_feed, migration 164).
   if (owner === null && isSupabaseConfigured) return Promise.resolve();
   if (loading) return loading;
-  if (Date.now() - loadedAt < (force ? within : 60_000)) return Promise.resolve();
+  if (!force && Date.now() - loadedAt < 60_000) return Promise.resolve();
   const asker = owner;
   const askedAt = demotedAsked();
   const run = Promise.all([
-    fetchFeedScores(held())
+    fetchFeedScores()
       // No answer (offline, a failed call): the last one stays. Swapping it for nothing would put what you
       // saw on another phone back above "You're all caught up" on the next pull.
       .then((next) => { if (owner !== asker || !next) return; scores = next; loadedAt = Date.now(); })

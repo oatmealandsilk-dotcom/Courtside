@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { catchSecondTap } from '@/components/ConfirmHost';
-import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
+import { RisingSheet } from '@/components/RisingSheet';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { colors, radius, spacing, typography } from '@/theme';
 import { SHEET_CLOSE_MS } from '@/theme/motion';
@@ -33,8 +33,8 @@ export function MenuSheet({ visible, onClose, title, items }: { visible: boolean
   const bottom = useModalSheetBottom(visible, spacing.xxl);
   return (
     // Rises from the bottom as the dim fades in, and drops away on close (RisingSheet, Oct 22).
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
-      <SheetGrabber style={styles.grabber} />
+    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
+      <View style={styles.grabber} />
       {title ? <Text style={styles.title} numberOfLines={1}>{title}</Text> : null}
       {items.map((item, index) => (
         <Pressable

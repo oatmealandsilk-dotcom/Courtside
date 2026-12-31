@@ -12,3 +12,6 @@ free for commercial use, no permission needed. Cropped, with light color changes
 
 `days/` holds the part of each of these four that the Tennis profile's court shows (Dec 30): cut from the pictures above, the grass
 one turned half way round (a tree stands over its other half), and the middle line broken where a date stands on it. Nothing else is changed.
+
+`open/` holds the courts of the first day's scene (Dec 30): hard, clay and grass from the pictures above, cut close to one court.
+Hard has its two small players painted out with pieces of the same court.

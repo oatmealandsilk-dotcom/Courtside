@@ -93,40 +93,6 @@ function scaleShadows(root: HTMLElement, scale: number, density: number) {
 }
 
 /**
- * Three more things the drawing kit does not know, put right in the copy it draws from, so the saved picture is the one on
- * the page (sweep Dec 29: "2h 1 5m", a long name cut through a letter, a thin line right across a photo).
- */
-function plainForDrawing(root: HTMLElement) {
-  const view = root.ownerDocument.defaultView;
-  if (!view) return;
-  const all = [root, ...Array.from(root.querySelectorAll<HTMLElement>('*'))];
-  // Equal-width figures: it keeps their spacing and draws the ordinary, narrower 1. Ordinary figures, spaced as such.
-  for (const el of all) if (view.getComputedStyle(el).fontVariantNumeric.includes('tabular')) el.style.fontVariantNumeric = 'normal';
-  for (const el of all) {
-    const style = view.getComputedStyle(el);
-    // Words too long for their line (or lines): it knows no "…", and stops wherever the room does. They are cut as the page cuts them.
-    const lines = style.webkitLineClamp && style.webkitLineClamp !== 'none';
-    if (!el.childElementCount && (lines || style.textOverflow === 'ellipsis')) {
-      const over = () => (lines ? el.scrollHeight - el.clientHeight > (parseFloat(style.lineHeight) || 16) / 2 : el.scrollWidth > el.clientWidth);
-      if (el.clientWidth && over()) {
-        const letters = Array.from(el.textContent ?? '');
-        let fits = 0;
-        let much = letters.length;
-        const show = (n: number) => { el.textContent = `${letters.slice(0, n).join('').trimEnd()}…`; };
-        while (much - fits > 1) { const n = (fits + much) >> 1; show(n); if (over()) much = n; else fits = n; }
-        show(fits);
-      }
-    }
-    // A shade is painted as a tile that repeats, so its last, darkest row showed again as a line along its top edge. The tile
-    // is made a point larger all round: the seams fall outside it.
-    if (style.backgroundImage.includes('linear-gradient(') && el.offsetWidth && el.offsetHeight) {
-      el.style.backgroundSize = `${el.offsetWidth + 2}px ${el.offsetHeight + 2}px`;
-      el.style.backgroundPosition = '-1px -1px';
-    }
-  }
-}
-
-/**
  * The picture as a PNG file, ready to share or save. Exported for the demo's
  * own check. The whole hidden copy comes out at 1080 × 1920 (three times its
  * 360 on the page, whatever the screen's own pixels). A see-through
@@ -139,7 +105,7 @@ export async function storyBlob(view: View | null, density = 1): Promise<Blob | 
   if (!node || !node.offsetWidth) return 'The picture is not ready yet. Try again in a moment.';
   if (document.fonts?.ready) await document.fonts.ready;
   let html2canvas: (typeof import('html2canvas'))['default'];
-  try { ({ default: html2canvas } = await loadDrawing()); } catch { return 'The picture couldn’t be made. Refresh the page, then try again.'; }
+  try { ({ default: html2canvas } = await loadDrawing()); } catch { return 'The picture could not be made. Refresh the page, then try again.'; }
   const scale = density === 1 ? STORY_PX.width / node.offsetWidth : (STORY_PX.width / stageSize().width) * density;
   const canvas = await html2canvas(node, {
     useCORS: true,
@@ -148,10 +114,10 @@ export async function storyBlob(view: View | null, density = 1): Promise<Blob | 
     scale,
     width: node.offsetWidth,
     height: node.offsetHeight,
-    onclone: (_doc, copy) => { plainForDrawing(copy); scaleShadows(copy, scale, density); },
+    onclone: (_doc, copy) => scaleShadows(copy, scale, density),
   });
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  return blob ?? 'The picture couldn’t be made. Try again.';
+  return blob ?? 'The picture could not be made. Try again.';
 }
 
 /** Once the browser has drawn the next frame (or a tenth of a second at most, should it be drawing none). */

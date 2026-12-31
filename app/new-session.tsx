@@ -1,4 +1,4 @@
-import React, { useReducer, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -69,11 +69,8 @@ function NewSession({ nudged }: { nudged: boolean }) {
   const [viewH, setViewH] = useState(0);
   const listH = useRef(0);
   const [risen, setRisen] = useState(false);
-  // Where it is scrolled to is only noted, and the sheet drawn again when that brings the fade in or takes it away: kept
-  // as something to draw, every step of the scroll drew the whole sheet again under the finger.
-  const scrolled = useRef(0);
-  const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const more = risen && viewH > 0 && contentH > viewH + scrolled.current + 4;
+  const [scrolled, setScrolled] = useState(0);
+  const more = risen && viewH > 0 && contentH > viewH + scrolled + 4;
   // A tennis session from today waiting while today has no tick yet is the strip's missing tick, so the list says so.
   const today = localDay(new Date());
   const tickWaiting = !week.some((d) => d.today && d.minutes > 0) && waiting.some((x) => isTennisActivity(x) && activityDay(x) === today);
@@ -94,7 +91,7 @@ function NewSession({ nudged }: { nudged: boolean }) {
     <DragSheet
       fitContent
       peekFraction={0.92}
-      waitForFit contentHeight={contentH || undefined}
+      contentHeight={contentH || undefined}
       closeSignal={closeSignal}
       handOverSignal={handOver}
       onSettled={() => { setRisen(true); setViewH(listH.current); }}
@@ -108,10 +105,7 @@ function NewSession({ nudged }: { nudged: boolean }) {
         showsVerticalScrollIndicator={false}
         onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}
         onLayout={(e) => { const h = Math.floor(e.nativeEvent.layout.height); listH.current = h; if (risen && h !== viewH) setViewH(h); }}
-        onScroll={(e) => {
-          scrolled.current = Math.ceil(e.nativeEvent.contentOffset.y);
-          if ((risen && viewH > 0 && contentH > viewH + scrolled.current + 4) !== more) redraw();
-        }}
+        onScroll={(e) => setScrolled(Math.ceil(e.nativeEvent.contentOffset.y))}
         scrollEventThrottle={32}
       >
         {look !== 'today' ? (

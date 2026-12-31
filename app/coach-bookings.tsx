@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { plainList } from '@/components/plain/settingsCard';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PaneFade } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -47,7 +46,6 @@ export function BookingsPanel() {
     <>
       <SegmentedControl segments={[{ value: 'open', label: open.length ? `Open · ${open.length}` : 'Open' }, { value: 'done', label: 'Done' }]} value={tab} onChange={setTab} slide calm />
       {earned ? <Text style={styles.earned}>{money(earned)} earned from answered bookings.</Text> : null}
-      <PaneFade of={tab}>
       {list.length === 0 ? (
         <EmptyState icon="file-tray-outline" title={tab === 'open' ? 'Nothing waiting' : 'Nothing here yet'} body={tab === 'open' ? 'New bookings arrive here, with a notification.' : 'Answered and refunded bookings collect here.'} />
       ) : (
@@ -62,7 +60,7 @@ export function BookingsPanel() {
                 <FaceLink userId={r.userId} name={player?.name}><Avatar name={player?.name ?? '?'} seed={player?.avatarSeed ?? r.id} uri={player?.avatarUrl} size={40} /></FaceLink>
                 <View style={styles.words}>
                   <Text style={styles.title} numberOfLines={2}>{r.question}</Text>
-                  <Text style={[styles.meta, late && { color: colors.danger }]} numberOfLines={2}>
+                  <Text style={[styles.meta, late && { color: colors.danger }]} numberOfLines={1}>
                     {player?.name ?? 'Player'} · {service?.title ?? 'Booking'} · {isOpen(r) && r.dueAt ? (late ? 'late' : `due ${dueText(r.dueAt)}`) : `${statusLabel(r, true)} ${relativeTime(r.respondedAt ?? r.refundedAt ?? r.createdAt)}`}
                   </Text>
                 </View>
@@ -72,7 +70,6 @@ export function BookingsPanel() {
           })}
         </View>
       )}
-      </PaneFade>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router } from 'expo-router';
@@ -7,12 +7,12 @@ import { router } from 'expo-router';
 import { declinedWords } from '@/features/players/ratingProof';
 import { ratingText } from '@/features/players/tennisProfile';
 import * as haptics from '@/lib/haptics';
+import { PRESS_DIM } from '@/theme/press';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
-import { Press } from '@/components/Press';
 
 /** Where "Not now" is kept, per account: the state it was said to, so a later "not approved" still asks once. */
 const laterKey = (me: string) => `courtside-rating-link-later:${me}`;
@@ -48,20 +48,19 @@ export function RatingProofCard() {
   const title = asks === 'declined' ? 'Your rating wasn’t approved' : 'Add your rating link';
   const line = asks === 'declined'
     ? declinedWords(claim?.note)
-    : p.skillSystem === 'UTR' ? `Your ${number} shows as “Not verified” until we check your UTR profile.`
-    : `Your profile doesn’t show your ${number} until we check your UTR or USTA link.`;
+    : `Only you see your ${number} until we check your UTR or USTA profile.`;
   return (
     <View style={styles.row}>
-      <Press accessibilityRole="link" accessibilityLabel={`${title}. ${line}`} onPress={() => router.push('/rating-proof')} style={styles.rowMain}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`${title}. ${line}`} onPress={() => router.push('/rating-proof')} style={({ pressed }) => [styles.rowMain, pressed && { opacity: PRESS_DIM }]}>
         <Ionicons name="link-outline" size={20} color={colors.brand} />
         <View style={{ flex: 1 }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle}>{title}</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowMeta}>{line}</Text>
         </View>
-      </Press>
-      <Press accessibilityRole="button" accessibilityLabel="Not now: add your rating link later" hitSlop={6} onPress={close} style={styles.notNow}>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Not now: add your rating link later" hitSlop={6} onPress={close} style={({ pressed }) => [styles.notNow, pressed && { opacity: PRESS_DIM }]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.notNowText}>Not now</Text>
-      </Press>
+      </Pressable>
     </View>
   );
 }

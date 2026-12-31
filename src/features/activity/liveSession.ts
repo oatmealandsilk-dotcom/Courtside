@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 import type { CourtAccess, CourtRightNow, DetectedActivity, ID, LiveSession, MapVisibility, TaggedCourt, User } from '@/data/types';
 import type { TennisFlags } from '@/features/activity/flags';
-import { dayWords } from '@/features/activity/format';
 import { sourceOn } from '@/features/activity/recent';
 import { isTennisActivity } from '@/features/activity/workouts';
 import { isMapCourtId } from '@/features/places/courtName';
@@ -73,12 +72,6 @@ export const liveHour = (s: Pick<LiveSession, 'startedAt'>) => new Date(s.starte
 /** "6:02pm": when it started, as a clock on the wall says it. */
 export function startClock(s: Pick<LiveSession, 'startedAt'>): string {
   return new Date(s.startedAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M$/i, (_, x: string) => `${x.toLowerCase()}m`);
-}
-
-/** The same with its day in front once that isn't today ("yesterday 9:10pm", "Mon Dec 28, 9:10pm"): a session somebody forgot to finish. */
-export function startWords(s: Pick<LiveSession, 'startedAt'>, now = Date.now()): string {
-  const day = dayWords(liveDay(s), new Date(now));
-  return day === 'Today' ? startClock(s) : day === 'Yesterday' ? `yesterday ${startClock(s)}` : `${day}, ${startClock(s)}`;
 }
 
 /** Where it is, in words: the court, the place typed, or nothing said. */

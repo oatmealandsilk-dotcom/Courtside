@@ -46,7 +46,7 @@ export function MediaThumb({ kind, poster, width, height, crop, onOpen, onEditCo
           style={({ pressed }) => [StyleSheet.absoluteFill, pressed && styles.pressed]}
         >
           {poster ? (
-            <View style={video ? cropLayer(crop, width / height) : StyleSheet.absoluteFill}>
+            <View style={video ? cropLayer(crop) : StyleSheet.absoluteFill}>
               <Image accessibilityIgnoresInvertColors source={{ uri: poster }} resizeMode="cover" style={styles.fill} />
             </View>
           ) : (

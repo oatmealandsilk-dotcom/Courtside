@@ -39,7 +39,7 @@ export function CircleCrop({ uri, onDone, onCancel, corner = 0.5 }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   // The true pixel size, after the phone's own rotation of the photo, so the cut lands where the circle was.
-  useEffect(() => { measureForEdit(uri).then(setSize).catch(() => setError('Couldn’t read that photo.')); }, [uri]);
+  useEffect(() => { measureForEdit(uri).then(setSize).catch(() => setError('Could not read that photo.')); }, [uri]);
 
   // At zoom 1 the photo just covers the circle; zoom only ever adds to that.
   const base = useMemo(() => (size ? D / Math.min(size.width, size.height) : 1), [size, D]);
@@ -180,7 +180,7 @@ export function CircleCrop({ uri, onDone, onCancel, corner = 0.5 }: {
       const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.88 });
       onDone(saved.uri);
     } catch {
-      setError('Couldn’t crop that photo.');
+      setError('Could not crop that photo.');
       setBusy(false);
     }
   };

@@ -614,27 +614,6 @@ the first Android release.
   app smaller and drops Google's maps library from it; it needs a build of
   both apps, so it goes with the next version bump.
 
-### Two small faults to fix with the first Android build (found Dec 29)
-
-Both were found by reading the code, not on a phone, and only Android phones
-have them. They are for Claude to fix; nothing for you to do.
-
-- **A see-through picture turns black behind.** A logo or a cut-out saved
-  with a clear background (a PNG or WebP file) gets a black background when it
-  is picked as a profile picture, a group's picture, a chat photo or a post.
-  The website and iPhones give it a white one. For Claude: Android's own JPEG
-  writer drops the clear part, and the photo tool has no setting for the color
-  behind (`src/lib/shrinkPhoto.ts`, `src/features/compose/photoEdit.ts`,
-  `src/components/CircleCrop.tsx`, `src/features/compose/shrinkPhoto.ts`). Lay
-  it on white in one shared helper before it is saved; the chats' storage takes
-  only JPEG, so saving it as WebP instead won't do there.
-- **A photo or video just taken for a post can be lost.** A phone short of
-  memory may close CourtSide while its camera is on top. A chat then finds the
-  picture again; Create does not. For Claude: `captureFromCamera` in
-  `src/components/MediaPicker.tsx` should leave a note the way a chat does
-  (`src/features/messages/pendingPick.ts`), so the app opens Create again with
-  what `getPendingResultAsync` gives back.
-
 ### Only if Claude later switches to Google's own Android sign-in button
 
 Skip this for now. Today Google sign-in on Android returns to the same

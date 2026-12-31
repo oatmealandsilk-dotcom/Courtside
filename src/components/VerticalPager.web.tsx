@@ -105,18 +105,15 @@ export const VerticalPager = forwardRef<VerticalPagerHandle, {
   // A move made in code (back to the top) is never followed (features/feed/swipeFollow), even begun while
   // someone's own swipe still glides: the bar and the top row go back to the Feed's own look as it begins.
   useImperativeHandle(ref, () => ({ scrollToTop: () => { userMoved.current = false; if (looksRef.current) endFollow(); if (pager.current) settle(pager.current, 0); } }), []);
-  const drag = useRef<{y:number;x:number;top:number;active:boolean;target:HTMLElement;scroll?:HTMLElement;scrollTop?:number;lastY:number;lastTime:number;velocity:number;landing:number|null} | null>(null);
+  const drag = useRef<{y:number;x:number;top:number;active:boolean;target:HTMLElement;scroll?:HTMLElement;scrollTop?:number;lastY:number;lastTime:number;velocity:number} | null>(null);
   const suppressClick = useRef(false);
   const animation = useRef(0);
   // A landing glide is under way (settle): the page it heads for is not on yet.
   const gliding = useRef(false);
-  // The page that glide heads for: a finger down stops it, and a tap (or anything but a swipe) lets it land there after all.
-  const headed = useRef(0);
   const stop = () => {
     cancelAnimationFrame(animation.current);
     gliding.current = false;
   };
-  const landAfterAll = (el: HTMLDivElement, page: number | null | undefined) => { if (page !== null && page !== undefined) settle(el, page * el.clientHeight); };
   // The page a decided swipe is leaving (features/feed/pageLeaving): its clip stops as the finger
   // lifts, not once the feed has landed (Oct 25, owner: "it waits until the screen fully lands"),
   // while the page itself stays the active one until then. Pages by their own keys.
@@ -225,7 +222,7 @@ export const VerticalPager = forwardRef<VerticalPagerHandle, {
     const from = el.scrollTop;
     const to = Math.max(0, Math.min(el.scrollHeight - el.clientHeight, target));
     // Where it will rest is decided here (a finger let go, a jump made in code): the clip being left stops now.
-    if (el.clientHeight) headFor(headed.current = Math.round(to / el.clientHeight), userMoved.current);
+    if (el.clientHeight) headFor(Math.round(to / el.clientHeight), userMoved.current);
     // (Reduce Motion: the app's own answer, lib/useReducedMotion, since Oct 5 the same motion for everyone; not the browser's.)
     if (reduceMotionNow()) { el.scrollTop = to; el.style.scrollSnapType = 'y mandatory'; commit(el); return; }
     const started = performance.now();
@@ -401,11 +398,10 @@ export const VerticalPager = forwardRef<VerticalPagerHandle, {
   <div ref={pager} tabIndex={0} role="region" aria-label="Clips feed"
     onPointerDown={event=>{
       if(event.button!==0 || !event.isPrimary || (event.target as HTMLElement).closest('input,textarea,select')) return;
-      const landing=gliding.current?headed.current:null;
       stop();
       suppressClick.current=false;
       hint.down(event.clientY);
-      drag.current={x:event.clientX,y:event.clientY,top:event.currentTarget.scrollTop,active:false,target:event.target as HTMLElement,lastY:event.clientY,lastTime:performance.now(),velocity:0,landing};
+      drag.current={x:event.clientX,y:event.clientY,top:event.currentTarget.scrollTop,active:false,target:event.target as HTMLElement,lastY:event.clientY,lastTime:performance.now(),velocity:0};
     }}
     onPointerMove={event=>{
       const point=drag.current;
@@ -413,7 +409,7 @@ export const VerticalPager = forwardRef<VerticalPagerHandle, {
       hint.move(event.clientY);
       const dy=event.clientY-point.y;
       if(!point.active){
-        if(Math.abs(event.clientX-point.x)>Math.abs(dy)+10){drag.current=null;landAfterAll(event.currentTarget,point.landing);return;}
+        if(Math.abs(event.clientX-point.x)>Math.abs(dy)+10){drag.current=null;return;}
         if(Math.abs(dy)<10)return;
         let target:HTMLElement|null=point.target;
         while(target && target!==event.currentTarget){
@@ -437,9 +433,9 @@ export const VerticalPager = forwardRef<VerticalPagerHandle, {
     onPointerUp={event=>{
       hint.up();
       const point=drag.current;drag.current=null;
-      if(!point?.active){landAfterAll(event.currentTarget,point?.landing);return;}
+      if(!point?.active)return;
       suppressClick.current=true;
-      if(point.scroll){landAfterAll(event.currentTarget,point.landing);return;}
+      if(point.scroll)return;
       const el=event.currentTarget;
       const distance = point.y - event.clientY;
       const speed = performance.now()-point.lastTime < 100 ? point.velocity : 0;
@@ -451,7 +447,6 @@ export const VerticalPager = forwardRef<VerticalPagerHandle, {
       hint.up();
       const point=drag.current;drag.current=null;
       if(point?.active && !point.scroll)settle(event.currentTarget,point.top);
-      else landAfterAll(event.currentTarget,point?.landing);
     }}
     onClickCapture={event=>{if(suppressClick.current){event.preventDefault();event.stopPropagation();suppressClick.current=false;}}}
     onScroll={e => {

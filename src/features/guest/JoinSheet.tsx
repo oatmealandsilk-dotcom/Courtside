@@ -6,10 +6,8 @@ import { router, usePathname } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Press } from '@/components/Press';
 import { Button } from '@/components/ui';
 import { rememberShareTarget } from '@/features/invite/referral';
-import { useWindowBack } from '@/lib/goBack';
 import { colors, radius, spacing, typography } from '@/theme';
 import { closeJoinSheet, useJoinSheet } from './joinAsk';
 import { appStoreUrl, noteAppTap } from './campaign';
@@ -73,8 +71,6 @@ export function JoinSheet() {
 
 function PlainJoinSheet() {
   const ask = useJoinSheet();
-  // The browser's Back (Android's back swipe on the website) puts it away, as Escape does, and stays on the page.
-  useWindowBack(!!ask, closeJoinSheet);
   // A new ask (another heart while one is open) starts fresh: its own focus, its own words.
   return ask ? <JoinPlain key={ask.at} ask={ask} /> : null;
 }
@@ -89,7 +85,6 @@ function XJoinSheet() {
   const box = useRef<View>(null);
   const open = !!ask;
   const at = ask?.at;
-  useWindowBack(open, closeJoinSheet);
 
   // Escape closes it; Tab stays inside it; the focus goes in on open and back to what was tapped (the heart) on close.
   useEffect(() => {
@@ -158,15 +153,15 @@ function XJoinSheet() {
         <Button label="Log in" variant="secondary" full style={styles.outline} onPress={() => { void go(false); }} />
       </View>
       {report ? (
-        <Press accessibilityRole="link" hitSlop={6} onPress={() => { void Linking.openURL(`mailto:support@courtsidebase.com?subject=${encodeURIComponent(`Report ${report}`)}`); closeJoinSheet(); }} style={styles.quiet}>
+        <Pressable accessibilityRole="link" hitSlop={6} onPress={() => { void Linking.openURL(`mailto:support@courtsidebase.com?subject=${encodeURIComponent(`Report ${report}`)}`); closeJoinSheet(); }} style={styles.quiet}>
           <Ionicons name="flag-outline" size={14} color={colors.textMuted} />
           <Text style={styles.quietText}>No account? <Text style={styles.quietLink}>Email us about it</Text></Text>
-        </Press>
+        </Pressable>
       ) : null}
-      <Press accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(appStoreUrl()); }} style={styles.quiet}>
+      <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(appStoreUrl()); }} style={styles.quiet}>
         <Ionicons name="logo-apple" size={14} color={colors.textMuted} />
         <Text style={styles.quietText}>Get the iPhone app</Text>
-      </Press>
+      </Pressable>
     </View>
   );
 

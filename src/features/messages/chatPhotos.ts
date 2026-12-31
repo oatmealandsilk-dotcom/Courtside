@@ -1,5 +1,4 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { isLocalMedia, remote } from '@/data/remote';
@@ -14,12 +13,6 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  * the photos on screen, and keeps the sender's own copy of each photo so
  * their bubble never waits on a download. Kept outside React, like the toast
  * bus, so the store and any bubble can reach it.
- *
- * In a browser the links are kept for their hour from one visit to the next
- * (chatPhotoLinksOf): a new link is a new address, so without them every
- * photo of a chat was downloaded again on each visit, though the browser had
- * it already. Only ever for the account they were given to: signing out,
- * switching accounts, or opening the site signed out throws them away.
  */
 
 /** The most photos one message carries (the database says the same). */
@@ -45,8 +38,7 @@ export function keepLocalCopy(path: string, uri: string) { localCopy.set(path, u
 const LINK_MS = 55 * 60_000;
 /** A photo the server would not open (gone, or no longer yours to see) is asked about again after this long. */
 const RETRY_MS = 30_000;
-type Link = { url: string; until: number };
-const links = new Map<string, Link>();
+const links = new Map<string, { url: string; until: number }>();
 const refused = new Map<string, number>();
 /** Photos whose last ask got no answer at all (no signal): left a few seconds before asking again. */
 const noAnswer = new Map<string, number>();
@@ -55,49 +47,6 @@ const NO_ANSWER_MS = 5_000;
 const queued = new Set<string>();
 const inFlight = new Set<string>();
 let asking: ReturnType<typeof setTimeout> | null = null;
-
-/** Whose links these are. */
-let owner: string | null = null;
-/** Where a browser keeps them, with whose they are, and how many at most (the newest). */
-const KEPT_KEY = 'courtside-chat-photo-links';
-const MOST_KEPT = 200;
-type Kept = { who: string; links: Record<string, Link> };
-const readKept = (): Kept | null => {
-  try { return JSON.parse(window.localStorage.getItem(KEPT_KEY) ?? 'null') as Kept | null; } catch { return null; }
-};
-/** What this browser kept for `owner` and is still good, put with what is known now (another tab may have added some). */
-function keepLinks() {
-  if (Platform.OS !== 'web' || !owner) return;
-  const kept = readKept();
-  const now = Date.now();
-  const all = [...Object.entries(kept?.who === owner ? kept.links : {}), ...links].filter(([, link]) => link.until > now);
-  const newest = [...new Map(all)].sort((a, b) => b[1].until - a[1].until).slice(0, MOST_KEPT);
-  try { window.localStorage.setItem(KEPT_KEY, JSON.stringify({ who: owner, links: Object.fromEntries(newest) } satisfies Kept)); } catch { /* storage off or full: asked for again next visit */ }
-}
-/**
- * Whose chats these are now (null: nobody is signed in). Another account, or none: every link goes, the kept ones too.
- * The same one, coming back: those still good are there from the first draw, and the browser shows its own copies.
- */
-export function chatPhotoLinksOf(who: string | null) {
-  // (Nobody known yet, as the app opens straight on a chat: what is queued was asked for by the page this account is on.)
-  if (who !== owner) { links.clear(); refused.clear(); noAnswer.clear(); if (owner) queued.clear(); }
-  owner = who;
-  if (Platform.OS !== 'web') return;
-  const kept = readKept();
-  if (!kept) return;
-  if (!who || kept.who !== who) { try { window.localStorage.removeItem(KEPT_KEY); } catch { /* storage off */ } return; }
-  const now = Date.now();
-  let found = false;
-  for (const [path, link] of Object.entries(kept.links ?? {})) if (link?.until > now && link.until <= now + LINK_MS && typeof link.url === 'string' && !links.has(path)) { links.set(path, link); found = true; }
-  if (found) emit();
-}
-/** A photo whose link did not open it: let go of, and asked for afresh, once a photo a visit. */
-const failedOnce = new Set<string>();
-export function chatPhotoFailed(path: string) {
-  if (failedOnce.has(path) || !links.delete(path)) return;
-  failedOnce.add(path);
-  ask(path);
-}
 
 /** Every photo that wants a link this moment goes in one request, not one each. */
 function ask(path: string) {
@@ -111,10 +60,7 @@ async function flush() {
   queued.clear();
   if (!paths.length) return;
   paths.forEach((path) => inFlight.add(path));
-  const askedFor = owner;
   const got = await remote.signChatPhotos(paths).catch(() => null);
-  // Signed out, or another account, while they were on their way: they are not this one's.
-  if (owner !== askedFor) { paths.forEach((path) => inFlight.delete(path)); return; }
   const now = Date.now();
   for (const path of paths) {
     inFlight.delete(path);
@@ -122,7 +68,6 @@ async function flush() {
     else if (got[path]) { links.set(path, { url: got[path], until: now + LINK_MS }); refused.delete(path); noAnswer.delete(path); }
     else refused.set(path, now);
   }
-  keepLinks();
   emit();
 }
 

@@ -89,8 +89,6 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
    * already glides whenever `index` changes, a tapped tab included.
    */
   slideOnTap?: boolean;
-  /** Only the browser's pager reads this (whether a change of section came from a tap): this one glides to any. */
-  tapped?: React.MutableRefObject<boolean>;
   /**
    * The side margin of the page this row sits in. The row reaches out over
    * it to the screen's edges, and each pane puts it back inside itself.

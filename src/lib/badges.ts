@@ -2,7 +2,6 @@ import { colors } from '@/theme';
 import type { Achievement, AchievementTier, FitnessLevel, PlayStyle, PlayerProfile, PlayerStats, SurfacePreference, User } from '@/data/types';
 import { achievements, retiredAchievements } from '@/data/mock/achievements';
 import { ratingHidden, verifyWord } from '@/features/players/ratingProof';
-import { lostOf } from '@/features/practice/stats';
 
 export interface LevelBadge {
   label: string;
@@ -155,8 +154,8 @@ export function evaluateAchievements(user: User): AchievementProgress[] {
 }
 
 export function winRate(stats: PlayerStats): number {
-  const decided = stats.matchesWon + lostOf(stats);
-  return decided ? Math.round((stats.matchesWon / decided) * 100) : 0;
+  if (stats.matchesPlayed === 0) return 0;
+  return Math.round((stats.matchesWon / stats.matchesPlayed) * 100);
 }
 
 function clamp01(n: number): number {

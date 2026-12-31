@@ -32,7 +32,6 @@ import { tagsNotInCaption } from '@/features/feed/tags';
 import { TextScale } from '@/theme/textScale';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
-import { cutWords } from '@/lib/cutWords';
 
 /*
  * Every word over a clip or an Instant follows one set of rules, the ones
@@ -203,9 +202,6 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
   // Instagram's Follow beside the name, for someone you do not follow yet (Oct 4); asked once, it steps away.
   const canFollow = !!currentUserId && author.id !== currentUserId && !followingIds.includes(author.id)
     && !followRequests.some((r) => r.fromId === currentUserId && r.toId === author.id);
-  // On the narrowest phones Follow and the level together left the name three letters ("De…"): there the level steps
-  // aside while Follow is up (the profile still says it).
-  const levelToo = !(useWindowDimensions().width < 350 && canFollow);
   // Unknown until measured, and the tag stays out of sight until then, so it never flashes in the wrong place.
   // The copy lays itself out again whenever the handle or the width changes, so the answer stays current.
   const [tagFits, setTagFits] = useState<boolean | null>(null);
@@ -220,7 +216,7 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
           <Pressable accessibilityRole="link" accessibilityLabel={`${author.name}${newHere ? ', new to CourtSide' : ''}${streakWords(streak)}, open profile`} onPress={onAuthor} style={({ pressed }) => [styles.nameRow, pressed && styles.pressed]} hitSlop={NAME_SLOP}>
             <Text style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
             <StreakFlame days={streak} onMedia textStyle={EDGE_SMALL} maxFontSizeMultiplier={MAX_GROW} style={styles.flame} />
-            {levelToo ? <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} /> : null}
+            <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} />
             {newHere && tagFits ? <View style={styles.badge}><NewHereTag onMedia short /></View> : null}
             {canFollow ? (
               // Tapped, it fades out (180 ms) rather than vanishing under the finger (Oct 22 sweep, item 26).
@@ -258,7 +254,7 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
           <View style={styles.avatarSpace} />
           <Text style={[styles.handle, styles.keep]} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
           <StreakFlame days={streak} onMedia textStyle={EDGE_SMALL} maxFontSizeMultiplier={MAX_GROW} style={styles.flame} />
-          {levelToo ? <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} /> : null}
+          <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} />
           <View style={styles.badge}><NewHereTag onMedia short /></View>
         </View>
       ) : null}
@@ -294,7 +290,7 @@ export function FoldedWords({ text, onPress, hint = 'Opens the comments, with th
     const at = settled ? cut!.lo : Math.min(text.length, Math.round(text.length * 0.55));
     // End on a whole word when one is close, and never on a comma, a dash or a full stop right before the "…" ("shoulder.…" read as four dots).
     const space = text.lastIndexOf(' ', at);
-    return cutWords(text, space > at - 14 && space > 0 ? space : at).trimEnd().replace(/[\s,;:.–—-]+$/u, '');
+    return text.slice(0, space > at - 14 && space > 0 ? space : at).trimEnd().replace(/[\s,;:.–—-]+$/u, '');
   }, [folds, settled, cut, text]);
   const more = <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.more} onPress={onPress && !touring ? press : undefined}>{MORE_TAIL}</Text>;
   return (
@@ -331,7 +327,7 @@ export function FoldedWords({ text, onPress, hint = 'Opens the comments, with th
               });
             }}
           >
-            {cutWords(text, cut.trial).trimEnd()}<Text style={styles.more}>{MORE_TAIL}</Text>
+            {text.slice(0, cut.trial).trimEnd()}<Text style={styles.more}>{MORE_TAIL}</Text>
           </Text>
         ) : null}
       </View>

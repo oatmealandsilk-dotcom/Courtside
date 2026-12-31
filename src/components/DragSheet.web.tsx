@@ -2,12 +2,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme';
-import { catchSecondTap } from '@/components/ConfirmHost';
 import { Wash } from '@/components/Wash';
 import { isDesktopBrowser } from '@/lib/browserDevice';
-import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
-import { useBrowserBack, useSheetClose } from '@/lib/goBack';
-import { usePopUpFocus } from '@/lib/popUpFocus';
 import { setSidePanel } from '@/features/feed/sidePanel';
 import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
 import { CLOSE_MS, OPEN_MS_WEB, SIDE_MIN_WINDOW, SNAP_MS_WEB, currentY, getStage, glideSamples, onFrame, place as stagePlace, setFull, subscribe as onStageChange, type StageGeo } from '@/features/feed/commentStage';
@@ -23,10 +19,6 @@ const SETTLE_MS = 220;
 const SLIDE_PAST = 48;
 /** Faster than this, in px per ms, and a drag counts as a flick regardless of distance. */
 const FLICK = 0.7;
-/** The widest a pull-up sheet grows (no phone held upright comes near it). */
-const SHEET_MAX_W = 640;
-/** A tap outside this soon after the sheet came up is the second half of a double tap on what opened it (the ⋯ menu's own wait). */
-const OPEN_TAP_GUARD_MS = 350;
 
 /** The phone's sheet has a drag for a list inside it to hand a pull over to; a browser's list keeps its own scroll. */
 export interface SheetDrag { start: () => void; to: (translationY: number) => void; release: (velocityY: number) => void; keyboardUp: () => boolean }
@@ -46,21 +38,17 @@ export const useSheetKeyboard = (): SheetKeyboard | null => null;
  * further, so the shell's own Escape (a plain step back) never closes the
  * page a second time. Heard on the document on the way in: a confirm card
  * over the sheet, which listens on the window before it, still gets it first.
- * Only while the sheet's page is the one in front: with a page opened over it
- * (Create, a profile, Send to), Escape is that page's. Asked of the page itself
- * here, so no sheet can forget to say it (`enabled`): most did, and Escape with
- * Create open over a form closed the form underneath and left the page stuck
- * under an empty layer (sweep Dec 29). useBrowserBack asks the same for Back.
+ * Only while the sheet's page is the one in front (`enabled`): with a page
+ * opened over it (a profile, Send to), Escape is that page's.
  */
 function useEscape(close: () => void, { notWhileTyping = false, enabled = true } = {}) {
   const latest = useRef(close);
   latest.current = close;
   const on = useRef(enabled);
   on.current = enabled;
-  const navigation = useNavigation();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !on.current || !navigation.isFocused()) return;
+      if (e.key !== 'Escape' || !on.current) return;
       // A phone's plain sheet keeps the shell's old rule: Escape in a box is the box's own.
       const t = e.target as HTMLElement | null;
       if (notWhileTyping && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -70,7 +58,7 @@ function useEscape(close: () => void, { notWhileTyping = false, enabled = true }
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, [navigation]);
+  }, []);
 }
 
 /**
@@ -83,9 +71,9 @@ function useEscape(close: () => void, { notWhileTyping = false, enabled = true }
 export function DragSheet({
   header,
   children,
-  onDismissed: dismissed,
+  onDismissed,
   peekFraction = 0.66,
-  closeSignal: asked = 0,
+  closeSignal = 0,
   fitContent = false,
   contentHeight,
   waitForFit = false,
@@ -100,8 +88,6 @@ export function DragSheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
-  followRef,
-  coverHeader = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -145,35 +131,58 @@ export function DragSheet({
   bleed?: boolean;
   /** A fitted sheet the keyboard took up fits its contents again once the keyboard goes, unless a finger moved it (see the native twin). */
   refitAfterKeyboard?: boolean;
-  /** A phone's sheet moves along with its contents as they fold, frame by frame (see the native twin). The box keeps its height, so it needs none. */
-  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
-  /** The header is a picture that runs to the sheet's top edge (see the native twin). */
-  coverHeader?: boolean;
 }) {
   // On a computer a bottom sheet stretched across a wide window looks lost;
   // there it is a centred box instead, the way Instagram's dialogs are.
   const dialog = typeof window !== 'undefined' && isDesktopBrowser() && window.innerWidth >= 700;
-  // Closed only as the page in front: a late answer never takes away the page opened over it.
-  const { closeSignal, onDismissed } = useSheetClose(asked, dismissed);
   if (dialog && side && window.innerWidth >= SIDE_MIN_WINDOW) return <SidePanel header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} active={active} beforeClose={beforeClose}>{children}</SidePanel>;
-  if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} coverHeader={coverHeader}>{children}</DialogBox>;
+  if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain}>{children}</DialogBox>;
   if (stage) return <StageSheet header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} geo={stage} stageOverlay={stageOverlay} active={active} bleed={bleed}>{children}</StageSheet>;
-  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard} followRef={followRef} coverHeader={coverHeader}>{children}</Sheet>;
+  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard}>{children}</Sheet>;
 }
 
-/** What is closing a sheet, as beforeClose hears it (see the native twin; 'back' is the browser's own, Android's gesture and Safari's edge swipe included). */
+let sheetTitles = 0;
+/**
+ * A phone's sheet as a screen reader knows a pop-up (with role="dialog" and aria-modal on it, as the box and the side
+ * panel have): named by the heading in its header, and once it closes, the focus goes back to what opened it, when that
+ * is still there and on top, rather than falling to the top of the page. Nothing on screen changes.
+ */
+function usePopUpFocus(sheet: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = sheet.current;
+    const heading = el?.querySelector<HTMLElement>('[role="heading"], h1, h2, h3');
+    if (el && heading) {
+      if (!heading.id) heading.id = `sheet-title-${++sheetTitles}`;
+      el.setAttribute('aria-labelledby', heading.id);
+    }
+    const was = document.activeElement;
+    const opener = was instanceof HTMLElement && was !== document.body && !el?.contains(was) ? was : null;
+    return () => {
+      // Never a text box: on a phone that would bring the keyboard up.
+      if (!opener || opener.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(opener.tagName)) return;
+      setTimeout(() => {
+        const now = document.activeElement;
+        if ((now && now !== document.body) || !opener.isConnected) return;
+        const r = opener.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        // Still the thing on top there (not under a page opened from the sheet).
+        const atop = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!atop || !opener.contains(atop)) return;
+        opener.focus({ preventScroll: true });
+      }, 0);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
+  }, []);
+}
+
+/** What is closing a sheet, as beforeClose hears it (see the native twin; a browser has no Back of its own). */
 export type SheetCloseHow = 'drag' | 'outside' | 'back' | 'escape';
 
-/**
- * The latest beforeClose, and whether a close the person started (`how`) may go ahead now. The browser's Back asks it too:
- * it used to take the page away with everything typed in it (a thread, a group, a hit half filled in) and no question.
- */
+/** The latest beforeClose, and whether a close the person started (`how`) may go ahead now. */
 function useMayClose(beforeClose?: (how: SheetCloseHow) => boolean) {
   const latest = useRef(beforeClose);
   latest.current = beforeClose;
-  const mayClose = (how: SheetCloseHow) => !latest.current || latest.current(how);
-  useBrowserBack(() => !mayClose('back'), !!beforeClose);
-  return mayClose;
+  return (how: SheetCloseHow) => !latest.current || latest.current(how);
 }
 
 /**
@@ -181,17 +190,14 @@ function useMayClose(beforeClose?: (how: SheetCloseHow) => boolean) {
  * that opens a sheet (your ring in Open to hit, held) ends, in a browser,
  * with a click aimed at whatever is under the finger by then: often this
  * backdrop, which closed the sheet the moment it opened (Oct 5). A click with
- * no pointer behind it (a screen reader, a keyboard) still closes. Nor does
- * one in the sheet's first moment: two quick taps on a button high up the page
- * (Profile's Log) opened the sheet and closed it again (sweep Dec 30).
+ * no pointer behind it (a screen reader, a keyboard) still closes.
  */
 function useBackdropPress(onClose: () => void) {
   const began = useRef(false);
-  const openedAt = useRef(Date.now());
   return {
     area: { onPointerDownCapture: () => { began.current = false; } },
     backdrop: {
-      onPointerDown: () => { began.current = Date.now() - openedAt.current >= OPEN_TAP_GUARD_MS; },
+      onPointerDown: () => { began.current = true; },
       onClick: (e: React.MouseEvent) => {
         const ok = began.current || e.detail === 0;
         began.current = false;
@@ -214,7 +220,6 @@ function SidePanel({ header, children, onDismissed, closeSignal, onSettled, acti
   useTheme();
   const mayClose = useMayClose(beforeClose);
   const panel = useRef<HTMLDivElement>(null);
-  usePopUpFocus(panel, { into: true });
   const done = useRef(false);
   useEffect(() => {
     setSidePanel(SIDE_WIDTH + SIDE_GAP);
@@ -266,11 +271,10 @@ function SidePanel({ header, children, onDismissed, closeSignal, onSettled, acti
 }
 
 /** The centred box a sheet becomes on a computer: fades and settles in, dims and blurs what is behind. */
-function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onSettled, active, beforeClose, handOverSignal = 0, plain = false, coverHeader = false }: { header: React.ReactNode; children: React.ReactNode; onDismissed: () => void; closeSignal: number; fitContent: boolean; onSettled?: () => void; active: boolean; beforeClose?: (how: SheetCloseHow) => boolean; handOverSignal?: number; plain?: boolean; coverHeader?: boolean }) {
+function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onSettled, active, beforeClose, handOverSignal = 0, plain = false }: { header: React.ReactNode; children: React.ReactNode; onDismissed: () => void; closeSignal: number; fitContent: boolean; onSettled?: () => void; active: boolean; beforeClose?: (how: SheetCloseHow) => boolean; handOverSignal?: number; plain?: boolean }) {
   useTheme();
   const mayClose = useMayClose(beforeClose);
   const box = useRef<HTMLDivElement>(null);
-  usePopUpFocus(box, { into: true, keep: true, active });
   const backdrop = useRef<HTMLDivElement>(null);
   const done = useRef(false);
   // Handed over by the box before (Start, to the live page): the dim is already there, only the box comes in.
@@ -337,8 +341,8 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
           display: 'flex', flexDirection: 'column',
         }}
       >
-        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
-        <div style={{ position: 'relative', zIndex: coverHeader ? 3 : undefined, paddingTop: coverHeader ? 0 : 14, display: 'flex', flexDirection: 'column', gap: 10 }}>{header}</div>
+        {plain ? null : <Wash height={300} strength={0.85} />}
+        <div style={{ position: 'relative', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>{header}</div>
         <div style={{ position: 'relative', flex: fitContent ? '0 1 auto' : 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: fitContent ? 'auto' : undefined }}>{children}</div>
       </div>
     </div>
@@ -362,8 +366,6 @@ function Sheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
-  followRef,
-  coverHeader = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -380,9 +382,6 @@ function Sheet({
   slideOpen?: boolean;
   bleed?: boolean;
   refitAfterKeyboard?: boolean;
-  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
-  /** The header is a picture that runs to the sheet's top edge (see the native twin). */
-  coverHeader?: boolean;
 }) {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
@@ -471,8 +470,6 @@ function Sheet({
     // refitAfterKeyboard: back to the full visible height (the keyboard gone) with no finger on it since, it fits its contents again.
     const tallest = vv?.height ?? 0;
     const onViewport = () => {
-      // On its way out (a tap outside also puts the keyboard away): it carries on down.
-      if (leaving.current) return;
       measure();
       if (refitAfterKeyboard && !byFinger.current && fit.current && vv && vv.height >= tallest - 1) {
         touched.current = false;
@@ -496,18 +493,6 @@ function Sheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentHeight]);
 
-  // followRef: as tall as the contents say, now.
-  useLayoutEffect(() => {
-    if (!followRef) return undefined;
-    followRef.current = (h) => {
-      if (touched.current || dismissed.current || leaving.current) return;
-      fit.current = h;
-      measureRef.current();
-      if (geometry.current.openOffset !== current.current) place(geometry.current.openOffset, 0);
-    };
-    return () => { followRef.current = null; };
-  });
-
   const finish = () => {
     if (dismissed.current) return;
     dismissed.current = true;
@@ -527,8 +512,6 @@ function Sheet({
   useEffect(() => {
     if (closeSignal === closeCount.current) return;
     closeCount.current = closeSignal;
-    // Closed by a button in it: the second tap of a double tap lands on nothing, never on what the page has under that button.
-    if (!leaving.current) catchSecondTap(SETTLE_MS);
     close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeSignal]);
@@ -597,8 +580,6 @@ function Sheet({
         aria-modal="true"
         style={{
           position: 'absolute', left: 0, right: 0, bottom: 0,
-          // On an iPad, or a phone on its side, a sheet in the middle rather than one stretched across the screen.
-          maxWidth: SHEET_MAX_W, marginLeft: 'auto', marginRight: 'auto',
           backgroundColor: colors.bg,
           borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24),
           overflow: 'hidden',
@@ -608,18 +589,17 @@ function Sheet({
           height: 0,
         }}
       >
-        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
+        {plain ? null : <Wash height={300} strength={0.85} />}
         <div
           ref={head}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          style={{ position: 'relative', zIndex: coverHeader ? 3 : undefined, paddingTop: coverHeader ? 0 : 10, display: 'flex', flexDirection: 'column', gap: coverHeader ? 0 : 10, touchAction: 'none', cursor: 'grab', userSelect: 'none' }}
+          style={{ position: 'relative', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 10, touchAction: 'none', cursor: 'grab', userSelect: 'none' }}
         >
-          {coverHeader ? null : <div style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center' }} />}
+          <div style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center' }} />
           <div ref={headWords} style={{ display: 'flex', flexDirection: 'column' }}>{header}</div>
-          {coverHeader ? <div style={{ position: 'absolute', top: 10, left: '50%', marginLeft: -20, width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.8)', pointerEvents: 'none' }} /> : null}
         </div>
         {/* Clear of a phone's home bar, the same as the app's own sheet. */}
         <div ref={body} style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: bleed ? 0 : insets.bottom }}>{children}</div>
@@ -942,8 +922,6 @@ function StageSheet({
         data-stage-sheet=""
         style={{
           position: 'absolute', left: 0, right: 0, bottom: 0,
-          // As the plain sheet above: in the middle on an iPad, under the clip, never stretched across the screen.
-          maxWidth: SHEET_MAX_W, marginLeft: 'auto', marginRight: 'auto',
           backgroundColor: colors.bg,
           borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24),
           // On black rather than a dimmed page: a hairline edge keeps the dark themes' sheets reading as a card.

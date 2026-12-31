@@ -1,8 +1,8 @@
+import { PRESS_DIM } from '@/theme/press';
 import React from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, pageIsDark, spacing, typography, withAlpha } from '@/theme';
@@ -73,7 +73,7 @@ export function FilledFace({ face, size, width, top = 2, bare = false, onPress }
   const styles = useThemedStyles(styleDefinitions);
   const box = size + 13;
   return (
-    <Press accessibilityRole="link" accessibilityLabel={`${face.user.name}, ${face.spoken}. Open profile`} onPress={onPress} style={[styles.fillItem, { width, paddingTop: top }]}>
+    <Pressable accessibilityRole="link" accessibilityLabel={`${face.user.name}, ${face.spoken}. Open profile`} onPress={onPress} style={({ pressed }) => [styles.fillItem, { width, paddingTop: top }, pressed && { opacity: PRESS_DIM }]}>
       <View style={{ width: box, height: box, alignItems: 'center', justifyContent: 'center' }}>
         <Avatar name={face.user.name} seed={face.user.avatarSeed} uri={face.user.avatarUrl} size={size} ring={face.user.isCoach} />
       </View>
@@ -83,7 +83,7 @@ export function FilledFace({ face, size, width, top = 2, bare = false, onPress }
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.fillLine}>{face.lines[0]}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.fillLine}>{face.lines[1]}</Text>
       </View>}
-    </Press>
+    </Pressable>
   );
 }
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
+import { RisingSheet } from '@/components/RisingSheet';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -66,10 +66,9 @@ export function ChatSheet({ visible, title, options, onClose }: {
       visible={visible}
       onClose={onClose}
       onBackdropPress={() => { if (armed.current) onClose(); }}
-      pullWhole
       sheetStyle={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.md }]}
     >
-      <SheetGrabber style={styles.grabber} />
+      <View style={styles.grabber} />
       {shown.title ? <Text style={styles.title} numberOfLines={1}>{shown.title}</Text> : null}
       {shown.options.map((option, index) => (
         <Pressable

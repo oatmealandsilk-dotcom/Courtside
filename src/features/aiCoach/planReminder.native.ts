@@ -20,12 +20,6 @@ async function cancelAll() {
   await Promise.all(Array.from({ length: 14 }, (_, n) => Notifications.cancelScheduledNotificationAsync(id(n)).catch(() => undefined)));
 }
 
-/** The alerts and the switch belong to whoever turned them on: both go when they leave, or stop using the coach. */
-export async function clearPlanReminders(): Promise<void> {
-  await AsyncStorage.removeItem(KEY).catch(() => undefined);
-  await cancelAll();
-}
-
 /**
  * Turning it on asks for alerts if they were never asked for (it is a tap on
  * a switch, so the question has a reason). Says 'denied' when alerts are off,

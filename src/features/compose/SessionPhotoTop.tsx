@@ -74,7 +74,7 @@ function ClipLink({ onClip, busy, disabled, color, style }: { onClip: () => void
  * for a photo or a video (Dec 19, owner: "clicking the middle doesn't allow you to post pictures and videos ... I think you
  * should just be able to do both clicking anywhere"). With `onClip`, "or a clip" under it as before.
  */
-export function PhotoPlace({ onPhoto, onClip, busy, done, disabled, optional = false }: AddProps & { /** A session posts without one, and says so. A plain post is its picture: nothing to say there. */ optional?: boolean }) {
+export function PhotoPlace({ onPhoto, onClip, busy, done, disabled }: AddProps) {
   const styles = useThemedStyles(styleDefinitions);
   const ready = photoBusy(busy);
   return (
@@ -98,11 +98,10 @@ export function PhotoPlace({ onPhoto, onClip, busy, done, disabled, optional = f
           <View style={styles.mark}>
             {ready ? <PreparingRing size={30} done={done} /> : <Ionicons name="camera-outline" size={28} color={colors.brand} />}
           </View>
-          {/* "(optional)" right under it (owner, Dec 18: "I liked the old big screen for photo"), where a post without one is
-              fine: a session's. A plain post can't be shared without its picture, so it doesn't say so there. */}
+          {/* "(optional)" right under it (owner, Dec 18: "I liked the old big screen for photo"): a post without one is fine. */}
           <View style={styles.placeHead}>
             <Text style={styles.placeTitle} maxFontSizeMultiplier={TextScale.CARD}>{ready ? (busy === 'all' ? 'Getting it ready…' : 'Getting your photos ready…') : onClip ? 'Add a photo' : 'Add a photo or video'}</Text>
-            {ready || !optional ? null : <Text style={styles.placeOptional} maxFontSizeMultiplier={TextScale.CARD}>(optional)</Text>}
+            {ready ? null : <Text style={styles.placeOptional} maxFontSizeMultiplier={TextScale.CARD}>(optional)</Text>}
           </View>
         </View>
         {onClip ? <ClipLink onClip={onClip} busy={busy} disabled={disabled} color={colors.textMuted} /> : null}

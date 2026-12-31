@@ -2,7 +2,6 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { EmptyState } from '@/components/ui';
 import type { PlayerGoal, User } from '@/data/types';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, typography } from '@/theme';
@@ -18,7 +17,7 @@ export const addTournament = () => router.push({ pathname: '/onboarding', params
 /** Your goals: the ones you are on, then the ones you have done. A tap opens its sheet, to mark it done, change it or take it off. */
 export function GoalsPage({ user }: { user: User }) {
   const goals = user.profile.goals;
-  if (!goals.length) return <EmptyState icon="flag-outline" title="No goals yet" body="Pick something to work toward, like a better second serve. Coaches plan around it." action={{ label: 'Add a goal', onPress: addGoal }} />;
+  if (!goals.length) return <NothingYet words="No goals yet" ask="Set one" spoken="Set a goal" onPress={addGoal} />;
   const row = (g: PlayerGoal) => (
     <WordRow
       key={g.id}

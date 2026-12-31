@@ -8,8 +8,6 @@ import { postShare } from '@/features/activity/healthShare';
 import { formatDistance } from '@/features/activity/workouts';
 import { postZones, zoneColors } from '@/features/activity/zones';
 import type { SessionStory } from '@/features/share/sessionStory';
-import type { MediaCrop } from '@/data/types';
-import { cropLayer } from '@/lib/crop';
 import { duration } from '@/lib/format';
 import { colors, font, withAlpha, wordmarkFont } from '@/theme';
 
@@ -98,12 +96,10 @@ function CourtAbove({ u }: { u: number }) {
   );
 }
 
-export function FullPhotoStory({ story, width, photo, crop, onPhotoLoad, bare = false }: {
+export function FullPhotoStory({ story, width, photo, onPhotoLoad, bare = false }: {
   story: SessionStory;
   width: number;
   photo?: string;
-  /** It is a clip's cover, cut like this (lib/crop). */
-  crop?: MediaCrop;
   onPhotoLoad?: (ok: boolean) => void;
   /** "See-through background" (Dec 19): the words alone on nothing, no photo, court or shade behind them. */
   bare?: boolean;
@@ -141,7 +137,7 @@ export function FullPhotoStory({ story, width, photo, crop, onPhotoLoad, bare = 
   return (
     <View collapsable={false} style={{ width, height, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: bare ? undefined : colors.court }}>
       {bare ? null : source ? (
-        <View style={{ position: 'absolute', left: -u, right: -u, top: -u, bottom: -u }}><Image source={source} resizeMode="cover" style={cropLayer(crop, 9 / 16)} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} /></View>
+        <Image source={source} resizeMode="cover" style={{ position: 'absolute', left: -u, right: -u, top: -u, bottom: -u }} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
       ) : <CourtAbove u={u} />}
 
       <View style={{ paddingHorizontal: SIDE * u, paddingTop: RISE * u, paddingBottom: FOOT * u }}>

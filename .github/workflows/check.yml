@@ -50,13 +50,6 @@ jobs:
       - name: Notifications check
         run: npm run where-check
 
-      # The website's kept copy (scripts/kept-copy-check.mjs): someone who has
-      # been before opens it from their own device, never half an old and half a
-      # new version, and it can be taken back. A made-up site, no browser, a
-      # second or two.
-      - name: Kept copy check
-        run: npm run kept-copy-check
-
   # The auto-tester (scripts/smoke.mjs): builds the web app in demo mode (no
   # database), opens it in Chrome at a phone's width and clicks through the
   # main screens: sign-in, each tab, a post and its comments, a chat,
@@ -70,7 +63,7 @@ jobs:
     needs: typecheck
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -97,7 +90,7 @@ jobs:
       # minutes, so a stuck run still counts as failed and keeps its screenshots.
       - name: Click through the app
         run: npm run smoke
-        timeout-minutes: 9
+        timeout-minutes: 7
         env:
           SMOKE_CACHE_DIR: ${{ runner.temp }}/courtside-smoke
 

@@ -3,8 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ID, Post, User } from '@/data/types';
 import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
-import { useApp, useReach } from '@/store/AppContext';
-import { sameSet, useSame } from '@/store/same';
+import { useApp } from '@/store/AppContext';
 import { hasSessionStats } from './format';
 
 /*
@@ -48,7 +47,7 @@ export const isPostedSession = (p: Post) => !p.archived && !p.removed && !p.grou
 export function useNearYouAuthors(on = true): Set<ID> {
   const { users, posts, currentUserId, followingIds, followEdges, mutedIds, openness, agesOnProfiles, actions } = useApp();
   const { findable } = useFindable();
-  return useSame(useMemo(() => {
+  return useMemo(() => {
     const none = new Set<ID>();
     if (!on || !currentUserId || followingIds.length >= NEAR_UNDER) return none;
     const me = users.find((u) => u.id === currentUserId);
@@ -81,7 +80,7 @@ export function useNearYouAuthors(on = true): Set<ID> {
     }
     return shown;
     // agesOnProfiles: canAddToGroup reads it.
-  }, [on, users, posts, currentUserId, followingIds, followEdges, mutedIds, openness, agesOnProfiles, actions, findable]), sameSet);
+  }, [on, users, posts, currentUserId, followingIds, followEdges, mutedIds, openness, agesOnProfiles, actions, findable]);
 }
 
 /** Who invited you, asked once per account (null: nobody, or not known). */
@@ -98,7 +97,6 @@ const inviters = new Map<ID, Promise<ID | null>>();
  */
 export function useInviterToFollow(): User | null | undefined {
   const { currentUserId, users, followingIds, actions } = useApp();
-  useReach();
   const { findable } = useFindable();
   const [id, setId] = useState<ID | null | undefined>(undefined);
   useEffect(() => {

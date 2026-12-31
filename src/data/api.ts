@@ -24,7 +24,7 @@ import { CURRENT_USER_ID, users } from './mock/users';
 import { DEMO_AFFILIATES, demoAffiliateStats, demoInviteSummary, demoInvitees } from './mock/invites';
 import { ladderCount } from '@/features/invite/affiliate';
 import { demoPicksInviteSummary, demoRewardPicksSeed } from './mock/rewardPicks';
-import { DEMO_HITS_OF_YOURS, demoHitChat, demoHitNotifications, demoHits, demoPastHitChat } from './mock/hits';
+import { DEMO_HITS_OF_YOURS, demoHitChat, demoHitNotifications, demoHits } from './mock/hits';
 import { demoGroupInviteNotifications } from './mock/groupInvites';
 import { isMapCourtId } from '@/features/places/courtName';
 import { milesBetween } from '@/features/players/geo';
@@ -45,7 +45,6 @@ import { localDay } from '@/features/practice/stats';
 import { STREAK_FLAME_FROM } from '@/features/practice/streakFlame';
 import { notKnownAdult } from '@/features/players/age';
 import { lastWeekStart, weekRecap } from '@/features/recap/recap';
-import { cropOf } from '@/lib/crop';
 import { supabase } from '@/lib/supabase';
 import type { InviteSummaryRow } from './remote';
 import { emptyProfile, guestCoaches, guestFeed, guestPostPage, guestStandIns, guestThreadPage, guestThreads, type GuestPage } from './remote';
@@ -112,7 +111,6 @@ import type {
   FoundVia,
   MerchItem,
 } from './types';
-import { cutWords } from '@/lib/cutWords';
 
 // The stand-in delay that makes loading states real in the demo. With a real
 // backend there is real latency already, so it drops to nothing.
@@ -174,11 +172,6 @@ function demoRecapNotification(): Notification[] {
   const monday = new Date(`${week}T08:00:00`);
   monday.setDate(monday.getDate() + 7);
   return [{ id: 'n-recap-demo', userId: CURRENT_USER_ID, actorId: CURRENT_USER_ID, kind: 'weekly-recap', targetId: week, targetKind: 'recap', createdAt: monday.toISOString(), read: false, preview: line }];
-}
-
-/** The demo practice group's last week (migration 275): three good weeks, as features/practiceGroup/demo has them. */
-function demoGroupRecapNotification(): Notification[] {
-  return [{ id: 'n-group-recap-demo', userId: CURRENT_USER_ID, actorId: CURRENT_USER_ID, kind: 'group-recap', targetId: 'g-wakefield', targetKind: 'group', createdAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), read: false, preview: '3 weeks in a row' }];
 }
 
 /** The demo's ratings an admin has answered this visit (approved or declined): off the list from then on. */
@@ -362,12 +355,12 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       coachResults,
       coachReviews,
       // The demo's hit chat (Sam's hit, called off) only without a database, and not for a player who has just joined.
-      conversations: supabase || fresh ? conversations : [demoHitChat.conversation, demoPastHitChat.conversation, ...conversations],
-      messages: supabase || fresh ? messages : [...messages, ...demoHitChat.messages, ...demoPastHitChat.messages],
+      conversations: supabase || fresh ? conversations : [demoHitChat.conversation, ...conversations],
+      messages: supabase || fresh ? messages : [...messages, ...demoHitChat.messages],
       // The demo's tracker session and its "Tennis detected" row, two of the
       // map's alerts, a tag of you and a like. Only without a database: a real
       // account's come from the server.
-      notifications: supabase ? [] : [...demoRecapNotification(), ...(fresh ? [] : demoGroupRecapNotification()), ...(noTracker ? [] : activityNotifications), ...(found?.notifications ?? []), ...DEMO_MAP_ALERTS, ...demoSessionTagNotifications, ...(fresh ? [] : demoLikeNotifications), ...(fresh ? [] : demoHitNotifications), ...(fresh ? [] : demoGroupInviteNotifications()), ...(fresh ? [] : demoReferralNotifications())],
+      notifications: supabase ? [] : [...demoRecapNotification(), ...(noTracker ? [] : activityNotifications), ...(found?.notifications ?? []), ...DEMO_MAP_ALERTS, ...demoSessionTagNotifications, ...(fresh ? [] : demoLikeNotifications), ...(fresh ? [] : demoHitNotifications), ...(fresh ? [] : demoGroupInviteNotifications()), ...(fresh ? [] : demoReferralNotifications())],
       detectedActivities: supabase ? [] : [...(noTracker ? [] : detectedActivities), ...(found?.activities ?? [])],
       coachingRequests,
       integrations: sources,
@@ -490,9 +483,9 @@ export async function fetchAllRewardPicks(): Promise<RewardPick[]> {
 }
 
 /** Admin: one pick sent. */
-export async function markRewardPickSent({ affiliateId, tier, item, colour, size }: RewardPick): Promise<RewardPick> {
+export async function markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
   const list = picksNow();
-  const was = list.find((p) => p.affiliateId === affiliateId && p.tier === tier && p.item === item && p.colour === colour && p.size === size && !p.sentAt);
+  const was = list.find((p) => p.affiliateId === affiliateId && p.tier === tier && !p.sentAt);
   if (!was) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
   const sent = { ...was, sentAt: new Date().toISOString() };
   keepPicks(list.map((p) => (p === was ? sent : p)));
@@ -1108,27 +1101,16 @@ export async function searchPosts(_term: string): Promise<{ posts: Post[]; comme
   return null;
 }
 
-/** Whether the server can be told which posts the feed's numbers are wanted for (migration 295): asked once, then remembered. */
-let scoresByPost = true;
-/** A post's id as the server knows it: one still being sent has the phone's own, which the server would refuse. */
-const SERVER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
 /**
- * How posts have done in feeds, by post id, for the ranking (migration 143),
- * and when you last saw each (migration 150): the posts this phone holds
- * (`held`), and the newest ones the feed could be handed next, five pages
- * past what it has. A server without migration 295 says it of the newest
- * thousand, as it always did. Null when it could not be asked (offline, or
- * the server is a version behind): the last answer is kept
- * (features/feed/feedScores), and without one the feed ranks from what this
- * phone has seen (features/feed/seenPosts). The demo has no looks.
+ * How every post has done in feeds, by post id, for the ranking (migration
+ * 143), and when you last saw each (migration 150). Null when it could not
+ * be asked (offline, or the server is a version behind): the last answer is
+ * kept (features/feed/feedScores), and without one the feed ranks from what
+ * this phone has seen (features/feed/seenPosts). The demo has no looks.
  */
-export async function fetchFeedScores(held: ID[] = []): Promise<Record<ID, FeedScore> | null> {
+export async function fetchFeedScores(): Promise<Record<ID, FeedScore> | null> {
   if (!supabase) return {};
-  const ids = held.filter((id) => SERVER_ID.test(id)).slice(0, 700);
-  let answer = scoresByPost ? await supabase.rpc('feed_post_scores', { p_ids: ids, p_newest: Math.min(1000, held.length + 200) }) : null;
-  if (answer?.error && noSuchFunction(answer.error)) { scoresByPost = false; answer = null; }
-  const { data, error } = answer ?? await supabase.rpc('feed_post_scores');
+  const { data, error } = await supabase.rpc('feed_post_scores');
   if (error || !Array.isArray(data)) return null;
   const out: Record<ID, FeedScore> = {};
   // my_last_seen (migration 150) is read only when the server sends it: before that runs, "seen" has no time.
@@ -1230,7 +1212,7 @@ export async function fetchDemotedPosts(): Promise<ID[] | null> {
  * DemoteResult for the answers.
  */
 export async function setPostDemoted(postId: ID, on: boolean, note?: string): Promise<DemoteResult> {
-  const words = cutWords(note?.replace(/\s+/g, ' ').trim() ?? '', 200) || undefined;
+  const words = note?.replace(/\s+/g, ' ').trim().slice(0, 200) || undefined;
   if (!supabase) {
     if (!demoAdmin()) return 'refused';
     if (!on) { demoDemoted.delete(postId); return delay('done' as const, 120); }
@@ -1259,7 +1241,7 @@ export async function fetchDemotedList(): Promise<DemotedPost[] | 'not_ready' | 
       const p = demoPost(postId);
       const author = p ? users.find((u) => u.id === p.authorId) : undefined;
       return [{
-        postId, authorId: p?.authorId, authorHandle: author?.handle, kind: p?.kind, preview: cutWords(p?.body ?? '', 160),
+        postId, authorId: p?.authorId, authorHandle: author?.handle, kind: p?.kind, preview: (p?.body ?? '').slice(0, 160),
         picture: p?.thumbnailUrl ?? p?.imageUrl, demotedAt: d.at, demotedBy: d.by, note: d.note,
       }];
     }).sort((a, b) => Date.parse(b.demotedAt) - Date.parse(a.demotedAt));
@@ -1288,9 +1270,6 @@ export async function fetchDemotedList(): Promise<DemotedPost[] | 'not_ready' | 
 
 /* ------------------------------ Shared links ------------------------------ */
 
-/** Someone on a shared link's page, named as everywhere on the signed-out website: by first name (guestPerson). */
-const byFirstName = (p: SharePerson): SharePerson => ({ ...p, name: p.name?.trim().split(/\s+/)[0] || p.handle });
-
 /**
  * The read-only look a link shared outside the app gives someone with no
  * account (share_preview, migration 68). Null when it could not be asked
@@ -1305,32 +1284,23 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
   if (supabase) {
     const { data, error } = await supabase.rpc('share_preview', { p_kind: kind, p_id: id });
     if (error || !data || typeof data !== 'object') return null;
-    const got = data as SharePreview;
-    // A cut clip's picture is drawn with its crop here too, once the server says it (an older one doesn't: then as before).
-    const cut = <T extends ShareTile | NonNullable<SharePreview['post']>>(p: T): T => (p.crop ? { ...p, crop: cropOf(p) } : p);
-    return {
-      ...got,
-      ...(got.author ? { author: byFirstName(got.author) } : {}),
-      ...(got.post ? { post: cut(got.post) } : {}),
-      ...(got.profile ? { profile: { ...got.profile, recent: (got.profile.recent ?? []).map(cut) } } : {}),
-      ...(got.court ? { court: { ...got.court, recent: (got.court.recent ?? []).map(cut) } } : {}),
-    };
+    return data as SharePreview;
   }
   const locked: SharePreview = { kind, open: false };
   const shareable = (userId: ID) => { const u = users.find((x) => x.id === userId); return !!u && !u.isPrivate && !u.suspended && u.ageGroup === 'adult'; };
   const person = (userId: ID): SharePerson => {
     const u = users.find((x) => x.id === userId)!;
-    return byFirstName({ id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined });
+    return { id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined };
   };
   const live = (p: Post) => !p.archived;
-  const tile = (p: Post): ShareTile => ({ id: p.id, kind: p.kind, body: cutWords(p.body, 80), imageUrl: p.imageUrl, thumbnailUrl: p.thumbnailUrl, orientation: p.orientation, crop: p.crop });
+  const tile = (p: Post): ShareTile => ({ id: p.id, kind: p.kind, body: p.body.slice(0, 80), imageUrl: p.imageUrl, thumbnailUrl: p.thumbnailUrl });
   const answer = (value: SharePreview) => delay(clone(value));
   if (kind === 'post') {
     const p = posts.find((x) => x.id === id);
     if (!p || !live(p) || !shareable(p.authorId)) return answer(locked);
     return answer({ kind, open: true, author: person(p.authorId), post: {
-      id: p.id, kind: p.kind, body: cutWords(p.body, 500), createdAt: p.createdAt, imageUrl: p.imageUrl, videoUrl: p.videoUrl,
-      thumbnailUrl: p.thumbnailUrl, orientation: p.orientation, crop: p.crop, mediaLabel: p.mediaLabel, likes: p.likedBy.length, comments: p.commentIds.length,
+      id: p.id, kind: p.kind, body: p.body.slice(0, 500), createdAt: p.createdAt, imageUrl: p.imageUrl, videoUrl: p.videoUrl,
+      thumbnailUrl: p.thumbnailUrl, orientation: p.orientation, mediaLabel: p.mediaLabel, likes: p.likedBy.length, comments: p.commentIds.length,
       courtName: p.court?.name, courtId: p.court?.id, location: p.location,
       session: p.session ? { minutes: p.session.minutes, focus: p.session.focus, kind: p.session.kind } : undefined,
     } });
@@ -1353,9 +1323,9 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
     const h = demoHits.find((x) => x.id === id);
     if (!h || !shareable(h.authorId)) return answer(locked);
     return answer({ kind, open: true, gone: !!h.cancelled || Date.parse(h.startsAt) < Date.now() - 3_600_000, author: person(h.authorId), hit: {
-      id: h.id, startsAt: h.startsAt, format: h.format, spots: h.spots, spotsLeft: Math.max(0, h.spots - h.joinedIds.length), ...(h.forGroup ? { groupOnly: true } : {}),
+      id: h.id, startsAt: h.startsAt, format: h.format, spots: h.spots, spotsLeft: Math.max(0, h.spots - h.joinedIds.length),
       // As the server's (share_preview): the court's id, name and spot only. A hit with no court yet sends just its name, never its area.
-      levelMin: h.levelMin, levelMax: h.levelMax, title: h.title, note: h.note, place: { id: h.place.id, name: h.place.name, lat: h.place.lat, lng: h.place.lng },
+      levelMin: h.levelMin, levelMax: h.levelMax, note: h.note, place: { id: h.place.id, name: h.place.name, lat: h.place.lat, lng: h.place.lng },
     } });
   }
   if (kind === 'question') {
@@ -1418,7 +1388,7 @@ export async function fetchPeekHits(near?: { lat: number; lng: number } | null, 
   const shareable = (userId: ID) => { const u = users.find((x) => x.id === userId); return !!u && !u.isPrivate && !u.suspended && u.ageGroup === 'adult'; };
   const found = demoHits
     // Never a hit with no court yet (Flexible): signed out, the server's peek shows only hits at a real court.
-    .filter((h) => !h.cancelled && !h.forGroup && !h.place.flexible && h.authorId !== CURRENT_USER_ID && shareable(h.authorId)
+    .filter((h) => !h.cancelled && !h.place.flexible && h.authorId !== CURRENT_USER_ID && shareable(h.authorId)
       && Date.parse(h.startsAt) > now && Date.parse(h.startsAt) < now + 7 * 86_400_000
       && h.spots - h.joinedIds.length > 0 && h.joinedIds.every(known))
     .map((h): PeekHit => {
@@ -1449,11 +1419,11 @@ export async function fetchShareReferrer(handle: string): Promise<SharePerson | 
     const { data, error } = await supabase.rpc('share_preview', { p_kind: 'referrer', p_id: clean });
     if (error || !data || typeof data !== 'object') return null;
     const got = data as { open?: boolean; author?: SharePerson };
-    return got.open && got.author ? byFirstName(got.author) : null;
+    return got.open && got.author ? got.author : null;
   }
   const u = users.find((x) => x.handle.toLowerCase() === clean);
   if (!u || u.isPrivate || u.suspended || u.ageGroup !== 'adult') return null;
-  return delay(byFirstName({ id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined }));
+  return delay(clone({ id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined }));
 }
 
 /* -------------------------------- Guest mode ------------------------------- */
@@ -1521,7 +1491,7 @@ function demoGuestPost(p: Post): boolean {
 }
 /** A post with only what guest_feed returns: no place, no tags, no tracker numbers, no opponent's name. */
 const guestPostShape = (p: Post, commentIds: ID[]): Post => ({
-  id: p.id, authorId: p.authorId, kind: p.kind, createdAt: p.createdAt, body: cutWords(guestWords(p.body), 2000), mediaLabel: p.mediaLabel && guestWords(p.mediaLabel),
+  id: p.id, authorId: p.authorId, kind: p.kind, createdAt: p.createdAt, body: guestWords(p.body).slice(0, 2000), mediaLabel: p.mediaLabel && guestWords(p.mediaLabel),
   imageUrl: p.imageUrl, imageUrls: p.imageUrls, videoUrl: p.videoUrl, thumbnailUrl: p.thumbnailUrl, firstFrameUrl: p.firstFrameUrl, orientation: p.orientation,
   trimStart: p.trimStart, trimEnd: p.trimEnd, crop: p.crop, muted: p.muted, speed: p.speed, volume: p.volume,
   match: p.match ? { ...p.match, opponentName: '' } : undefined,
@@ -1539,15 +1509,14 @@ export async function fetchGuestHome(): Promise<GuestData | null> {
     return {
       users: pages.flatMap((x) => x.users).filter((u) => (seen.has(u.id) ? false : (seen.add(u.id), true))),
       posts: feed?.posts ?? [], comments: feed?.comments ?? [], questions: threads?.questions ?? [], answers: [], coaches: coaching?.coaches ?? [],
-      // (Undefined when its posts never came: whether there are more is not known.)
-      more: feed?.more, moreThreads: threads?.moreThreads ?? false,
+      more: feed?.more ?? false, moreThreads: threads?.moreThreads ?? false,
       // Its posts never came (the threads did): the Feed says so, with Try again, not 'No posts yet'.
       ...(feed ? {} : { postsFailed: true }),
       // The Question of the week (169), when its author passes the guest rule; left as it was when the threads could not be had.
       ...(threads ? { pinned: threads.pinned ?? null } : {}),
     };
   }
-  const page = (await fetchGuestFeedPage(null))!;
+  const page = await fetchGuestFeedPage(null);
   const all = demoGuestThreads(null, null);
   const threads = all.slice(0, GUEST_THREADS);
   const shownAnswers = guestAnswers(threads.map((q) => q.id));
@@ -1613,9 +1582,9 @@ function guestAnswers(threadIds: ID[]): Answer[] {
   return [...kept.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).slice(0, 200).map((a) => ({ ...a, body: guestWords(a.body), votedBy: {} }));
 }
 
-/** The guest feed from `before` on (older posts), newest first. Null when it could not be read, which is not the end of it. */
-export async function fetchGuestFeedPage(before: string | null): Promise<GuestData | null> {
-  if (supabase) return guestFeed(before, GUEST_PAGE);
+/** The guest feed from `before` on (older posts), newest first. */
+export async function fetchGuestFeedPage(before: string | null): Promise<GuestData> {
+  if (supabase) return (await guestFeed(before, GUEST_PAGE)) ?? { users: [], posts: [], comments: [], questions: [], answers: [], coaches: [], more: false };
   // (The auto-tester's clips too, ?clips=1: their files are its own server's, not https.)
   const all = [...demoClips().filter((p) => guestShown(p.authorId)), ...posts.filter(demoGuestPost)].filter((p) => !before || Date.parse(p.createdAt) < Date.parse(before))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -1776,21 +1745,18 @@ interface RawPlan {
  */
 export async function fetchAiPlan(context: string, profileHash: string): Promise<TrainingPlan | null> {
   if (!supabase) return null;
-  const monday = new Date();
-  monday.setHours(0, 0, 0, 0);
-  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-  const { data, error } = await supabase.functions.invoke<{ plan?: RawPlan; weekOf?: string; error?: string }>('ai-coach', {
-    // This phone's own Monday: by the server's clock (UTC) the week turns on Sunday evening in the US.
-    body: { mode: 'plan', context, profileHash, week: localDay(monday) },
+  const { data, error } = await supabase.functions.invoke<{ plan?: RawPlan; error?: string }>('ai-coach', {
+    body: { mode: 'plan', context, profileHash },
   });
   if (error || !data?.plan?.days?.length) return null;
   const raw = data.plan;
-  // The week it was written for, when the server says; this phone's week otherwise.
-  const week = data.weekOf && /^\d{4}-\d{2}-\d{2}$/.test(data.weekOf) ? new Date(`${data.weekOf}T00:00:00`) : monday;
+  const monday = new Date();
+  monday.setHours(0, 0, 0, 0);
+  monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   return {
     id: `ai-${profileHash}`,
     generatedAt: new Date().toISOString(),
-    weekOf: week.toISOString(),
+    weekOf: monday.toISOString(),
     headline: raw.headline,
     summary: raw.summary,
     focusAreas: raw.focusAreas ?? [],

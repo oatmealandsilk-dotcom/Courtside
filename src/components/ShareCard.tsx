@@ -6,7 +6,6 @@ import { BrandMark } from '@/components/BrandMark';
 import { Avatar } from '@/components/ui';
 import { ScoreSticker, matchSets } from '@/components/session/ScoreBoard';
 import type { Post, User } from '@/data/types';
-import { cropLayer } from '@/lib/crop';
 import { lightColors as brand, fontFamily, wordmarkFont } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
@@ -70,8 +69,7 @@ export function ShareCard({ post, author, width }: { post: Post; author?: User; 
   return (
     <View collapsable={false} style={{ width, height: Math.round((width * 16) / 9), overflow: 'hidden', backgroundColor: '#1D3524' }}>
       {cover ? (
-        // (A clip's, with its author's crop, as it plays: lib/crop.)
-        <Image source={{ uri: cover }} resizeMode="cover" style={cropLayer(post.crop, 9 / 16)} />
+        <Image source={{ uri: cover }} resizeMode="cover" style={StyleSheet.absoluteFill} />
       ) : (
         <>
           <LinearGradient colors={[brand.brand, '#1D3524']} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={StyleSheet.absoluteFill} />

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 import { remote } from '@/data/remote';
 import type { CoachingRequest, CoachService, CoachSpecialty } from '@/data/types';
-import { tightClock } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
@@ -43,7 +42,7 @@ export const SPECIALTY_LABEL: Record<CoachSpecialty, string> = {
 export function turnaround(hours: number): string {
   if (hours % 168 === 0) return hours === 168 ? '1 week' : `${hours / 168} weeks`;
   if (hours % 24 === 0) return hours === 24 ? '1 day' : `${hours / 24} days`;
-  return hours === 1 ? '1 hour' : `${hours} hours`;
+  return `${hours} hours`;
 }
 
 /** Where a booking stands, in a few words. */
@@ -67,10 +66,9 @@ export const isOverdue = (r: CoachingRequest, now = Date.now()) =>
 export const isOpen = (r: CoachingRequest) =>
   r.status === 'submitted' || r.status === 'in-review';
 
-/** "Tue 3:00pm"; a week or so off either way, "Dec 22": last Tuesday's read as today's. */
-export const dueText = (iso: string) => (Math.abs(Date.parse(iso) - Date.now()) > 6 * 86_400_000
-  ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-  : tightClock(new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })));
+/** "Tue 3:00 PM" */
+export const dueText = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The last answer, and whose it was: with a test key the answer differs per person (admins only). */

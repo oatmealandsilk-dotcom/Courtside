@@ -5,7 +5,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
@@ -29,21 +28,22 @@ export default function AdminPushedDown() {
   const { users, currentUser, actions } = useApp();
   const [items, setItems] = useState<DemotedPost[] | 'not_ready' | 'failed' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  // Cards undone on this page, kept off a list that loads again before the server has caught up: each with when it had been
-  // pushed down, so one pushed down again since shows (as on Removed, sweep Dec 29).
-  const undone = useRef(new Map<string, string>());
+  // Cards undone on this page, kept off a list that loads again before the server has caught up.
+  const undone = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     const got = await actions.loadDemotedPosts();
-    setItems(got === null ? 'failed' : got === 'not_ready' ? got : got.filter((x) => undone.current.get(x.postId) !== x.demotedAt));
+    setItems(got === null ? 'failed' : got === 'not_ready' ? got : got.filter((x) => !undone.current.has(x.postId)));
   }, [actions]);
   // Again each time the page comes back into view (after a push from a post's … menu, say).
-  // Asked once the account is in (the page opened by its address): before that there is nobody to answer.
-  const isAdmin = !!currentUser?.isAdmin;
-  useFocusEffect(useCallback(() => { if (isAdmin) void load(); }, [isAdmin, load]));
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   if (!currentUser?.isAdmin) {
-    return <AdminsOnly title="Pushed-down posts" />;
+    return (
+      <Screen title="Pushed-down posts" compactTitle onBack={() => goBack()}>
+        <EmptyState icon="lock-closed-outline" title="Only admins can see this" />
+      </Screen>
+    );
   }
 
   const undo = async (item: DemotedPost) => {
@@ -51,7 +51,7 @@ export default function AdminPushedDown() {
     // Off the list at once; back in its place if the server says no.
     const at = Array.isArray(items) ? items.findIndex((x) => x.postId === item.postId) : -1;
     setItems((list) => (Array.isArray(list) ? list.filter((x) => x.postId !== item.postId) : list));
-    undone.current.set(item.postId, item.demotedAt);
+    undone.current.add(item.postId);
     const result = await actions.setPostDemoted(item.postId, false);
     if (result !== 'done') {
       undone.current.delete(item.postId);

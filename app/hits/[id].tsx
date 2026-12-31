@@ -2,7 +2,7 @@ import { HoldFace } from '@/components/HoldFace';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { useIsFocused } from '@/lib/useIsFocused';
-import { StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as haptics from '@/lib/haptics';
@@ -10,7 +10,6 @@ import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { ClipPlayback } from '@/components/ClipPlayback';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PlayerName } from '@/components/PlayerName';
@@ -28,7 +27,7 @@ import { InstantsGate } from '@/features/stories/InstantsGate';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, font } from '@/theme';
 import { useStillLoading } from '@/lib/useStillLoading';
-import { StillComing } from '@/components/StillComing';
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { confirm } from '@/lib/confirm';
 import { openPlayer } from '@/features/navigation/openPlayer';
@@ -54,8 +53,8 @@ function HitThread() {
   // Ticks once a minute so the countdown stays honest while you read.
   const [, tick] = useState(0);
   useEffect(() => { const timer = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(timer); }, []);
-  // New comments and replies arrive while the page is open (asked again once you are signed in: a reload is up before that).
-  useEffect(() => (id ? actions.watchComments(String(id), 'hit') : undefined), [id, actions, currentUserId]);
+  // New comments and replies arrive while the page is open.
+  useEffect(() => (id ? actions.watchComments(String(id), 'hit') : undefined), [id, actions]);
   // Replies, as in the comment sheet: "Reply" puts "@them " in the box with a
   // "Replying to June Park ×" line above it; each thread stays folded until opened.
   const input = useRef<TextInput>(null);
@@ -74,7 +73,7 @@ function HitThread() {
   if (!story || !author) {
     return (
       <Screen title="Instant" compactTitle onBack={() => goBack()}>
-        {loading ? <StillComing /> : <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />}
+        {loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />}
       </Screen>
     );
   }
@@ -118,12 +117,12 @@ function HitThread() {
       compactTitle
       onBack={() => goBack()}
       right={moderate ? (
-        <Press accessibilityRole="button" accessibilityLabel={story.removed ? 'Restore this Instant' : 'Take down this Instant'} hitSlop={10} onPress={moderate}>
+        <Pressable accessibilityRole="button" accessibilityLabel={story.removed ? 'Restore this Instant' : 'Take down this Instant'} hitSlop={10} onPress={moderate}>
           <Ionicons name={story.removed ? 'eye-outline' : 'eye-off-outline'} size={23} color={story.removed ? colors.text : colors.danger} />
-        </Press>
+        </Pressable>
       ) : undefined}
     >
-      <Press accessibilityRole="button" accessibilityLabel="Open this hit full screen" onPress={() => router.push({ pathname: `/story/${author.id}`, params: { story: story.id } })} style={styles.frame}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Open this hit full screen" onPress={() => router.push({ pathname: `/story/${author.id}`, params: { story: story.id } })} style={styles.frame}>
         {story.videoUrl ? (
           <ClipPlayback uri={story.videoUrl} poster={story.thumbnailUrl} active={focused} preload />
         ) : story.imageUrl ? (
@@ -135,18 +134,18 @@ function HitThread() {
           <Ionicons name="time-outline" size={13} color="white" />
           <Text style={styles.clockText}>INSTANT · {hitClock(story)}</Text>
         </View>
-      </Press>
+      </Pressable>
       {/* Taken down by an admin (migration 108): only its author and admins can open it. */}
       {story.removed ? <RemovedNote removed={story.removed} style={{ marginTop: spacing.md }} item={{ kind: 'hit', id: story.id, authorId: story.authorId }} /> : null}
 
       <View style={styles.authorRow}>
-        <Press accessibilityRole="link" onPress={() => openPlayer(author.id, currentUserId)} style={styles.author}>
+        <Pressable accessibilityRole="link" onPress={() => openPlayer(author.id, currentUserId)} style={styles.author}>
           <HoldFace nested onPress={() => openPlayer(author.id, currentUserId)}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} /></HoldFace>
           <View style={{ flex: 1 }}>
             <PlayerName userId={author.id} style={styles.name}>{shownName(author)}</PlayerName>
             <Text style={styles.meta}>{relativeTime(story.createdAt)}</Text>
           </View>
-        </Press>
+        </Pressable>
         <Tappable accessibilityLabel={liked ? 'Unlike hit. Hold to see who liked it' : 'Like hit. Hold to see who liked it'} onPress={() => actions.toggleLikeStory(story.id)} onLongPress={() => { haptics.commit(); router.push({ pathname: '/likes', params: { id: story.id, kind: 'hit' } }); }} scaleTo={0.8} style={styles.like}>
           <Ionicons name={liked ? 'heart' : 'heart-outline'} size={22} color={liked ? colors.danger : colors.text} />
           <Text style={styles.likeCount}>{story.likedBy.length}</Text>
@@ -155,7 +154,7 @@ function HitThread() {
       {story.caption ? <RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.caption}>{story.caption}</RichText> : null}
 
       <View style={styles.section}>
-        <Text accessibilityRole="header" style={styles.sectionTitle}>{count} {count === 1 ? 'comment' : 'comments'}</Text>
+        <Text style={styles.sectionTitle}>{count} {count === 1 ? 'comment' : 'comments'}</Text>
         {thread.map((t) => (
           <CommentThread key={t.top.id} thread={t} open={openThreads.has(t.top.id)} onToggle={() => toggleThread(t.top.id)} onReply={story.removed ? undefined : startReply} />
         ))}
@@ -166,9 +165,9 @@ function HitThread() {
           {replyingTo ? (
             <View style={styles.replying}>
               <Text style={styles.replyingText} numberOfLines={1}>Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}</Text>
-              <Press accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={10} onPress={stopReplying}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={10} onPress={stopReplying}>
                 <Ionicons name="close" size={16} color={colors.textMuted} />
-              </Press>
+              </Pressable>
             </View>
           ) : null}
           <Field inputRef={input} value={draft} onChangeText={changeDraft} placeholder={replyingTo ? (replyingTo.self ? 'Add a reply' : `Reply to ${replyingTo.name}`) : 'Add a comment'} multiline minHeight={70} onSubmitEditing={submit} mentions maxLength={COMMENT_MAX} />

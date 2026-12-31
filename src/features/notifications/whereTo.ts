@@ -1,7 +1,6 @@
 import type {
   Answer, CoachReply, Comment, Conversation, DetectedActivity, HitRequest, ID, Message, Notification, NotificationKind, NotificationTarget, Post, Story, User,
 } from '@/data/types';
-import { cutLetters } from '@/lib/cutWords';
 
 /*
  * Where every notification takes you (owner, Dec 14: "notifications on the
@@ -199,12 +198,12 @@ export const popUp = {
 
 // ------------------------------------------------------------ finding the words
 
-/**
- * An alert's words, ready to be told from others: on one line, their first 60 letters. The server keeps 80 at most
- * (file_notification: the first 79 and "…"), and the app's own may end a little sooner, so as never to cut an emoji in two
- * (cutWords): the starts are the same, the ends need not be.
- */
-export const flat = (words: string | null | undefined): string => cutLetters((words ?? '').replace(/\s+/g, ' ').trim(), 60);
+/** How the server keeps an alert's words (file_notification): on one line, and past 80 letters the first 79 and "…". */
+export function flat(words: string | null | undefined): string {
+  const line = (words ?? '').replace(/\s+/g, ' ').trim();
+  const letters = Array.from(line);
+  return letters.length > 80 ? `${letters.slice(0, 79).join('')}…` : line;
+}
 
 /** Something somebody wrote on a page. */
 export interface Said { id: ID; authorId: ID; body: string; createdAt: string; removed?: { at: string } }
@@ -243,12 +242,6 @@ export function findSaid(items: Said[], look: LookFor, users?: Facts['users'], l
   const near = nearest(theirs, (x) => x.createdAt);
   return near && gap(near.createdAt) <= (late ? NEAR_MS : SAME_MOMENT_MS) ? near.id : undefined;
 }
-
-/**
- * Whether one that is not found can be said to have been deleted: whoever wrote it is known here, and it was not looked for
- * by its very words alone (one edited since has others, and a mention can be in the thread's own words).
- */
-export const canMiss = (look: LookFor, users?: Facts['users']): boolean => !look.exact && (look.by ?? (look.byName ? named(look.byName, users) : [])).length > 0;
 
 export const commentsOn = (f: Pick<Facts, 'comments'>, id: ID): Said[] => (f.comments ?? []).filter((c) => c.postId === id);
 export const repliesIn = (f: Pick<Facts, 'answers'>, id: ID): Said[] => (f.answers ?? []).filter((a) => a.questionId === id);
@@ -295,11 +288,6 @@ function likedComment(on: On, id: ID, said: string | undefined, f: Facts): Place
   if (at) return { href: toComments(on, id, at) };
   // Somebody else's post: only a comment of yours there can have been liked.
   return author && author !== me ? { href: toComments(on, id), ...(words ? { look } : {}) } : null;
-}
-
-/** Whether a like in the list is on a comment of yours, as far as this phone can say: its row's words go by it, as its tap does. */
-export function isCommentLike(row: Pick<Row, 'kind' | 'targetId' | 'targetKind' | 'preview'>, f: Pick<Facts, 'currentUserId' | 'posts' | 'stories' | 'comments'>): boolean {
-  return row.kind === 'like' && isPostLike(row.targetKind) && !!likedComment(row.targetKind, row.targetId, row.preview, f);
 }
 
 /** What a notice from CourtSide is about, from its words: "Your comment was removed for…", "We looked again and your reply stays removed…", "Your clip was restored." */
@@ -491,7 +479,6 @@ export function whereRow(row: Row, f: Facts, now: number = Date.now()): Place {
     case 'weekly-recap': return { href: toRecap(id) };
     // ---------------------------------------- groups, coaching, CourtSide
     case 'group-invite': return { href: toGroup(id) };
-    case 'group-recap': return { href: '/practice-group' }; // the one you are in now, never an old one to switch back to
     case 'coach-application': return { href: '/coach-apply' };
     case 'report': return { href: '/admin-reports' };
     case 'review-request': return { href: '/admin-removed' };

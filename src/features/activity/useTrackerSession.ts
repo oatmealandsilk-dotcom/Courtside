@@ -16,7 +16,6 @@ import * as haptics from '@/lib/haptics';
 import { show as showToast, type ToastMessage } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { loggedLabel } from './format';
-import { sayNotTagged } from './notTagged';
 import { canScore, tookScoreNotKept } from './score';
 import { isTennisActivity } from './workouts';
 
@@ -133,9 +132,9 @@ export function useTrackerSession(activityId: ID | undefined) {
       });
       // A Fitbit "Sport" logged as tennis here is a "Was this tennis?" yes: its note is followed by the Fitbit tip (watchTip).
       if (activity.unsure && activity.source === 'fitbit' && input.kind !== 'fitness') noteFitbitYes(currentUserId, id);
-      // Asked behind the save: they show as asked at once, and the page was held for a trip for each of them.
       if (tagging.length) {
-        void actions.setSessionPlayers(id, tagging).catch(() => []).then((refused) => sayNotTagged(refused, firstOf));
+        const refused = await actions.setSessionPlayers(id, tagging).catch(() => []);
+        for (const r of refused) showToast({ title: `${firstOf(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
       }
       return id;
     } catch (e) {

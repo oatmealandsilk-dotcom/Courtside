@@ -5,8 +5,6 @@ import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Collapse } from '@/components/ui/Collapse';
-import { FoldChevron } from '@/components/ui/FoldChevron';
 import { plainList } from '@/components/plain/settingsCard';
 import { Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -73,10 +71,7 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   },
   {
     title: 'How do I change the look?',
-    // The website has two looks (ThemeProvider's WEB); the city courts are the app's.
-    body: Platform.OS === 'web'
-      ? 'Profile → ☰ → Theme. Pick Clean or Night, or turn on Match phone to follow your device; it applies everywhere straight away.'
-      : 'Profile → ☰ → Theme. Pick a city court (Melbourne, Paris, London or New York), Night, or Clean; it applies everywhere straight away.',
+    body: 'Profile → ☰ → Theme. Pick a city court (Melbourne, Paris, London or New York), Night, or Clean; it applies everywhere straight away.',
   },
   ];
 }
@@ -92,7 +87,7 @@ export default function Help() {
 
   return (
     <Screen title="Help" compactTitle onBack={() => goBack()}>
-      <Text style={styles.lead}>Quick answers first. If yours isn’t here, the About page has a way to reach us.</Text>
+      <Text style={styles.lead}>Quick answers first. If yours is not here, the About page has a way to reach us.</Text>
       <View style={styles.card}>
         {TOPICS.map((topic, index) => {
           const expanded = open === index;
@@ -107,9 +102,9 @@ export default function Help() {
                 style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               >
                 <Text style={styles.question}>{topic.title}</Text>
-                <FoldChevron open={expanded} size={17} />
+                <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={colors.textFaint} />
               </Pressable>
-              <Collapse open={expanded}><Text style={styles.answer}>{topic.body}</Text></Collapse>
+              {expanded ? <Text style={styles.answer}>{topic.body}</Text> : null}
             </View>
           );
         })}

@@ -2,7 +2,6 @@ import type { Post, SessionDetail } from '@/data/types';
 import { localDay } from '@/features/practice/stats';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { sessionTitle, whatWord } from './format';
-import { cutWords } from '@/lib/cutWords';
 
 /*
  * A session post's words, Strava's way (Dec 9, owner: "Let's do a title and
@@ -80,7 +79,7 @@ export const postHeadline = (post: Pick<Post, 'body' | 'createdAt' | 'session'>)
 
 /** The words a titled post is sent with: the title (the app-made one when left empty), then the description on the lines after. */
 export function titledBody(title: string, description: string, fallback: string): string {
-  const head = cutWords(title.replace(/\s+/g, ' ').trim(), TITLE_MAX) || fallback;
+  const head = title.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX) || fallback;
   const rest = description.trim();
   return rest ? `${head}\n${rest}` : head;
 }

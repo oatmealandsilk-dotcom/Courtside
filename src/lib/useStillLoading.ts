@@ -12,9 +12,3 @@ export function useStillLoading(): boolean {
   if (!ready) return true;
   return isSupabaseConfigured && !!currentUserId && !remoteLoaded;
 }
-
-/** The account's data did not come (no connection, a server error), and nothing newer has come since. Still "loading" above; a page says so, with Try again (components/StillComing). */
-export function useLoadFailed(): boolean {
-  const { remoteLoaded, currentUserId, error } = useApp();
-  return isSupabaseConfigured && !!currentUserId && !remoteLoaded && !!error;
-}

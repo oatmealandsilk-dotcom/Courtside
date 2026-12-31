@@ -58,15 +58,12 @@ export function lastWeekStart(now = new Date()): string {
   return addDays(weekStart(localDay(now)), -7);
 }
 
-/** This long after a week ended, its dates say the year if it began in an earlier one: the weeks just gone in January do not need it. */
-const YEAR_AFTER_MS = 28 * 86_400_000;
-/** "Sep 28 – Oct 4", "Sep 21 – 27"; "Dec 29 – Jan 4, 2026" for an old one from another year. */
-export function weekRange(start: string, now = new Date()): string {
+/** "Sep 28 – Oct 4", "Sep 21 – 27". */
+export function weekRange(start: string): string {
   const a = new Date(`${start}T12:00:00`);
   const b = new Date(`${addDays(start, 6)}T12:00:00`);
   const month = (d: Date) => d.toLocaleDateString(undefined, { month: 'short' });
-  const year = a.getFullYear() !== now.getFullYear() && now.getTime() - b.getTime() > YEAR_AFTER_MS ? `, ${b.getFullYear()}` : '';
-  return `${a.getMonth() === b.getMonth() ? `${month(a)} ${a.getDate()} – ${b.getDate()}` : `${month(a)} ${a.getDate()} – ${month(b)} ${b.getDate()}`}${year}`;
+  return a.getMonth() === b.getMonth() ? `${month(a)} ${a.getDate()} – ${b.getDate()}` : `${month(a)} ${a.getDate()} – ${month(b)} ${b.getDate()}`;
 }
 
 /**

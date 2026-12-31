@@ -1,15 +1,12 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
-import { PaneFade, PickBox } from '@/components/PickEase';
+import { Animated, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ShareDensity } from '@/components/share/density';
 import { SessionStoryArt, storyDesigns, type StoryDesign, type StoryGround } from '@/components/share/SessionStoryArt';
@@ -75,11 +72,6 @@ import { goTo as openPlace } from '@/features/notifications/goTo';
 const SHADOW_ROOM = 16;
 /** Space between the designs as they sit side by side. */
 const CARD_GAP = 14;
-/** On a computer the row ends inside the window, not at its edge: the cards beside it fade out there rather than being cut. */
-const EDGE_FADE = { maskImage: 'linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent)' } as ViewStyle;
-/** A browser too short for the pictures: the strip over the buttons scrolls, starting at its top. */
-const SCROLLS = { overflowY: 'auto', justifyContent: 'flex-start' } as ViewStyle;
-const WHOLE: ViewStyle = { flexShrink: 0 };
 /** How long after Send the share buttons in its place ignore a tap: a double tap's second (app/user/[id]'s guard). */
 const SEND_GUARD_MS = 400;
 /** What the page keeps for everything but the pictures: the title, the designs' names, the Photo background switch, the colour dots, Add score and the buttons. */
@@ -98,8 +90,6 @@ const SENDTO_WITH_SCORE = 48;
 const SENDTO_WORDS_H = 36;
 /** With the Send to row, the smallest the pictures get on a short window (9:16, as ever). */
 const SENDTO_CARD_MIN = 100;
-/** The size every design is drawn at, on screen as in the shared picture. */
-const ART = stageSize();
 /** One side of a square of the see-through checkerboard, in points: small, so it reads as a calm texture. */
 const CHECK = 6;
 
@@ -175,72 +165,34 @@ function Checker({ check = CHECK, light = false }: { check?: number; light?: boo
   );
 }
 
-/** How long a card takes to cross from one background to the next. */
-const CROSS_MS = 170;
-
-/**
- * One look of a card. A colour, Clear or the photo picked crosses over instead of swapping in one frame: the look it had
- * stays as it was drawn, over the new one, and fades away (`leaving`).
- */
-function CardLook({ leaving, onGone, children }: { leaving: boolean; onGone: () => void; children: React.ReactNode }) {
-  const shown = useSharedValue(1);
-  const gone = useRef(onGone);
-  gone.current = onGone;
-  const end = useCallback(() => gone.current(), []);
-  useEffect(() => {
-    if (leaving) shown.value = withTiming(0, { duration: CROSS_MS }, (done) => { if (done) runOnJS(end)(); });
-  }, [leaving, shown, end]);
-  const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
-  return (
-    <Reanimated.View pointerEvents={leaving ? 'none' : 'auto'} aria-hidden={leaving || undefined} accessibilityElementsHidden={leaving} importantForAccessibility={leaving ? 'no-hide-descendants' : 'auto'} style={[StyleSheet.absoluteFill, fade]}>
-      {children}
-    </Reanimated.View>
-  );
-}
-
 /**
  * One design's card in the row: the picture, its checkerboard when see-through, and
  * "Choose a photo" when it has the photo behind it. On its own and memoised, so the row crossing halfway to the next design
  * (which changes the one showing) does not redraw every card while the swipe is still moving.
  */
-const DesignCard = memo(function DesignCard({ design, label, court, story, cardW, cardH, photo, crop, blockedIds, ground, crosses, onChoosePhoto, onFrame }: {
+const DesignCard = memo(function DesignCard({ design, label, court, story, cardW, cardH, photo, blockedIds, ground, onChoosePhoto, onFrame }: {
   design: StoryDesign; label: string; court: ThemeName; story: SessionStory; cardW: number; cardH: number;
-  photo: React.ComponentProps<typeof SessionStoryArt>['photo']; crop: React.ComponentProps<typeof SessionStoryArt>['crop']; blockedIds: string[]; ground: StoryGround;
-  /** Whether this card is in view just now, so worth crossing over (read as the background changes, so a swipe never redraws it). */
-  crosses: (design: StoryDesign) => boolean;
-  onChoosePhoto: () => void;
+  photo: React.ComponentProps<typeof SessionStoryArt>['photo']; blockedIds: string[]; ground: StoryGround; onChoosePhoto: () => void;
   /** The card as it is on screen, checkerboard and all: the share sheet's little preview (storyImage). */
   onFrame: (design: StoryDesign, view: View | null) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   // The words start 12% down (SessionStoryArt): on a small picture the chip is its icon alone, clear of them.
   const roomy = cardH * 0.12 >= CHIP_H;
-  // The background it has, and the one it had, still over it while that fades.
-  const [looks, setLooks] = useState<{ n: number; court: ThemeName; ground: StoryGround }[]>([{ n: 0, court, ground }]);
-  const now = looks[0];
-  if (now.court !== court || now.ground !== ground) setLooks([{ n: now.n + 1, court, ground }, ...(crosses(design) ? [now] : [])]);
   return (
     <View ref={(v) => { onFrame(design, v); }} collapsable={false} style={[styles.frame, { width: cardW, height: cardH }]} accessible accessibilityLabel={`${label} design`}>
-      {looks.map((look, i) => (
-        <CardLook key={look.n} leaving={i > 0} onGone={() => setLooks((all) => all.filter((l) => l.n !== look.n))}>
-          {look.ground === 'none' ? <Checker /> : null}
-          <ThemeScope theme={look.court}>
-            {/* A true miniature: drawn at the size it is shared at, then shrunk whole. Drawn small instead, its words held at
-                their least size, so the names were cut ("Alex Ri…") and lines ran into each other as the shared picture's don't. */}
-            <View style={{ width: ART.width, height: ART.height, transformOrigin: 'top left', transform: [{ scale: cardW / ART.width }] }}>
-              <SessionStoryArt design={design} story={story} width={ART.width} photo={photo} crop={crop} hidden={blockedIds} ground={look.ground} />
-            </View>
-          </ThemeScope>
-          {look.ground === 'photo' ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change photo' : 'Choose a photo'} onPress={onChoosePhoto} style={({ pressed }) => [styles.photoButton, !roomy && styles.photoButtonSmall, pressed && styles.pressed]}>
-              <View style={[styles.photoChip, !roomy && styles.photoChipSmall]}>
-                <Ionicons name="image-outline" size={roomy ? 14 : 12} color={colors.onMedia} />
-                {roomy ? <Text maxFontSizeMultiplier={1} style={styles.photoButtonText}>{photo ? 'Change photo' : 'Choose a photo'}</Text> : null}
-              </View>
-            </Pressable>
-          ) : null}
-        </CardLook>
-      ))}
+      {ground === 'none' ? <Checker /> : null}
+      <ThemeScope theme={court}>
+        <SessionStoryArt design={design} story={story} width={cardW} photo={photo} hidden={blockedIds} ground={ground} />
+      </ThemeScope>
+      {ground === 'photo' ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change photo' : 'Choose a photo'} onPress={onChoosePhoto} style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}>
+          <View style={styles.photoChip}>
+            <Ionicons name="image-outline" size={14} color={colors.onMedia} />
+            {roomy ? <Text maxFontSizeMultiplier={1} style={styles.photoButtonText}>{photo ? 'Change photo' : 'Choose a photo'}</Text> : null}
+          </View>
+        </Pressable>
+      ) : null}
     </View>
   );
 });
@@ -332,9 +284,6 @@ export default function ShareSession() {
     : Infinity;
   const cardW = Math.floor(Math.max(sendToRow ? SENDTO_CARD_MIN : 150, Math.min(290, (pageW || windowW) - 96, ((windowH - chrome - insets.top - insets.bottom) * 9) / 16, fitW)));
   const cardH = Math.round((cardW * 16) / 9);
-  // Smaller than that they would say nothing: in a browser too short for them (a small iPhone's, a phone on its side)
-  // the strip scrolls instead of cutting the pictures in half. An app always has the room.
-  const scrolls = Platform.OS === 'web' && fitW < cardW;
   const step = cardW + CARD_GAP;
   const sidePad = Math.max(0, (pageW - cardW) / 2 - CARD_GAP / 2);
   const scrollX = useRef(new Animated.Value(0)).current;
@@ -345,7 +294,6 @@ export default function ShareSession() {
   const heldPhoto = useRef<string | undefined>(undefined);
   if (posted && !heldPhoto.current && story?.photo) heldPhoto.current = story.photo;
   const photo = picked ?? heldPhoto.current ?? story?.photo;
-  const crop = picked ? undefined : story?.crop;
   // The four designs, and Heart rate after them when the post shares its zones and heart rate (storyDesigns).
   const designs = useMemo(() => storyDesigns(story), [story]);
   // Each card's ease as you swipe (full size in the middle, its neighbours a touch smaller and quieter), made once per row.
@@ -364,10 +312,6 @@ export default function ShareSession() {
   const [index, setIndex] = useState<number | null>(null);
   const shownIndex = Math.min(index ?? (story?.photo ? 0 : designs.findIndex((d) => d.key === 'card')), designs.length - 1);
   const design: StoryDesign = designs[shownIndex].key;
-  // The card in the middle and the two peeking in beside it.
-  const inView = useRef<StoryDesign[]>([]);
-  inView.current = designs.slice(Math.max(0, shownIndex - 1), shownIndex + 2).map((d) => d.key);
-  const crosses = useCallback((d: StoryDesign) => inView.current.includes(d), []);
 
   // With Story there are six names: on a narrow phone, or with the phone's text turned up, they sit closer and
   // grow less so all six stay on the one line. The five of today are as they were.
@@ -489,7 +433,7 @@ export default function ShareSession() {
       else if (storyNoteOk(said)) { haptics.commit(); showToast({ title: said, icon: 'checkmark-circle-outline', long: said.length > 40 }); }
       else showToast({ title: 'That didn’t work', body: said, icon: 'alert-circle-outline', long: true });
     } catch (error) {
-      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The picture couldn’t be made. Try again.', icon: 'alert-circle-outline', long: true });
+      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The picture could not be made. Try again.', icon: 'alert-circle-outline', long: true });
     } finally {
       setBigCopy(false);
       setBusy(null);
@@ -504,7 +448,7 @@ export default function ShareSession() {
       // A photo picked is a photo wanted behind it.
       setPaint('photo');
     } catch {
-      showToast({ title: 'Your photos couldn’t be opened', icon: 'alert-circle-outline' });
+      showToast({ title: 'Your photos could not be opened', icon: 'alert-circle-outline' });
     }
   };
   choosePhotoRef.current = choosePhoto;
@@ -530,7 +474,7 @@ export default function ShareSession() {
       <Screen {...header} compactTitle bar={false}>
         {/* Opened from a link while the app is still loading: wait for it before saying it is gone. */}
         {!ready ? <View style={styles.wait}><CourtSpinner size={28} /></View> : (
-          <EmptyState icon="image-outline" title="This session isn’t available" body="It may have been deleted, or it isn’t yours to share." action={wayOn.seeSessions} />
+          <EmptyState icon="image-outline" title="This session is not here anymore" body="It may have been deleted, or it is not yours to share." action={wayOn.seeSessions} />
         )}
       </Screen>
     );
@@ -542,7 +486,7 @@ export default function ShareSession() {
       <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.stage, size]}>
         <View ref={stage} collapsable={false} style={size}>
           <ThemeScope theme={court}>
-            <SessionStoryArt design={design} story={story} width={size.width} photo={photo} crop={crop} hidden={blockedIds} ground={ground} onPhotoLoad={(ok) => { if (photo) setLoaded((was) => (was?.uri === photo && was.design === design && was.ok === ok ? was : { uri: photo, design, ok })); }} />
+            <SessionStoryArt design={design} story={story} width={size.width} photo={photo} hidden={blockedIds} ground={ground} onPhotoLoad={(ok) => { if (photo) setLoaded((was) => (was?.uri === photo && was.design === design && was.ok === ok ? was : { uri: photo, design, ok })); }} />
           </ThemeScope>
         </View>
       </View>
@@ -562,7 +506,7 @@ export default function ShareSession() {
         <Screen {...header} subtitle={postedLine} compactTitle bar={false} padded={false} scroll={false}>
           <View style={styles.body}>
             {/* The pictures, centred in all the room above the controls. */}
-            <View style={[styles.top, scrolls && SCROLLS]} onLayout={(e) => { setPageW(Math.round(e.nativeEvent.layout.width)); setTopH(Math.round(e.nativeEvent.layout.height)); }}>
+            <View style={styles.top} onLayout={(e) => { setPageW(Math.round(e.nativeEvent.layout.width)); setTopH(Math.round(e.nativeEvent.layout.height)); }}>
               {pageW ? (
                 <Animated.ScrollView
                   ref={pager as never}
@@ -575,13 +519,13 @@ export default function ShareSession() {
                   onScrollBeginDrag={() => { heading.current = null; }}
                   scrollEventThrottle={16}
                   contentContainerStyle={{ paddingHorizontal: sidePad }}
-                  style={[{ width: pageW, height: cardH + SHADOW_ROOM * 2, flexGrow: 0 }, scrolls && WHOLE, Platform.OS === 'web' && pageW < windowW - 100 && EDGE_FADE]}
+                  style={{ width: pageW, height: cardH + SHADOW_ROOM * 2, flexGrow: 0 }}
                 >
                   {designs.map((d, i) => (
                     // The one in the middle full size; its neighbours a touch smaller and quieter, easing as you swipe.
                     <Animated.View key={d.key} style={[styles.pageSlot, { width: step, height: cardH + SHADOW_ROOM * 2 }, looks[i]]}>
-                      <Pressable disabled={i === shownIndex} onPress={() => goTo(i)} accessible={false} tabIndex={-1}>
-                        <DesignCard design={d.key} label={d.label} court={court} story={story} cardW={cardW} cardH={cardH} photo={photo} crop={crop} blockedIds={blockedIds} ground={ground} crosses={crosses} onChoosePhoto={onChoosePhoto} onFrame={onFrame} />
+                      <Pressable disabled={i === shownIndex} onPress={() => goTo(i)} accessible={false}>
+                        <DesignCard design={d.key} label={d.label} court={court} story={story} cardW={cardW} cardH={cardH} photo={photo} blockedIds={blockedIds} ground={ground} onChoosePhoto={onChoosePhoto} onFrame={onFrame} />
                       </Pressable>
                     </Animated.View>
                   ))}
@@ -593,10 +537,10 @@ export default function ShareSession() {
                 {designs.map((d, i) => {
                   const on = i === shownIndex;
                   return (
-                    <Press key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => goTo(i)} style={[styles.design, six && { paddingHorizontal: namesPad }]}>
+                    <Pressable key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => goTo(i)} style={[styles.design, six && { paddingHorizontal: namesPad }]}>
                       <Text maxFontSizeMultiplier={namesScale} style={[styles.designText, on && styles.designTextOn]}>{d.label}</Text>
-                      <PickBox style={[styles.designDot, on && styles.designDotOn]} />
-                    </Press>
+                      <View style={[styles.designDot, on && styles.designDotOn]} />
+                    </Pressable>
                   );
                 })}
               </View>
@@ -630,10 +574,10 @@ export default function ShareSession() {
                       // The website reads only the aria form (react-native-web drops accessibilityState).
                       aria-checked={on}
                       onPress={() => { if (!on) { haptics.tap(); setPaint(p.name); } }}
-                      style={({ pressed }) => [styles.paint, windowW < 360 && { width: 38 }, pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.paint, pressed && styles.pressed]}
                     >
                       {/* The court's own card colour, with its lettering's colour in the middle; Clear, the checkerboard that means see-through. */}
-                      <PickBox style={[styles.paintRing, on && styles.paintRingOn]}>
+                      <View style={[styles.paintRing, on && styles.paintRingOn]}>
                         {dot ? (
                           <View style={[styles.paintDot, { backgroundColor: dot.cardFill }]}>
                             <View style={[styles.paintInner, { backgroundColor: dot.cardFigure }]} />
@@ -643,7 +587,7 @@ export default function ShareSession() {
                             <Checker check={4} light />
                           </View>
                         )}
-                      </PickBox>
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -670,14 +614,12 @@ export default function ShareSession() {
             {/* The controls, at the bottom in thumb's reach. */}
             <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}>
               {addScore ? <AddScore sessionId={addScore} /> : null}
-              {/* Send and the ways to share take each other's place with a fade. */}
-              <PaneFade of={sendPicked ? 'send' : 'share'}>
               {sendPicked ? (
                 // Someone ticked in the row: Send in the buttons' place, as on the Send sheet (Instagram never shows a dead Send).
                 <View style={[styles.sendBar, { minHeight: actionsH }]}>
                   <Button
                     label={sendTo.selected.length > 1 ? `Send separately · ${sendTo.selected.length}` : 'Send'}
-                    onPress={() => { const sent = sendTo.send({ quiet: posted }); if (sent) { sentAt.current = Date.now(); if (posted) { setSentTo(sent); void sent.missed.then((some) => { if (some) setSentTo((now) => (now === sent ? null : now)); }); } noteShared(); } }}
+                    onPress={() => { const sent = sendTo.send({ quiet: posted }); if (sent) { sentAt.current = Date.now(); if (posted) setSentTo(sent); noteShared(); } }}
                     full
                   />
                 </View>
@@ -699,7 +641,6 @@ export default function ShareSession() {
               />
               </View>
               )}
-              </PaneFade>
             </View>
           </View>
         </Screen>
@@ -721,9 +662,6 @@ const styleDefinitions = StyleSheet.create({
   // "Change photo": a small chip on the picture, in a 44-point corner that takes the tap.
   photoButton: { position: 'absolute', top: 0, right: 0, minHeight: 44, minWidth: 44, paddingTop: 4, paddingHorizontal: 6, alignItems: 'flex-end' },
   photoChip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: CHIP_H - 4, paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: colors.overlay },
-  // On the smallest pictures, small enough to end above their first line.
-  photoButtonSmall: { paddingTop: 2, paddingHorizontal: 3 },
-  photoChipSmall: { height: 18, paddingHorizontal: 6 },
   photoButtonText: { ...font('600'), fontSize: 12, color: colors.onMedia },
   pressed: { opacity: PRESS_DIM },
   // Done, straight after posting: the way out, in the brand's colour, level with the title (its line is

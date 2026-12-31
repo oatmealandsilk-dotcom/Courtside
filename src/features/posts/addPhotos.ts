@@ -24,9 +24,6 @@ export function takePicked(postId: string): PickedMedia[] | null {
   return media;
 }
 
-/** Taking the photos or clip off a post with no words and no session: it would be left empty, so it says what to do instead. */
-export const sayNeedsWords = () => showToast({ title: 'Write a caption first', body: 'With no picture and no words, nothing is left on this post. Save a caption, or delete the post.', icon: 'create-outline', long: true });
-
 /** The photos page for a post: its photos to change, and, picked just now, new ones after them. */
 export const photosPage = (postId: string, withPicked = false): Href => ({ pathname: '/post-photos', params: { id: postId, ...(withPicked ? { picked: '1' } : {}) } });
 
@@ -67,7 +64,7 @@ export function pickPhotosFor(post: Post, from: { sessions: PracticeSession[]; a
     if (source === 'trim') return;
     const hold = Platform.OS === 'web' ? null : setTimeout(() => onBusy?.(true), 600);
     // (Called straight from the tap: a browser opens its file box only then.)
-    fromSourceMany(source, 'all', CAROUSEL_MAX, true)
+    fromSourceMany(source, 'all', CAROUSEL_MAX)
       .then((list) => {
         if (!list?.length) return;
         picked = { postId: post.id, media: list };

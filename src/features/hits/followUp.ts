@@ -5,13 +5,10 @@ import { liveSpan } from '@/features/activity/liveSession';
 import { sourceOn } from '@/features/activity/recent';
 import { isTennisActivity } from '@/features/activity/workouts';
 import type { TennisFlags } from '@/features/activity/flags';
-import { localDay, previous } from '@/features/practice/stats';
+import { localDay } from '@/features/practice/stats';
 import { isMapCourtId } from '@/features/places/courtName';
 import { dayMoment, earliestStart, isAnytime } from '@/features/hits/anytime';
 import { placeForLog } from '@/features/hits/flexible';
-import { clockShort } from '@/lib/format';
-import { shorten } from '@/lib/cutWords';
-import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * "How was the hit?": once a hit you posted or joined is over, the next
@@ -26,7 +23,7 @@ export const HIT_MINUTES = 90;
 /** Past this, a hit is old news and is not asked about (an older one can still be logged by hand, on its day). */
 const STALE_MS = 36 * 3_600_000;
 
-export const hitEnd = (h: Pick<HitRequest, 'startsAt'>) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : HIT_MINUTES * 60_000);
+export const hitEnd = (h: HitRequest) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : HIT_MINUTES * 60_000);
 /** How long after its start a hit may still be going: three hours, or not past its day when set for Anytime. */
 const latest = (h: HitRequest) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3 * 3_600_000);
 
@@ -69,7 +66,7 @@ export function liveCovers(h: HitRequest, live: LiveSession | null | undefined, 
  * timed by a live session of yours that is still waiting to be logged.
  */
 export function dueHits(hits: HitRequest[], { me, sessions, activities, flags, asked, live, now = Date.now() }: { me: ID; sessions: PracticeSession[]; activities: DetectedActivity[]; flags: TennisFlags; asked: Set<ID>; live?: LiveSession | null; now?: number }): HitRequest[] {
-  const days = [localDay(now), previous(localDay(now))];
+  const days = [localDay(now), localDay(now - 86_400_000)];
   return hits
     .filter((h) => {
       if (h.cancelled || asked.has(h.id) || !played(h, me)) return false;
@@ -84,7 +81,7 @@ export function dueHits(hits: HitRequest[], { me, sessions, activities, flags, a
       if (liveCovers(h, live, me, now)) return false;
       return !sessions.some((s) => s.userId === me && s.day === day && s !== auto && Date.parse(s.createdAt) >= earliestStart(h.startsAt));
     })
-    .sort((a, b) => isoOrder(b.startsAt, a.startsAt));
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
 }
 
 /** When the next of your hits ends within a few hours, to look again then; null when none does. */
@@ -133,18 +130,14 @@ export interface HitPrefill {
   minutes: number;
   /** The day it was played, on this phone's clock. */
   day: string;
-  /** When it was set for, "6:00pm", on this phone's clock (Dec 28, owner: "should these have time stamps on them"); none for a hit set for Anytime. */
-  time?: string;
   /** Where: the court, or for a hit with no court yet (Flexible) its town, or nothing ("") when it had none. */
   place: string;
   /** The map's id for the court, when the hit was at one: kept with the session in your log (migration 130), for Flyby. */
   placeId?: string;
   /** First names of the others: "Mira", "Mira and Dev", "Mira, Dev and Sam". Empty when none are known. */
   who: string;
-  /** The others who played, as CourtSide players: tagged already in "Who was there" (useHitPlayers). */
+  /** The others who played, as CourtSide players: offered first in "Who you played", ready to tag. */
   playerIds: ID[];
-  /** How many others played, the ones this phone can't name included: more than a match holds means nobody is picked for you. */
-  others: number;
 }
 
 /** "Mira, Dev and Sam". */
@@ -161,28 +154,16 @@ export function prefillFor(h: HitRequest, me: ID, users: User[]): HitPrefill {
   const others = [h.authorId, ...h.joinedIds].filter((id, i, all) => id !== me && all.indexOf(id) === i);
   const names = others.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n);
   return {
-    hitId: h.id, kind: h.format === 'hit' ? 'practice' : 'match', minutes: HIT_MINUTES, day: localDay(dayMoment(h.startsAt)),
-    ...(isAnytime(h.startsAt) ? {} : { time: clockShort(new Date(h.startsAt)) }), place: placeForLog(h.place),
+    hitId: h.id, kind: h.format === 'hit' ? 'practice' : 'match', minutes: HIT_MINUTES, day: localDay(dayMoment(h.startsAt)), place: placeForLog(h.place),
     ...(isMapCourtId(h.place.id) ? { placeId: h.place.id } : {}),
     who: namesOf(names), playerIds: others.filter((id) => users.some((u) => u.id === id)),
-    others: others.length + (h.hiddenJoins ?? 0),
   };
-}
-
-/**
- * The hit's people as private words for the log, when its list was left as it opened: everyone not tagged (nobody could
- * be, or one can't be tagged by you), so no name is lost.
- */
-export function namesLeft(hit: HitPrefill, tagged: { id: ID }[], users: User[]): string {
-  if (!tagged.length) return hit.who;
-  const left = hit.playerIds.filter((id) => !tagged.some((t) => t.id === id));
-  return namesOf(left.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n));
 }
 
 /** A place name short enough for one line of a note at the top of the screen: "Riverside Park Tennis C…". */
 export function shortPlace(name: string, max = 26): string {
   const first = name.split(/\s[-–—]\s|,/)[0].trim() || name;
-  return shorten(first, max);
+  return first.length > max ? `${first.slice(0, max - 1).trimEnd()}…` : first;
 }
 
 // The prompt hands the log sheet its words here, not through the address

@@ -9,7 +9,7 @@ const TRAVEL = { duration: 280, easing: Easing.out(Easing.cubic) };
 const FADE_OUT = { duration: 220, easing: Easing.out(Easing.quad) };
 
 /** Where the picture lives on the page, in window points, so full screen can grow out of it and shrink back into it. */
-export interface HomeRect { x: number; y: number; width: number; height: number; radius?: number; /** The picture's own width over height, where the page knows it (only the browser's viewer reads it). */ ratio?: number }
+export interface HomeRect { x: number; y: number; width: number; height: number; radius?: number }
 export interface ZoomableMediaHandle { close: () => void }
 
 export interface ZoomableMediaProps {

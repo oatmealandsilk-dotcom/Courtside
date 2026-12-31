@@ -7,7 +7,6 @@ import { TileCover } from '@/components/TileCover';
 import { Avatar } from '@/components/ui/Avatar';
 import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
-import { askRemoveSession } from '@/features/activity/autoPostsGo';
 import { ATTACH_DAYS, sourceWord } from '@/features/activity/recent';
 import { canScore } from '@/features/activity/score';
 import { firstName, yourResult } from '@/features/activity/sessionTags';
@@ -16,7 +15,7 @@ import { openPost } from '@/features/navigation/openPost';
 import { addDays, pictureOf } from '@/features/players/month/month';
 import { dayName, sessionScore, sessionTitle, waitingTitle } from '@/features/players/month/words';
 import { shortLength } from '@/features/players/tennisProfile';
-import { tileCropLayer } from '@/lib/crop';
+import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
 import { useActions } from '@/store/AppContext';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
@@ -49,7 +48,7 @@ function subOf({ session: s, posts, activity, from }: Told): string {
  * The chosen day: its date, then what is on it. One session with a photo lays the photo beside its words; anything
  * else is a row each, with one green word for what comes next. Nothing on it: says so, with the way to log it.
  */
-export function DayPart({ day, today, days, tones, checked, lead = false }: { /** The court page: a day's one session said large, in the court's color, with who it was with. */ lead?: boolean; day: string; today: string; days: Days; tones: MonthTones; /** Your posts have been asked for fresh (usePostsChecked). */ checked: boolean }) {
+export function DayPart({ day, today, days, tones, checked }: { day: string; today: string; days: Days; tones: MonthTones; /** Your posts have been asked for fresh (usePostsChecked). */ checked: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const d = days.things.get(day);
   const told = days.told(d);
@@ -66,7 +65,7 @@ export function DayPart({ day, today, days, tones, checked, lead = false }: { /*
   if (only && post && picture && picture !== failed && !asRow) return <WithPhoto key={only.session.id} told={only} post={post} picture={picture} date={date} onFailed={() => setFailed(picture)} />;
 
   const rows: React.ReactElement[] = [
-    ...told.map((t) => <SessionRow key={t.session.id} lead={lead && !!only} told={t} today={today} tones={tones} checked={checked} failed={failed} />),
+    ...told.map((t) => <SessionRow key={t.session.id} told={t} today={today} tones={tones} checked={checked} failed={failed} />),
     ...(d?.waiting ?? []).map((a) => <WaitingRow key={a.id} activity={a} tones={tones} />),
     ...(d?.tags ?? []).flatMap((t) => { const tagger = days.usersById.get(t.taggerId); return tagger ? [<TagRow key={t.id} tag={t} tagger={tagger} tones={tones} />] : []; }),
   ];
@@ -86,7 +85,7 @@ export function DayPart({ day, today, days, tones, checked, lead = false }: { /*
 /** Taking a session off your log: held, or asked for through a screen reader's actions. */
 function useRemove(s: PracticeSession) {
   const actions = useActions();
-  const ask = () => askRemoveSession(s, () => actions.deleteSession(s.id));
+  const ask = () => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.deleteSession(s.id) });
   return { onLongPress: ask, accessibilityActions: [{ name: 'remove', label: 'Remove' }], onAccessibilityAction: ask } as const;
 }
 
@@ -115,25 +114,23 @@ function WithPhoto({ told, post, picture, date, onFailed }: { told: Told; post: 
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.where]}>{sub}</Text>
       </Pressable>
       <Pressable accessibilityRole="link" accessibilityLabel={`Your post, ${title}`} onPress={() => openPost(post, post.id)} style={({ pressed }) => [styles.picture, pressed && styles.shrink]}>
-        <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={post.crop ? 'center' : PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" onError={onFailed} style={tileCropLayer(post, 1)} />
+        <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" onError={onFailed} style={StyleSheet.absoluteFill} />
       </Pressable>
     </View>
   );
 }
 
 /** A session on a day with more than one thing, or with no photo: what it was, how long and where, and the next step. */
-function SessionRow({ told, today, tones, checked, failed, lead }: { lead: boolean; told: Told; today: string; tones: MonthTones; checked: boolean; failed: string | null }) {
+function SessionRow({ told, today, tones, checked, failed }: { told: Told; today: string; tones: MonthTones; checked: boolean; failed: string | null }) {
   const styles = useThemedStyles(styleDefinitions);
   const s = told.session;
   const remove = useRemove(s);
   const title = sessionTitle(s, told.who);
   const sub = [sessionScore(s), subOf(told)].filter(Boolean).join(' · ');
-  const face = lead ? told.people[0] : undefined;
   return (
     <View style={styles.item}>
-      {face ? <FaceLink userId={face.id} name={face.name}><Avatar name={face.name} seed={face.avatarSeed} uri={face.avatarUrl} size={44} /></FaceLink> : null}
       <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${sub}`} onPress={() => openSession(told)} {...remove} style={({ pressed }) => [styles.grow, pressed && styles.pressed]}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={3} style={[styles.name, lead && styles.lead, lead && { color: tones.link }]}>{title}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={3} style={styles.name}>{title}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.sub]}>{sub}</Text>
       </Pressable>
       <NextStep told={told} title={title} today={today} tones={tones} checked={checked} failed={failed} />
@@ -155,7 +152,7 @@ function NextStep({ told, title, today, tones, checked, failed }: { told: Told; 
     if (picture && picture !== failed) {
       return (
         <Pressable accessibilityRole="link" accessibilityLabel={`Your post, ${title}`} hitSlop={2} onPress={open} style={({ pressed }) => [styles.thumb, pressed && styles.shrink]}>
-          <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={post.crop ? 'center' : PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" style={tileCropLayer(post, 1)} />
+          <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
         </Pressable>
       );
     }
@@ -256,7 +253,6 @@ const styleDefinitions = StyleSheet.create({
   line: { height: StyleSheet.hairlineWidth, marginBottom: -StyleSheet.hairlineWidth, backgroundColor: colors.border },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58, paddingVertical: 8 },
   name: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },
-  lead: { ...font('600'), fontSize: 21, lineHeight: 26, letterSpacing: -0.4 },
   sub: { marginTop: 1 },
   tagged: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 },
   itemLarge: { flexWrap: 'wrap', rowGap: 10 },

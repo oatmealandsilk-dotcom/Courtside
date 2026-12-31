@@ -1,9 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated from 'react-native-reanimated';
 
-import { Press } from '@/components/Press';
 import { PlayerName } from '@/components/PlayerName';
 import { Button, Collapse, Field } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
@@ -11,9 +10,7 @@ import type { CoachReview, ID } from '@/data/types';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmReport } from '@/lib/confirm';
-import { dropWords, keepWords, wordsFor } from '@/lib/keptWords';
 import { show as showToast } from '@/lib/toast';
-import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { useApp } from '@/store/AppContext';
 import { colors, font, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
@@ -23,7 +20,6 @@ import { Head } from '../Parts';
 import { firstOf } from '../words';
 import { ARRIVE } from './arrive';
 import { withWebReach } from '@/components/WebHitSlop';
-import { cutWords } from '@/lib/cutWords';
 
 /** Reviews on the page before "See all", and how many more each tap brings. */
 const SHOWN = 2;
@@ -43,33 +39,18 @@ export function Reviews({ coachId, first, reviews, canReview, rateRef }: { coach
   const [stars, setStars] = useState(0);
   const [body, setBody] = useState('');
   const [posting, setPosting] = useState(false);
-  const written = useRef({ stars, body });
-  written.current = { stars, body };
-  // A review that didn't post once this page had been left: its stars and words are back as the form opens (keptWords).
-  const here = useRef(true);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
-  const kept = `review:${coachId}`;
-  useEffect(() => {
-    const back = canReview && !written.current.body.trim() ? wordsFor(me, kept) : undefined;
-    if (back) { setStars(back.stars ?? 0); setBody(back.text); }
-  }, [canReview, me, kept]);
   // (A review just posted is in the list, so the part stays while the form folds shut.)
   if (!reviews.length && !canReview) return null;
 
   const post = () => {
     if (!stars || !body.trim() || posting) return;
+    const words = body;
     setPosting(true);
     // Words CourtSide refuses are said here, and your review stays to change.
-    const keep = () => { if (!here.current) keepWords(me, kept, { text: written.current.body, stars: written.current.stars }); };
-    dropWords(kept);
-    void refusedAsTyped(actions.wordsRefused, () => [written.current.body]).then(async (refused) => {
-      if (refused) { keep(); showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true }); return; }
-      // As it is by now: a typo put right while it was being looked at goes with it. Emptied meanwhile, it stays.
-      const { stars, body: words } = written.current;
-      if (!stars || !words.trim()) return;
+    void actions.wordsRefused([words]).then(async (refused) => {
+      if (refused) { showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true }); return; }
       // Emptied once it is in: one that didn't post comes back with its words still here (its toast says why).
       if (await actions.addCoachReview(coachId, stars, words)) setBody((now) => (now === words ? '' : now));
-      else keep();
     }).finally(() => setPosting(false));
   };
   const all = reviews.length <= most;
@@ -83,9 +64,9 @@ export function Reviews({ coachId, first, reviews, canReview, rateRef }: { coach
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>Rate {first}</Text>
               <View style={styles.stars}>
                 {STARS.map((i) => (
-                  <Press key={i} accessibilityRole="radio" accessibilityState={{ selected: stars === i }} accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} onPress={() => setStars(i)} style={styles.star}>
+                  <Pressable key={i} accessibilityRole="radio" accessibilityState={{ selected: stars === i }} accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} onPress={() => setStars(i)} style={styles.star}>
                     <Ionicons name={i <= stars ? 'star' : 'star-outline'} size={22} color={i <= stars ? colors.text : colors.textFaint} />
-                  </Press>
+                  </Pressable>
                 ))}
               </View>
             </View>
@@ -103,7 +84,7 @@ export function Reviews({ coachId, first, reviews, canReview, rateRef }: { coach
         const mine = r.authorId === me;
         // Someone else's review: hold it to report it, as with a comment.
         const report = me && !mine ? () => confirmReport('review', () => {
-          afterReport(actions.reportUser(r.authorId, `coach-review:${r.id}`, cutWords(r.body, 300)), author, actions);
+          afterReport(actions.reportUser(r.authorId, `coach-review:${r.id}`, r.body.slice(0, 300)), author, actions);
         }) : undefined;
         return (
           <Reanimated.View key={r.id} entering={ARRIVE} style={[styles.review, i > 0 && styles.line]}>

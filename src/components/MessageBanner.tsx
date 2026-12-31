@@ -11,7 +11,7 @@ import { FullWindowOverlay } from 'react-native-screens';
 
 import { Avatar } from '@/components/ui/Avatar';
 import { Glass } from '@/components/ui/Glass';
-import { GroupAvatar, chatPhoto, groupName, isGroupChat, isMutedFor, messageSummary, named, nameList, othersIn } from '@/features/messages/groups';
+import { GroupAvatar, groupName, isGroupChat, isMutedFor, messageSummary, named, nameList, othersIn } from '@/features/messages/groups';
 import { bannerReducer, emptyQueue, keepNews, newsCount, type ChatNews, type Keep, type News } from '@/features/messages/bannerQueue';
 import { setBannerReach } from '@/features/messages/bannerSpace';
 import { judgeIncoming, subscribeIncoming } from '@/features/messages/incoming';
@@ -26,7 +26,6 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
-import { byId } from '@/store/byId';
 import { anyModalOpen } from '@/lib/modalOpen';
 import type { User } from '@/data/types';
 import { buttonShape, colors, spacing, typography } from '@/theme';
@@ -105,7 +104,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   const { id: routeId } = useGlobalSearchParams<{ id?: string }>();
   const tourBusy = useTourBusy();
   const curtainDown = useCurtainDown();
-  const { conversations, users, posts, currentUserId, currentUser, blockedIds, feedGroups, actions } = useApp();
+  const { conversations, users, posts, currentUserId, currentUser, blockedIds, actions } = useApp();
   const [q, dispatch] = useReducer(bannerReducer, emptyQueue);
 
   // The chat on screen: its thread, or its details page, or the thread under a sheet opened from it (the court
@@ -312,7 +311,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
       if (e.translationY < -20 || e.velocityY < -450) {
         // It carries on at the flick's own speed, started right here on the
         // animation thread, so it never stops dead under the finger first.
-        if (!reduced) y.value = withSpring(away, { velocity: Math.min(e.velocityY, -800), stiffness: 300, damping: 30, mass: 1, overshootClamping: true, reduceMotion: NEVER });
+        if (!reduced) y.value = withSpring(away, { velocity: Math.min(e.velocityY, -800), stiffness: 300, damping: 30, overshootClamping: true, reduceMotion: NEVER });
         else y.value = away;
         runOnJS(fling)();
       } else y.value = TOP_ALERT_NEW ? withTiming(0, BACK_IN_PLACE) : withSpring(0, SPRING);
@@ -332,7 +331,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
         const last = c.messages[c.messages.length - 1];
         // Who wrote the newest: its live copy says; a phone alert alone only
         // says it in a one-to-one chat. Never the alert's whole title.
-        const who = last && (!c.alertNewest || !c.alerts) ? byId(users).get(last.senderId)
+        const who = last && (!c.alertNewest || !c.alerts) ? users.find((u) => u.id === last.senderId)
           : chat && !isGroupChat(chat) ? othersIn(chat, users, currentUserId)[0] : undefined;
         if (who && !senders.includes(who)) senders.push(who);
         if (who) return named(who, users).first;
@@ -356,11 +355,11 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
       const title = news.alert?.title || 'New message';
       const body = news.alert?.body ?? '';
       const other = chat ? othersIn(chat, users, currentUserId) : [];
-      const face: Face = group && chat ? { kind: 'people', people: other, photoUrl: chatPhoto(chat, feedGroups), name: chatName }
+      const face: Face = group && chat ? { kind: 'people', people: other, photoUrl: chat.photoUrl, name: chatName }
         : other[0] ? { kind: 'person', user: other[0] } : { kind: 'none' };
       return { title, body, count, label: body ? `${title}: ${body}` : title, face, href };
     }
-    const sender = byId(users).get(last.senderId);
+    const sender = users.find((u) => u.id === last.senderId);
     const said = messageSummary(last, last.kind === 'post' && last.sharedId ? posts.find((p) => p.id === last.sharedId) : undefined);
     // In a group, their whole name only if someone else in this chat (you
     // included) shares their first name, the way the chat's own notes name

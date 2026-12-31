@@ -1,12 +1,17 @@
-import React, { startTransition, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, runOnUI, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 
+import Discuss from '../../app/(tabs)/discuss';
+import Home from '../../app/(tabs)/index';
+import Coaches from '../../app/(tabs)/coaches';
+import Profile from '../../app/(tabs)/profile';
 import { TabFocus } from '@/features/navigation/tabFocus';
 import { DISCOVER } from '@/features/community/communityMapLook';
+import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import { askDiscoverPosts, askDiscussions } from '@/features/navigation/discussionsTab';
 import { catchUpNow } from '@/theme/catchUp';
 import { activationDistance, claimedDepth, onStrip, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
@@ -20,7 +25,6 @@ import { followRow } from '@/features/navigation/barShrink';
 import { setRowOnFeed } from '@/features/navigation/barOverMedia';
 import { lensFollow, lensRide, lensSettle } from '@/features/navigation/barLens';
 import { TAP_TIMING, tapMark } from '@/features/navigation/tapTiming';
-import { whenCurtainDown } from '@/features/feed/warmup';
 
 /**
  * The strip, left to right: Community (where the app opens, Find Players
@@ -43,38 +47,12 @@ const LAST = TAB_PATHS.length - 1;
 /** The Feed's place in the row. */
 const FEED = TAB_PATHS.indexOf('/');
 const EASE = Easing.bezier(0.22, 0.61, 0.36, 1);
-/* eslint-disable @typescript-eslint/no-require-imports */
-/**
- * The four pages, in TAB_PATHS order, each one's code brought in as that page is built (Dec 30): brought in with this
- * file, as before, a sixth of all the code the app loads before its first picture was for tabs nobody could see yet.
- * (DISCOVER: Discover in the Feed's place; the Feed itself is still the full-screen reel a clip opens, app/reel.tsx.)
- */
-const PAGES: readonly (() => React.ComponentType)[] = [
-  () => (require('../../app/(tabs)/discuss') as typeof import('../../app/(tabs)/discuss')).default,
-  () => (DISCOVER
-    ? (require('@/features/discover/DiscoverTab') as typeof import('@/features/discover/DiscoverTab')).DiscoverTab
-    : (require('../../app/(tabs)/index') as typeof import('../../app/(tabs)/index')).default),
-  () => (require('../../app/(tabs)/coaches') as typeof import('../../app/(tabs)/coaches')).default,
-  () => (require('../../app/(tabs)/profile') as typeof import('../../app/(tabs)/profile')).default,
-];
-/* eslint-enable @typescript-eslint/no-require-imports */
-/** The tabs out of sight are built one at a time once the app has opened, this long after the one before... */
-const BUILD_GAP_MS = 100;
-/** ...and never within this long of a finger landing on a tab, so none lands in the first of a scroll... */
-const BUILD_QUIET_MS = 400;
-/** ...but by this long after the opening whatever the finger does, so a tab gone to later is there. */
-const BUILD_BY_MS = 3000;
 
 /**
  * The four main tabs, mounted side by side and slid between on the animation
  * thread — the way a native pager works, so a swipe never has to build the
  * next page or hand off to the router mid-flight. The router is told where
  * you landed afterwards, purely so the address and the bottom bar agree.
- *
- * The tab the app opens on is built alone (Dec 30): all four used to be built
- * in one go before the first could be drawn, so the loading screen stood for
- * three pages nobody could see yet. The other three follow by themselves as
- * soon as the loading screen has gone (`built`).
  */
 export function TabsPager({ pathname }: { pathname: string }) {
   const { width } = useWindowDimensions();
@@ -90,38 +68,6 @@ export function TabsPager({ pathname }: { pathname: string }) {
   const widthValue = useSharedValue(width || 1);
   useEffect(() => { widthValue.value = width || 1; }, [width, widthValue]);
   const [active, setActive] = useState(target);
-  // Which tabs are built, a bit each: the one the app opens on, then the others (see above). Once built, always.
-  const [built, setBuilt] = useState(1 << target);
-  const build = useRef((index: number) => setBuilt((was) => was | (1 << index))).current;
-  const touchedAt = useRef(0);
-  const buildBy = useRef(0);
-  useEffect(() => {
-    // The nearest one not built yet: a swipe goes there first.
-    const at = activeRef.current;
-    const next = [at + 1, at - 1, at + 2, at - 2, at + 3, at - 3].find((i) => i >= 0 && i <= LAST && !(built & (1 << i)));
-    if (next === undefined) return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const whenQuiet = () => {
-      const wait = Math.min(touchedAt.current + BUILD_QUIET_MS, buildBy.current) - Date.now();
-      if (wait > 0) { timer = setTimeout(whenQuiet, wait); return; }
-      // Its code, then the page itself as background work: a tap or a finger goes in between, and first.
-      PAGES[next]();
-      timer = setTimeout(() => startTransition(() => build(next)), 0);
-    };
-    // Never under the loading screen, nor while it fades: what it waits for is the page being opened.
-    const off = whenCurtainDown(() => {
-      if (!buildBy.current) buildBy.current = Date.now() + BUILD_BY_MS;
-      timer = setTimeout(whenQuiet, BUILD_GAP_MS);
-    });
-    return () => { off(); if (timer) clearTimeout(timer); };
-  }, [built, build]);
-  // One gone to before its turn (a tap or a link in the first moments): the row sets off at once, and the page is built
-  // on the next frame, rather than the row waiting for it.
-  useEffect(() => {
-    if (built & (1 << active)) return undefined;
-    const frame = requestAnimationFrame(() => build(active));
-    return () => cancelAnimationFrame(frame);
-  }, [active, built, build]);
   const locked = useSharedValue(false);
   const enabled = useSharedValue(isPhone);
   useEffect(() => { enabled.value = isPhone; }, [isPhone, enabled]);
@@ -161,7 +107,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
         glide.value = { id, from: at, to };
         followRow(0);
         // Community, if it was left, is put back once the row is at rest (atRest).
-        position.value = withTiming(to, { duration: 220, easing: EASE }, (finished) => {
+        position.value = withTiming(to, { duration: 260, easing: EASE }, (finished) => {
           if (glide.value.id !== id) return;
           glide.value = { id, from: at, to: -1 };
           followRow(finished ? 1 : -1);
@@ -179,7 +125,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
       jumpOffset.value = (slot - to) * w;
       glide.value = { id, from: at, to: slot };
       followRow(0);
-      position.value = withTiming(slot, { duration: 240, easing: EASE }, (finished) => {
+      position.value = withTiming(slot, { duration: 280, easing: EASE }, (finished) => {
         if (glide.value.id !== id) return;
         glide.value = { id, from: at, to: -1 };
         // Landed: put the row at the real slot and the tab back where it lives, in one frame.
@@ -224,8 +170,6 @@ export function TabsPager({ pathname }: { pathname: string }) {
     // Discussions.
     const from = activeRef.current;
     if (index === from) return;
-    // A finger on its way there in the first moments, before its turn (see `built`).
-    build(index);
     // Profile opens on Posts. (Community's section is set when it is left,
     // not here: asked mid-drag, it changed under the finger while its edge
     // was already sliding in.)
@@ -308,7 +252,6 @@ export function TabsPager({ pathname }: { pathname: string }) {
   // A theme picked a moment ago: a finger on the row lets the tabs either side catch up at once
   // (src/theme/catchUp.ts), so one slid in is never seen in the old court. Nothing when none is held.
   const nearCaughtUp = useRef(() => {
-    touchedAt.current = Date.now();
     const i = activeRef.current;
     catchUpNow([TAB_PATHS[i], TAB_PATHS[i - 1], TAB_PATHS[i + 1]].filter((p): p is (typeof TAB_PATHS)[number] => !!p));
   }).current;
@@ -416,18 +359,9 @@ export function TabsPager({ pathname }: { pathname: string }) {
   const row = useAnimatedStyle(() => ({ transform: [{ translateX: -position.value * widthValue.value }] }));
   // Built once. React skips re-rendering an element it has seen before, so
   // the address or the bar changing costs nothing inside the tabs themselves.
-  // Each page made once and kept as it is, so the row being drawn again never draws the pages with it.
-  const panes = useRef(new Map<number, React.ReactElement>()).current;
-  const paneOf = (i: number) => {
-    if (!(built & (1 << i))) return null;
-    let pane = panes.get(i);
-    if (!pane) {
-      const Page = PAGES[i]();
-      pane = <Page key={TAB_PATHS[i]} />;
-      panes.set(i, pane);
-    }
-    return pane;
-  };
+  // In TAB_PATHS order.
+  // (DISCOVER: Discover in the Feed's place; the Feed itself is still the full-screen reel a clip opens, app/reel.tsx.)
+  const panes = useMemo(() => [Discuss, DISCOVER ? DiscoverTab : Home, Coaches, Profile].map((Tab, i) => <Tab key={TAB_PATHS[i]} />), []);
 
   // This swipe, for photos inside it that swipe sideways themselves (PageSwipes).
   const around = useContext(PageSwipes);
@@ -439,9 +373,9 @@ export function TabsPager({ pathname }: { pathname: string }) {
         <Animated.View style={[{ flex: 1, flexDirection: 'row', width: width * TAB_PATHS.length }, row]}>
           {/* A press on a tab waits a beat before it shows, so a finger that is swiping never dips a card (swipePress). */}
           <SwipeArea on={isPhone}>
-            {TAB_PATHS.map((path, i) => (
-              <TabSlot key={path} index={i} width={width} jumpTab={jumpTab} jumpOffset={jumpOffset}>
-                <PageSwipes.Provider value={swipes}><TabFocus active={active === i}>{paneOf(i)}</TabFocus></PageSwipes.Provider>
+            {panes.map((pane, i) => (
+              <TabSlot key={TAB_PATHS[i]} index={i} width={width} jumpTab={jumpTab} jumpOffset={jumpOffset}>
+                <PageSwipes.Provider value={swipes}><TabFocus active={active === i}>{pane}</TabFocus></PageSwipes.Provider>
               </TabSlot>
             ))}
           </SwipeArea>

@@ -66,7 +66,7 @@ export default function ShareCardScreen() {
       else if (storyNoteOk(said)) { haptics.commit(); showToast({ title: said, icon: 'checkmark-circle-outline', long: said.length > 40 }); }
       else showToast({ title: 'That didn’t work', body: said, icon: 'alert-circle-outline', long: true });
     } catch (error) {
-      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The image couldn’t be made. Try again.', icon: 'alert-circle-outline', long: true });
+      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The image could not be made. Try again.', icon: 'alert-circle-outline', long: true });
     } finally {
       setBusy(null);
     }
@@ -76,11 +76,11 @@ export default function ShareCardScreen() {
     return (
       <Screen title="Share as image" compactTitle onBack={() => goBack()} bar={false}>
         {!post ? (
-          <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It may have been deleted or archived." action={wayOn.browseFeed} />
+          <EmptyState icon="image-outline" title="This post is not here anymore" body="It may have been deleted or archived." action={wayOn.browseFeed} />
         ) : open === null ? (
           <View style={styles.wait}><CourtSpinner size={28} /></View>
         ) : (
-          <EmptyState icon="lock-closed-outline" title="This post stays on CourtSide" body={post.groupId ? 'It was shared with a group only.' : 'Only posts from public accounts can be shared as an image.'} action={{ label: 'Back to the post', onPress: () => goBack(`/post/${post.id}`) }} />
+          <EmptyState icon="lock-closed-outline" title="This post stays on CourtSide" body={post.groupId ? 'It was shared with a group only.' : 'Only posts from public accounts can be shared as an image.'} />
         )}
       </Screen>
     );

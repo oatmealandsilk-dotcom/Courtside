@@ -7,18 +7,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeInDown, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { EASE_OUT } from '@/theme/motion';
 
-import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { WrappedCard } from '@/components/WrappedCard';
-import type { HitRequest } from '@/data/types';
-import { usePostsOf } from '@/features/posts/useLoads';
 import { shareCard, warmShareCard } from '@/features/share/shareCard';
 import { stageSize } from '@/features/share/storyImage';
 import { wrappedYear, yearInTennis } from '@/features/wrapped/yearInTennis';
-import { tileCropLayer } from '@/lib/crop';
 import { compactNumber } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
-import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { lightColors as brand, fontFamily, wordmarkFont, buttonShape } from '@/theme';
@@ -59,24 +54,10 @@ function CourtLines({ index, width, height }: { index: number; width: number; he
  */
 export default function Wrapped() {
   const params = useLocalSearchParams<{ year?: string }>();
-  const { currentUser, currentUserId, sessions, posts, stories, sessionTags, users, actions } = useApp();
+  const { currentUser, currentUserId, sessions, posts, stories, hitRequests, sessionTags, users } = useApp();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  // Deep colour up under the phone's clock, in every theme: its icons are light here.
-  useLightStatusWhileFocused();
-  // The big figure, whole on the smallest phone too (a browser never shrinks words to fit).
-  const figure = (letters: number) => { const size = Math.min(letters > 4 ? 88 : 120, Math.floor(width * (letters > 4 ? 0.24 : 0.29))); return { fontSize: size, lineHeight: size + 4 }; };
   const year = /^\d{4}$/.test(params.year ?? '') ? Number(params.year) : wrappedYear() ?? new Date().getFullYear();
-  // Opened by its own address, the app holds only the newest few of your posts: all of yours are asked for.
-  usePostsOf(currentUserId);
-  // And your hits of that year: the app itself holds only the ones still ahead.
-  const [hitRequests, setHitRequests] = useState<HitRequest[]>([]);
-  useEffect(() => {
-    if (!currentUserId) return undefined;
-    let on = true;
-    void actions.recentHits(year).then((list) => { if (on) setHitRequests(list); });
-    return () => { on = false; };
-  }, [currentUserId, year]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = useMemo(() => (currentUserId ? yearInTennis(currentUserId, year, { sessions, posts, stories, hitRequests, sessionTags }) : null), [currentUserId, year, sessions, posts, stories, hitRequests, sessionTags]);
   const card = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
@@ -86,10 +67,9 @@ export default function Wrapped() {
     if (!data) return [];
     const out: Slide[] = [{ key: 'intro', tint: brand.brand, big: String(year), title: 'Your year in tennis', sub: 'Tap to go on' }];
     if (data.days) out.push({ key: 'days', tint: brand.hard, big: String(data.days), title: data.days === 1 ? 'day playing' : 'days playing', sub: data.busiestMonth ? `${data.busiestMonth} was your busiest month.` : undefined });
-    if (data.hours) out.push({ key: 'hours', tint: brand.court, big: data.hours.toLocaleString('en-US'), title: data.hours === 1 ? 'hour on court' : 'hours on court', sub: `Across ${data.sessions} ${data.sessions === 1 ? 'session' : 'sessions'} you logged.` });
+    if (data.hours) out.push({ key: 'hours', tint: brand.court, big: String(data.hours), title: data.hours === 1 ? 'hour on court' : 'hours on court', sub: `Across ${data.sessions} ${data.sessions === 1 ? 'session' : 'sessions'} you logged.` });
     if (data.clips) out.push({ key: 'clips', tint: brand.clay, big: String(data.clips), title: data.clips === 1 ? 'clip posted' : 'clips posted', sub: data.views ? `Watched ${compactNumber(data.views)} ${data.views === 1 ? 'time' : 'times'}.` : data.likes ? `${compactNumber(data.likes)} ${data.likes === 1 ? 'like' : 'likes'} along the way.` : undefined });
-    // (One with no picture and no words has nothing to show: its slide would be a lone quote mark.)
-    if (data.topPost && (data.topPost.thumbnailUrl || data.topPost.imageUrl || data.topPost.body.trim())) {
+    if (data.topPost) {
       const post = data.topPost;
       const cover = post.thumbnailUrl || post.imageUrl;
       const likes = `${post.likedBy.length} ${post.likedBy.length === 1 ? 'like' : 'likes'}`;
@@ -102,7 +82,7 @@ export default function Wrapped() {
           <View style={styles.topWrap}>
             <Text style={styles.eyebrow}>{shot ? 'Your most-liked shot' : 'Your most-liked post'}</Text>
             <View style={styles.print}>
-              <View style={styles.printImage}><Image source={{ uri: cover }} style={tileCropLayer(post, 220 / 290)} resizeMode="cover" /></View>
+              <Image source={{ uri: cover }} style={styles.printImage} resizeMode="cover" />
               <View style={styles.likePill}><Ionicons name="heart" size={15} color="white" /><Text style={styles.likePillText}>{post.likedBy.length}</Text></View>
             </View>
             {post.body ? <Text style={styles.printCaption} numberOfLines={2}>{post.body}</Text> : null}
@@ -117,9 +97,7 @@ export default function Wrapped() {
         ),
       });
     }
-    if (data.matchesWon || data.matchesLost) out.push({ key: 'matches', tint: brand.hard, big: `${data.matchesWon}–${data.matchesLost}`, title: 'your match record', sub: `${data.matchesPlayed} ${data.matchesPlayed === 1 ? 'match' : 'matches'} played.` });
-    // Matches, but none with a result: how many, never "0–0".
-    else if (data.matchesPlayed) out.push({ key: 'matches', tint: brand.hard, big: String(data.matchesPlayed), title: data.matchesPlayed === 1 ? 'match played' : 'matches played' });
+    if (data.matchesPlayed) out.push({ key: 'matches', tint: brand.hard, big: `${data.matchesWon}–${data.matchesPlayed - data.matchesWon}`, title: 'your match record', sub: `${data.matchesPlayed} ${data.matchesPlayed === 1 ? 'match' : 'matches'} played.` });
     if (data.longestStreak >= 2) out.push({ key: 'streak', tint: brand.clay, big: String(data.longestStreak), title: 'days in a row', sub: 'Your longest streak of the year.' });
     if (data.partners.length) {
       const people = data.partners.map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u);
@@ -192,9 +170,9 @@ export default function Wrapped() {
         <View style={styles.topRow}>
           {/* The card on the last slide carries the name itself. */}
           <Text style={[styles.brandMark, last && { opacity: 0 }]}>CourtSide</Text>
-          <Press accessibilityRole="button" accessibilityLabel="Close" hitSlop={12} onPress={() => goBack('/')}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={12} onPress={() => goBack('/')}>
             <Ionicons name="close" size={26} color="white" />
-          </Press>
+          </Pressable>
         </View>
       </View>
 
@@ -208,16 +186,16 @@ export default function Wrapped() {
             <Text style={styles.shareText}>{sharing ? 'Making the image…' : 'Share your year'}</Text>
           </Pressable>
           <Text style={styles.note}>{note || 'Made for your Instagram story.'}</Text>
-          <Press accessibilityRole="button" accessibilityLabel="Watch again" hitSlop={8} onPress={() => setIndex(0)}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Watch again" hitSlop={8} onPress={() => setIndex(0)}>
             <Text style={styles.again}>Watch again</Text>
-          </Press>
+          </Pressable>
         </View>
       ) : (
         <Animated.View key={slide.key} entering={FadeInDown.duration(420).easing(EASE_OUT)} pointerEvents="none" style={[styles.body, { paddingTop: insets.top + 70, paddingBottom: insets.bottom + 70 }]}>
           {slide.content ?? (
             <>
               {slide.extra}
-              {slide.big ? <Text style={[styles.big, figure(slide.big.length)]} adjustsFontSizeToFit numberOfLines={1}>{slide.big}</Text> : null}
+              {slide.big ? <Text style={[styles.big, slide.big.length > 4 && { fontSize: 88, lineHeight: 92 }]} adjustsFontSizeToFit numberOfLines={1}>{slide.big}</Text> : null}
               <Text style={styles.title}>{slide.title}</Text>
               {slide.sub ? <Text style={styles.sub}>{slide.sub}</Text> : null}
             </>
@@ -251,7 +229,7 @@ const styles = StyleSheet.create({
   likeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, alignSelf: 'flex-start', paddingHorizontal: 16, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.14)' },
   likeRowText: { fontFamily: fontFamily.semibold, fontWeight: '600', fontSize: 17, color: 'white' },
   print: { marginTop: 8, alignSelf: 'flex-start', padding: 7, borderRadius: corner(22), backgroundColor: 'white', transform: [{ rotate: '-3deg' }], boxShadow: '0px 18px 40px rgba(0, 0, 0, 0.45)' },
-  printImage: { width: 220, height: 290, borderRadius: corner(16), overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.2)' },
+  printImage: { width: 220, height: 290, borderRadius: corner(16), backgroundColor: 'rgba(0,0,0,0.2)' },
   likePill: { position: 'absolute', right: -14, bottom: 22, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 19, backgroundColor: brand.clay, boxShadow: '0px 6px 16px rgba(0, 0, 0, 0.35)' },
   likePillText: { fontFamily: fontFamily.bold, fontWeight: '700', fontSize: 17, color: 'white', fontVariant: ['tabular-nums'] },
   printCaption: { fontFamily: fontFamily.medium, fontWeight: '500', fontSize: 17, lineHeight: 24, color: 'rgba(255,255,255,0.8)', marginTop: 10 },

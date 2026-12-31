@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
 
-import { useLoadFailed, useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { keepShown, personPosts, type PostsSet } from './personPosts';
 import { PostsPage } from './PostsPage';
@@ -18,11 +17,5 @@ export function PersonPosts({ userId, set, start }: { userId: string; set: Posts
     () => keepShown(personPosts(posts, currentUserId, userId, set, start), { users, me: currentUserId, followingIds, blockedIds, mutedIds, person: userId, start }),
     [posts, currentUserId, userId, set, start, users, followingIds, blockedIds, mutedIds],
   );
-  // Opened on a post by a link or an alert before this phone knows whose it is: its card draws nothing without its author
-  // (no height at all), and the list would hold on to the row under it and end up at its own end. So the spinner stays until
-  // they are here, or the account's data has come (or failed) and they still aren't.
-  const loading = useStillLoading();
-  const failed = useLoadFailed();
-  const ready = !start || !loading || failed || users.some((u) => u.id === userId);
-  return <PostsPage title={TITLES[set] ?? 'Posts'} posts={list} start={start} ready={ready} sticky={set === 'archived'} empty={set === 'archived' ? { icon: 'archive-outline', title: 'Nothing archived' } : undefined} />;
+  return <PostsPage title={TITLES[set] ?? 'Posts'} posts={list} start={start} sticky={set === 'archived'} empty={set === 'archived' ? { icon: 'archive-outline', title: 'Nothing archived' } : undefined} />;
 }
