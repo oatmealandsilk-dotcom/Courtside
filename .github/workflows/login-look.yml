@@ -8,7 +8,7 @@ permissions:
   contents: read
   checks: write
 concurrency:
-  group: login-look-r4
+  group: login-look-r5
   cancel-in-progress: true
 jobs:
   swipe:
@@ -16,12 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mac: macos-26, what: clip, ref: e805b87f799f44b1320195457c410090a761c388, phone: iPhone 16e, in: '1' }
+          - { mac: macos-26, what: up-name, ref: ee3ab268d1dac8cc9d6e0321504d976f518ac01a, phone: iPhone 17 Pro, in: '1', tag: before- }
+          - { mac: macos-26, what: up-name, ref: e805b87f799f44b1320195457c410090a761c388, phone: iPhone 17 Pro, in: '1', tag: after- }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 150
     env:
       GH_TOKEN: ${{ github.token }}
       WHICH: ${{ matrix.what }}
+      TAG: ${{ matrix.tag }}
       PHONE: ${{ matrix.phone }}
       EXPO_PUBLIC_SIM_DRIVER: '1'
       EXPO_PUBLIC_SIM_CLIPS: http://127.0.0.1:8123

@@ -16,7 +16,7 @@ def say(title, msg, names=()):
             try: js.append(base64.b64encode(open(f'/tmp/{k}.jpg', 'rb').read()).decode())
             except OSError: pass
         text = '|'.join(js)
-    body = {'name': f"both-{os.environ['WHICH']}: {title}", 'head_sha': os.environ['GITHUB_SHA'], 'status': 'completed', 'conclusion': 'neutral',
+    body = {'name': f"both-{os.environ.get('TAG','')}{os.environ['WHICH']}: {title}", 'head_sha': os.environ['GITHUB_SHA'], 'status': 'completed', 'conclusion': 'neutral',
             'output': {'title': title, 'summary': f'{time.time() - t0:.0f}s {msg}'[:20000], 'text': text[:65000]}}
     r = sh('gh', 'api', f"repos/{os.environ['GITHUB_REPOSITORY']}/check-runs", '--input', '-', i=json.dumps(body))
     print(title, msg[:1500], len(text), r.stderr[-200:], flush=True)
@@ -90,15 +90,14 @@ time.sleep(30); cmd('mapvis v=none', 2)
 def drag(x1, y1, x2, y2, ms=400): return f'- swipe:\n    start: {x1}%, {y1}%\n    end: {x2}%, {y2}%\n    duration: {ms}\n'
 gone = lambda t, ms=9000: f'- extendedWaitUntil:\n    notVisible: "{t}"\n    timeout: {ms}\n'
 if os.environ['WHICH'] == 'up-name':
-    HARD, WHO = 'Pick your court.*', 'Who invited you.*'
-    def left(name): flow(name, '- swipe:\n    start: 75%, 45%\n    end: 20%, 45%\n    duration: 260\n' + see(HARD))
-    cmd('go to=/onboarding', 6); press('No one invited me', 4); press('Continue', 4)
-    swipe('name: the very first swipe goes back', 40, HARD); left('Hard swiped left gives Clay'); swipe('Clay swiped right gives Hard', 40, HARD); left('left again gives Clay')
-    press('Continue', 4); swipe('name: first swipe after swiping courts', 40, HARD)
-    swipe('Clay to Hard once more', 40, HARD); swipe('Hard swiped right goes back', 40, WHO); press('No one invited me', 4)
-    flow('Grass tapped by finger', tap('Grass')); swipe('Grass from the edge goes back', 1, WHO); press('No one invited me', 4)
-    flow('Continue tapped by finger', tap('Continue') + see('What’s your name.*')); press('Continue', 7)
-    flow('the map dragged stays', '- swipe:\n    start: 40%, 60%\n    end: 75%, 60%\n    duration: 400\n' + see('Where do you play.*')); swipe('town from the edge goes back', 1, 'What’s your name.*')
+    T, N = 'Where do you play.*', 'What’s your name.*'
+    MAP = '- swipe:\n    start: 40%, 60%\n    end: 75%, 60%\n    duration: 400\n'
+    cmd('go to=/onboarding', 6); press('No one invited me', 4); press('Continue', 4); press('Continue', 7)
+    swipe('town, untouched: edge goes back', 1, N); press('Continue', 7)
+    flow('town: the map dragged', MAP + see(T)); swipe('after a map drag: first edge swipe', 1, N); swipe('after a map drag: second edge swipe', 1, N); press('Continue', 7)
+    swipe('town: edge again', 1, N, 25); press('Continue', 7)
+    swipe('town: lower down', 1, N, 70)
+    swipe('name: up and down first, then back', 40, 'Pick your court.*')
     end()
 if os.environ['WHICH'] == 'up-share':
     cmd('go to=/profile', 7); flow('the row opens the sheet', tap('Share CourtSide.*') + see('Copy your link'))
