@@ -3779,8 +3779,7 @@ const STEPS = [
       }
       await page.tap({ label: 'Back' });
       await page.waitFor({ text: 'Plan your first hit' }, 15000);
-      await page.tap({ label: 'Create' });
-      await page.tap({ label: 'Schedule a hit' });
+      await page.tap({ label: 'Pick a day' });
       await page.waitFor({ text: 'Just hitting' }, 15000);
       await page.tap({ text: 'Schedule' });
       await page.waitFor({ text: 'Who’s it with?' }, 20000);
