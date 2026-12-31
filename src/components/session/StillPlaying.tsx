@@ -5,7 +5,7 @@ import { usePathname } from 'expo-router';
 import { isBusy } from '@/components/HitFollowUp';
 import type { LiveSession } from '@/data/types';
 import { finishLive } from '@/features/activity/finishLive';
-import { elapsedMs, hoursWords, livePlace, stillPlayingAt } from '@/features/activity/liveSession';
+import { elapsedMs, hoursWords, livePlace, plannedEnd, stillPlayingAt } from '@/features/activity/liveSession';
 import { planStillPlaying } from '@/features/activity/stillPlaying';
 import { useOpenSettled } from '@/features/feed/warmup';
 import { useTourBusy } from '@/features/tour/tourStore';
@@ -42,6 +42,7 @@ export function StillPlaying({ enabled }: { enabled: boolean }) {
   const curtainDown = useOpenSettled();
   const mine = liveSession && liveSession.userId === currentUserId ? liveSession : null;
   const at = stillPlayingAt(mine);
+  const ends = plannedEnd(mine);
   const where = mine ? livePlace(mine) : '';
   // The session as it is now, for a note put up a moment after it was decided.
   const latest = useRef<LiveSession | null>(mine);
@@ -50,10 +51,12 @@ export function StillPlaying({ enabled }: { enabled: boolean }) {
   // The phone's own alert, set for the moment it is due: moved by a pause, gone at Finish.
   useEffect(() => {
     const s = latest.current;
+    // One with a length: the phone says when it is up instead (components/HitClock stops it).
+    if (ends !== null) { void planStillPlaying(ends, 'Your hit’s clock has stopped. Good hit.', 'That’s time'); return; }
     if (at === null || !s) { void planStillPlaying(null); return; }
     const ran = hoursWords(at - Date.parse(s.startedAt) - (s.pausedMs || 0));
     void planStillPlaying(at, `Your session${where ? ` at ${where}` : ''} has been going ${ran}. Finish it, or keep going.`);
-  }, [at, where]);
+  }, [at, where, ends]);
 
   // Looked at again the moment it is due, and whenever the app comes back to the front.
   const [now, setNow] = useState(() => Date.now());

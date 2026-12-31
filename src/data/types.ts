@@ -302,6 +302,10 @@ export interface PracticeSession {
    */
   kcal?: number;
   avgHr?: number;
+  /** The hit it was (migration 309), when it is one. Absent before it runs. */
+  hitId?: ID;
+  /** Logged on someone else's word ("Yes, we played"), and not yet said or changed by you. */
+  hitAuto?: boolean;
   createdAt: string;
 }
 
@@ -1842,6 +1846,26 @@ export interface LiveSession {
   checkInProblem?: string;
   /** When "Still playing?" was last asked (three hours on the clock); asked again two hours after. */
   stillAskedAt?: string;
+  /** The hit it times: one clock for everyone in it (migration 309). Finish logs the hit for all of them. */
+  hitId?: ID;
+  /** How long you said you'd play: the clock stops by itself then. None: until Finish. */
+  plannedMinutes?: number;
+  /** Who started the hit's clock, when it wasn't you. */
+  startedBy?: ID;
+}
+
+/** What became of a hit of yours (migration 309): what you said, its shared clock, and whether it is finished. */
+export interface HitPlay {
+  hitId: ID;
+  /** 'yes': you said so. 'logged': someone else's yes logged it for you. 'out': they said you didn't come. 'no': you said so. */
+  said?: 'yes' | 'logged' | 'out' | 'no';
+  /** Whose word logged it for you. */
+  by?: ID;
+  /** Your session of it. */
+  sessionId?: ID;
+  /** Somebody in it said you played. */
+  finished: boolean;
+  clock?: { startedAt: string; /** None: no limit. */ minutes?: number; endedAt?: string; by?: ID };
 }
 
 /** What one player says about a public court on the map. Unsaid is left out. */

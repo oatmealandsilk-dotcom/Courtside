@@ -1,0 +1,85 @@
+import type { HitPlay, HitRequest, ID, LiveSession, PracticeSession } from '@/data/types';
+import { isMapCourtId } from '@/features/places/courtName';
+import { placeForLog } from '@/features/hits/flexible';
+import { dayMoment, earliestStart, isAnytime } from '@/features/hits/anytime';
+import { HIT_MINUTES } from '@/features/hits/followUp';
+import { localDay } from '@/features/practice/stats';
+
+/*
+ * Hits that log themselves (Dec 31, Robert: "if you do a hit with someone it should automatically log as a session";
+ * migration 309). One "Yes, we played" logs it for everyone in it, one clock runs for the whole hit, and each person has
+ * one session of it however many of them tap. These are the plain rules; store/hitPlays does it, components/HitClock
+ * keeps this phone's clock in step, app/hit-sheet asks and starts, app/good-hit says well done.
+ */
+
+const HOUR = 3_600_000;
+/** The clock can be started this long before (the server says the same). */
+const EARLY = 30 * 60_000;
+
+/** "Good hit", once a hit is logged. */
+export const goodHit = (hit: ID) => `/good-hit?hit=${encodeURIComponent(hit)}` as const;
+/** Its sheet: 'ask' "Did you hit with Mira?", 'start' the clock and how long, 'after' how long it was and a note. */
+export const hitSheet = (hit: ID, step: 'ask' | 'start' | 'after') => `/hit-sheet?hit=${encodeURIComponent(hit)}&step=${step}` as const;
+
+/** This phone's own marks (followUp.markAsked): a hit's clock you put away, and the note that a hit was logged for you, shown. */
+export const leftClock = (hit: ID) => `clock:${hit}`;
+export const toldLogged = (hit: ID) => `logged:${hit}`;
+
+/** You are in it, and somebody else is. */
+export const inHit = (h: HitRequest, me: ID | null): boolean => !!me && !h.cancelled
+  && (h.authorId === me ? h.joinedIds.some((id) => id !== me) || !!h.hiddenJoins : h.joinedIds.includes(me));
+
+/** The hit has begun (an Anytime one, once its day has). */
+export const hitBegun = (h: Pick<HitRequest, 'startsAt'>, now = Date.now()) => earliestStart(h.startsAt) <= now;
+/** The clock can be started: from half an hour before to three hours after the start, or all day for Anytime. */
+export const clockOpen = (h: Pick<HitRequest, 'startsAt'>, now = Date.now()) => now >= earliestStart(h.startsAt) - EARLY && now <= Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3 * HOUR);
+/** A clock that is going: not stopped, and nobody said the hit is finished. */
+export const clockGoing = (p: HitPlay | undefined): boolean => !!p?.clock && !p.clock.endedAt && !p.finished;
+
+/** What a hit's own page offers someone in it, now. */
+export type HitStep = 'start' | 'finish' | 'done' | null;
+export function hitStep(h: HitRequest, play: HitPlay | undefined, me: ID | null, now = Date.now()): HitStep {
+  if (!inHit(h, me)) return null;
+  if (play?.finished || play?.said === 'yes') return 'done';
+  if (now > Date.parse(h.startsAt) + 7 * 24 * HOUR) return null;
+  if (clockGoing(play) || hitBegun(h, now)) return 'finish';
+  return clockOpen(h, now) ? 'start' : null;
+}
+
+/** How long to say it was when no clock ran: since it was set to start, to the five minutes, when that makes sense for tennis; else the usual hour and a half. */
+export function guessMinutes(h: Pick<HitRequest, 'startsAt'>, play: HitPlay | undefined, now = Date.now()): number {
+  const from = clockGoing(play) ? Date.parse(play!.clock!.startedAt) : isAnytime(h.startsAt) ? NaN : Date.parse(h.startsAt);
+  const since = Math.round((now - from) / 60_000);
+  if (clockGoing(play)) return Math.max(5, Math.min(play!.clock!.minutes ?? 600, since));
+  return since >= 20 && since <= 180 ? Math.round(since / 5) * 5 : HIT_MINUTES;
+}
+
+/** The day it goes in your log, on this phone's clock: the clock's start, else the hit's own day. */
+export const playDay = (h: Pick<HitRequest, 'startsAt'>, play?: HitPlay) => localDay(play?.clock ? play.clock.startedAt : dayMoment(h.startsAt));
+
+/** A live session for the hit's clock: what it is and where. */
+export function clockFor(h: HitRequest, clock: NonNullable<HitPlay['clock']>, me: ID): Partial<LiveSession> & Pick<LiveSession, 'kind'> {
+  const { id, name, lat, lng } = h.place;
+  return {
+    kind: h.format === 'hit' ? 'practice' : 'match', hitId: h.id, startedAt: clock.startedAt,
+    ...(clock.minutes ? { plannedMinutes: clock.minutes } : {}), ...(clock.by && clock.by !== me ? { startedBy: clock.by } : {}),
+    ...(isMapCourtId(id) && lat !== undefined && lng !== undefined ? { court: { id: id!, name, lat, lng } } : { place: placeForLog(h.place) }),
+  };
+}
+
+/** The others in it this account can see, the poster first. */
+export const matesOf = (h: HitRequest, me: ID | null, hidden: ID[] = []): ID[] => [h.authorId, ...h.joinedIds].filter((id, i, all) => id !== me && all.indexOf(id) === i && !hidden.includes(id));
+
+/** "Mira", "Mira and Dev", "Mira, Dev and Sam". */
+export const namesInWords = (names: string[]) => (names.length <= 1 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** Monday to Sunday of this week, each with whether you were on court (fitness is not tennis). */
+export function weekOnCourt(sessions: PracticeSession[], me: ID, now = new Date()): { day: string; letter: string; on: boolean; today: boolean }[] {
+  const played = new Set(sessions.filter((s) => s.userId === me && s.kind !== 'fitness').map((s) => s.day));
+  const today = localDay(now);
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7), 12);
+  return ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, i) => {
+    const day = localDay(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i, 12));
+    return { day, letter, on: played.has(day), today: day === today };
+  });
+}

@@ -1,9 +1,12 @@
 import { router } from 'expo-router';
 
-import type { LiveSession } from '@/data/types';
+import type { ID, LiveSession } from '@/data/types';
+import { goodHit } from '@/features/hits/plays';
 import { confirm } from '@/lib/confirm';
+import { show as showToast } from '@/lib/toast';
+import type { HitPlaysActions } from '@/store/hitPlays';
 import type { LiveSessionActions } from '@/store/liveSession';
-import { liveState, tooShort } from './liveSession';
+import { liveMinutes, liveState, tooShort } from './liveSession';
 
 /**
  * The log for a finished live session (Oct 7, owner: "This should function
@@ -31,8 +34,8 @@ export function openLiveLog(how: 'push' | 'replace' = 'push') {
  */
 export function finishLive(
   s: LiveSession,
-  actions: Pick<LiveSessionActions, 'finishLiveSession' | 'resumeLiveSession' | 'discardLiveSession'>,
-  { open = () => openLiveLog(), onDiscard }: { open?: () => void; onDiscard?: () => void } = {},
+  actions: Pick<LiveSessionActions, 'finishLiveSession' | 'resumeLiveSession' | 'discardLiveSession'> & Partial<Pick<LiveSessionActions, 'tieLiveSession'> & Pick<HitPlaysActions, 'playHit'>>,
+  { open = () => openLiveLog(), openHit, onDiscard }: { open?: () => void; /** Once a hit's clock is logged. */ openHit?: (hit: ID) => void; onDiscard?: () => void } = {},
 ) {
   if (tooShort(s)) {
     confirm({
@@ -48,5 +51,16 @@ export function finishLive(
     return;
   }
   if (liveState(s) !== 'finished') actions.finishLiveSession();
+  // A hit's clock: Finish logs the hit for everyone in it, then says so (app/good-hit).
+  if (s.hitId && actions.playHit) {
+    const hit = s.hitId;
+    void actions.playHit(hit, { minutes: liveMinutes(s) }).then((said) => {
+      if (said.ok) { if (openHit) openHit(hit); else router.push(goodHit(hit)); return; }
+      // Not a hit you can log any more (called off, left, over a week ago): the usual log, for you alone.
+      if (said.why === 'off' || said.why === 'called_off' || said.why === 'nobody_joined' || said.why === 'not_in_hit' || said.why === 'too_late') { actions.tieLiveSession?.({}); open(); return; }
+      showToast({ title: 'That didn’t save', body: 'Your time is kept. Tap Log it to try again.', icon: 'alert-circle-outline', long: true });
+    });
+    return;
+  }
   open();
 }

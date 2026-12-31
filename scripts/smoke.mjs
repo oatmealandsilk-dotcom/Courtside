@@ -3491,6 +3491,26 @@ const STEPS = [
       await page.eval("sessionStorage.removeItem('courtside-demo-new'); true");
     },
   },
+  {
+    // Hits that log themselves (Dec 31, Robert: "if you do a hit with someone it should automatically log as a session"):
+    // after a hit the app asks once (?hits=ask), Yes opens "Good hit", then how long and a note, then its post page.
+    name: 'good-hit',
+    title: 'After a hit: "Did you hit with Mira?", Yes, "Good hit", how long and a note, then its post page',
+    async run(page) {
+      await openSignedIn(page, '/sign-in?hits=ask');
+      await page.waitFor({ text: 'Did you hit with Mira?' }, 30000);
+      await page.tap({ text: 'Yes, we played' });
+      await page.waitFor({ text: /^Good hit, / }, 20000);
+    },
+    expect: [{ text: /^Good hit, / }, { label: /days? on court this week$/ }, { text: 'Continue' }],
+    after: async (page) => {
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'How was it?' }, 20000);
+      await page.tap({ text: 'Next' });
+      await page.waitFor({ label: 'Post session' }, 20000);
+      await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true");
+    },
+  },
   // A video on a post (Dec 14, owner: "Videos on post should not display thumbnail they should display first frame and
   // immediately play"): with the demo's clips that have real video in them (?clips=1, only for this step), the Feed's
   // first one is its first kept frame, never its cover or the part cut off it, and moves by itself, silent, with no play

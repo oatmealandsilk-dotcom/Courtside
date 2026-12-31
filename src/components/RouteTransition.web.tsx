@@ -27,6 +27,8 @@ SHEETS.add('/court-now');
 // Start a session, and the live session's page, sit over the page they came from the same way.
 SHEETS.add('/start-session');
 SHEETS.add('/live-session');
+// A hit's own small sheet (Did you hit with Mira?) sits over the page the same way.
+SHEETS.add('/hit-sheet');
 // The Session sheet (+ → Session) sits over the page the same way.
 SHEETS.add('/new-session');
 // "Who can see you on the map?" sits over the map or Find Players the same way.
