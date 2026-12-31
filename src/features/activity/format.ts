@@ -121,6 +121,12 @@ export function garminName(device: string | undefined | null): string {
   return model ? `Garmin ${model}` : 'Garmin';
 }
 
+/** What a session's stats say about where they came from: the source, and a Garmin's model (migration 308), never another tracker's. */
+export function sourceOf(a: Pick<DetectedActivity, 'source' | 'device'>): Pick<SessionDetail, 'source' | 'model'> {
+  const model = a.source === 'garmin' ? garminModel(a.device) : undefined;
+  return { source: statsSourceOf(a), ...(model ? { model } : {}) };
+}
+
 /**
  * Garmin's brand rules want its name, with the watch's model, beside a screen's heading wherever its
  * numbers show, share pictures too, never only at the foot (Dec 26). The other
@@ -168,8 +174,7 @@ export function sessionFromActivity(a: DetectedActivity, share: HealthShareKey[]
     minutes: a.minutes,
     drills: [],
     activityId: a.id,
-    source: statsSourceOf(a),
-    ...(a.source === 'garmin' && garminModel(a.device) ? { model: garminModel(a.device) } : {}),
+    ...sourceOf(a),
     // The day it was played where it was played (never the time), as the server writes it (migration 65).
     ...(a.tzOffsetMin != null ? { day: activityDay(a) } : {}),
     // A workout says what it was and how far, as the server writes them from the same row (migration 107). Tennis carries neither.
