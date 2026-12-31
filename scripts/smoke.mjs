@@ -3497,6 +3497,8 @@ const STEPS = [
     name: 'good-hit',
     title: 'After a hit: "Did you hit with Mira?", Yes, "Good hit", how long and a note, then its post page',
     async run(page) {
+      // (An earlier step may have been asked about this hit already, and nobody is asked twice on one device.)
+      await page.eval("localStorage.removeItem('courtside-hit-asked:u-you'); true");
       await openSignedIn(page, '/sign-in?hits=ask');
       await page.waitFor({ text: 'Did you hit with Mira?' }, 30000);
       await page.tap({ text: 'Yes, we played' });
