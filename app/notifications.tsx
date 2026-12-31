@@ -96,6 +96,7 @@ const ICON: Record<NotificationKind, { name: keyof typeof Ionicons.glyphMap | 'h
   // A hit you were in, called off; someone in yours who can't make it (migration 151).
   'hit-called-off': { name: 'close', tint: 'danger' },
   'hit-left': { name: 'person-remove', tint: 'warning' },
+  'hit-changed': { name: 'pencil', tint: 'brand' },
   // The outline: filled, the dial closes up at badge size.
   activity: { name: 'stopwatch-outline', tint: 'court' },
   'map-friend-hit': { name: 'hit', tint: 'brand' },
@@ -155,6 +156,7 @@ const VERB: Record<NotificationKind, string> = {
   // When and where (or when, and the room now) come from the row's preview, on the line under it.
   'hit-called-off': 'called off the hit',
   'hit-left': 'can’t make it',
+  'hit-changed': 'changed the hit',
   activity: LESS_AI ? '' : 'Tap to log it.',
   'map-friend-hit': 'is up for a hit today',
   // The court's name comes from the row's preview; see verbFor.
@@ -228,7 +230,7 @@ function reviewAsk(preview: string | undefined): { who: string; thing: string } 
  * its own line under the verb here, it starts with a capital.
  */
 function hitWords(kind: NotificationKind, preview: string | undefined): string | undefined {
-  if (!preview || (kind !== 'hit-called-off' && kind !== 'hit-left')) return preview;
+  if (!preview || (kind !== 'hit-called-off' && kind !== 'hit-left' && kind !== 'hit-changed')) return preview;
   return preview.charAt(0).toUpperCase() + preview.slice(1);
 }
 
@@ -914,7 +916,7 @@ function NotificationsBody() {
             const followAsk = group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId);
             const logIt = onRow && logWaits(activity) ? activity : undefined;
             const yours = onRow && !!currentUser && (group.kind === 'weekly-recap' || group.kind === 'activity');
-            const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'friend-court');
+            const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'hit-changed' || group.kind === 'friend-court');
             // "1 mi from you": never how near a person is (messages board, idea 2).
             const preview = photoWords ? photoWords.preview : onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
             const plainPreview = !!preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && preview !== INVITE_LINE;

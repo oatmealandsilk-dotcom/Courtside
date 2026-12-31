@@ -253,6 +253,7 @@ export function eventText(m: Message, users: User[], me: ID | null): string {
     case 'joined': return m.senderId === me ? 'You’re in for the hit' : `${actor} is in for the hit`;
     // The poster called the hit off (migration 151): said in the chat everyone in it already has.
     case 'called-off': return `${actor} called off this hit`;
+    case 'hit-changed': return e.title ? `${actor} changed the hit: ${e.title}` : `${actor} changed the hit`;
     default: return m.body;
   }
 }

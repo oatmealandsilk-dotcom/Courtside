@@ -202,13 +202,17 @@ function Tick({ on, ring = false }: { on: boolean; ring?: boolean }) {
 const FORMATS: HitRequest['format'][] = ['singles', 'doubles', 'hit'];
 
 /** The game line, open: Singles, Doubles or Just hitting; the level; how many players are needed. */
-export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint, spots, onStep }: {
+export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint, spots, fewest = 1, most = 3, onStep }: {
   format: HitRequest['format']; onFormat: (f: HitRequest['format']) => void;
   level: 'mine' | 'any'; onLevel: (v: 'mine' | 'any') => void;
   /** Your rating, when you have one ("Around 4.0"); none, and the level is any level. */
   rating?: number;
   levelHint?: string;
   spots: number; onStep: (by: 1 | -1) => void;
+  /** The fewest it can say: a hit being edited never needs fewer than are in it already. */
+  fewest?: number;
+  /** The most it can say: a hit scheduled on the website can need up to 7 (migration 279). */
+  most?: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const edged = useEdged();
@@ -247,14 +251,14 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
       <View style={[styles.setting, styles.settingRule]}>
         <View style={styles.settingWords}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.settingLabel}>Players needed</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>Not counting you</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>{fewest > 1 ? `Not counting you · ${fewest} are in already` : 'Not counting you'}</Text>
         </View>
         <View style={styles.stepper}>
-          <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= 1} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
-            <Ionicons name="remove" size={20} color={spots <= 1 ? colors.textFaint : colors.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= fewest} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
+            <Ionicons name="remove" size={20} color={spots <= fewest ? colors.textFaint : colors.text} />
           </Pressable>
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.stepValue} accessibilityLiveRegion="polite" accessibilityLabel={`${spots} ${spots === 1 ? 'player' : 'players'} needed`}>{spots}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= most} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
             <Ionicons name="add" size={20} color={spots >= 3 ? colors.textFaint : colors.text} />
           </Pressable>
         </View>
