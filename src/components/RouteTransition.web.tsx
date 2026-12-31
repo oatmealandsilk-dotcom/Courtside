@@ -43,7 +43,6 @@ SHEETS.add('/hit-note');
 SHEETS.add('/tennis-sheet');
 // Invite, Flyby's list of who is at the park and "Ask for a review" are sheets over the page too.
 SHEETS.add('/invite');
-SHEETS.add('/share-app');
 SHEETS.add('/flyby');
 SHEETS.add('/review-request');
 
