@@ -294,6 +294,8 @@ const OPTS = {
 
 /** The phone the browser pretends to be: a touch screen, so the app lays itself out as it does on a phone. */
 const PHONE_AGENT = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36';
+/** The phone the steps run on, said in full; a step that says it is another one puts this back. */
+const PHONE_BROWSER = { userAgent: PHONE_AGENT, platform: 'Linux armv8l', userAgentMetadata: { mobile: true, platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8', brands: [{ brand: 'Chromium', version: '129' }, { brand: 'Google Chrome', version: '129' }] } };
 
 /**
  * Console errors known to be harmless. Each is a pattern on the message text;
@@ -829,7 +831,7 @@ class Page {
     await this.send('Emulation.setTimezoneOverride', { timezoneId: OPTS.timezone });
     await this.send('Emulation.setDeviceMetricsOverride', { width: OPTS.width, height: OPTS.height, deviceScaleFactor: 2, mobile: true });
     await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await this.send('Emulation.setUserAgentOverride', { userAgent: PHONE_AGENT, platform: 'Linux armv8l', userAgentMetadata: { mobile: true, platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8', brands: [{ brand: 'Chromium', version: '129' }, { brand: 'Google Chrome', version: '129' }] } });
+    await this.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
     await this.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_HELPERS });
     // A light screen, whatever this machine's own setting: a fresh browser is a new player, whose app
     // follows the screen's light or dark mode (Match phone, on for new players since Oct 25), and the
@@ -1379,6 +1381,26 @@ const STEPS = [
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
+  },
+  {
+    // A friend's invite link in an iPhone's browser (Dec 31): the iPhone app, and the name to type there.
+    name: 'invited-on-iphone',
+    title: 'An invite link on an iPhone: the app, or the website',
+    async run(page) {
+      await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
+      try {
+        await page.goto('/join?ref=miraplays');
+        await page.waitFor({ text: 'Get CourtSide to play with @miraplays' }, 45000);
+        await page.waitFor({ label: 'Get the iPhone app' });
+        await page.waitFor({ label: 'Copy miraplays' });
+        await page.tap({ label: 'Use the website instead' });
+        await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'the website’s sign-up');
+      } finally {
+        await page.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
+        await page.eval("['courtside-ref', 'courtside-ref-court', 'courtside-campaign'].forEach((k) => localStorage.removeItem(k)); true");
+      }
+    },
+    expect: [{ text: 'Create your account' }],
   },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).
@@ -2247,6 +2269,20 @@ const STEPS = [
       await page.tap({ label: 'Profile' });
     },
     expect: [{ text: 'Edit profile' }, { text: '@you', any: FLOAT_TOP }],
+  },
+  {
+    // Share CourtSide (Dec 31, owner: "there should be an easy way to share the app itself"): one tap from Profile.
+    name: 'share-app',
+    title: 'Profile: Share CourtSide, your code and link',
+    async run(page) {
+      await page.tap({ label: /^Share CourtSide/ });
+      await page.waitFor({ label: /^Your code\./ });
+      await page.waitFor({ label: 'Send your link' });
+      await page.waitFor({ label: 'Copy your link' });
+      await page.tap({ label: 'Close' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/profile'), 10000, 'Profile again once it is closed');
+    },
+    expect: [{ text: 'Edit profile' }, { text: 'Share profile' }],
   },
   {
     // Activity on a profile (owner, Dec 28: "All three, with a switch"): a list, a calendar and photos first, from the
@@ -3352,7 +3388,9 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: /Where do you play\?$/ });
+      // The camera comes down to the scoreboard with the name on it first (Dec 31, features/onboarding/ask/NamePage), about 5 seconds.
+      await page.waitFor({ text: /Where do you play\?$/ }, 20000);
+      await sleep(600);
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
       // Its courts are counted under the question.
       await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
@@ -3927,6 +3965,7 @@ const STEPS = [
       await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       for (const [answer, there] of [
         ['Meet tennis people', /^Players (around|worth)/],
+        ['Keep my tennis memories', 'Every day you play, kept'],
       ]) {
         await page.tap({ label: answer });
         await page.waitFor({ text: there }, 15000);
