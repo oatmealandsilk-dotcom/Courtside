@@ -6,13 +6,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '@/components/ui/Avatar';
 import type { InviteMatch, InvitePreview } from '@/data/remote';
 import { AskInput } from '@/features/onboarding/ask/AskBits';
-import { handleFromText } from '@/features/invite/referral';
+import { handleFromText, isWaitlistCode } from '@/features/invite/referral';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, font, spacing } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+
+const UNCHECKED = 'Couldn’t check that username. Check your signal and try again.';
 
 /** Finish stopped on a name typed with nobody added. */
 export const NOBODY_ADDED = 'Tap Add next to your friend, or tap Finish again to go on without.';
@@ -54,11 +56,13 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, hint,
     setMissed(null);
     if (!code || code.length < 2 || picked) return undefined;
     const t = setTimeout(async () => {
-      let list = await search(code).catch(() => [] as InviteMatch[]);
+      // A friend's waitlist code is known to the exact match only.
+      let list: InviteMatch[] | null;
+      try { list = isWaitlistCode(code) ? null : await search(code); } catch { if (mine === asked.current) setMissed(UNCHECKED); return; }
       if (list === null) {
-        // An older server with no list: the exact match alone.
-        const r = await preview(code).catch(() => null);
-        if (r && 'error' in r && r.error === 'offline') { if (mine === asked.current) setMissed('Couldn’t check that. Try again.'); return; }
+        // That, or an older server with no list: the exact match alone.
+        const r = await preview(code).catch((): InvitePreview => ({ error: 'offline' }));
+        if (r && 'error' in r && r.error === 'offline') { if (mine === asked.current) setMissed(UNCHECKED); return; }
         list = r && 'ok' in r && r.ok ? [{ id: r.id, handle: r.handle, name: r.name, avatarUrl: r.avatarUrl, code }] : [];
       }
       if (mine !== asked.current) return;
@@ -89,7 +93,7 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, hint,
     </Animated.View>
   );
 
-  const wrong = missed && note === NOBODY_ADDED ? 'No one with that username. Tap Finish again to go on without.' : note ?? missed;
+  const wrong = missed && note === NOBODY_ADDED ? `${missed === UNCHECKED ? 'Couldn’t check that username.' : 'No one with that username.'} Tap Finish again to go on without.` : note ?? missed;
   return (
     <View style={styles.box}>
       <AskInput

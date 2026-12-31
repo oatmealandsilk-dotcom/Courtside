@@ -415,15 +415,35 @@ function OnboardingSteps() {
   // Finish stops once for a name typed and nobody picked; the next one goes on without.
   const friendAsked = useRef(false);
   const asksFriend = asksFoundVia && asksInviter && foundVia === 'friend' && !!inviter?.canSet;
+  // The last one Finish tried to save: let go if they are taken out again before setup is over.
+  const friendTried = useRef<string | null>(null);
+  const meNow = useRef(currentUserId);
+  meNow.current = currentUserId;
   /** Saves the friend picked, as "Who invited you?" would. True when setup may go on. */
   const claimFriend = async (): Promise<boolean> => {
-    if (!asksFriend) return true;
-    if (friend) {
-      const typed = handleFromText(friendText);
-      return claimCode(friend.code && friend.code === typed ? friend.code : friend.handle);
+    // Reloaded with a name typed, and Finish tapped before the server had said whether one can still be given: waited for,
+    // never for good. The box opens then, for them to be tapped.
+    if (asksFoundVia && asksInviter && foundVia === 'friend' && friendText.trim() && !inviterKnown) {
+      setClaiming(true);
+      const answer = await Promise.race([inviterAsk.current, inviterWait()]);
+      setClaiming(false);
+      return !answer?.canSet;
     }
-    if (!friendText.trim() || friendAsked.current) return true;
+    const me = currentUserId ?? undefined;
+    if (asksFriend && friend && !friendAsked.current) {
+      const code = friend.code && friend.code === handleFromText(friendText) ? friend.code : friend.handle;
+      friendTried.current = handleFromText(code);
+      if (await claimCode(code)) return true;
+      // Turned down: said once, and the next Finish goes on without.
+      friendAsked.current = true;
+      return false;
+    }
+    // Taken out again after a save that got no answer: not saved behind their back as the app next opens.
+    if (me && friendTried.current && (await peekTyped(me).catch(() => null)) === friendTried.current) await forgetTyped(me);
+    if (!asksFriend || !friendText.trim() || friendAsked.current) return true;
     friendAsked.current = true;
+    // (A quick double tap's second is let go, or the note would never be read.)
+    movedAt.current = Date.now();
     haptics.reject();
     setFriendNote(NOBODY_ADDED);
     return false;
@@ -494,6 +514,8 @@ function OnboardingSteps() {
       setInviteCode('');
       return true;
     }
+    // The last page never waits for a signal: the name is kept (above), and claimed as the app next opens.
+    if (given !== undefined && r.error === 'offline') return meNow.current === me;
     // A friend's waitlist link whose owner has no CourtSide account to credit yet.
     sayWhy(r.error === 'not-found' && isWaitlistCode(code)
       ? "That’s a waitlist link we can’t match to a player yet. Type your friend’s @username instead, or clear this box."
@@ -762,19 +784,20 @@ function OnboardingSteps() {
       moving.current = false;
     }
   };
+  const backs = useRef(0);
   const finishNow = useRef(finish);
   finishNow.current = finish;
   /** Setup on the court: on to the next question, saving as the old steps did once each is left. */
   const beatOn = async () => {
     if (settling() || askToJoin()) return;
     if (beat === BEATS.length - 1) {
-      if (asksFriend) {
-        moving.current = true;
-        try {
-          if (!(await claimFriend()) || beatNow.current !== beat) return;
-        } finally {
-          moving.current = false;
-        }
+      moving.current = true;
+      const back = backs.current;
+      try {
+        // (Back was tapped meanwhile: it never finishes by itself, even from this page again.)
+        if (!(await claimFriend()) || backs.current !== back) return;
+      } finally {
+        if (backs.current === back) moving.current = false;
       }
       // (As the page is now: an answer changed while the friend was being saved is kept.)
       finishNow.current();
@@ -796,7 +819,7 @@ function OnboardingSteps() {
   };
   const cameBack = useRef(false);
   // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
-  const beatBack = () => { cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
+  const beatBack = () => { backs.current += 1; cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
@@ -1178,7 +1201,7 @@ function OnboardingSteps() {
                 text={friendText}
                 onText={(t) => { setFriendText(t); setFriendNote(undefined); friendAsked.current = false; }}
                 picked={friend}
-                onPick={(f) => { setFriend(f); setFriendNote(undefined); }}
+                onPick={(f) => { setFriend(f); setFriendNote(undefined); friendAsked.current = false; }}
                 note={friendNote}
                 hint={`Which friend? Type their whole @username.${threeAsks(currentUser) ? ' It lets you skip a step later.' : ''}`}
                 busy={claiming}
