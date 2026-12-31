@@ -34,9 +34,9 @@ export const darkColors: Palette = {
   link: '#8EBEDD', onMedia: '#FFFFFF',
   bubble: '#232D28',
   bubbleMine: '#6EB382', onDanger: '#0C1711',
-  // The Night shirt: its near-black green, a deeper green glowing top right, a warm clay-gold bottom
+  // The Night shirt: a charcoal (solid green until Dec 30, 2026, owner: "Big cards though and stuff need to not be green"), a deep green glowing top right, a warm clay-gold bottom
   // left, green lettering; the quiet words in the page's muted grey.
-  cardFill: '#15251D', cardGlowTop: '#22412D', cardGlowBottom: '#413425',
+  cardFill: '#171C1A', cardGlowTop: '#22412D', cardGlowBottom: '#413425',
   cardFigure: '#6FB383', cardInk: '#6FB583', cardMuted: '#A6B1AC',
   cardTouch: '#6EB483',
   launchLine: '#8A948E',
