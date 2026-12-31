@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { router, usePathname } from 'expo-router';
 
@@ -13,8 +13,9 @@ import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { DAY_ONE, dayOneAsked, markDayOneAsked, setDayOneComing } from './dayOne';
 
-/** The tutorial's glide back to the map lands first, and the page has a moment of its own. */
+/** Where no tutorial came just before, the page has a moment of its own; after one, their court follows straight on. */
 const SETTLE_MS = 900;
+const AFTER_TOUR_MS = 160;
 
 /** The demo's ?tour=new plays a new account, so what follows the tutorial can be seen there too. */
 const PRETEND_NEW = (() => {
@@ -33,6 +34,8 @@ export function DayOneStarter({ enabled }: { enabled: boolean }) {
   const { isPhone } = useResponsive();
   const touring = useTourBusy();
   const held = useTourHeld();
+  const toured = useRef(false);
+  if (touring) toured.current = true;
   const posting = useAnyUploading();
   const curtainDown = useCurtainDown();
   const fresh = isNewAccount(currentUser?.joinedAt) || PRETEND_NEW;
@@ -60,7 +63,7 @@ export function DayOneStarter({ enabled }: { enabled: boolean }) {
         void markDayOneAsked(currentUserId);
         setDayOneComing(false);
         router.push('/day-one');
-      }, SETTLE_MS);
+      }, toured.current ? AFTER_TOUR_MS : SETTLE_MS);
     })();
     return () => { live = false; clearTimeout(timer); };
   }, [ask, currentUserId, onTab, touring, held, posting, curtainDown, isPhone]);

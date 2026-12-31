@@ -10,7 +10,7 @@ import { NEXT_HIT_FIRST, setFirstDaySays, type DayOneAnswer } from '@/features/d
 import { DayOnePage } from '@/features/dayOne/DayOnePage';
 import { HitsPath, JoinedHit } from '@/features/dayOne/HitsPath';
 import { MemoriesPath } from '@/features/dayOne/MemoriesPath';
-import { NearPage, Planned, PlusPage, WithWho } from '@/features/dayOne/NextHit';
+import { NearPage, NextHitScene } from '@/features/dayOne/NextHit';
 import { PeoplePath } from '@/features/dayOne/PeoplePath';
 import { TalkPath } from '@/features/dayOne/TalkPath';
 import { START_HREF, goToStart } from '@/features/navigation/startTab';
@@ -118,12 +118,9 @@ function NextHitFirst({ me }: { me: ID }) {
   };
   const go = (to: typeof stage) => { before.current = null; setTouched(true); setStage(to); };
   if (joinedFirst) return <JoinedHit hit={joinedFirst} onDone={done} />;
-  if (postedFirst) return <Planned hit={postedFirst} linked={false} onMore={() => { setMineId(postedFirst.id); go('who'); }} onDone={done} />;
   if (path === 'people') return <PeoplePath onBack={() => setPath(null)} onDone={done} />;
   if (path === 'memories') return <MemoriesPath onBack={() => setPath(null)} onDone={done} />;
-  if (mine && stage === 'who') return <WithWho hit={mine} onSent={(by) => { if (by === 'link') setLinked(true); go('planned'); }} onNobody={() => go('near')} onLater={() => go('planned')} />;
   if (stage === 'near') return <NearPage mine={mine} onBack={() => go(mine ? 'who' : 'plus')} onDone={done} onNext={() => go(mine ? 'planned' : 'none')} />;
-  if (mine && stage === 'planned') return <Planned hit={mine} linked={linked} onMore={() => go('who')} onDone={done} />;
   if (stage === 'none') {
     return (
       <Tiles
@@ -138,7 +135,16 @@ function NextHitFirst({ me }: { me: ID }) {
       />
     );
   }
-  return <PlusPage covered={!focused} onPlus={plus} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')} />;
+  // One court for all of it, so whoever is asked lands on the same one: only the words under it change.
+  const hit = postedFirst ?? mine;
+  return (
+    <NextHitScene
+      stage={postedFirst ? 'planned' : hit && (stage === 'who' || stage === 'planned') ? stage : 'plus'} hit={hit} linked={linked} covered={!focused}
+      onPlus={plus} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')}
+      onSent={(by) => { if (by === 'link') setLinked(true); go('planned'); }} onNobody={() => go('near')} onLater={() => go('planned')}
+      onMore={() => { if (hit) setMineId(hit.id); go('who'); }} onDone={done}
+    />
+  );
 }
 
 function Question() {

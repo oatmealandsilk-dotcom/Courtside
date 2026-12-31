@@ -52,6 +52,7 @@ export function setDayOneComing(on: boolean): void {
   coming = on;
   listeners.forEach((fn) => fn());
 }
+export const isDayOneComing = (): boolean => coming;
 export function useDayOneComing(): boolean {
   return useSyncExternalStore(subscribe, () => coming, () => coming);
 }
