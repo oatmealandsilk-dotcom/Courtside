@@ -65,6 +65,7 @@ try:
     with film('typed-zoom'): flow('picked from the list', '- tapOn: "Use Raleigh, NC"\n'); time.sleep(8)
     frames(m); shot('f-picked')
     flow('Change again', '- tapOn: "Change your town"\n- inputText: "Austin"\n- tapOn: "Done"\n'); time.sleep(9); shot('g-done')
+    flow('swiped back from the typing', '- tapOn: "Change your town"\n- swipe:\n    start: 1%, 45%\n    end: 85%, 45%\n- extendedWaitUntil:\n    visible: "Your town"\n    timeout: 6000\n'); shot('g2-swiped')
     press('Continue', 4); shot('h-next'); press('Back', 6); shot('i-back'); say('typing and picking')
     sh('xcrun', 'simctl', 'terminate', U, A); sh('xcrun', 'simctl', 'privacy', U, 'revoke', 'location', A)
     to_town('j'); press('Use my location', 4); shot('k-denied')

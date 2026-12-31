@@ -1,50 +1,154 @@
-From 6ec5c71a651d36ffa97584107443cbace868f181 Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Thu, 31 Dec 2026 15:30:17 +0000
-Subject: [PATCH] For iPhones: sign-up's town page (map first, search on its
- own page, a smooth ride down, the biggest places to tap)
-
-The same as a2b87ae0 and 2ff66e66 on claude/project-thread-ch1amq, fitted to the version phones run.
-
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01QETqD6JEowRKu1YfFRkZi7
----
- app/(auth)/onboarding.tsx                | 118 +++++++++++++++++----
- public/privacy.html                      |   2 +-
- scripts/smoke.mjs                        |  12 ++-
- src/components/LocationField.tsx         |  49 ++++++---
- src/components/map/TownFlight.tsx        |  16 ++-
- src/components/map/TownFlight.web.tsx    |   4 +-
- src/components/map/look.ts               |   9 +-
- src/components/map/swoop.ts              |   4 +-
- src/components/map/townFlight.ts         | 127 +++++++++++++++--------
- src/components/map/townMapWeb.ts         |   2 +
- src/components/plain/Plain.tsx           |   8 +-
- src/features/onboarding/ask/AskPage.tsx  |  46 ++++++--
- src/features/onboarding/ask/TownFoot.tsx |  84 +++++++++++++++
- src/features/onboarding/ask/TownMap.tsx  | 104 +++++++++++--------
- src/features/onboarding/ask/townHere.ts  |  36 +++++++
- src/lib/geo.ts                           |  12 ++-
- 16 files changed, 476 insertions(+), 157 deletions(-)
- create mode 100644 src/features/onboarding/ask/TownFoot.tsx
- create mode 100644 src/features/onboarding/ask/townHere.ts
-
+diff --git a/app/(auth)/agree.tsx b/app/(auth)/agree.tsx
+index 08ffa1413d5b896392cadbd7ea31b40b1d904369..e384fed59b5b0b9c998f80f25cce3ce6c6ed9fc0 100644
+--- a/app/(auth)/agree.tsx
++++ b/app/(auth)/agree.tsx
+@@ -15,6 +15,7 @@ import { openLegal, TERMS_VERSION } from '@/lib/legal';
+ import { isSupabaseConfigured } from '@/lib/supabase';
+ import { useApp } from '@/store/AppContext';
+ import { useGateSpace } from '@/lib/useGateSpace';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { useAndroidBack } from '@/lib/androidBack';
+ import { StatusShade } from '@/components/StatusShade';
+ import { useThemedStyles } from '@/theme/ThemeProvider';
+@@ -61,6 +62,7 @@ export default function Agree() {
+   // Android's Back leaves the app, as on any first page: popping this gate only
+   // showed the page under it for a moment before the gate came back.
+   useAndroidBack(() => { BackHandler.exitApp(); return true; });
++  useStaysPut();
+ 
+   // Already agreed (a stale link, or the back button): nothing to do here.
+   if (termsVersion === TERMS_VERSION && !busy) return <Redirect href="/" />;
+diff --git a/app/(auth)/auto-log.tsx b/app/(auth)/auto-log.tsx
+index d4a412e005bc9155afef55432cb68f977365e9bb..636d8e0659bd5fcb46fdfa5021cc2847b2e48e90 100644
+--- a/app/(auth)/auto-log.tsx
++++ b/app/(auth)/auto-log.tsx
+@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
+ 
+ import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
+ import { useSetupCount } from '@/features/onboarding/setupCount';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
+ import { StatusShade } from '@/components/StatusShade';
+ import { Wash } from '@/components/Wash';
+@@ -100,6 +101,7 @@ export default function AutoLog() {
+   const offering = auto.ready && !auto.connected && (auto.apple || auto.whoop);
+   const [shown, setShown] = useState(false);
+   useEffect(() => { if (offering) setShown(true); }, [offering]);
++  useStaysPut();
+   // Nothing this phone could connect (Android or a browser, WHOOP not switched on): straight on, with no page flashing first.
+   if (!shown && !offering && (auto.ready || gaveUp || (auto.known && !auto.apple && !auto.whoop))) return <Redirect href="/first-move" />;
+ 
+diff --git a/app/(auth)/birthday.tsx b/app/(auth)/birthday.tsx
+index c458ff6faad580cdc6ba8687a72a22c051d9adbd..ef459255407240f1f249d476ba267605e0e70fdc 100644
+--- a/app/(auth)/birthday.tsx
++++ b/app/(auth)/birthday.tsx
+@@ -17,6 +17,7 @@ import { useLeave } from '@/components/LeaveCurtain';
+ import { useApp } from '@/store/AppContext';
+ import { openJoinSheet } from '@/features/guest/joinAsk';
+ import { useGateSpace } from '@/lib/useGateSpace';
++import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
+ import { useAndroidBack } from '@/lib/androidBack';
+ import { goBack, pageAfterGate, useBrowserBack } from '@/lib/goBack';
+ import { TERMS_VERSION } from '@/lib/legal';
+@@ -113,6 +114,8 @@ export default function Birthday() {
+   });
+   // The browser's Back too: from the 13-or-older question to the birthday.
+   useBrowserBack(() => { setStep('date'); setError(''); return true; }, step === 'skip');
++  // An iPhone's swipe the same; from Settings the phone's own swipe closes the page.
++  useStaysPut(!fromSettings);
+   useEffect(() => { void isDeviceBlocked().then((b) => { if (b) setBlocked(true); }); }, []);
+   // An account that opened on a phone after its under-13 answer, with no age
+   // on file (a new Apple or Google sign-in takes no birthday first): one made
+@@ -198,7 +201,7 @@ export default function Birthday() {
+     // Answered, with only the tick to go: the grey button says so, as it does on the email form.
+     const wayOn = termsHold && (skipping ? answer === 'over' : ready) ? 'Agree to the terms to continue' : 'Continue';
+     return (
+-      <>
++      <StepSwipe onBack={skipping && !busy ? () => { setStep('date'); setError(''); setAnswer(null); } : undefined}>
+         <AskPage
+           count={setupCount}
+           step={step}
+@@ -237,7 +240,7 @@ export default function Birthday() {
+           {tiny && terms ? <View style={styles.termsOnPage}>{terms}</View> : null}
+         </AskPage>
+         {curtain}
+-      </>
++      </StepSwipe>
+     );
+   }
+ 
+diff --git a/app/(auth)/first-move.tsx b/app/(auth)/first-move.tsx
+index e3feb30d74838a3780d7e63432c9310c5267d7d3..c52729619adc5bf89aa2625894b70f2a94164650 100644
+--- a/app/(auth)/first-move.tsx
++++ b/app/(auth)/first-move.tsx
+@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
+ import { useLeave } from '@/components/LeaveCurtain';
+ import { goToStart, replaceWithStart } from '@/features/navigation/startTab';
+ import { goBack } from '@/lib/goBack';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { FollowPill, flushQuickFollows, type FollowShown } from '@/components/FollowPill';
+ import { LevelPill } from '@/components/LevelPill';
+ import { useNearCourts } from '@/components/place/CourtsNear';
+@@ -116,6 +117,7 @@ function PeopleYouMayKnow() {
+ 
+   // Setup's last page: setup's one step count (Oct 20 sweep); none when opened again from the profile.
+   const setupCount = useSetupCount('first-move', !overApp);
++  useStaysPut(!overApp);
+   // `chosen` left out (Continue, Finish): the move is what was done here, counting a Follow tapped a moment ago
+   // whose follow the app has not caught up with yet (flushQuickFollows: taps answering sooner, admins first).
+   const done = (chosen: FirstMove | null, then?: () => void) => {
+diff --git a/app/(auth)/look.tsx b/app/(auth)/look.tsx
+index 519c88c54050c9557c56a77f701a4055e60d1106..612f1355587813e0aa829c21b64000066d982339 100644
+--- a/app/(auth)/look.tsx
++++ b/app/(auth)/look.tsx
+@@ -6,6 +6,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
+ 
+ import { catchSecondTap } from '@/components/ConfirmHost';
+ import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { StatusShade } from '@/components/StatusShade';
+ import { Wash } from '@/components/Wash';
+ import { useSetupCount } from '@/features/onboarding/setupCount';
+@@ -46,6 +47,7 @@ export default function LookStep() {
+   const setupCount = useSetupCount('look', true);
+   // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+   useBrowserBack(() => true);
++  useStaysPut();
+   const { setTheme } = useTheme();
+   const auto = useAutoDark();
+   const court = useCourtUnderneath();
 diff --git a/app/(auth)/onboarding.tsx b/app/(auth)/onboarding.tsx
-index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4691d9931 100644
+index 85291b726179bf091774fe4e4f4c2c301c092fbe..9727b3bce0b8dd94633c259b7ac58a2d652732f4 100644
 --- a/app/(auth)/onboarding.tsx
 +++ b/app/(auth)/onboarding.tsx
-@@ -23,7 +23,9 @@ import { useSetupCount } from '@/features/onboarding/setupCount';
+@@ -18,12 +18,15 @@ import { PlayerCard } from '@/components/tennis/PlayerCard';
+ import { StatusShade } from '@/components/StatusShade';
+ import { Wash } from '@/components/Wash';
+ import { InvitedBy } from '@/components/setup/InvitedBy';
++import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
+ import { threeAsks } from '@/features/three/three';
+ import { useSetupCount } from '@/features/onboarding/setupCount';
  import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
  import { AskPage } from '@/features/onboarding/ask/AskPage';
- import { CourtPick } from '@/features/onboarding/ask/CourtPick';
+-import { CourtPick } from '@/features/onboarding/ask/CourtPick';
 -import { TownMap, TownTaps, useTownCourts } from '@/features/onboarding/ask/TownMap';
++import { CourtPick, DEEP } from '@/features/onboarding/ask/CourtPick';
 +import { TownFoot } from '@/features/onboarding/ask/TownFoot';
 +import { townHere } from '@/features/onboarding/ask/townHere';
 +import { TownMap, TownTaps, useTownPlaces } from '@/features/onboarding/ask/TownMap';
  import { useMyCity } from '@/features/players/useMyCity';
  import { AskInput, AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
  import { CourtStage } from '@/features/onboarding/ask/CourtStage';
-@@ -289,11 +291,50 @@ function OnboardingSteps() {
+@@ -38,7 +41,7 @@ import { daysUntil, perWeekText, playingFor, startedYearBounds, yearsFromStarted
+ import { useTrackerPerWeek } from '@/features/players/usePerWeek';
+ import { experienceLabel } from '@/lib/format';
+ import { writeSkipped, type SetupStep } from '@/features/onboarding/setupProgress';
+-import { forgetSetupKept, keepSetup, readSetupKept } from '@/features/onboarding/setupKept';
++import { forgetSetupKept, keepSetup, readSetupKept, type SetupKept } from '@/features/onboarding/setupKept';
+ import { replaceWithStart } from '@/features/navigation/startTab';
+ import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
+ import { forgetTyped, handleFromText, isWaitlistCode, peekReferrer, peekShareTarget, peekTyped, rememberTyped } from '@/features/invite/referral';
+@@ -289,11 +292,50 @@ function OnboardingSteps() {
    // Where the town on the card is, kept while its name is being edited: the map stays on it until the box is left.
    const [townAt, setTownAt] = useState({ name: location, at: cityAt });
    const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownAt({ name: next, at }); if (onePage) Keyboard.dismiss(); } };
@@ -99,7 +203,75 @@ index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4
    const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
    // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
    // beginners kept it and were matched at the wrong level. "Not sure?" under
-@@ -565,11 +606,13 @@ function OnboardingSteps() {
+@@ -532,44 +574,53 @@ function OnboardingSteps() {
+   // in the demo, which has no account to keep them for and opens on the first question each time (the auto-tester counts on it).
+   const [keptFor, setKeptFor] = useState<string | null>(null);
+   useEffect(() => {
+-    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor) return;
+-    const kept = readSetupKept(currentUserId);
+-    if (kept) {
+-      whoKept.current = kept.who;
+-      if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
+-      // Never past the name with none given: it is the one question here that has to be answered.
+-      const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), looksEmpty(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
+-      setBeat((now) => now || at);
+-      setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
+-      if (!looksEmpty(kept.name)) { named.current = true; setName(kept.name); }
+-      if (kept.location.trim()) {
+-        changeTown(kept.location, kept.cityAt);
+-        setCardTown(kept.location);
+-        // Half a town's name is finished as its box is left (LocationField), and nobody is in it now to leave it: "Raleig"
+-        // was saved so, with no place on the map (sweep Dec 29). Unless it has been changed by the time the answer is in.
+-        if (!kept.cityAt) void finishTown(kept.location, detectedCoords).then((hit) => { if (hit && typedTown.current === kept.location) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
++    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor) return undefined;
++    const putBack = (kept: SetupKept | null) => {
++      if (kept) {
++        whoKept.current = kept.who;
++        if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
++        // Never past the name with none given: it is the one question here that has to be answered.
++        const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), looksEmpty(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
++        setBeat((now) => now || at);
++        setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
++        if (!looksEmpty(kept.name)) { named.current = true; setName(kept.name); }
++        if (kept.location.trim()) {
++          changeTown(kept.location, kept.cityAt);
++          setCardTown(kept.location);
++          // Half a town's name is finished as its box is left (LocationField), and nobody is in it now to leave it: "Raleig"
++          // was saved so, with no place on the map (sweep Dec 29). Unless it has been changed by the time the answer is in.
++          if (!kept.cityAt) void finishTown(kept.location, detectedCoords).then((hit) => { if (hit && typedTown.current === kept.location) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
++        }
++        setSkillSystem(kept.system === 'UTR' ? 'UTR' : 'NTRP');
++        setRating(kept.rating);
++        setRatingText(kept.ratingText);
++        setYearsText(kept.yearsText);
++        setYearsRange(kept.yearsRange);
++        setPlayStyle(kept.playStyle);
++        setHandedness(kept.handedness);
++        setBackhand(kept.backhand);
++        setSurface((now) => now ?? kept.surface);
++        if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
+       }
+-      setSkillSystem(kept.system === 'UTR' ? 'UTR' : 'NTRP');
+-      setRating(kept.rating);
+-      setRatingText(kept.ratingText);
+-      setYearsText(kept.yearsText);
+-      setYearsRange(kept.yearsRange);
+-      setPlayStyle(kept.playStyle);
+-      setHandedness(kept.handedness);
+-      setBackhand(kept.backhand);
+-      setSurface((now) => now ?? kept.surface);
+-      if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
+-    }
+-    setKeptFor(currentUserId);
++      setKeptFor(currentUserId);
++    };
++    // The app reads its own from the phone the first time after it opens, a moment later; the website has it at once.
++    const kept = readSetupKept(currentUserId);
++    if (!(kept instanceof Promise)) { putBack(kept); return undefined; }
++    let live = true;
++    void kept.then((k) => { if (live) putBack(k); });
++    return () => { live = false; };
+   }, [onePage, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
    useEffect(() => {
      // Not before they were put back, or the page's empty start would be written over them; nor once Finish is pressed.
      if (!onePage || !keptFor || keptFor !== currentUserId || leaving.current) return;
@@ -115,7 +287,7 @@ index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4
    // Opened by the link tap (never when a link filled it in): the box takes the caret once the fold has opened, so one tap is enough to start typing.
    const inviteInput = useRef<TextInput>(null);
    useEffect(() => {
-@@ -760,6 +803,10 @@ function OnboardingSteps() {
+@@ -760,6 +811,10 @@ function OnboardingSteps() {
        if (beatNow.current !== beat) return;
        haptics.tap();
        cameBack.current = false;
@@ -126,7 +298,7 @@ index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4
        setBeat(beat + 1);
        moveTo(BEATS[beat + 1] === 'game' ? 1 : 0);
      } finally {
-@@ -768,7 +815,7 @@ function OnboardingSteps() {
+@@ -768,7 +823,7 @@ function OnboardingSteps() {
    };
    const cameBack = useRef(false);
    // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
@@ -135,7 +307,18 @@ index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4
    const back = () => setStep(order[position - 1] ?? step - 1);
    // Android's Back goes back a step, as the Back button on the page does. At
    // sign-up this is the only page, so before, it left the app and lost the steps.
-@@ -1068,7 +1115,6 @@ function OnboardingSteps() {
+@@ -778,6 +833,10 @@ function OnboardingSteps() {
+   // questions on one page, with a way back of its own, as it has for Android's.
+   const levelBack = useRef<(() => void) | null>(null);
+   useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun);
++  // An iPhone's swipe back, the same (Dec 31, owner: "it just took me out of the sign up"): one question back, never out of
++  // sign-up. The courts and the map have sideways drags of their own, so there it starts at the screen's left edge.
++  useStaysPut(setupRun);
++  const swipeBack = !onePage || asksWhoFirst ? undefined : beat > 0 ? () => { if (BEATS[beat] === 'level' && levelBack.current) levelBack.current(); else beatBack(); } : canReturnToWho ? returnToWho : undefined;
+   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
+   // making me reinput everything and my account basically got reset"): it leaves for the start page,
+   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
+@@ -1068,7 +1127,6 @@ function OnboardingSteps() {
    ) : null;
    if (onePage) {
      const teen = !!currentUser && notKnownAdult(currentUser);
@@ -143,7 +326,7 @@ index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4
      // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
      const first = name.trim().split(/\s+/)[0] ?? '';
      const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.` : '';
-@@ -1076,13 +1122,17 @@ function OnboardingSteps() {
+@@ -1076,13 +1134,17 @@ function OnboardingSteps() {
        { title: 'Pick your court', lead: 'The surface you play on most.' },
        { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
        // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
@@ -164,7 +347,7 @@ index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4
      const nameAnswer = (
        <View style={styles.askGroups}>
          <AskInput accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoCorrect={false} autoComplete="name" maxLength={60} returnKeyType="next" onSubmitEditing={() => { if (ready) void beatOn(); }} />
-@@ -1174,23 +1224,44 @@ function OnboardingSteps() {
+@@ -1174,23 +1236,44 @@ function OnboardingSteps() {
          <AskPage
            count={setupCount}
            step={page}
@@ -220,7 +403,19 @@ index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4
              : gameAnswer}
          </AskPage>
        </>
-@@ -1642,6 +1713,7 @@ const styleDefinitions = StyleSheet.create({
+@@ -1199,9 +1282,11 @@ function OnboardingSteps() {
+     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
+     // The court waits only where that question may still turn up: not once it is answered, nor for someone signed out.
+     return (
++      <StepSwipe onBack={swipeBack} edgeOnly={page === 'court' || page === 'town'} ground={over && !invitedBy ? DEEP : undefined}>
+       <View style={styles.root}>
+         <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown && !whoAnswered && !isGuest} returned={whoReturned} />
+       </View>
++      </StepSwipe>
+     );
+   }
+   return (
+@@ -1642,6 +1727,7 @@ const styleDefinitions = StyleSheet.create({
  
    // One question a page (ASK_PAGES).
    askGroups: { gap: spacing.lg },
@@ -228,6 +423,86 @@ index 85291b726179bf091774fe4e4f4c2c301c092fbe..41b4677790249b793c05c18a5d4d7cc4
    askSwitch: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
    askLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
    askPicked: { ...font('600'), color: colors.text },
+diff --git a/app/(auth)/photo.tsx b/app/(auth)/photo.tsx
+index ea1d859f8ba090090ae6beeff4d34ff0232542ab..134cb979845701da76c8bc81392093fa4f871a00 100644
+--- a/app/(auth)/photo.tsx
++++ b/app/(auth)/photo.tsx
+@@ -11,6 +11,7 @@ import { StatusShade } from '@/components/StatusShade';
+ import { Wash } from '@/components/Wash';
+ import { Avatar } from '@/components/ui';
+ import { useSetupCount } from '@/features/onboarding/setupCount';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { useBrowserBack } from '@/lib/goBack';
+ import { replaceWithStart } from '@/features/navigation/startTab';
+ import { peekShareTarget } from '@/features/invite/referral';
+@@ -46,6 +47,7 @@ export default function PhotoStep() {
+   const setupCount = useSetupCount('photo', true);
+   // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+   useBrowserBack(() => true);
++  useStaysPut();
+   const pick = useRef<(() => void) | null>(null);
+   const [chose, setChose] = useState(false);
+ 
+diff --git a/app/(auth)/sign-in.tsx b/app/(auth)/sign-in.tsx
+index 079e57f765627979e5f01c63d81c33f0ce6220e1..1c28ca2c7975c290903e634bbcf86a5ff3ea75c4 100644
+--- a/app/(auth)/sign-in.tsx
++++ b/app/(auth)/sign-in.tsx
+@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { useGateSpace } from '@/lib/useGateSpace';
+ import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/lib/keyboardScroll';
+ import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
++import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
+ import { useAndroidBack } from '@/lib/androidBack';
+ import { StatusShade } from '@/components/StatusShade';
+ import { Welcome } from '@/features/welcome/Welcome';
+@@ -541,6 +542,11 @@ export default function SignIn() {
+     if (showBack) { goBackHere(); return true; }
+     return false;
+   });
++  // An iPhone's swipe: the arrow's step back, what was typed kept. Opened over a shared page, the form's first page is still
++  // closed by the phone's own swipe, back to that page.
++  const overShared = !!asked && !sent && !secondHalf;
++  useStaysPut(!overShared);
++  const swipeBack = busy || resetting || via || switching || overShared ? undefined : sent ? backToForm : showBack ? goBackHere : undefined;
+   // Autofill hints for Android's password manager (an iPhone keeps its own way; see Field).
+   const fill = (hint: NonNullable<React.ComponentProps<typeof Field>['autoComplete']>) => (Platform.OS === 'android' ? hint : undefined);
+   const begin = (next: Mode) => {
+@@ -611,6 +617,7 @@ export default function SignIn() {
+   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
+   // Each is a layer of its own, so one fades out while the other fades in.
+   return (
++    <StepSwipe onBack={swipeBack}>
+     <View style={styles.root}>
+       {welcome || (WEB && leaving) ? (
+         <Animated.View
+@@ -946,6 +953,7 @@ export default function SignIn() {
+       <Lingering value={switchingAccount}>{(a) => <SigningInAs name={a.name} handle={a.handle} avatarUrl={a.avatarUrl} seed={a.id} />}</Lingering>
+       {curtain}
+     </View>
++    </StepSwipe>
+   );
+ }
+ 
+diff --git a/app/(auth)/three.tsx b/app/(auth)/three.tsx
+index d6afc1b249f0850f174076b09ef43c5830c68a88..c78e1a9bec6384d6f1602d233930f09d4f831533 100644
+--- a/app/(auth)/three.tsx
++++ b/app/(auth)/three.tsx
+@@ -11,6 +11,7 @@ import { plainFoot } from '@/components/plain/Plain';
+ import { InvitedBy } from '@/components/setup/InvitedBy';
+ import { Avatar } from '@/components/ui';
+ import type { ID } from '@/data/types';
++import { useStaysPut } from '@/components/setup/StepSwipe';
+ import { inviteLink } from '@/features/invite/referral';
+ import { replaceWithStart } from '@/features/navigation/startTab';
+ import { ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
+@@ -100,6 +101,7 @@ export default function ThreePage() {
+   };
+ 
+   const left = useRef(false);
++  useStaysPut();
+   const go = () => { if (left.current) return; left.current = true; replaceWithStart(); };
+   const leave = () => {
+     // The group made for a link that was never sent goes with it.
 diff --git a/public/privacy.html b/public/privacy.html
 index e7f42653414551272c9e44b2bb185bbe6958214c..583bb741a4b416fffb2aec5b72a7c5d0cbc4f923 100644
 --- a/public/privacy.html
@@ -264,6 +539,39 @@ index 683b3ec1bd077ec19bd6c4fbdc0dcc006cf2219f..8aea2e794bcc7222d0f1447292872ebd
        await sleep(600);
        await page.tap({ text: 'Continue' });
        await page.waitFor({ text: 'What’s your level?' });
+diff --git a/src/components/AppShell.tsx b/src/components/AppShell.tsx
+index 0bce00d6e192cb528c747036c238cfc0772fd766..93d54d3c1ed81a23d49b0b50dac14ffadab12089 100644
+--- a/src/components/AppShell.tsx
++++ b/src/components/AppShell.tsx
+@@ -46,6 +46,7 @@ import { GetAppBar } from '@/features/guest/GetAppBar';
+ import { readShareTargetFromAddress, rememberReferrer } from '@/features/invite/referral';
+ import { readLanding } from '@/features/guest/campaign';
+ import { HOME } from '@/lib/goBack';
++import { forgetSetupKept } from '@/features/onboarding/setupKept';
+ import { useShareLanding } from '@/features/share/useShareLanding';
+ import { useWorkoutWatch } from '@/features/activity/useWorkoutWatch';
+ import { useCourtDetect } from '@/features/places/courtDetect';
+@@ -536,7 +537,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
+   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
+   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
+   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
+-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
++  // Setup not done, on one of the tabs (a swipe out of setup before Dec 31, with the app's pages under it): back to setup, by the
++  // very rule the start page goes by. Only the server's own answer counts, never a saved copy, and only over the tabs.
++  const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
++  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
+   // Signed up from a shared link: once in, the app opens on what they were looking at.
+   useShareLanding({ pathname, held: !!detour });
+   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
+@@ -556,6 +560,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
+     sentTo.current = detour;
+     router.replace(detour);
+   }, [detour]);
++  // Setup's answers kept on this phone are one account's: another one logging in here lets them go (setupKept).
++  useEffect(() => { if (currentUserId) forgetSetupKept(currentUserId); }, [currentUserId]);
+   // The bar's tab taps. Made once and read through a ref (navigate below), so the bar is handed the
+   // same thing every time and is drawn again only when what it shows changes (Oct 25 audit).
+   const navigateNow = useRef<(name: string) => void>(() => undefined);
 diff --git a/src/components/LocationField.tsx b/src/components/LocationField.tsx
 index d444593a67d39a7661682533922e5e00b437a388..facd95216b2820964a7fb3d352672c35e3440fa6 100644
 --- a/src/components/LocationField.tsx
@@ -423,6 +731,90 @@ index d444593a67d39a7661682533922e5e00b437a388..facd95216b2820964a7fb3d352672c35
          <Pressable accessibilityRole="button" onPress={useDetected} style={styles.detected}>
            <Ionicons name="navigate" size={16} color={colors.brand} />
            <Text style={styles.detectedText}>Use my location · {detectedLocation}</Text>
+diff --git a/src/components/PageSwipeBack.tsx b/src/components/PageSwipeBack.tsx
+index 60ed971453e016a371562b7e06518dc9767ccfdc..98a7b3e1143b2e1b154d4ba53e4ca757226e55ee 100644
+--- a/src/components/PageSwipeBack.tsx
++++ b/src/components/PageSwipeBack.tsx
+@@ -17,6 +17,8 @@ const OLD_IOS = Platform.OS === 'ios' && parseInt(String(Platform.Version), 10)
+ const SLOP = 12;
+ /** A drag that starts this close to the left edge is the system's own edge swipe, left alone. */
+ const EDGE = 28;
++/** `within` left out: wider than any screen. */
++const ANYWHERE = 100000;
+ /** Let go past this share of the width (or flicked), and the page goes back. */
+ const COMMIT_AT = 0.35;
+ /** A flick this fast (points per second) toward the right goes back however short. */
+@@ -44,6 +46,8 @@ interface PageSwipeBackProps {
+   own?: boolean;
+   /** A drag that starts this close to the left edge stays the system's (EDGE by default). */
+   edge?: number;
++  /** Only a drag that starts this close to the left edge is taken (sign-up's courts and map, which are dragged too). */
++  within?: number;
+ }
+ 
+ /**
+@@ -71,9 +75,9 @@ interface PageSwipeBackProps {
+  * The keyboard goes down as the drag starts. Android keeps its own
+  * back gesture: nothing changes there either.
+  */
+-export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE }: PageSwipeBackProps) {
++export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE, within }: PageSwipeBackProps) {
+   if (!OLD_IOS && !(own && Platform.OS === 'ios')) return <>{children}</>;
+-  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge}>{children}</DragBack>;
++  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge} within={within}>{children}</DragBack>;
+ }
+ 
+ /**
+@@ -85,13 +89,16 @@ export const pageSwipeStrip = OLD_IOS
+   ? { onTouchStart: () => lockPageSwipe(true), onTouchEnd: () => lockPageSwipe(false), onTouchCancel: () => lockPageSwipe(false) }
+   : {};
+ 
+-function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: PageSwipeBackProps) {
++function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, within = ANYWHERE }: PageSwipeBackProps) {
+   const navigation = useNavigation();
+   const x = useSharedValue(0);
+   const width = useSharedValue(Dimensions.get('window').width);
+   const sx = useSharedValue(0);
+   const sy = useSharedValue(0);
+-  const fromEdge = useSharedValue(false);
++  const reach = useSharedValue(within);
++  useEffect(() => { reach.value = within; }, [reach, within]);
++  /** Not this page's to take: the system's own edge, or past `within`. */
++  const notOurs = useSharedValue(false);
+   const leaving = useSharedValue(false);
+   const locked = useSharedValue(isPageSwipeLocked());
+   const none = useSharedValue(false);
+@@ -140,7 +147,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: Pag
+         if (!t) return;
+         sx.value = t.absoluteX;
+         sy.value = t.absoluteY;
+-        fromEdge.value = t.absoluteX < edge;
++        notOurs.value = t.absoluteX < edge || t.absoluteX > reach.value;
+       })
+       .onTouchesMove((e, state) => {
+         'worklet';
+@@ -150,7 +157,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: Pag
+         const dx = t.absoluteX - sx.value;
+         const dy = t.absoluteY - sy.value;
+         if (dx > SLOP && dx > Math.abs(dy) * 1.4) {
+-          if (fromEdge.value || leaving.value || locked.value) state.fail();
++          if (notOurs.value || leaving.value || locked.value) state.fail();
+           else if (stand.value) {
+             // A row is slid open (or the hold menu is up): not a way back, but it does shut the open row, as iOS does.
+             state.fail();
+diff --git a/src/components/PageSwipeBack.web.tsx b/src/components/PageSwipeBack.web.tsx
+index 3470200b4e06e6f15d0109d1e1c71e5eb3f0cf07..78d2bf0f75208110f9ca95066f428ab3aae4ba8e 100644
+--- a/src/components/PageSwipeBack.web.tsx
++++ b/src/components/PageSwipeBack.web.tsx
+@@ -24,7 +24,7 @@ const EASE = 'cubic-bezier(.2,.8,.25,1)';
+  * (sliding an open row shut) is the row's. Only the page moves (a transform,
+  * never its opacity), so the glass over it stays glass.
+  */
+-export function PageSwipeBack({ children, onBack }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number }) {
++export function PageSwipeBack({ children, onBack }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number; within?: number }) {
+   const wrap = useRef<View>(null);
+   const taking = useRef(false);
+   const latest = useRef(onBack);
 diff --git a/src/components/map/TownFlight.tsx b/src/components/map/TownFlight.tsx
 index 7c76e1a80294d2acf5db3b7873587a43f9f8d26b..f8ec6d74d0f163d1a08a0a8d232b5f847030b53f 100644
 --- a/src/components/map/TownFlight.tsx
@@ -805,6 +1197,83 @@ index 4f4613bf010a02c8b4dbf54a8eb1f02bc51e05fb..adc6779a9b52802dd22f5da1e4803192
    inkTextSmall: { fontSize: buttonShape.smallLabel },
    link: { flexShrink: 1, alignItems: 'center', justifyContent: 'center' },
    linkFull: { minHeight: buttonShape.height, paddingHorizontal: spacing.md },
+diff --git a/src/components/setup/StepSwipe.tsx b/src/components/setup/StepSwipe.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..bdfa44fa02eab07b3765ff8bf46f9e3dd3050bb4
+--- /dev/null
++++ b/src/components/setup/StepSwipe.tsx
+@@ -0,0 +1,57 @@
++import React, { useEffect } from 'react';
++import { Platform, StyleSheet, View } from 'react-native';
++import { useSharedValue } from 'react-native-reanimated';
++import { useNavigation } from 'expo-router';
++
++import { PageSwipeBack } from '@/components/PageSwipeBack';
++
++/** Where a page has sideways drags of its own (the courts, the map), only one from this close to the left edge goes back. */
++const EDGE = 40;
++
++/**
++ * An iPhone's swipe back on a page with steps of its own (sign-up; Dec 31, owner: "I swiped backwards to the right and it
++ * just took me out of the sign up"). `onBack` goes one step back, as the page's own chevron does; left out, on a first
++ * step, a swipe does nothing. The phone's own swipe closes the whole page, so useStaysPut turns it off beside this.
++ * Android has its Back (useAndroidBack), and a browser its own (useBrowserBack).
++ */
++export function StepSwipe({ onBack, edgeOnly = false, ground, children }: {
++  onBack?: () => void;
++  edgeOnly?: boolean;
++  /** Shows at the left as the page leans with the finger; the page's own colour when left out. */
++  ground?: string;
++  children: React.ReactNode;
++}) {
++  if (Platform.OS !== 'ios') return <>{children}</>;
++  return <Swipe onBack={onBack} edgeOnly={edgeOnly} ground={ground}>{children}</Swipe>;
++}
++
++function Swipe({ onBack, edgeOnly, ground, children }: { onBack?: () => void; edgeOnly: boolean; ground?: string; children: React.ReactNode }) {
++  const nowhere = useSharedValue(!onBack);
++  useEffect(() => { nowhere.value = !onBack; }, [nowhere, !onBack]); // eslint-disable-line react-hooks/exhaustive-deps
++  return (
++    <View style={[styles.fill, ground ? { backgroundColor: ground } : null]}>
++      <PageSwipeBack own edge={0} within={edgeOnly ? EDGE : undefined} standDown={nowhere} onBack={() => onBack?.()}>{children}</PageSwipeBack>
++    </View>
++  );
++}
++
++/**
++ * While `stay`, the iPhone's own swipe back does not close this page. Signing up from an app already open (Add an account,
++ * or after logging out) leaves the app's pages under setup, and a swipe dropped a new account onto them with no way back in.
++ * Turned off on setup's group as well as on the page: the page is alone in the group, so it is the group that would go.
++ */
++export function useStaysPut(stay = true): void {
++  const navigation = useNavigation();
++  useEffect(() => {
++    if (Platform.OS !== 'ios' || !stay) return undefined;
++    const group = navigation.getParent();
++    navigation.setOptions({ gestureEnabled: false });
++    group?.setOptions({ gestureEnabled: false });
++    return () => {
++      navigation.setOptions({ gestureEnabled: true });
++      group?.setOptions({ gestureEnabled: true });
++    };
++  }, [navigation, stay]);
++}
++
++const styles = StyleSheet.create({ fill: { flex: 1 } });
+diff --git a/src/components/setup/StepSwipe.web.tsx b/src/components/setup/StepSwipe.web.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..13e9b3ac515cd83cab215a4c2047a8a4f5c234ba
+--- /dev/null
++++ b/src/components/setup/StepSwipe.web.tsx
+@@ -0,0 +1,8 @@
++import React from 'react';
++
++/** The iPhone app's only (StepSwipe.tsx): a browser's own Back is the page's (useBrowserBack). */
++export function StepSwipe({ children }: { onBack?: () => void; edgeOnly?: boolean; ground?: string; children: React.ReactNode }) {
++  return <>{children}</>;
++}
++
++export function useStaysPut(_stay = true): void {}
 diff --git a/src/features/onboarding/ask/AskPage.tsx b/src/features/onboarding/ask/AskPage.tsx
 index 635cb95ea34fe9742e9ee827bba37d8bbe10daf7..813cb2e1b0c57f21a3bc1b46b3c87cb80661ed10 100644
 --- a/src/features/onboarding/ask/AskPage.tsx
@@ -913,6 +1382,26 @@ index 635cb95ea34fe9742e9ee827bba37d8bbe10daf7..813cb2e1b0c57f21a3bc1b46b3c87cb8
    // Its point on the words' left edge.
    back: { width: 44, height: 40, marginLeft: -9, justifyContent: 'center' },
    // Its colour is set where it is drawn: a see-through one written here would stay dark on the dark look.
+diff --git a/src/features/onboarding/ask/CourtPick.tsx b/src/features/onboarding/ask/CourtPick.tsx
+index 77300938c88c91e8e0881b3f1038c935055772c0..754def1f7c96051ff0cb403482399662f88a771c 100644
+--- a/src/features/onboarding/ask/CourtPick.tsx
++++ b/src/features/onboarding/ask/CourtPick.tsx
+@@ -1,5 +1,5 @@
+ import React, { useRef } from 'react';
+-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
++import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+ import Ionicons from '@expo/vector-icons/Ionicons';
+ import { LinearGradient } from 'expo-linear-gradient';
+ import { StatusBar } from 'expo-status-bar';
+@@ -45,6 +45,8 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
+   go.current = (by) => {
+     const next = options[options.findIndex((o) => o.value === shown) + by];
+     if (next) onChange(next.value);
++    // An iPhone: a swipe to the right with no court before this one is the way back, as on the pages after it.
++    else if (by < 0 && Platform.OS === 'ios') onBack?.();
+   };
+   const drag = useRef(PanResponder.create({
+     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
 diff --git a/src/features/onboarding/ask/TownFoot.tsx b/src/features/onboarding/ask/TownFoot.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..ca4e5ef70a4049f390fba3b4d704487075ae4a5e
@@ -1214,6 +1703,106 @@ index 0000000000000000000000000000000000000000..05e1f4026b713d4946a4f4a7b55897b9
 +  const city = nearestPlace(near.lat, near.lng);
 +  return milesBetween(near, city) <= CITY_MILES ? { town: { name: city.name, lat: city.lat, lng: city.lng } } : { problem: 'lost' };
 +}
+diff --git a/src/features/onboarding/setupKept.ts b/src/features/onboarding/setupKept.ts
+index c3ebdebb049a417a0cf67cb5157c203219b9840c..7c6a2415e97c526e794458a0e990fdf5b80be7dc 100644
+--- a/src/features/onboarding/setupKept.ts
++++ b/src/features/onboarding/setupKept.ts
+@@ -1,4 +1,5 @@
+ import { Platform } from 'react-native';
++import AsyncStorage from '@react-native-async-storage/async-storage';
+ 
+ import type { Backhand, FoundVia, Handedness, ID, PlayStyle, SurfacePreference } from '@/data/types';
+ 
+@@ -8,8 +9,10 @@ import type { Backhand, FoundVia, Handedness, ID, PlayStyle, SurfacePreference }
+  * again at "Who invited you?" with every answer gone (sweep Dec 29).
+  *
+  * One account's at a time, under its id: never given to another, and gone once setup is finished, the account logs out or
+- * another one logs in here. The website only (the apps stay where they are in the background). Where nothing can be
+- * kept (some private windows), setup starts over as it did.
++ * another one logs in here. Where nothing can be kept (some private windows), setup starts over as it did.
++ *
++ * The phone apps keep the same on the phone itself (Dec 31): someone who left part way, or whose app was closed, comes back
++ * to the question they were on. There it is read from the phone once, then held in memory.
+  */
+ const KEY = 'courtside-setup-answers-v1';
+ 
+@@ -41,30 +44,70 @@ const tab = (): Storage | null => {
+   try { return window.sessionStorage; } catch { return null; }
+ };
+ 
+-/** Whose they are, and them; null with none, or something that isn't what this keeps. */
+-function read(): { me: ID; kept: SetupKept } | null {
++type Mine = { me: ID; kept: SetupKept };
++
++/** What was kept, or null when it isn't what this keeps. */
++function parse(raw: string | null | undefined): Mine | null {
+   try {
+-    const { me, kept } = JSON.parse(tab()?.getItem(KEY) ?? 'null') as { me: ID; kept: SetupKept };
++    const { me, kept } = JSON.parse(raw ?? 'null') as Mine;
+     const words = [me, kept.page, kept.inviteCode, kept.name, kept.location, kept.ratingText, kept.yearsText];
+     return words.every((w) => typeof w === 'string') && Number.isFinite(kept.rating) ? { me, kept } : null;
+   } catch {
+     return null;
+   }
+ }
++const read = (): Mine | null => { try { return parse(tab()?.getItem(KEY)); } catch { return null; } };
+ 
+-/** This account's answers so far, kept over a reload. */
++const PHONE = Platform.OS !== 'web';
++/** The phone's copy: undefined until it has been read (or written) since the app opened. */
++let held: Mine | null | undefined;
++// One at a time, and always what is held by then: typing never piles up, and an old write never lands after a "forget".
++let queue: Promise<unknown> = Promise.resolve();
++const inTurn = <T,>(work: () => Promise<T>): Promise<T> => {
++  const next = queue.then(work, work);
++  queue = next.catch(() => undefined);
++  return next;
++};
++let writing = false;
++const write = () => {
++  if (writing) return;
++  writing = true;
++  void inTurn(async () => {
++    writing = false;
++    try { if (held) await AsyncStorage.setItem(KEY, JSON.stringify(held)); else await AsyncStorage.removeItem(KEY); } catch { /* Refused: setup starts over. */ }
++  });
++};
++const fromPhone = (): Promise<Mine | null> => inTurn(async () => {
++  if (held !== undefined) return held;
++  const raw = await AsyncStorage.getItem(KEY).catch(() => null);
++  // Something may have been kept, or forgotten, while it was read: that is the newer.
++  if (held === undefined) held = parse(raw);
++  return held;
++});
++
++/** This account's answers so far, kept over a reload (and, on a phone, over the app closing). */
+ export function keepSetup(me: ID, kept: SetupKept): void {
++  if (PHONE) { held = { me, kept }; write(); return; }
+   try { tab()?.setItem(KEY, JSON.stringify({ me, kept })); } catch { /* A private window: a reload starts setup over. */ }
+ }
+ 
+-/** What this tab kept for this account; null with nothing, or another account's, which goes. */
+-export function readSetupKept(me: ID): SetupKept | null {
++/** What was kept for this account; null with nothing, or another account's, which goes. A phone's first read takes a moment. */
++export function readSetupKept(me: ID): SetupKept | null | Promise<SetupKept | null> {
++  if (PHONE) {
++    const mine = (one: Mine | null) => { if (one && one.me !== me) { forgetSetupKept(); return null; } return one?.kept ?? null; };
++    return held !== undefined ? mine(held) : fromPhone().then(mine);
++  }
+   forgetSetupKept(me);
+   return read()?.kept ?? null;
+ }
+ 
+ /** Nothing is kept any more. `but`: unless it is this account's (it has just logged in, or its page was reloaded). */
+ export function forgetSetupKept(but?: ID): void {
++  if (PHONE) {
++    if (!but) { held = null; write(); return; }
++    void fromPhone().then((one) => { if (one && one.me !== but && held === one) { held = null; write(); } });
++    return;
++  }
+   if (but && read()?.me === but) return;
+   try { tab()?.removeItem(KEY); } catch { /* nothing kept */ }
+ }
 diff --git a/src/lib/geo.ts b/src/lib/geo.ts
 index a6c4459dfd80f13cda8c5e82883ec2bf50a307b4..1cba354de1dc55c856e01dd3b4fc1abd54eefc13 100644
 --- a/src/lib/geo.ts
@@ -1259,6 +1848,3 @@ index a6c4459dfd80f13cda8c5e82883ec2bf50a307b4..1cba354de1dc55c856e01dd3b4fc1abd
  /** The last place the device answered with this session, and when (only in memory, never kept or sent). */
  let lastFix: { lat: number; lng: number; at: number } | null = null;
  
--- 
-2.43.0
-
