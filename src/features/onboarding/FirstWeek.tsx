@@ -37,7 +37,10 @@ import { AskCard } from '@/features/profile/AskCard';
  *     counts, so someone with one is never asked.
  *   - Post a clip or ask a question: the composer.
  * What is done is never shown again: its mark fills, with a light buzz, and
- * the next step is there. Skip passes a step over for good. No streaks, no
+ * the next step is there. No Skip (Dec 31, owner: "don’t let them skip so
+ * easiey"): a step stays until it is done. Only someone who opened its page
+ * and came back without doing it is offered Later, which asks it again after
+ * the others, so nobody is stuck on one they can't do yet. No streaks, no
  * countdown; it goes by itself after the first week. Once every step is done
  * it says so, once. Kept per account on this device.
  */
@@ -50,7 +53,7 @@ const WEEK_MS = 7 * 86_400_000;
 const FOLLOWS = 3;
 
 const key = (id: string) => `courtside-first-week:${id}`;
-interface Kept { closed?: boolean; ticked?: Step[]; opened?: boolean; /** Passed over with Skip. */ skipped?: Step[] }
+interface Kept { closed?: boolean; ticked?: Step[]; opened?: boolean; /** Steps whose own page was opened from the card. */ tried?: Step[]; /** Put off with Later: asked again after the rest, in this order. */ later?: Step[] }
 /** What this device has already read or written, so Profile opened again knows at once (no wait, nothing swapped in). */
 const known = new Map<string, Kept>();
 async function read(id: string): Promise<Kept> {
@@ -125,15 +128,19 @@ export function useFirstWeek(): { showing: boolean; deciding: boolean; inWeek: b
   if (!inWeek || !kept || kept.closed || !currentUserId) return none;
   const count = steps.filter((s) => done[s]).length;
   const all = count === steps.length;
-  const step = steps.find((s) => !done[s] && !kept.skipped?.includes(s));
-  if (!step && !all) return none;
-  const keep = (change: Partial<Kept>) => { haptics.untap(); const next = { ...kept, ...change }; setKept(next); void write(currentUserId, next); };
+  // What is left: the steps in order, then the ones put off, the longest put off first.
+  const later = kept.later ?? [];
+  const left = steps.filter((s) => !done[s]).sort((a, b) => later.indexOf(a) - later.indexOf(b));
+  const step: Step | undefined = left[0];
+  const keep = (change: Partial<Kept>) => { const next = { ...kept, ...change }; setKept(next); void write(currentUserId, next); };
   return {
     showing: true,
     deciding: false,
     inWeek,
     card: <FirstWeekCard step={step} steps={steps} done={done} fresh={fresh.current} people={people} adult={adult}
-      onSkip={(s) => keep({ skipped: [...(kept.skipped ?? []), s] })} onClose={() => keep({ closed: true })} />,
+      onOpen={(s) => { if (!kept.tried?.includes(s)) keep({ tried: [...(kept.tried ?? []), s] }); STEPS[s].go(); }}
+      onLater={left.length > 1 && kept.tried?.includes(step) ? () => { haptics.untap(); keep({ later: [...later.filter((x) => x !== step), step], tried: kept.tried?.filter((x) => x !== step) }); } : undefined}
+      onClose={() => { haptics.untap(); keep({ closed: true }); }} />,
   };
 }
 
@@ -144,7 +151,7 @@ const STEPS: Record<Step, { title: (adult: boolean) => string; line: string; but
   post: { title: () => 'Post a clip or ask a question', line: 'Show your game, or ask what you’re stuck on.', button: 'New post', icon: 'videocam-outline', go: () => router.push('/compose') },
 };
 
-function FirstWeekCard({ step, steps, done, fresh, people, adult, onSkip, onClose }: { step?: Step; steps: Step[]; done: Record<Step, boolean>; fresh: Set<Step>; people: User[]; adult: boolean; onSkip: (s: Step) => void; onClose: () => void }) {
+function FirstWeekCard({ step, steps, done, fresh, people, adult, onOpen, onLater, onClose }: { step?: Step; steps: Step[]; done: Record<Step, boolean>; fresh: Set<Step>; people: User[]; adult: boolean; onOpen: (s: Step) => void; onLater?: () => void; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const count = steps.filter((s) => done[s]).length;
   // One light buzz for each step done, the first time the card shows it.
@@ -163,7 +170,7 @@ function FirstWeekCard({ step, steps, done, fresh, people, adult, onSkip, onClos
   if (!step) return <AskCard id="all" head={head} title="You’re all set" line="Your feed and map are filling up." icon="checkmark" button="Done" onPress={onClose} />;
   const s = STEPS[step];
   return (
-    <AskCard id={step} head={head} title={s.title(adult)} line={s.line} icon={s.icon} button={s.button} onPress={s.go} onSkip={() => onSkip(step)}
+    <AskCard id={step} head={head} title={s.title(adult)} line={s.line} icon={s.icon} button={s.button} onPress={() => onOpen(step)} skip="Later" onSkip={onLater}
       side={step === 'follow' ? <Seats people={people} /> : undefined} />
   );
 }
