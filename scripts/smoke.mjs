@@ -2177,8 +2177,10 @@ const STEPS = [
     title: 'Events tab: what is on, and the coaches',
     async run(page) {
       await page.tap({ label: 'Events' });
+      await page.waitFor({ text: 'Near you', any: true });
+      await page.reveal({ label: 'AI coach' });
     },
-    // The coaches first (Dec 14): their faces, the box to ask in, the AI coach, then the questions.
+    // The coaches, under what is on (Events, Dec 30): their faces, the box to ask in, the AI coach, then the questions.
     expect: [{ label: /^Tomás Herrera, / }, { label: 'Ask a coach a question' }, { label: 'AI coach' }, { text: 'Questions' }],
   },
   {
@@ -2186,10 +2188,11 @@ const STEPS = [
     name: 'events-run',
     title: 'Events: what you run',
     async run(page) {
+      await page.reveal({ label: 'Run' });
       await page.tap({ label: 'Run' });
     },
     expect: [{ text: 'See who’s coming' }, { text: 'Set up' }, { label: 'Group hit, 3 to 8 players' }, { label: 'Practice, For your group' }],
-    after: async (page) => { await page.tap({ label: 'Join' }); await page.waitFor({ label: 'Ask a coach a question' }); },
+    after: async (page) => { await page.reveal({ label: 'Join' }); await page.tap({ label: 'Join' }); await page.waitFor({ text: 'Near you', any: true }); await page.reveal({ label: 'AI coach' }); },
   },
   {
     name: 'coach-page',
