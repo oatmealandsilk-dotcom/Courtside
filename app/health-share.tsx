@@ -1,10 +1,10 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
 import { DragSheet } from '@/components/DragSheet';
-import { PickGlyph } from '@/components/PickEase';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import type { HealthShareKey } from '@/data/types';
 import { sourceLabel, statsSourceOf } from '@/features/activity/format';
@@ -26,9 +26,6 @@ export default function HealthShareSheet() {
   const [request] = useState(() => peekHealthShare());
   const [ticked, setTicked] = useState<HealthShareKey[]>(request?.ticked ?? []);
   const [closeSignal, setCloseSignal] = useState(0);
-  // As tall as what it holds: a short one (a tag that has gone) was mostly empty sheet.
-  const [contentH, setContentH] = useState(0);
-  const measure = (_: number, h: number) => setContentH(Math.ceil(h));
   const close = () => setCloseSignal((n) => n + 1);
   useEffect(() => () => { if (request) clearHealthShare(request); }, [request]);
   const flip = (k: HealthShareKey) => {
@@ -40,8 +37,8 @@ export default function HealthShareSheet() {
   // A tracker's numbers say whose they are ("Data by WHOOP"); ones you typed in have no one to name.
   const source = request?.activity.source ? sourceLabel(statsSourceOf({ source: request.activity.source, device: request.activity.device })) : '';
   return (
-    <DragSheet fitContent waitForFit contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} header={<SheetTitle title="Share health data" line={request ? 'Ticked numbers show on your post' : 'Open this from the post you’re writing'} onClose={close} />}>
-      <ScrollView contentContainerStyle={formBody} onContentSizeChange={measure}>
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.5} header={<SheetTitle title="Share health data" line={request ? 'Ticked numbers show on your post' : 'Open this from the post you’re writing'} onClose={close} />}>
+      <ScrollView contentContainerStyle={formBody}>
         {request ? (
           <>
             <View style={styles.list}>
@@ -57,8 +54,8 @@ export default function HealthShareSheet() {
                     onPress={() => flip(k)}
                     style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && styles.pressed]}
                   >
-                    <PickGlyph kind="check" on={on} size={24} />
-                    <Text style={styles.label} numberOfLines={2}>{HEALTH_LABEL[k]}</Text>
+                    <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? colors.brand : colors.textFaint} />
+                    <Text style={styles.label} numberOfLines={1}>{HEALTH_LABEL[k]}</Text>
                     <Text style={styles.value} numberOfLines={1}>{healthValue(request.activity, k)}</Text>
                   </Pressable>
                 );

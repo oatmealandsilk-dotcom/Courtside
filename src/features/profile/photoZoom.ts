@@ -18,7 +18,6 @@ export interface ZoomedFace {
   /** The small picture's own disc colour (the profile's brand or own tint), so a face with no photo grows as itself. */
   fill?: string;
   quiet?: boolean;
-  grey?: boolean;
 }
 
 export interface PhotoZoom extends ZoomedFace {

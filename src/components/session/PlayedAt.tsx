@@ -1,10 +1,10 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { getPosition, isRoughFix } from '@/lib/geo';
+import { getPosition } from '@/lib/geo';
 import { fetchCourts, peekCourts, type Court } from '@/features/players/courts';
 import { courtAt } from '@/features/places/courtReach';
 import { LIT_DAYS } from '@/features/places/playedToday';
@@ -15,8 +15,8 @@ import { Section } from '@/components/sheet/SheetForm';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
 
-/** Where a session was played, and whether it lights that court (Dec 22). `cleared`, `switched`: the person took the court off, or moved the switch, themselves. */
-export type PlayedAtValue = { court: { id: string; name: string } | null; light: boolean; cleared?: boolean; switched?: boolean };
+/** Where a session was played, and whether it lights that court (Dec 22). */
+export type PlayedAtValue = { court: { id: string; name: string } | null; light: boolean };
 
 /** The last answer to "Light it up", kept on this phone so it stays automatic once chosen. */
 const LIGHT_KEY = 'courtside-light-logged';
@@ -48,18 +48,15 @@ export function PlayedAt({ day, adult, given, value, onChange }: {
   const [looked, setLooked] = useState(false);
   const ago = daysAgo(day);
   const recent = ago >= 0 && ago <= LIT_DAYS;
-  const latest = useRef(value);
-  latest.current = value;
 
   // The court: given, else (played today) where you are now. Asked once.
   useEffect(() => {
     let live = true;
     (async () => {
       let court = given ?? null;
-      if (!court && ago === 0 && !latest.current.cleared) {
+      if (!court && ago === 0) {
         const fix = await getPosition({ quiet: true, recentMs: 15 * 60_000 }).catch(() => null);
-        // Never guessed from a spot that may be miles off (sweep Dec 30).
-        if (fix?.ok && !isRoughFix(fix)) {
+        if (fix?.ok) {
           const at = { lat: fix.lat, lng: fix.lng };
           const list = peekCourts(at) ?? (await fetchCourts(at).catch(() => [] as Court[]));
           const found = courtAt(at, list);
@@ -72,9 +69,7 @@ export function PlayedAt({ day, adult, given, value, onChange }: {
         const last = await AsyncStorage.getItem(LIGHT_KEY).catch(() => null);
         light = prefs?.lightUp === true || last === '1';
       }
-      // What the person chose here themselves stays, whatever the day is changed to.
-      const { cleared, switched, light: chosen } = latest.current;
-      if (live) { setLooked(true); onChange({ ...latest.current, court: cleared ? null : court, light: switched ? chosen : light }); }
+      if (live) { setLooked(true); if (court) onChange({ court, light }); else onChange({ court: null, light }); }
     })();
     return () => { live = false; };
   }, [given?.id, ago === 0]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,7 +78,7 @@ export function PlayedAt({ day, adult, given, value, onChange }: {
   const setLight = (on: boolean) => {
     haptics.tap();
     void AsyncStorage.setItem(LIGHT_KEY, on ? '1' : '0').catch(() => undefined);
-    onChange({ ...value, light: on, switched: true });
+    onChange({ ...value, light: on });
   };
   const canLight = adult && recent;
   return (
@@ -96,7 +91,7 @@ export function PlayedAt({ day, adult, given, value, onChange }: {
           accessibilityRole="button"
           accessibilityLabel={`Not at ${value.court.name}`}
           hitSlop={10}
-          onPress={() => { haptics.untap(); onChange({ ...value, court: null, cleared: true }); }}
+          onPress={() => { haptics.untap(); onChange({ court: null, light: value.light }); }}
           style={({ pressed }) => [styles.x, pressed && styles.pressed]}
         >
           <Ionicons name="close" size={16} color={colors.textMuted} />

@@ -5,7 +5,6 @@ import { Linking, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } fr
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { BrandMark } from '@/components/BrandMark';
 import { isAppleMobileBrowser, isDesktopBrowser } from '@/lib/browserDevice';
 import { webHitArea } from '@/lib/webHitArea';
@@ -55,9 +54,9 @@ export function GetAppBar() {
   return (
     <Animated.View style={[styles.fold, fold]}>
       <Animated.View onLayout={measure} style={[styles.bar, slide]} accessibilityLabel="CourtSide for iPhone">
-        <Press reach={false} accessibilityRole="button" accessibilityLabel="Close the app banner" hitSlop={10} onPress={close} style={[styles.close, CLOSE_HIT]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close the app banner" hitSlop={10} onPress={close} style={[styles.close, CLOSE_HIT]}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Press>
+        </Pressable>
         <View style={styles.mark}><BrandMark size={18} /></View>
         <View style={styles.words}>
           <Text style={styles.title} numberOfLines={1}>{iphone ? 'CourtSide for iPhone' : 'CourtSide'}</Text>

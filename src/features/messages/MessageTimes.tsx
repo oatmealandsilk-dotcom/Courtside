@@ -11,7 +11,6 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import {
   AnchorContext, RowTimeContext, TIME_COLUMN, TIME_SLOP, bothRefs, roomBeside, shiftFor, slideFor, timeOpacity, travelFor, type Spot,
 } from './timeSwipe';
-import { MessageSpotContext } from './replySwipe';
 
 /*
  * Swipe a chat to the left to see when each message was sent (iMessage's
@@ -145,11 +144,9 @@ function TimedRow({ reveal, time, mine, style, children }: {
   const rowRef = useRef<View>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
   const [rowWidth, setRowWidth] = useState(0);
-  const tellSwipe = useContext(MessageSpotContext);
-  const report = useCallback((next: Spot) => {
-    tellSwipe?.(next);
-    setSpot((now) => (now && now.x === next.x && now.y === next.y && now.w === next.w && now.h === next.h ? now : next));
-  }, [tellSwipe]);
+  const report = useCallback((next: Spot) => setSpot((now) => (
+    now && now.x === next.x && now.y === next.y && now.w === next.w && now.h === next.h ? now : next
+  )), []);
   const anchor = useMemo(() => ({ row: rowRef, report }), [report]);
   const rowTime = useMemo(() => ({ time, mine }), [time, mine]);
   // Someone else's message moves only as far as its time needs; one with room to spare never listens to the slide at all.

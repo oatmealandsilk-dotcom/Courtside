@@ -1,63 +1,79 @@
 import { useCallback, useMemo } from 'react';
 import type { User } from '@/data/types';
-import { closenessOf, type Closeness } from '@/features/people/closeness';
 import { useFindable } from '@/features/people/findable';
-import { plain, startsWord } from '@/features/search/words';
 import { useApp } from '@/store/AppContext';
 
 export interface MentionCandidate {
   user: User;
   /** Why they are near the top: shown as a small tag. */
-  reason: 'In this chat' | 'Played together' | 'You chat' | 'Following' | 'Follows you' | 'Interacts with you' | '';
+  reason: 'In this chat' | 'Following' | 'Follows you' | 'Interacts with you' | '';
 }
 
-const reasonFor = (c: Closeness | undefined): MentionCandidate['reason'] =>
-  !c ? '' : c.played ? 'Played together' : c.chats ? 'You chat' : c.following ? 'Following' : c.followsYou ? 'Follows you' : c.interacts ? 'Interacts with you' : '';
+/**
+ * A chat bigger than this (a busy hit chat) does not count as "interacts with
+ * you" for everyone in it: being in the same big group says little.
+ */
+const SMALL_CHAT = 8;
 
 /**
- * Who to offer when someone types "@" or tags people: the people closest to
- * you first (features/people/closeness: who you play with, tag, message and
- * follow), everyone you have nothing to do with last. Typing narrows the list
- * by handle or name without changing that order, except that a handle typed in
- * full comes first. Who can be offered is search's own rule (useFindable):
- * teens like anyone, never someone blocked either way or a suspended account
- * (an admin still gets those, at the very end).
+ * Who to offer when someone types "@": people you follow first, then people
+ * who follow you, then people you interact with (likes, comments, messages),
+ * then everyone else — the same order Instagram uses. Typing narrows the list
+ * by handle or name without changing that order. Who can be offered is
+ * search's own rule (useFindable): teens like anyone, never someone blocked
+ * either way or a suspended account.
  *
  * `priorityIds` go before all of them: in a group chat, its own people, since
- * they are who you are talking to; from a hit, the people who were in it.
+ * they are who you are talking to.
  */
 export function useMentionCandidates(priorityIds?: string[]) {
-  const { users, currentUserId, followingIds, followEdges, sessionTags, hitRequests, posts, comments, conversations, messages, feedGroups } = useApp();
+  const { users, currentUserId, followingIds, followEdges, posts, comments, conversations } = useApp();
   const { findable } = useFindable();
   // By value, so a new array with the same people does not rank everyone again.
   const priorityKey = priorityIds?.join(',') ?? '';
 
-  // Worked out the first time a list is asked for, not as things load: every text box in the app calls this hook.
-  const ranked = useMemo(() => {
-    let list: MentionCandidate[] | null = null;
-    return () => {
-      if (list) return list;
-      if (!currentUserId) return [];
-      const close = closenessOf({ me: currentUserId, users, followingIds, followEdges, sessionTags, hitRequests, posts, comments, conversations, messages, groups: feedGroups });
-      const first = new Set(priorityKey ? priorityKey.split(',') : []);
-      const score = (u: User) => close.get(u.id)?.score ?? 0;
-      list = users
-        .filter((u) => findable(u))
-        .sort((a, b) => Number(!!a.suspended) - Number(!!b.suspended)
-          || Number(first.has(b.id)) - Number(first.has(a.id))
-          || score(b) - score(a)
-          || a.name.localeCompare(b.name))
-        .map((user) => ({ user, reason: first.has(user.id) ? 'In this chat' : reasonFor(close.get(user.id)) }));
-      return list;
-    };
-  }, [users, currentUserId, followingIds, followEdges, sessionTags, hitRequests, posts, comments, conversations, messages, feedGroups, findable, priorityKey]);
+  const ranked = useMemo<MentionCandidate[]>(() => {
+    if (!currentUserId) return [];
+    const following = new Set(followingIds);
+    const followers = new Set(followEdges.filter((e) => e.followingId === currentUserId).map((e) => e.followerId));
+    const interacted = new Map<string, number>();
+    const bump = (id: string) => interacted.set(id, (interacted.get(id) ?? 0) + 1);
+    for (const post of posts) {
+      if (post.authorId === currentUserId) post.likedBy.forEach(bump);
+      else if (post.likedBy.includes(currentUserId)) bump(post.authorId);
+    }
+    for (const comment of comments) {
+      const post = posts.find((p) => p.id === comment.postId);
+      if (post?.authorId === currentUserId && comment.authorId !== currentUserId) bump(comment.authorId);
+      if (comment.authorId === currentUserId && post && post.authorId !== currentUserId) bump(post.authorId);
+    }
+    for (const conversation of conversations) {
+      if (conversation.participantIds.length > SMALL_CHAT) continue;
+      conversation.participantIds.forEach((id) => { if (id !== currentUserId) bump(id); });
+    }
+    const first = new Set(priorityKey ? priorityKey.split(',') : []);
+    const tier = (id: string) => (first.has(id) ? -1 : following.has(id) ? 0 : followers.has(id) ? 1 : interacted.has(id) ? 2 : 3);
+    return users
+      .filter((u) => findable(u))
+      .map((user) => ({
+        user,
+        reason: (first.has(user.id) ? 'In this chat' : following.has(user.id) ? 'Following' : followers.has(user.id) ? 'Follows you' : interacted.has(user.id) ? 'Interacts with you' : '') as MentionCandidate['reason'],
+      }))
+      .sort((a, b) => {
+        const t = tier(a.user.id) - tier(b.user.id);
+        if (t) return t;
+        // Within a tier, the people you deal with most come first.
+        const i = (interacted.get(b.user.id) ?? 0) - (interacted.get(a.user.id) ?? 0);
+        if (i) return i;
+        return a.user.name.localeCompare(b.user.name);
+      });
+  }, [users, currentUserId, followingIds, followEdges, posts, comments, conversations, findable, priorityKey]);
 
   return useCallback((query: string, limit = 8) => {
-    const q = plain(query).replace(/^@/, '');
-    if (!q) return ranked().slice(0, limit);
-    const matches = ranked().filter(({ user }) => user.handle.toLowerCase().startsWith(q) || startsWord(plain(user.name), q));
-    const exact = matches.findIndex(({ user }) => user.handle.toLowerCase() === q);
-    if (exact > 0) matches.unshift(...matches.splice(exact, 1));
+    const q = query.trim().toLowerCase();
+    const matches = q
+      ? ranked.filter(({ user }) => user.handle.toLowerCase().startsWith(q) || user.name.toLowerCase().split(/\s+/).some((part) => part.startsWith(q)))
+      : ranked;
     return matches.slice(0, limit);
   }, [ranked]);
 }

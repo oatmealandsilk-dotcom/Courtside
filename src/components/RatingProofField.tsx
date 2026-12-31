@@ -3,24 +3,22 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Field } from '@/components/ui';
 import type { RatingClaim } from '@/data/types';
-import { PROOF_LINK_BAD, PROOF_LINK_MAX, declinedWords, proofLinkKept, proofLinkOk, proofNote } from '@/features/players/ratingProof';
+import { PROOF_LINK_BAD, PROOF_LINK_MAX, PROOF_NOTE, declinedWords, proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
 /**
- * The link box for a rating above the line, never required (features/players/ratingProof), right under the rating wherever it is
+ * The link box a rating above the line needs (features/players/ratingProof), right under the rating wherever it is
  * typed: sign-up, Edit profile, and the Profile card's own page. One plain line under it says why, or where the check
  * stands, or what is wrong with what was typed. 'stack' sets a small label over the box (sign-up and its edit
  * steps); 'row' is one row of an inset list, its label beside the box (Edit profile).
  */
-export function RatingProofField({ value, onChangeText, claim, system, variant = 'stack' }: {
+export function RatingProofField({ value, onChangeText, claim, variant = 'stack' }: {
   value: string;
   onChangeText: (next: string) => void;
   /** Your own check, when one is open: the line under the box says where it stands. */
   claim?: RatingClaim;
-  /** The scale the number is on: what others see meanwhile differs (ratingProof: SHOWN_UNVERIFIED). */
-  system: string | undefined;
   variant?: 'stack' | 'row';
 }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -29,8 +27,8 @@ export function RatingProofField({ value, onChangeText, claim, system, variant =
   const sent = !!claim?.link && typed && proofLinkKept(value) === claim.link;
   const line = bad ? PROOF_LINK_BAD
     : claim?.status === 'declined' && !typed ? `Not approved. ${declinedWords(claim.note)}`
-    : sent && claim?.status === 'pending' ? (system === 'UTR' ? 'We’re checking it. Until then, it shows as “Not verified”.' : 'We’re checking it. Until then, your profile doesn’t show the number.')
-    : proofNote(system);
+    : sent && claim?.status === 'pending' ? 'We’re checking it. Until then, only you see this number.'
+    : PROOF_NOTE;
   const box = (
     <Field
       row={variant === 'row'}

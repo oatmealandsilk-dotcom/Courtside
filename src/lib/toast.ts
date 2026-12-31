@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** How a question about someone is drawn (ToastMessage.look). */
-export type HitNoteLook = 'hit';
+export type HitNoteLook = 'pill';
 
 export interface ToastMessage {
   id: number;
@@ -51,10 +51,9 @@ export interface ToastMessage {
    */
   holdMs?: number;
   /**
-   * Drawn as a question about someone, not a quick note: a bigger card with a
-   * soft tint, their picture (or the hit's own mark, with no `person`), the
+   * Drawn as a question about someone, not a quick note: their picture, the
    * words, a filled button, and a thin line that runs down while it waits
-   * ("How was the hit with Mira?").
+   * ("How was the hit with Mira?"). 'pill' sits over the page's title row.
    */
   look?: HitNoteLook;
   /** Whose picture the `look` card shows. */
@@ -91,11 +90,6 @@ const TROUBLE_ICONS = new Set(['alert-circle-outline', 'alert', 'alert-circle', 
 /** And the words, for one with no such icon ("That didn’t go through. Try again."). */
 const TROUBLE_WORDS = /\b(couldn[’']t|could not|didn[’']t (go|send|save|post|load|work)|wasn[’']t (sent|saved|posted)|hasn[’']t saved|went wrong|failed|try again)\b/i;
 
-/** Until then, a toast saying something went wrong is not shown: the reason was just given (`sayWhy`). */
-let whyUntil = 0;
-/** How long after a reason the "Check your connection and try again" that follows it is kept back. */
-const WHY_MS = 2500;
-
 /** Whether a toast says something went wrong (its icon, or its words). */
 export function isTrouble(toast: Pick<ToastMessage, 'title' | 'body' | 'icon'>): boolean {
   return (!!toast.icon && TROUBLE_ICONS.has(toast.icon)) || TROUBLE_WORDS.test(`${toast.title} ${toast.body ?? ''}`);
@@ -117,50 +111,11 @@ export function troubleAt(): number {
  */
 export function show(toast: Omit<ToastMessage, 'id'>): number {
   counter += 1;
-  if (Date.now() < whyUntil && isTrouble(toast)) return counter;
   const message = { ...toast, id: counter };
   if (isTrouble(toast)) troubleShownAt = Date.now();
   if (listeners.size) upId = message.id;
   listeners.forEach((fn) => fn(message));
   return message.id;
-}
-
-/**
- * Why something was refused, in the place of whatever the tap itself says next: it only knows it did not go through, and
- * says to check the connection. Still up from the last time, it simply stays.
- */
-let whyUp = false;
-export function sayWhy(toast: Omit<ToastMessage, 'id' | 'onClosed'>): void {
-  whyUntil = 0;
-  if (!whyUp || !isShowing()) {
-    whyUp = true;
-    show({ ...toast, long: true, onClosed: () => { whyUp = false; } });
-  }
-  whyUntil = Date.now() + WHY_MS;
-}
-
-/** How often `showNext` looks whether the note before it has gone, how long it waits for that one to come, and how long counts as read. */
-const LOOK_MS = 300;
-const COMING_MS = 2500;
-const READ_MS = 2500;
-/**
- * A note that has to be read, said after the one the same tap brings ("Logged", then why someone wasn't tagged): there is
- * only ever one at a time, so shown together the first was never seen. It waits for that one to come and to go, and,
- * pushed off again before it could be read, comes back once more.
- */
-export function showNext(toast: Omit<ToastMessage, 'id' | 'onClosed'>): void {
-  const since = Date.now();
-  let seen = false;
-  let again = true;
-  const look = () => {
-    if (isShowing()) seen = true;
-    else if (seen || Date.now() - since >= COMING_MS) {
-      show({ ...toast, onClosed: (how, upMs) => { if (how !== 'replaced' || upMs >= READ_MS || !again) return; again = false; setTimeout(look, LOOK_MS); } });
-      return;
-    }
-    setTimeout(look, LOOK_MS);
-  };
-  setTimeout(look, LOOK_MS);
 }
 
 /**

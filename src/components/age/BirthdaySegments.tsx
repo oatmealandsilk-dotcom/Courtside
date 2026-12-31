@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View, type NativeSyntheticEvent, type TextInputKeyPressEventData } from 'react-native';
-import { PickBox } from '@/components/PickEase';
 import { TextBox } from '@/components/ui/TextBox';
 
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
@@ -67,7 +66,7 @@ export function BirthdaySegments({ value, onChange, onSubmit, label = 'Birthday 
         onBlur={() => setFocus((f) => (f === part ? null : f))}
         style={styles.input}
       />
-      <PickBox style={[styles.underline, focus === part && styles.underlineOn]} />
+      <View style={[styles.underline, focus === part && styles.underlineOn]} />
     </View>
   );
 

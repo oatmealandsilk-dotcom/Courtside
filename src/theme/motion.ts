@@ -31,10 +31,5 @@ const WEB = Platform.OS === 'web';
 export const EASE_OUT = WEB ? Easing.bezier(0.33, 1, 0.68, 1) : Easing.out(Easing.cubic);
 /** Ease-in: a soft start, for something leaving (Easing.in(Easing.quad)). */
 export const EASE_IN = WEB ? Easing.bezier(0.11, 0, 0.5, 0) : Easing.in(Easing.quad);
-
-/*
- * Springs (Dec 28 sweep, "is the animation smooth?"): Reanimated 4's withSpring weighs 4 unless told otherwise, where
- * Reanimated 3 and React Native's own Animated.spring weigh 1. A spring given only damping and stiffness, set to
- * settle with no wobble at a weight of 1, ran about 16% past its mark and came back. So every withSpring here says its
- * mass, and to settle without a wobble needs damping of at least 2 x sqrt(stiffness x mass).
- */
+/** Ease-out with a small overshoot that settles back, for a ring or a badge popping in (Easing.out(Easing.back(1.4))). */
+export const EASE_OUT_BACK = WEB ? Easing.bezier(0.34, 1.56, 0.64, 1) : Easing.out(Easing.back(1.4));

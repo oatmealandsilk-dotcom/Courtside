@@ -1,8 +1,8 @@
+import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -10,7 +10,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { Avatar, Chip, EmptyState, Screen, SegmentedControl, Toggle } from '@/components/ui';
-import { wayOn } from '@/lib/wayOn';
 import { SectionPager } from '@/components/SectionPager';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 
@@ -18,10 +17,8 @@ const AI_SECTIONS: ('ask' | 'plan')[] = ['ask', 'plan'];
 import { TipComposer } from '@/components/TipComposer';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { askAiCoach, fetchAiPlan, type AiCoachReply, type CoachOption } from '@/data/api';
-import { upcoming } from '@/components/tennis/PlayerCard';
 import { generatePlan } from '@/features/aiCoach/planGenerator';
-import { keepWeek, keptWeek, keptWeekNow, thisMonday } from '@/features/aiCoach/weekCache';
-import { useToday } from '@/components/tennis/month/useDays';
+import { keepWeek, keptWeek, keptWeekNow } from '@/features/aiCoach/weekCache';
 import { useAiCoachLive, useAiCoachOn } from '@/features/aiCoach/switch';
 import { useAiCoachConsent } from '@/features/aiCoach/consent';
 import { usePaidBooking } from '@/features/coaching/bookings';
@@ -42,7 +39,6 @@ import { forced } from '@/features/noBoxes/demoForce';
 import { useAiTodayLook } from '@/features/inspo/aitoday';
 import { AiToday, todayRows } from '@/features/inspo/CoachToday';
 import { withWebReach } from '@/components/WebHitSlop';
-import { cutWords } from '@/lib/cutWords';
 
 /** No boxes (features/noBoxes): the consent as a plain page of words at the left (same words), Agree one ink button. */
 const PLAIN = noBoxes(37);
@@ -113,13 +109,11 @@ function gameLine(p: PlayerProfile) {
  * none was (setup starts with none picked, Dec 15): word for word as before for anyone who picked one.
  */
 function profileLines(p: PlayerProfile) {
-  // The soonest still to come, as the Tournaments page has it.
-  const next = upcoming({ profile: p })[0];
   return [
-    `Rating: ${p.rating > 0 ? `${p.skillSystem} ${p.rating}` : 'not given'}. ${gameLine(p)} Fitness: ${p.fitnessLevel ?? 'not given'}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
+    `Rating: ${p.skillSystem} ${p.rating}. ${gameLine(p)} Fitness: ${p.fitnessLevel ?? 'not given'}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
     `Goals: ${p.goals.map((g) => g.label).join('; ') || 'none set'}.`,
     `Injury and schedule notes: ${p.constraints.filter((c) => c.active).map((c) => `${c.kind}: ${c.label}`).join('; ') || 'none'}.`,
-    next ? `Next tournament: ${next.name} on ${formatDate(next.startsAt)}.` : 'No tournament scheduled.',
+    p.tournaments[0] ? `Next tournament: ${p.tournaments[0].name} on ${formatDate(p.tournaments[0].startsAt)}.` : 'No tournament scheduled.',
   ];
 }
 
@@ -156,7 +150,7 @@ export default function AiCoachRoute() {
   if (!on) {
     return (
       <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
-        <EmptyState icon="chatbubble-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." action={wayOn.toCoaching} />
+        <EmptyState icon="chatbubble-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." />
       </Screen>
     );
   }
@@ -172,12 +166,12 @@ export default function AiCoachRoute() {
       <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
         <View style={introStyles.card}>
           {LESS_AI ? null : <View style={introStyles.mark}><Ionicons name="sparkles" size={20} color={colors.brand} /></View>}
-          <Text style={introStyles.title}>A few quick questions first</Text>
+          <Text style={introStyles.title}>Two quick questions first</Text>
           <Text style={introStyles.body}>How fit you are, how often you can play, and what you’re working toward. The coach plans your week around them.</Text>
-          <Press accessibilityRole="button" onPress={() => { setLater(true); router.push({ pathname: '/onboarding', params: { from: 'coach', step: '3' } }); }} style={introStyles.go}>
+          <Pressable accessibilityRole="button" onPress={() => { setLater(true); router.push({ pathname: '/onboarding', params: { from: 'coach', step: '3' } }); }} style={({ pressed }) => [introStyles.go, pressed && { opacity: PRESS_DIM }]}>
             <Text style={introStyles.goText}>Start</Text>
-          </Press>
-          <Press reach={false} accessibilityRole="button" onPress={() => setLater(true)} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Skip for now</Text>, 8)}</Press>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={() => setLater(true)} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Skip for now</Text>, 8)}</Pressable>
         </View>
       </Screen>
     );
@@ -222,7 +216,7 @@ function AiCoachConsent({ onAgree }: { onAgree: () => Promise<boolean> }) {
           ))}
         </View>
         <Text style={[introStyles.body, PLAIN && introStyles.plainBody, PLAIN && introStyles.plainList]}>Numbers from WHOOP are never sent. Anthropic does not use it to train its AI. You can stop any time from Settings → Account center → Coach memory.</Text>
-        <Press reach={false} accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={PLAIN ? introStyles.plainList : null}>{withWebReach(<Text style={introStyles.link}>Read the privacy policy</Text>, 8)}</Press>
+        <Pressable accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={PLAIN ? introStyles.plainList : null}>{withWebReach(<Text style={introStyles.link}>Read the privacy policy</Text>, 8)}</Pressable>
         {failed ? <Text style={[introStyles.error, PLAIN && introStyles.plainError]}>That didn’t save. Check your connection and try again.</Text> : null}
         {PLAIN ? (
           <PlainActions align="start" style={introStyles.plainActions}>
@@ -233,7 +227,7 @@ function AiCoachConsent({ onAgree }: { onAgree: () => Promise<boolean> }) {
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => { void agree(); }} style={({ pressed }) => [introStyles.go, (pressed || busy) && { opacity: 0.85 }]}>
           <Text style={introStyles.goText}>{busy ? 'Saving…' : 'Agree'}</Text>
         </Pressable>
-        <Press reach={false} accessibilityRole="button" onPress={() => goBack('/coaches')} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Not now</Text>, 8)}</Press>
+        <Pressable accessibilityRole="button" onPress={() => goBack('/coaches')} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Not now</Text>, 8)}</Pressable>
         </>}
       </View>
     </Screen>
@@ -276,7 +270,7 @@ function Train() {
   const styles = useThemedStyles(styleDefinitions);
   const live = useAiCoachLive();
   const { fontScale } = useWindowDimensions();
-  const { currentUser, healthHistory, integrations, coaches, users, blockedIds, blockedMeIds, actions } = useApp();
+  const { currentUser, healthHistory, integrations, coaches, users, actions } = useApp();
   // Prices are only given to the coach where paid booking is open; otherwise it suggests coaches without one.
   const paidBooking = usePaidBooking();
   // A morning reminder opens straight onto that day of the plan.
@@ -309,12 +303,9 @@ function Train() {
   const whoopOn = integrations.some((i) => i.provider === 'whoop' && i.connected);
   const about = currentUser ? aboutYou(currentUser.profile, signal, whoopOn) : '';
   const planHash = currentUser ? planKey(currentUser.profile, signal) : '';
-  // The page left open into a new week goes on to that week's plan: the day is looked at again at midnight and on coming back.
-  useToday();
-  const week = thisMonday();
-  const standIn = useMemo(() => (currentUser ? generatePlan({ profile: currentUser.profile, health: shared }) : null), [currentUser, shared, week]); // eslint-disable-line react-hooks/exhaustive-deps
+  const standIn = useMemo(() => (currentUser ? generatePlan({ profile: currentUser.profile, health: shared }) : null), [currentUser, shared]);
 
-  // The week the coach wrote: asked for once per profile and week, kept by the server for the week.
+  // The week the coach wrote: asked for once per profile, kept by the server for the week.
   // Asked again only when planKey changes, not every time a wearable number moves; the
   // request still carries today's numbers for when a week does get written.
   // The last week it wrote is kept on this phone (weekCache): the page opens on it at once, and the server is still
@@ -342,7 +333,7 @@ function Train() {
       }
     });
     return () => { on = false; asked.current = ''; };
-  }, [live, planHash, week]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, planHash]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = written ?? standIn;
   // The jump to the day (dayJump, above), once the page is there to scroll: opened cold from a link (?day=), the page
   // first draws its loading wheel, with no scroller, and the one try came and went before the week was in (Dec 15 sweep).
@@ -387,10 +378,9 @@ function Train() {
     }
   };
 
-  // Coaches the AI may suggest when a person would help more: real ones the Coaching tab would show you, never your own
-  // page. A service is only needed where it can be booked.
+  // Coaches the AI may suggest when a person would help more: real ones only.
   const options: CoachOption[] = coaches
-    .filter((c) => UUID.test(c.id) && c.listed !== false && c.userId !== currentUser?.id && !blockedIds.includes(c.userId) && !blockedMeIds.includes(c.userId) && (!paidBooking || c.services.length))
+    .filter((c) => UUID.test(c.id) && c.services.length)
     .map((c) => ({ id: c.id, name: users.find((u) => u.id === c.userId)?.name ?? 'Coach', specialties: c.specialties, fromCents: paidBooking ? Math.min(...c.services.map((s) => s.priceCents)) : 0 }));
 
   if (!currentUser || !plan) {
@@ -447,9 +437,9 @@ function Train() {
                 <AiToday plan={plan} tournaments={currentUser.profile.tournaments} onOpenDay={(d) => { setOpenDay(d); setSection('plan'); setDayJump((n) => n + 1); }} />
               ) : null}
               {LESS_AI_ROUND2 ? (
-                <Press reach={false} accessibilityRole="button" accessibilityLabel={`Try: ${trySuggestion}`} onPress={() => setDraft({ text: trySuggestion, n: Date.now() })} hitSlop={8} style={styles.tryLine}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Try: ${trySuggestion}`} onPress={() => setDraft({ text: trySuggestion, n: Date.now() })} hitSlop={8} style={({ pressed }) => [styles.tryLine, pressed && { opacity: PRESS_DIM }]}>
                   {withWebReach(<Text style={styles.tryText} numberOfLines={1}>Try “{trySuggestion}”</Text>, 8)}
-                </Press>
+                </Pressable>
               ) : <View style={styles.chips}>
                 {['What should I work on today?', 'How can I improve my serve?', 'Help me plan a lighter session'].map((text) => (
                   <Chip key={text} label={text} onPress={() => setDraft({ text, n: Date.now() })} />
@@ -470,17 +460,17 @@ function Train() {
                   (Google Play's AI-generated content rule). The report carries the answer's
                   start, within the 200 characters a report's target may be (migration 36). */}
               {m.role !== 'user' ? (
-                <Press reach={false}
+                <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Report this answer"
                   hitSlop={8}
                   style={styles.report}
                   onPress={() => confirmReport('answer', () => {
-                    afterReport(actions.reportUser('ai-coach', `ai-reply:${cutWords(m.body, 180)}`));
+                    afterReport(actions.reportUser('ai-coach', `ai-reply:${m.body.slice(0, 180)}`));
                   })}
                 >
                   {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
-                </Press>
+                </Pressable>
               ) : null}
             </Reanimated.View>
           ))}
@@ -501,9 +491,9 @@ function Train() {
           <View style={styles.footRow}>
             <Text style={styles.fine}>{remaining !== undefined && remaining < 20 ? `${remaining} ${remaining === 1 ? 'question' : 'questions'} left today · ` : ''}General training information, not medical advice.</Text>
             {live ? (
-              <Press reach={false} accessibilityRole="link" onPress={() => router.push('/coach-memory')} hitSlop={8}>
+              <Pressable accessibilityRole="link" onPress={() => router.push('/coach-memory')} hitSlop={8}>
                 {withWebReach(<Text style={styles.link}>What it remembers</Text>, 8)}
-              </Press>
+              </Pressable>
             ) : null}
           </View>
         </View>
@@ -522,29 +512,29 @@ function Train() {
             {/* The week the AI wrote can be reported, as its answers can (Google Play's
                 AI-generated content rule). Never the simpler plan the app writes itself. */}
             {written ? (
-              <Press reach={false}
+              <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Report this week"
                 hitSlop={8}
                 style={styles.report}
                 onPress={() => confirmReport('week', () => {
-                  afterReport(actions.reportUser('ai-coach', `ai-plan:${cutWords(plan.headline, 180)}`));
+                  afterReport(actions.reportUser('ai-coach', `ai-plan:${plan.headline.slice(0, 180)}`));
                 })}
               >
                 {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
-              </Press>
+              </Pressable>
             ) : null}
             <View style={styles.tileRow}>
               <Stat label="Sessions" value={String(onCourtDays)} hint="this week" />
               <Stat label="Volume" value={duration(totalMinutes)} hint="planned" />
-              <Press accessibilityRole="link" accessibilityLabel="Recovery and health" onPress={() => router.push('/health')} style={styles.statPress}>
+              <Pressable accessibilityRole="link" accessibilityLabel="Recovery and health" onPress={() => router.push('/health')} style={styles.statPress}>
                 <Stat
                   label="Recovery"
                   value={shown.recovery !== undefined ? `${shown.recovery}%` : '—'}
                   hint={shown.recovery !== undefined ? '3-day avg' : 'no wearable'}
                   tint={shown.recovery !== undefined && shown.recovery < 65 ? colors.warning : undefined}
                 />
-              </Press>
+              </Pressable>
             </View>
             {plan.focusAreas.length ? (
               <View style={styles.chips}>{plan.focusAreas.map((f) => <Chip key={f} label={f} small />)}</View>
@@ -570,20 +560,20 @@ function Train() {
                 const main = day.restDay || !day.blocks.length ? null : day.blocks.reduce((best, b) => (b.minutes > best.minutes ? b : best), day.blocks[0]);
                 const meta = main ? BLOCK_META[main.kind] : null;
                 return (
-                  <Press
+                  <Pressable
                     key={day.id}
                     accessibilityRole="button"
                     accessibilityState={{ selected: open }}
                     accessibilityLabel={`${day.label}: ${day.restDay ? 'rest' : main?.title}`}
                     // Opening a day scrolls its session into view, as the Today card's does (Dec 15 sweep: it opened under the bar).
                     onPress={() => { setOpenDay(open ? null : day.dayIndex); if (!open) setDayJump((n) => n + 1); }}
-                    style={[styles.dayCol, open && styles.dayColOpen, day.restDay && styles.dayColRest]}
+                    style={({ pressed }) => [styles.dayCol, open && styles.dayColOpen, day.restDay && styles.dayColRest, pressed && { opacity: PRESS_DIM }]}
                   >
                     <Text style={[styles.dayColLabel, open && { color: colors.brand }]}>{day.label.slice(0, 3)}</Text>
                     <BlockIcon icon={meta ? meta.icon : 'moon-outline'} size={18} color={meta ? colors[meta.tint] : colors.textFaint} />
-                    <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.dayColTitle, main ? wordFit(main.title, fontScale) : null]}>{day.restDay ? 'Rest' : main?.title}</Text>
+                    <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.dayColTitle, main ? wordFit(main.title, fontScale) : null]}>{day.restDay ? 'Rest' : main?.title}</Text>
                     {day.restDay ? null : <Text style={styles.dayColMinutes}>{duration(dayMinutes)}</Text>}
-                  </Press>
+                  </Pressable>
                 );
               })}
             </ScrollView>
@@ -619,7 +609,7 @@ function Train() {
                 <Text style={styles.remindTitle}>Morning reminder</Text>
                 <Text style={styles.remindBody}>Today’s session at 8am on training days.</Text>
               </View>
-              <Toggle value={remind} haptic onChange={(v) => { void toggleRemind(v); }} accessibilityLabel="Morning reminder with today’s session" />
+              <Toggle value={remind} onChange={(v) => { void toggleRemind(v); }} accessibilityLabel="Morning reminder with today’s session" />
             </View>
           ) : null}
         </>
@@ -662,19 +652,19 @@ function Stat({ label, value, hint, tint }: { label: string; value: string; hint
 /** The coach's suggestion to take this to a person, with the way to them. */
 function Handoff({ coachId, line }: { coachId: string; line: string }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { coaches, users, blockedIds } = useApp();
+  const { coaches, users } = useApp();
   const coach = coaches.find((c) => c.id === coachId);
   const user = users.find((u) => u.id === coach?.userId);
-  if (!coach || blockedIds.includes(coach.userId)) return null;
+  if (!coach) return null;
   return (
-    <Press accessibilityRole="link" onPress={() => router.push(`/coach/${coach.id}`)} style={styles.handoff}>
+    <Pressable accessibilityRole="link" onPress={() => router.push(`/coach/${coach.id}`)} style={({ pressed }) => [styles.handoff, pressed && { opacity: PRESS_DIM }]}>
       <Avatar name={user?.name ?? 'Coach'} seed={user?.avatarSeed ?? coach.id} uri={user?.avatarUrl} size={36} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.handoffName}>{user?.name ?? 'A coach'}</Text>
         <Text style={styles.handoffLine}>{line}</Text>
       </View>
       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-    </Press>
+    </Pressable>
   );
 }
 
@@ -761,8 +751,7 @@ const styleDefinitions = StyleSheet.create({
   dayColOpen: { backgroundColor: colors.brandDim },
   dayColRest: { backgroundColor: colors.bgElevated },
   dayColLabel: { ...typography.smallStrong, color: colors.textMuted },
-  // Three lines at most, so "Groundstroke and footwork" is read whole; the days stay one height, their times on one line.
-  dayColTitle: { ...typography.smallStrong, color: colors.text, lineHeight: 17, minHeight: 34, flexGrow: 1 },
+  dayColTitle: { ...typography.smallStrong, color: colors.text, lineHeight: 17, minHeight: 34 },
   dayColMinutes: { ...typography.caption, color: colors.textFaint, letterSpacing: 0 },
   dayCard: { gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
   dayHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },

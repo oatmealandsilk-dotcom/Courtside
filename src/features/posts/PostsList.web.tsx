@@ -17,8 +17,6 @@ const FIRST_ROWS = 8;
 const ROWS_PER_FRAME = 10;
 /** Scrolled no further than this from the top of a list opened at its top (a group's), posts arriving above go in on screen. */
 const AT_TOP_PX = 10;
-/** Further than this from where the page put it: the reader's own scroll (the page itself lands within a pixel). */
-const MOVED_PX = 4;
 
 type Box = { getBoundingClientRect: () => DOMRect };
 
@@ -28,10 +26,6 @@ type Box = { getBoundingClientRect: () => DOMRect };
  * (the posts before the tapped one going in above it, a later page, a post arriving) the row at the top of the screen
  * is found again and the scroller moved by exactly as much as it moved, before the browser paints. So the page opens
  * on the tapped post and nothing on screen ever jumps.
- * Until the reader scrolls, the row held is the tapped post itself, at the top of the screen, whatever comes after it is
- * drawn: its own height (a post opened by its address is here before its author is, and has none yet: the page used to
- * hold the row under it and end up at the end of the list, empty), a taller row above it, or the post itself, when the
- * list was here first.
  * The rows go in a few at a time, one batch a frame (the tapped one and a few under it first, then the ones before it
  * and after it), so a person with hundreds of posts never lands as one long draw.
  * The end: while the tapped post is one of the last, what is under it is shorter than the screen, and the browser
@@ -46,37 +40,22 @@ export function PostsList({ feed, startKey }: PostsListProps) {
   const room = useRef<View | null>(null);
   const roomPx = useRef(0);
   const box = () => (scroller.current as unknown as { getScrollableNode?: () => HTMLElement | null } | null)?.getScrollableNode?.() ?? null;
-  // The row at the top of the screen, how far below the scroller's top it stands, and the rows after it.
-  const anchor = useRef<{ key: string; top: number; after: string[] } | null>(null);
-  // The reader has scrolled off the tapped post: from then on the row at the top of the screen is the one that is held.
-  const moved = useRef(false);
-  // Where this page last put the scroller itself, so its own moves are never taken for the reader's.
-  const put = useRef(0);
-  // How far the tapped post stands below the scroller's top (null: not in the list).
-  const startOff = () => {
-    const node = box();
-    const row = startKey ? rows.current.get(startKey) : undefined;
-    return node && row ? row.getBoundingClientRect().top - node.getBoundingClientRect().top : null;
-  };
+  // The row at the top of the screen and how far below the scroller's top it stands.
+  const anchor = useRef<{ key: string; top: number } | null>(null);
   function noteAnchorNow() {
     const node = box();
     if (!node) return;
     // A list opened at its top, still at its top: nothing to hold, what arrives above shows.
     if (!startKey && node.scrollTop < AT_TOP_PX) return;
     const top = node.getBoundingClientRect().top;
-    for (const [i, item] of dataRef.current.entries()) {
+    for (const item of dataRef.current) {
       const row = rows.current.get(item.key);
       if (!row) continue;
       const r = row.getBoundingClientRect();
-      // (A row at the top with no height yet counts: its author is still on the way.)
-      if (r.bottom - top > 1 || r.top - top >= -1) { anchor.current = { key: item.key, top: r.top - top, after: dataRef.current.slice(i + 1).map((d) => d.key) }; return; }
+      if (r.bottom - top > 1) { anchor.current = { key: item.key, top: r.top - top }; return; }
     }
   }
-  // Where the tapped post is. Once it has gone (deleted, archived), the place it had: the rows around it stay drawn.
-  const lastAt = useRef(0);
-  const found = startIndex(feed, startKey);
-  if (found >= 0) lastAt.current = found;
-  const at = Math.max(0, Math.min(lastAt.current, feed.data.length - 1));
+  const at = Math.max(0, startIndex(feed, startKey));
   // How many rows are drawn above the tapped one, and from it down.
   const [above, setAbove] = useState(0);
   const [below, setBelow] = useState(FIRST_ROWS);
@@ -144,63 +123,23 @@ export function PostsList({ feed, startKey }: PostsListProps) {
       feedRef.current.onEndReached();
     }
   }, []);
-  // Until the reader scrolls: the tapped post at the top of the screen. False when there is none to hold.
-  const holdStart = () => {
-    const node = box();
-    const off = moved.current ? null : startOff();
-    if (!node || off === null) return false;
-    // (Worked out first: a smaller room can pull the page up by itself.)
-    const stand = node.scrollTop + off;
-    fitRoom(stand);
-    if (Math.abs(off) > 0.5) node.scrollTop = stand;
-    return true;
-  };
   // After the rows change: the row that was at the top goes back to where it stood, before the browser paints (the room
   // under the end made enough for it first, so the move is never cut short).
   useLayoutEffect(() => {
     const node = box();
     const a = anchor.current;
     anchor.current = null;
-    if (node && !holdStart()) {
-      const kept = a ? rows.current.get(a.key) : undefined;
-      // The row held has gone (the post was deleted, or archived): the next one takes its place, at the top of the screen. No
-      // blank room is kept for it: with too little under it, the page closes up on what is left.
-      const next = a && !kept ? a.after.map((key) => rows.current.get(key)).find((r) => !!r) : undefined;
-      const row = kept ?? next;
-      const by = a && row ? row.getBoundingClientRect().top - node.getBoundingClientRect().top - (kept ? a.top : Math.max(a.top, 0)) : 0;
-      const stand = node.scrollTop + by;
-      fitRoom(a && !kept ? 0 : stand);
-      // (Off it and back: without a move of its own here, the browser holds what is under the gone row, and the post before it drops in.)
-      if (next) node.scrollTop = stand - 1;
-      if (next || Math.abs(by) > 0.5) node.scrollTop = stand;
+    if (node) {
+      const row = a ? rows.current.get(a.key) : undefined;
+      const moved = a && row ? row.getBoundingClientRect().top - node.getBoundingClientRect().top - a.top : 0;
+      fitRoom(node.scrollTop + moved);
+      if (Math.abs(moved) > 0.5) node.scrollTop += moved;
     }
-    if (node) put.current = node.scrollTop;
     look();
   }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The rows themselves growing (their author arriving, a picture finding its shape), also before the browser paints:
-  // the tapped post held, and what is on screen told again.
-  const grown = useRef(() => undefined as void);
-  grown.current = () => {
-    const node = box();
-    if (!node?.clientHeight) return; // under another page: nothing is laid out
-    if (holdStart()) put.current = node.scrollTop;
-    look();
-  };
-  const list = useRef<View | null>(null);
-  useEffect(() => {
-    const node = list.current as unknown as Element | null;
-    if (!node || typeof ResizeObserver === 'undefined') return undefined;
-    const watch = new ResizeObserver(() => grown.current());
-    watch.observe(node);
-    return () => watch.disconnect();
-  }, []);
   const frame = useRef<number | null>(null);
   const last = useRef({ y: -1 });
-  const startOffRef = useRef(startOff);
-  startOffRef.current = startOff;
   const onScroll = useCallback((e: { nativeEvent: { contentOffset: { y: number } } }) => {
-    // Somewhere this page did not put it, and off the tapped post: the reader's own scroll.
-    if (!moved.current && Math.abs(e.nativeEvent.contentOffset.y - put.current) > MOVED_PX && Math.abs(startOffRef.current() ?? Infinity) > MOVED_PX) moved.current = true;
     duck(last.current, e.nativeEvent.contentOffset.y, barCompact);
     if (frame.current !== null) return;
     frame.current = requestAnimationFrame(() => { frame.current = null; const node = box(); if (node) fitRoom(node.scrollTop); look(); });
@@ -216,16 +155,14 @@ export function PostsList({ feed, startKey }: PostsListProps) {
       scrollEventThrottle={16}
       onScroll={onScroll}
     >
-      <View ref={list}>
-        {data.map((item, index) => (
-          <View
-            key={item.key}
-            ref={(node) => { if (node) rows.current.set(item.key, node as unknown as Box); else rows.current.delete(item.key); }}
-          >
-            {feed.renderItem({ item, index: from + index })}
-          </View>
-        ))}
-      </View>
+      {data.map((item, index) => (
+        <View
+          key={item.key}
+          ref={(node) => { if (node) rows.current.set(item.key, node as unknown as Box); else rows.current.delete(item.key); }}
+        >
+          {feed.renderItem({ item, index: from + index })}
+        </View>
+      ))}
       <View ref={room} style={styles.room} />
     </ScrollView>
   );

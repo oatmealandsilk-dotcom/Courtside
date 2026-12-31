@@ -13,7 +13,7 @@ export interface CourtView {
   area: string | null;
   /** How far, from where the phone is or the city on your profile ("2.1 mi"). */
   distance: string | null;
-  /** The town is still being asked (or none was found for a court on the map): its line is held, so nothing under it jumps. */
+  /** The town is still being asked: its line is held, so the name does not jump. */
   areaPending: boolean;
   /** The court as the rest of the app knows it (the map's id, when there is one). */
   here: { id?: string; name: string; lat: number; lng: number };
@@ -21,8 +21,6 @@ export interface CourtView {
   factsId?: string;
   /** The court's own life (migration 60) is on this database. */
   extras: boolean;
-  /** The court's own life is still being asked: its heart, right now and I'm playing here keep their room, so nothing under them moves. */
-  lifePending: boolean;
   access: CourtAccess;
   bookUrl?: string;
   /** Members only, or someone's home: never suggested for a hit. */

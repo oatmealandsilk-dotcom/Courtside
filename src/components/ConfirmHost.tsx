@@ -1,7 +1,6 @@
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActionSheetIOS, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { endHold, noteOpened } from '@/lib/oneTap';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { FullWindowOverlay } from 'react-native-screens';
@@ -9,14 +8,13 @@ import { FullWindowOverlay } from 'react-native-screens';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { alsoChoices, setConfirmHost, type ConfirmOptions } from '@/lib/confirm';
-import { closedByBrowserBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/components/popMotion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { choiceSheet } from '@/features/noBoxes/choiceSheet';
 
@@ -62,8 +60,6 @@ const APPLE_TWICE_MS = 1000;
 const CATCH_MS = 300;
 /** The host's own way to put the cover up (catchSecondTap). */
 let startCatch: ((ms: number) => void) | null = null;
-/** Whether a question is up now. */
-let isAsking: (() => boolean) | null = null;
 
 /**
  * A menu's row was tapped and its sheet is leaving (MenuSheet): the same invisible cover takes the second tap of a double
@@ -71,9 +67,6 @@ let isAsking: (() => boolean) | null = null;
  * the cover's place.
  */
 export function catchSecondTap(leavingMs = 0) {
-  // A browser still building the next page can hear that tap once the cover has gone, so it is kept by its own time too.
-  // (Not when the row has asked a question: that card lets a second tap go itself, and a quick answer to it counts.)
-  if (Platform.OS === 'web' && !isAsking?.()) noteOpened(leavingMs + CATCH_MS);
   startCatch?.(leavingMs + CATCH_MS);
 }
 const TITLE_ID = 'courtside-confirm-title';
@@ -161,7 +154,6 @@ export function ConfirmHost() {
     live.current = next;
     openedAt.current = Date.now();
     touchAt.current = 0; // a touch begun on the card before this question is not an answer to it
-    if (Platform.OS === 'web') endHold();
     setRequest(next);
   };
 
@@ -194,11 +186,9 @@ export function ConfirmHost() {
       },
     });
     startCatch = catchFor;
-    isAsking = () => !!live.current;
     return () => {
       setConfirmHost(null);
       startCatch = null;
-      isAsking = null;
       if (catchTimer.current) clearTimeout(catchTimer.current);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -474,9 +464,7 @@ export function ConfirmHost() {
     return <FullWindowOverlay unstable_accessibilityContainerViewIsModal>{layer}</FullWindowOverlay>;
   }
   return (
-    // (In a browser this is Escape let go, which would answer the very question that Escape has just asked on a page with
-    // something to lose: Escape pressed is heard above instead. The browser's Back comes this way too, and is Cancel.)
-    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { if (Platform.OS !== 'web' || closedByBrowserBack()) answer('cancel'); }}><SwipeArea on={false}>
+    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => answer('cancel')}><SwipeArea on={false}>
       {layer}
     </SwipeArea></Modal>
   );
@@ -522,7 +510,7 @@ const styleDefinitions = StyleSheet.create({
   // No boxes: the sheet from the foot (phone) or the letter (computer); words left, answers at the right.
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingVertical: 0, paddingTop: spacing.xxxl },
   plainLayerDesk: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.xxl },
-  plainBox: { ...plainSheetBox },
+  plainBox: { maxWidth: '100%' as unknown as number },
   plainBoxDesk: { maxWidth: 440 },
   plainSheet: { ...plainSheet, flexShrink: 1 },
   plainDialog: { ...plainDialog, flexShrink: 1 },

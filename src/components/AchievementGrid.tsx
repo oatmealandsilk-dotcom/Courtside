@@ -17,7 +17,7 @@ export function AchievementGrid({ items }: { items: AchievementProgress[] }) {
             key={achievement.id}
             style={[
               styles.tile,
-              { borderColor: unlocked ? `${tint}66` : colors.border },
+              { borderColor: unlocked ? `${tint}66` : colors.border, opacity: unlocked ? 1 : 0.55 },
             ]}
           >
             <View style={[styles.iconWrap, { backgroundColor: unlocked ? `${tint}22` : colors.surfaceAlt }]}>
@@ -27,10 +27,10 @@ export function AchievementGrid({ items }: { items: AchievementProgress[] }) {
                 color={unlocked ? tint : colors.textFaint}
               />
             </View>
-            <Text style={[styles.name, !unlocked && styles.nameLocked]} numberOfLines={1}>
+            <Text style={styles.name} numberOfLines={1}>
               {achievement.name}
             </Text>
-            <Text style={styles.desc} numberOfLines={3}>
+            <Text style={styles.desc} numberOfLines={2}>
               {achievement.description}
             </Text>
             {!unlocked ? (
@@ -69,8 +69,6 @@ const styleDefinitions = StyleSheet.create({
     justifyContent: 'center',
   },
   name: { ...typography.smallStrong, color: colors.text },
-  // Still to earn: quieter than one you have, and still easy to read.
-  nameLocked: { color: colors.textMuted },
   desc: { ...typography.small, color: colors.textFaint, fontSize: 12, lineHeight: 17 },
   tier: { ...typography.caption, fontSize: 10, letterSpacing: 0 },
   track: { height: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },

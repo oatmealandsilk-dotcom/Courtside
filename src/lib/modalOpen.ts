@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 /*
@@ -25,30 +25,4 @@ export function useModalOpenWhile(visible: boolean) {
     open += 1;
     return () => { open = Math.max(0, open - 1); };
   }, [visible]);
-}
-
-/*
- * A Modal stands above every page, so what a tapped alert or banner opens came in behind it: with a photo full screen the
- * tap seemed to do nothing. Those that only show something (a photo, a video, a "⋯" menu) are put away first
- * (notifications/goTo). One holding something half made (a photo being cropped, a question being asked) stays.
- */
-const windows = new Set<() => void>();
-
-/** While `open`, `close` puts this window away when an alert that was tapped opens a page. */
-export function useStandsAside(open: boolean, close: () => void) {
-  const latest = useRef(close);
-  latest.current = close;
-  useEffect(() => {
-    if (!open) return undefined;
-    const put = () => latest.current();
-    windows.add(put);
-    return () => { windows.delete(put); };
-  }, [open]);
-}
-
-/** Puts them all away. Whether there were any: each takes a moment to go. */
-export function putWindowsAway(): boolean {
-  const open = [...windows];
-  open.forEach((close) => close());
-  return open.length > 0;
 }

@@ -1,11 +1,11 @@
+import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeInDown } from 'react-native-reanimated';
 import { EASE_OUT } from '@/theme/motion';
 
-import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { LiveDot } from '@/components/LiveDot';
 import { Avatar, Button, Screen } from '@/components/ui';
@@ -37,7 +37,7 @@ const WORDS: Record<Status, { title: string; lead: (first: string, paid: boolean
   approved: { title: 'You’re in.', lead: (f, paid) => (paid
     ? `Welcome to CourtSide coaching, ${f}. Your studio is open: set your page, your services and your payouts, and players can book you.`
     : `Welcome to CourtSide coaching, ${f}. Your studio is open: set your page and your services, and players can find you.`), pill: 'Approved' },
-  rejected: { title: 'Not this time.', lead: (f) => `Thanks for applying, ${f}. Most people who reapply do it with a rating link or one more reference.`, pill: 'Not approved' },
+  rejected: { title: 'Not this time.', lead: (f) => `Thanks for applying, ${f}. The notification we sent says why. Most people who reapply do it with a rating link or one more reference.`, pill: 'Not approved' },
 };
 
 const stepsFor = (paid: boolean) => [
@@ -64,7 +64,7 @@ const enter = (i: number) => FadeInDown.delay(60 + i * 70).duration(420).easing(
 export function ApplicationStatus({ application, me, justSent = false, fromApp = false, onApplyAgain }: { application?: CoachApplication; me?: User | null; justSent?: boolean; fromApp?: boolean; onApplyAgain: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const status: Status = application?.status ?? 'submitted';
-  const { actions, notifications } = useApp();
+  const { actions } = useApp();
   const refresh = actions.refresh;
   const undecided = status === 'submitted' || status === 'in-review';
   const [asking, setAsking] = useState(undecided && !justSent && !fromApp);
@@ -90,16 +90,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
     const sub = AppState.addEventListener('change', (next) => { if (next === 'active') void refresh({ quiet: true }).catch(() => false); });
     return () => sub.remove();
   }, [undecided, refresh]);
-  // And as the notification about it comes in with the page open: "We'll tell you here" went on being said after the answer.
-  const told = notifications.reduce((newest, n) => (n.kind === 'coach-application' && n.createdAt > newest ? n.createdAt : newest), '');
-  const toldBefore = useRef(told);
-  useEffect(() => {
-    if (told === toldBefore.current) return;
-    toldBefore.current = told;
-    if (undecided) void refresh({ quiet: true }).catch(() => false);
-  }, [told, undecided, refresh]);
   const words = WORDS[status];
-  const why = status === 'rejected' ? application?.reviewNote?.trim() : undefined;
   const paid = usePaidBooking();
   const STEPS = stepsFor(paid);
   const first = (me?.name ?? application?.fullName ?? 'there').split(' ')[0];
@@ -107,7 +98,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
   const doneUpTo = ({ submitted: 1, 'in-review': 2, approved: 4, rejected: 1 } as const)[status];
   const nowAt = status === 'submitted' ? 2 : status === 'in-review' ? 3 : 0;
   const filed = application?.createdAt ? new Date(application.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Today';
-  const facts = [application?.utr ? `UTR ${application.utr}` : null, application?.ntrp ? `NTRP ${application.ntrp}` : null, application?.yearsCoaching ? `${application.yearsCoaching} ${application.yearsCoaching === 1 ? 'yr' : 'yrs'} coaching` : null].filter(Boolean).join(' · ');
+  const facts = [application?.utr ? `UTR ${application.utr}` : null, application?.ntrp ? `NTRP ${application.ntrp}` : null, application?.yearsCoaching ? `${application.yearsCoaching} yrs coaching` : null].filter(Boolean).join(' · ');
 
   if (asking) return <Screen title="Coach application" compactTitle onBack={() => goBack('/coaches')}><View style={styles.wait}><CourtSpinner size={28} /></View></Screen>;
 
@@ -117,8 +108,6 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
         <Reanimated.View entering={enter(0)} style={styles.head}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{words.title}</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{words.lead(first, paid)}</Text>
-          {/* Why, said here, and only when a reason was given: it used to send everyone to the notification for one (sweep Dec 29). */}
-          {why ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why}>Why: {why}</Text> : null}
         </Reanimated.View>
 
         <Reanimated.View entering={enter(1)} style={styles.card}>
@@ -160,16 +149,16 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
           </View>
         </Reanimated.View>
 
-        {undecided ? (
+        {status !== 'approved' ? (
           <Reanimated.View entering={enter(2)}>
-            <Press accessibilityRole="link" onPress={() => goToTab('/coaches')} style={styles.meanwhile}>
+            <Pressable accessibilityRole="link" onPress={() => goToTab('/coaches')} style={({ pressed }) => [styles.meanwhile, pressed && { opacity: PRESS_DIM }]}>
               <View style={styles.meanwhileMark}><Ionicons name="chatbubbles-outline" size={18} color={colors.brand} /></View>
               <View style={styles.whoWords}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meanwhileTitle}>While you wait</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Players are asking questions on the Coaching tab. Once you’re approved, coaches who answer early are the ones players find first.</Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Press>
+            </Pressable>
           </Reanimated.View>
         ) : null}
 
@@ -179,7 +168,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
           ) : status === 'rejected' ? (
             <Button label="Apply again" onPress={onApplyAgain} full />
           ) : (
-            <Button label="Back to Coaching" variant="secondary" onPress={() => goToTab('/coaches')} full />
+            <Button label="Back to coaching" variant="secondary" onPress={() => goToTab('/coaches')} full />
           )}
         </Reanimated.View>
       </View>
@@ -193,7 +182,6 @@ const styleDefinitions = StyleSheet.create({
   head: { gap: spacing.sm },
   title: { ...typography.display, color: colors.text },
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 23 },
-  why: { ...typography.body, color: colors.text, lineHeight: 23 },
   card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.lg },
   who: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.lg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   whoWords: { flex: 1, minWidth: 0, gap: 2 },

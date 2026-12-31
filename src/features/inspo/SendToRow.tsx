@@ -1,19 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import type { ID, User } from '@/data/types';
 import { tagsOnSession } from '@/features/activity/sessionTags';
-import { GroupAvatar, chatPhoto, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
+import { GroupAvatar, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
-import { useFindable } from '@/features/people/findable';
 import type { SessionStory } from '@/features/share/sessionStory';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
-import { useApp, useReach } from '@/store/AppContext';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -50,21 +48,16 @@ export interface SendTarget {
 export interface SentTo {
   to: string;
   href: () => string;
-  /** Whether some of it did not get there, once that is known (the store's own note has said who by then). */
-  missed: Promise<boolean>;
 }
 
 /**
  * Who the row offers, in its order: the players on this session (accepted tags first, then ones you tagged who
  * have not answered yet; never someone who said no), then your groups, then the people you have talked to, newest
- * first. Only people you may message (canMessage, the teen rule), never anyone blocked either way or suspended (search's
- * and New message's own rule); a post shared to a group
+ * first. Only people you may message (canMessage, the teen rule), never anyone blocked; a post shared to a group
  * only offers only chats inside that group.
  */
 export function useSendTo(story: SessionStory | null, active: boolean) {
-  const { users, posts, conversations, currentUserId, sessionTags, feedGroups, actions } = useApp();
-  const { findable } = useFindable();
-  useReach();
+  const { users, posts, conversations, currentUserId, blockedIds, sessionTags, feedGroups, actions } = useApp();
   const postId = story?.postId;
   const groupOnly = postId ? posts.find((p) => p.id === postId)?.groupId : undefined;
   const members = useMemo(() => (groupOnly ? new Set((feedGroups.find((g) => g.id === groupOnly)?.members ?? []).map((m) => m.id)) : null), [groupOnly, feedGroups]);
@@ -75,7 +68,7 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
     const me = currentUserId;
     const list: SendTarget[] = [];
     const seen = new Set<string>();
-    const reachable = (u: User | undefined): u is User => findable(u) && (!members || members.has(u.id)) && actions.canMessage(u.id);
+    const reachable = (u: User | undefined): u is User => !!u && u.id !== me && !blockedIds.includes(u.id) && (!members || members.has(u.id)) && actions.canMessage(u.id);
     const person = (u: User) => {
       const key = `u:${u.id}`;
       if (seen.has(key)) return;
@@ -97,7 +90,7 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
       if (!isGroupChat(c)) continue;
       const name = groupName(c, users, me);
       if (/^Hit · /.test(name)) continue;
-      list.push({ key: `c:${c.id}`, short: name, name, people: othersIn(c, users, me), photoUrl: chatPhoto(c, feedGroups) });
+      list.push({ key: `c:${c.id}`, short: name, name, people: othersIn(c, users, me), photoUrl: c.photoUrl });
     }
     // The people you have actually talked to.
     for (const c of chats) {
@@ -106,7 +99,7 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
       if (reachable(other)) person(other);
     }
     return list.slice(0, ROW_MAX);
-  }, [active, currentUserId, postId, story, sessionTags, users, conversations, findable, feedGroups, members, actions]);
+  }, [active, currentUserId, postId, story, sessionTags, users, conversations, blockedIds, members, actions]);
   // The row keeps the order it opened with: a chat you just sent to jumps to the top of your chats, but its face
   // stays where your finger left it. Anyone new joins at the end.
   const order = useRef(new Map<string, number>());
@@ -141,15 +134,13 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
       showToast({ title: 'Your post is still uploading', body: 'Send it once it is up.', icon: 'cloud-upload-outline' });
       return null;
     }
-    let some = false;
-    const missed = actions.shareToChats(
+    actions.shareToChats(
       {
         conversationIds: selected.filter((k) => k.startsWith('c:')).map((k) => k.slice(2)),
         userIds: selected.filter((k) => k.startsWith('u:')).map((k) => k.slice(2)),
       },
       { kind: 'post', id: postId },
     );
-    void missed.then((lost) => { some = lost; });
     haptics.reward();
     const names = selected.map((k) => { const t = targets.find((x) => x.key === k); return k.startsWith('u:') ? t?.short : t?.name; }).filter(Boolean);
     const to = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.length} chats`;
@@ -161,9 +152,9 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
       return popUp.sent(chat);
     };
     setPicked([]);
-    const sent: SentTo = { to: to ?? '', href, missed };
+    const sent: SentTo = { to: to ?? '', href };
     if (quiet) return sent;
-    setTimeout(() => { if (!some) showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: href() }); }, 120);
+    setTimeout(() => showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: href() }), 120);
     return sent;
   };
 
@@ -179,7 +170,7 @@ export function SendToRow({ targets, selected, onToggle, onSearch }: {
     <View style={styles.block}>
       <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.heading}>Send to</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faces}>
-        <Press accessibilityRole="button" accessibilityLabel="Search for someone to send to" onPress={onSearch} style={styles.face}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Search for someone to send to" onPress={onSearch} style={styles.face}>
           {({ pressed }) => (
             <>
               <View style={[styles.search, pressed && styles.pressed]}>
@@ -188,12 +179,12 @@ export function SendToRow({ targets, selected, onToggle, onSearch }: {
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.TITLE} style={styles.name}>Search</Text>
             </>
           )}
-        </Press>
+        </Pressable>
         {targets.map((t) => {
           const on = selected.includes(t.key);
           const group = !!t.people;
           return (
-            <Press
+            <Pressable
               key={t.key}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
@@ -214,7 +205,7 @@ export function SendToRow({ targets, selected, onToggle, onSearch }: {
                   <Text numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.name, on && styles.nameOn]}>{t.short}</Text>
                 </>
               )}
-            </Press>
+            </Pressable>
           );
         })}
       </ScrollView>

@@ -8,7 +8,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { NOW_CARD_W, NOW_PAD, NowCardBody, NowHeldBody } from '@/components/place/CourtCardNow';
 import { PEEK_CARD_W, PeekCardBody, PeekHeldBody, peekFrame, useCourtPicturesGo } from '@/components/place/CourtsNearPeek';
 import { hitShort } from '@/features/hits/format';
-import { useHitsClock } from '@/features/hits/useHitsClock';
 import { canSeeHitAt, hitsAtCourt, openHits } from '@/features/hits/visible';
 import { countLabel, sameCourt } from '@/features/places/court';
 import { labelOf, looksPublic } from '@/features/places/courtName';
@@ -24,8 +23,6 @@ import { formatMiles, milesBetween } from '@/features/players/geo';
 import { IN_TOWN_MILES } from '@/features/players/mapModel';
 import type { LatLng } from '@/features/players/positions';
 import { useApp } from '@/store/AppContext';
-import { byId } from '@/store/byId';
-import { useSame } from '@/store/same';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -46,7 +43,7 @@ export const PEEK_FOR_EVERYONE = true;
 /** The card this person sees: map peek, or the outlined card. */
 export function usePeekLook(): 'now' | 'N' {
   const { users, currentUserId } = useApp();
-  const admin = !!byId(users).get(currentUserId)?.isAdmin;
+  const admin = !!users.find((u) => u.id === currentUserId)?.isAdmin;
   return COURTS_LOOK === 'N' && (PEEK_FOR_EVERYONE || admin) ? 'N' : 'now';
 }
 
@@ -134,6 +131,10 @@ export function CourtsNear({ center, revealOrder, foldGap = 0, pictures = true }
   /** The gap above it in its list, which the held strip takes with it as it folds shut. */ foldGap?: number;
   /** False in a picture of the page sliding in (a swipe back from a thread): only maps kept from before show, nothing new is drawn mid-swipe. */ pictures?: boolean;
 }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const LOOK = usePeekLook();
+  // The soft light behind this section (CourtsGlow; Oct 26, owner: "only under courts near you").
+  const glow = useCourtsGlowOn() ? <CourtsGlow /> : null;
   const near = useNearCourts(center);
   const { hitRequests, posts, users, followingIds, currentUserId, blockedIds, mutedIds, followedCourts, seeing, shownAtCourt } = useApp();
   const rows = useMemo(() => {
@@ -141,9 +142,8 @@ export function CourtsNear({ center, revealOrder, foldGap = 0, pictures = true }
     return mine.size ? near.rows.filter((r) => !mine.has(r.c.id)) : near.rows;
   }, [near.rows, followedCourts]);
   // What each card says about its court: the soonest open hit you may see there, and the posts its page would show.
-  const hitsClock = useHitsClock(hitRequests);
-  const badges = useSame(useMemo(() => {
-    const usersById = byId(users);
+  const badges = useMemo(() => {
+    const usersById = new Map(users.map((u) => [u.id, u]));
     const hits = openHits(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
     const ctx = courtSeeing({ users, blockedIds, mutedIds, followingIds, currentUserId, shownAtCourt });
     // Only posts at the courts on these cards are asked about (since migration 64 the server says, post by post).
@@ -153,25 +153,12 @@ export function CourtsNear({ center, revealOrder, foldGap = 0, pictures = true }
       const here = tagged.filter((p) => sameCourt(p.court!, c));
       return [c.id, { hit: next ? hitShort(next.startsAt).replace(/^Tomorrow/, 'Tmrw') : null, posts: here.length ? countLabel(here, false) : null }];
     }));
-  }, [rows, hitRequests, posts, users, followingIds, currentUserId, blockedIds, mutedIds, seeing, shownAtCourt, hitsClock]), sameBadges); // eslint-disable-line react-hooks/exhaustive-deps
-  return <CourtsStrip rows={rows} badges={badges} loading={near.loading} placed={!!center} revealOrder={revealOrder} foldGap={foldGap} pictures={pictures} />;
-}
+  }, [rows, hitRequests, posts, users, followingIds, currentUserId, blockedIds, mutedIds, seeing, shownAtCourt]);
 
-type Badges = Map<string, { hit: string | null; posts: string | null }>;
-const sameBadges = (a: Badges, b: Badges) => a.size === b.size && [...b].every(([id, x]) => { const y = a.get(id); return !!y && y.hit === x.hit && y.posts === x.posts; });
-
-/** The strip as drawn, on its own (Dec 30): the part above follows every post, hit and player to find what each card says, and the cards, with their maps, are drawn again only when that changes. */
-const CourtsStrip = React.memo(function CourtsStrip({ rows, badges, loading, placed, revealOrder, foldGap, pictures }: {
-  rows: CourtRow[]; badges: Badges; loading: boolean; /** There is somewhere to centre on. */ placed: boolean; revealOrder?: number; foldGap: number; pictures: boolean;
-}) {
-  const styles = useThemedStyles(styleDefinitions);
-  const LOOK = usePeekLook();
-  // The soft light behind this section (CourtsGlow; Oct 26, owner: "only under courts near you").
-  const glow = useCourtsGlowOn() ? <CourtsGlow /> : null;
   // Nothing known about here yet: the strip's own shape holds its place, quietly, so nothing below
   // it moves when the courts come (Oct 21). Once the answer is in and there are none, it folds shut,
   // and the page under it glides up (Oct 22 sweep, item 47: it vanished and the page jumped 180 pt).
-  const holding = placed && !rows.length && loading;
+  const holding = !!center && !rows.length && near.loading;
   const [heldShown, setHeldShown] = useState(holding);
   useEffect(() => { if (holding) setHeldShown(true); }, [holding]);
   // Map peek: how many cards from the left have been on screen, so only those draw their maps
@@ -210,7 +197,7 @@ const CourtsStrip = React.memo(function CourtsStrip({ rows, badges, loading, pla
       </Fold>
     );
   }
-  if (!placed || !rows.length) return null;
+  if (!center || !rows.length) return null;
   const strip = (
     <View style={styles.wrap}>
       {glow}
@@ -253,7 +240,7 @@ const CourtsStrip = React.memo(function CourtsStrip({ rows, badges, loading, pla
     </View>
   );
   return revealOrder === undefined ? strip : <FirstReveal order={revealOrder}>{strip}</FirstReveal>;
-});
+}
 
 const styleDefinitions = StyleSheet.create({
   wrap: { gap: spacing.md },

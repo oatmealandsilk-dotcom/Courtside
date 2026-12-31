@@ -248,7 +248,7 @@ function WhoWords({ hit, teen, near, onSent, onNobody, onLater }: { hit: HitRequ
   const taken = useMemo(() => new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]), [hit.invitedIds, hit.joinedIds]);
   const canAsk = !invitesOver(hit);
   // A link opens only what anyone may join: a hit for invites only stays between the people asked.
-  const canLink = isHitOpen(hit) && !hit.forGroup;
+  const canLink = isHitOpen(hit) && !hit.groupOnly;
   const link = async () => { haptics.tap(); if (await sendLink(hit, currentUser, teen)) { setOpen(false); onSent('link'); } };
   const send = async () => {
     const failed = await sendHitInvites(hit.id, picked, users, actions, true);
@@ -306,7 +306,7 @@ function WhoWords({ hit, teen, near, onSent, onNobody, onLater }: { hit: HitRequ
       <View style={styles.quietWay}>{teen ? <TextAction label="Not sure yet" tone="muted" onPress={onLater} /> : <TextAction label="Nobody in mind? See who’s near" tone="muted" onPress={onNobody} />}</View>
       <InvitePlayersPage
         visible={open} focus onClose={() => setOpen(false)} picked={picked} onPicked={setPicked} first={NOBODY} today={soonDay(hit.startsAt) === 'today'}
-        asks={{ send, taken, link: canLink ? () => { void link(); } : undefined }}
+        asks={{ send, taken, groups: false, link: canLink ? () => { void link(); } : undefined }}
       />
     </View>
   );
@@ -319,7 +319,7 @@ export function NearPage({ mine, onBack, onDone, onNext }: { mine?: HitRequest; 
   const teen = !currentUser || notKnownAdult(currentUser);
   const { offered, hits, inHit } = useNearHits();
   if (inHit) return <JoinedHit hit={inHit} onDone={onDone} />;
-  const open = !!mine && isHitOpen(mine) && !mine.forGroup;
+  const open = !!mine && isHitOpen(mine) && !mine.groupOnly;
   const yours = mine ? (open ? `Your hit ${soonDay(mine.startsAt)} is up too, and players nearby can join it.` : `Your hit ${soonDay(mine.startsAt)} is only for the people you ask.`) : '';
   return (
     <DayOnePage

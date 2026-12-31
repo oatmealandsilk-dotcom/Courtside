@@ -117,13 +117,13 @@ export function inkOn(fill: string): string {
  * words). Lets a label take a palette's colour where it reads and fall back
  * to the palette's own ink where it does not (Melbourne's sky blue is too
  * light for small words on its near-white card). Colours that are not
- * `#RRGGBB` count as reading, so the caller's choice stands. `bar`: 3 for large letters and icons.
+ * `#RRGGBB` count as reading, so the caller's choice stands.
  */
-export function readsOn(ink: string, fill: string, bar = 4.5): boolean {
+export function readsOn(ink: string, fill: string): boolean {
   const a = luminanceOf(ink);
   const b = luminanceOf(fill);
   if (a === null || b === null) return true;
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= bar;
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5;
 }
 
 /** How bright a `#RRGGBB` colour is to the eye (WCAG's relative luminance, 0 to 1); null for anything else. */

@@ -3,11 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { learned } from '@/features/tips/tips';
 import { colors, font, radius, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { ASK_HINT, FIRST_HINT } from './askBox';
@@ -51,9 +51,9 @@ export function AskField({ guest, first, lead, free }: {
         <SwipePressable accessibilityRole="button" accessibilityLabel="Ask a coach a question" onPress={() => open(false)} style={({ pressed }) => [styles.field, pressed && styles.fieldPressed]}>
           <Text {...oneLine(TextScale.TITLE)} style={styles.hint}>{hint}</Text>
         </SwipePressable>
-        <Press accessibilityRole="button" accessibilityLabel="Ask a coach with a clip" onPress={() => open(true)} style={styles.camera}>
+        <SwipePressable accessibilityRole="button" accessibilityLabel="Ask a coach with a clip" onPress={() => open(true)} style={({ pressed }) => [styles.camera, pressed && styles.pressed]}>
           <Ionicons name="videocam-outline" size={22} color={colors.text} />
-        </Press>
+        </SwipePressable>
       </View>
     </>
   );
@@ -61,6 +61,7 @@ export function AskField({ guest, first, lead, free }: {
 
 const CAMERA = 50;
 const styleDefinitions = StyleSheet.create({
+  pressed: { opacity: PRESS_DIM },
   head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: spacing.md, paddingTop: 24 },
   headLead: { paddingTop: spacing.sm },
   section: { ...typography.heading, lineHeight: 20, color: colors.text },

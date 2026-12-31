@@ -87,9 +87,6 @@ export default function WatchNudge() {
   const gone = useRef(false);
   useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
   const plainChoice = !askFirst || again;
-  // The room each watch's name has on the picker's one row. "WHOOP" cut off on a narrow phone with four of them:
-  // smaller words first, then two to a row.
-  const nameRoom = (Math.min(win.width, 460) - spacing.xl * 2 - 10 - 4 * (options.length - 1)) / Math.max(1, options.length) - spacing.sm * 2;
 
   // Counted once it is on screen (features/activity/sessionNudge: three taps, then once a week).
   // A sheet that handed over to the session page this one stands in for (the Session sheet's Start): taken here, so
@@ -212,15 +209,12 @@ export default function WatchNudge() {
         {plainChoice && options.length > 1 ? (
           <View style={styles.pick}>
             <SegmentedControl<NudgeSource>
-              // Three to a row leaves no room for "Apple Health", which cut off; the button under it says it in full.
-              segments={options.map((o) => ({ value: o, label: o === 'apple-health' && options.length > 2 ? 'Apple' : nameOf(o) }))}
+              segments={options.map((o) => ({ value: o, label: nameOf(o) }))}
               value={source}
               onChange={(next) => { if (!busy) { haptics.tick(); setSource(next); } }}
               radio
               calm
-              large={nameRoom >= 60 || nameRoom < 53}
-              small={nameRoom < 60 && nameRoom >= 53}
-              wrap={nameRoom < 53}
+              large
               accessibilityLabel="Your watch"
             />
           </View>

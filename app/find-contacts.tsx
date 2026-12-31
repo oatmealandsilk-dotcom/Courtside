@@ -1,11 +1,11 @@
+import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
-import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
+import { Avatar, Button, Screen } from '@/components/ui';
 import type { ContactMatch } from '@/data/types';
 import { askContacts, canReadContacts, readContacts, type PhoneContact } from '@/features/contacts/phoneContacts';
 import { inviteLink } from '@/features/invite/referral';
@@ -45,7 +45,7 @@ const PAGE = 40;
  */
 export default function FindContacts() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, currentUserId, followingIds, actions, prefs, users } = useApp();
+  const { currentUser, followingIds, actions, prefs, users } = useApp();
   // An iPhone or iPad (Apple's 5.1.1(iv), build 22 review, Nov 12): opening this page is the ask, so Apple's Contacts
   // question comes first, with nothing of CourtSide's own on the page before or behind it ('asking'). Allowed: the
   // word about what goes to the server and the button, as before, so nothing leaves the phone until that tap.
@@ -60,7 +60,7 @@ export default function FindContacts() {
   const [others, setOthers] = useState<PhoneContact[]>([]);
   const [shown, setShown] = useState(PAGE);
   const [hasPhone, setHasPhone] = useState(true);
-  useEffect(() => { if (currentUserId) void actions.myPhone().then((p) => setHasPhone(!!p)).catch(() => undefined); }, [actions, currentUserId]);
+  useEffect(() => { void actions.myPhone().then((p) => setHasPhone(!!p)).catch(() => undefined); }, [actions]);
 
   const run = async () => {
     setPhase('reading');
@@ -118,26 +118,26 @@ export default function FindContacts() {
           <Button label={phase === 'reading' ? 'Checking your contacts…' : 'Find friends from contacts'} onPress={() => void run()} loading={phase === 'reading'} full />
         </View>
       ) : phase === 'denied' ? (
-        <EmptyState icon="lock-closed-outline" title="CourtSide can’t see your contacts" body={SETTINGS_LINE} action={{ label: 'Open Settings', onPress: () => void Linking.openSettings() }} />
+        <Message styles={styles} icon="lock-closed-outline" title="CourtSide can’t see your contacts" body={SETTINGS_LINE} action={{ label: 'Open Settings', onPress: () => void Linking.openSettings() }} />
       ) : phase === 'ask-again' ? (
-        <EmptyState icon="lock-closed-outline" title="CourtSide can’t see your contacts" body="Tap Try again and choose Allow to find friends. Nothing from your contacts is kept." action={{ label: 'Try again', onPress: () => void run() }} />
+        <Message styles={styles} icon="lock-closed-outline" title="CourtSide can’t see your contacts" body="Tap Try again and choose Allow to find friends. Nothing from your contacts is kept." action={{ label: 'Try again', onPress: () => void run() }} />
       ) : phase === 'unavailable' ? (
-        <EmptyState icon="phone-portrait-outline" title={Platform.OS === 'web' ? 'Find friends in the iPhone app' : 'Update CourtSide to use this'}
-          body={Platform.OS === 'web' ? 'Checking your contacts works there, not in a browser. Here you can send friends your link.' : 'Finding friends from your contacts needs the newest version of the app.'}
+        <Message styles={styles} icon="phone-portrait-outline" title={Platform.OS === 'web' ? 'Open CourtSide on your phone' : 'Update CourtSide to use this'}
+          body={Platform.OS === 'web' ? 'Finding friends from your contacts works in the CourtSide app on your phone.' : 'Finding friends from your contacts needs the newest version of the app.'}
           action={{ label: 'Invite friends', onPress: () => router.replace('/invite') }} />
       ) : phase === 'limit' ? (
-        <EmptyState icon="time-outline" title="That’s enough for today" body="You can check your contacts again tomorrow." />
+        <Message styles={styles} icon="time-outline" title="That’s enough for today" body="You can check your contacts again tomorrow." />
       ) : phase === 'failed' ? (
-        <EmptyState icon="cloud-offline-outline" title="That didn’t work" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => void run() }} />
+        <Message styles={styles} icon="cloud-offline-outline" title="That didn’t work" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => void run() }} />
       ) : (
         <View style={styles.results}>
           {/* Not when "Let people find me from their contacts" is off (migration 89): a number would find no one to you. */}
           {PHONE_LINKING && !hasPhone && prefs.contactsFindable ? (
-            <Press accessibilityRole="link" onPress={() => router.push('/link-phone')} style={styles.nudge}>
+            <Pressable accessibilityRole="link" onPress={() => router.push('/link-phone')} style={({ pressed }) => [styles.nudge, pressed && { opacity: PRESS_DIM }]}>
               <Ionicons name="call-outline" size={18} color={colors.brand} />
               <Text style={styles.nudgeText}>Link your phone number so friends can find you too</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Press>
+            </Pressable>
           ) : null}
 
           <Text style={styles.section}>On CourtSide{found.length ? ` · ${found.length}` : ''}</Text>
@@ -146,14 +146,14 @@ export default function FindContacts() {
             const on = following.has(match.id);
             return (
               <View key={match.id} style={styles.row}>
-                <Press accessibilityRole="link" accessibilityLabel={`Open ${shownName(match)}'s profile`} onPress={() => router.push(`/user/${match.id}`)} style={styles.who}>
+                <Pressable accessibilityRole="link" accessibilityLabel={`Open ${shownName(match)}'s profile`} onPress={() => router.push(`/user/${match.id}`)} style={styles.who}>
                   <Avatar name={match.name || match.handle} seed={match.id} uri={match.avatarUrl} size={44} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.name} numberOfLines={1}>{shownName(match)}</Text>
                     {/* Their real name is the only name (Dec 15: the @handle is on their profile); under it, who they are in your phone. */}
                     {contactName ? <Text style={styles.meta} numberOfLines={1}>{contactName} in your contacts</Text> : null}
                   </View>
-                </Press>
+                </Pressable>
                 {/* The pill knows about an ask sent to a private account: it reads Requested, not Follow. */}
                 <FollowPill small soft={LESS_AI_ROUND2} following={on} userId={match.id} name={match.name || match.handle} onPress={() => { const who = users.find((u) => u.id === match.id); if (on && who) confirmUnfollow(who, () => actions.toggleFollow(match.id)); else actions.toggleFollow(match.id); }} />
               </View>
@@ -170,9 +170,9 @@ export default function FindContacts() {
                   <Text style={styles.meta} numberOfLines={1}>{c.phones[0]}</Text>
                 </View>
               </View>
-              <Press accessibilityRole="button" accessibilityLabel={`Invite ${c.name} by text`} onPress={() => invite(c)} hitSlop={buttonShape.smallSlop} style={[styles.pill, styles.pillOff]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Invite ${c.name} by text`} onPress={() => invite(c)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.pill, styles.pillOff, pressed && { opacity: PRESS_DIM }]}>
                 <Text style={[styles.pillText, styles.pillTextOff]}>Invite</Text>
-              </Press>
+              </Pressable>
             </View>
           ))}
           {others.length > shown ? <Button label={`Show more (${others.length - shown})`} variant="ghost" onPress={() => setShown((n) => n + PAGE)} full /> : null}
@@ -182,10 +182,21 @@ export default function FindContacts() {
   );
 }
 
+function Message({ styles, icon, title, body, action }: { styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>>; icon: keyof typeof Ionicons.glyphMap; title: string; body: string; action?: { label: string; onPress: () => void } }) {
+  return (
+    <View style={styles.intro}>
+      <View style={styles.badge}><Ionicons name={icon} size={24} color={colors.brand} /></View>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.lead}>{body}</Text>
+      {action ? <Button label={action.label} onPress={action.onPress} full /> : null}
+    </View>
+  );
+}
+
 const styleDefinitions = StyleSheet.create({
   intro: { alignItems: 'center', gap: spacing.md, paddingTop: spacing.xl, paddingHorizontal: spacing.sm },
   // Dec 22 polish: DESIGN's empty-state tile (56, 16 corners, brand-dim, the icon at 24 in brand) in place of a 72 disc,
-  // on the start page, which asks; every "can't" page is the app's own quiet note (EmptyState).
+  // the same on the start page and on every "can't" page (those had a grey icon on the green tile).
   badge: { width: 56, height: 56, borderRadius: corner(16), alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim, marginBottom: spacing.xs },
   title: { ...typography.title, color: colors.text, textAlign: 'center' },
   // The body under the title at a reading measure (300, as an empty state's), not the page's full width.

@@ -1,11 +1,10 @@
-import { FoldList } from '@/components/ui/Fold';
-import { Press } from '@/components/Press';
+import { PRESS_DIM } from '@/theme/press';
 import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
 import React, { useMemo, useRef } from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
 
@@ -60,17 +59,16 @@ export default function Tips() {
         <Text style={styles.empty}>No tips yet. Yours would be the first.</Text>
       ) : (
         <View style={styles.section}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>Most wanted</Text>
+          <Text style={styles.sectionTitle}>Most wanted</Text>
           <View style={styles.card}>
-            {/* A tip sent folds in at the top; one deleted folds away. */}
-            <FoldList items={list} keyOf={(tip) => tip.id} render={(tip, index) => {
+            {list.map((tip, index) => {
               const author = users.find((u) => u.id === tip.authorId);
               const mine = !!currentUserId && tip.authorId === currentUserId;
               const my = currentUserId ? tip.votedBy[currentUserId] : undefined;
               const net = score(tip);
               const mark = jump.target(tip.id);
               return (
-                <View style={[styles.row, index > 0 && styles.rowLine]} ref={mark?.ref} onLayout={mark?.onLayout} collapsable={mark ? false : undefined}>
+                <View key={tip.id} style={[styles.row, index > 0 && styles.rowLine]} ref={mark?.ref} onLayout={mark?.onLayout} collapsable={mark ? false : undefined}>
                   {mark ? <JumpFlash lit={mark.lit} square /> : null}
                   <View style={styles.rail}>
                     <VoteArrow direction={1} on={my === 1} onPress={() => actions.voteTip(tip.id, 1)} />
@@ -84,23 +82,23 @@ export default function Tips() {
                       <Text style={styles.time}>· {relativeTime(tip.createdAt)}</Text>
                       {/* Your own tip can be deleted; anyone else's reported (App Review 1.2), the way a coach's reply is. */}
                       {mine ? (
-                        <Press accessibilityRole="button" accessibilityLabel="Delete your tip" onPress={() => confirmDelete(() => actions.deleteTip(tip.id), 'your tip')} hitSlop={ACTION_SLOP} style={styles.action}>
+                        <Pressable accessibilityRole="button" accessibilityLabel="Delete your tip" onPress={() => confirmDelete(() => actions.deleteTip(tip.id), 'your tip')} hitSlop={ACTION_SLOP} style={styles.action}>
                           <Ionicons name="trash-outline" size={14} color={colors.textFaint} />
                           <Text style={styles.time}>Delete</Text>
-                        </Press>
+                        </Pressable>
                       ) : currentUserId ? (
-                        <Press accessibilityRole="button" accessibilityLabel="Report this tip" onPress={() => confirmReport('tip', () => {
+                        <Pressable accessibilityRole="button" accessibilityLabel="Report this tip" onPress={() => confirmReport('tip', () => {
                           afterReport(actions.reportUser(tip.authorId, `tip:${tip.id}`), author, actions);
                         })} hitSlop={ACTION_SLOP} style={styles.action}>
                           <Ionicons name="flag-outline" size={14} color={colors.textFaint} />
                           <Text style={styles.time}>Report</Text>
-                        </Press>
+                        </Pressable>
                       ) : null}
                     </View>
                   </View>
                 </View>
               );
-            }} />
+            })}
           </View>
           <Text style={styles.foot}>{list.length === 1 ? '1 tip' : `${list.length} tips`} so far</Text>
         </View>
@@ -113,16 +111,16 @@ function VoteArrow({ direction, on, onPress }: { direction: 1 | -1; on: boolean;
   const styles = useThemedStyles(styleDefinitions);
   const up = direction === 1;
   return (
-    <Press
+    <Pressable
       accessibilityRole="button"
       accessibilityLabel={up ? 'Vote for this' : 'Vote against this'}
       accessibilityState={{ selected: on }}
       onPress={onPress}
       hitSlop={{ left: 10, right: 10, top: 2, bottom: 2 }}
-      style={[styles.arrow, on && (up ? styles.arrowUp : styles.arrowDown)]}
+      style={({ pressed }) => [styles.arrow, on && (up ? styles.arrowUp : styles.arrowDown), pressed && { opacity: PRESS_DIM }]}
     >
       <Ionicons name={up ? 'chevron-up' : 'chevron-down'} size={18} color={on ? (up ? colors.brand : colors.text) : colors.textFaint} />
-    </Press>
+    </Pressable>
   );
 }
 

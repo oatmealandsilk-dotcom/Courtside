@@ -159,7 +159,7 @@ export default function WorkoutsFound() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  note: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.xs },
+  note: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.sm, paddingBottom: spacing.xs },
   wait: { paddingVertical: spacing.xxl, alignItems: 'center' },
   more: { alignSelf: 'center', paddingVertical: spacing.md, paddingHorizontal: spacing.lg, marginTop: spacing.sm },
   moreText: { ...typography.smallStrong, color: colors.brand },

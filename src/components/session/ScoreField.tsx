@@ -10,7 +10,6 @@ import type { ID, PracticeSession } from '@/data/types';
 import { readScore, scoreText, setsWinner, spokenScore } from '@/features/activity/score';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, spacing, typography } from '@/theme';
-import { cutWords } from '@/lib/cutWords';
 
 /**
  * A session's score, typed as one line the way players say it ("6-4 3-6
@@ -71,13 +70,13 @@ export function ScoreField({ value, onChange, kind = 'match', label, focus = fal
   if (row) {
     return (
       <View>
-        <Pressable accessible={false} tabIndex={-1} onPress={() => box.current?.focus()} style={styles.row}>
+        <Pressable accessible={false} onPress={() => box.current?.focus()} style={styles.row}>
           <View style={styles.rowLead}><Ionicons name="tennisball-outline" size={20} color={colors.textMuted} /></View>
           <Text style={styles.rowLabel} maxFontSizeMultiplier={TextScale.CARD} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">Score</Text>
           <TextBox
             ref={box}
             value={value}
-            onChangeText={(t) => onChange(cutWords(t, 60))}
+            onChangeText={(t) => onChange(t.slice(0, 60))}
             placeholder={match ? 'e.g. 6-4 3-6 10-7' : 'e.g. 6-4 6-3'}
             placeholderTextColor={colors.textFaint}
             selectionColor={colors.brand}
@@ -102,7 +101,7 @@ export function ScoreField({ value, onChange, kind = 'match', label, focus = fal
         label={label}
         value={value}
         // Room for five sets with their tiebreaks in brackets ("7-6 (10-8)").
-        onChangeText={(t) => onChange(cutWords(t, 60))}
+        onChangeText={(t) => onChange(t.slice(0, 60))}
         placeholder={match ? '6-4 3-6 10-7' : '6-4 6-3'}
         accessibilityLabel={`Score, your games first${read.sets ? `: ${spokenScore(read.sets)}` : ''}`}
         autoCapitalize="none"

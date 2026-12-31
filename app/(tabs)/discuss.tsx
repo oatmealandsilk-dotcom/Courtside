@@ -19,8 +19,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { slidePagesTo } from '@/features/navigation/pageSlide';
 import { pressV2On, tapFastOn, useTapFast } from '@/features/navigation/pressV2';
-import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 
@@ -37,10 +36,7 @@ import { GuestFindPlayers } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { UpToday, useUpToday } from '@/components/UpToday';
 import { PostHitField } from '@/components/PostHitField';
-import { StillComing } from '@/components/StillComing';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
-import { DayHeading } from '@/features/hits/DayHeading';
-import { byDay } from '@/features/hits/byDay';
 import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
 import { HitCard } from '@/components/HitCard';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
@@ -51,20 +47,19 @@ import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
 import { CourtsNear, useNearCourts, usePeekLook } from '@/components/place/CourtsNear';
 import { CARD_HEIGHT } from '@/components/map/cardFit';
 import { MapGlass } from '@/components/map/MapGlass';
-import { SearchFrost, SearchPanel } from '@/components/map/SearchFrost';
 import { DISCOVER, HOME_FEED, MAP_OVERLAY, WEB_IPHONE_ORDER } from '@/features/community/communityMapLook';
 import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, ONE_BETWEEN_PHOTOS, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { GALLERY, galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
-import { useGalleryPosts, type GalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
+import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
 import { ActivitiesStart } from '@/components/ActivitiesStart';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { CourtsNearSnapshots } from '@/components/place/CourtsNearPeek';
 import { YourCourts } from '@/components/place/YourCourts';
 import { EarlyInvite } from '@/components/EarlyInvite';
 import { CityBoardPreview } from '@/components/CityBoardPreview';
-import { PeopleYouMayKnow, usePeopleYouMayKnow, type PymkModel } from '@/features/people/PeopleYouMayKnow';
+import { PeopleYouMayKnow, usePeopleYouMayKnow } from '@/features/people/PeopleYouMayKnow';
 import { useCityBoard, useCityPage } from '@/features/cityBoard/useCityBoard';
 import { useCityFill } from '@/features/cityBoard/fill';
 import { FollowPill } from '@/components/FollowPill';
@@ -78,7 +73,6 @@ import { checkInMinute } from '@/features/players/checkIn';
 import { IN_TOWN_MILES, measureFrom } from '@/features/players/mapModel';
 import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
-import { useHitsClock } from '@/features/hits/useHitsClock';
 import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
 import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
@@ -89,20 +83,18 @@ import { usePlaceSearch } from '@/features/places/usePlaceSearch';
 import { openCourt, playHere } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
 import { isRoughSpot } from '@/features/players/positions';
-import { townNameAt } from '@/features/places/search';
 import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
 import { useTownPlayers } from '@/features/players/nearMe';
 import { useFindable } from '@/features/people/findable';
 import { isOpenToHit as isOpenToHitNow } from '@/features/players/openToHit';
-import { holds, plain, sought } from '@/features/search/words';
+import { plain } from '@/features/search/words';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { START_SECTION, START_TAB } from '@/features/navigation/startTab';
 import { AddPhotoCard, useAddPhotoPrompt } from '@/features/posts/AddPhotoPrompt';
 import { setStartDrawn, useOpenSettled } from '@/features/feed/warmup';
 import { FirstReveal } from '@/features/feed/FirstReveal';
 import { useApp } from '@/store/AppContext';
-import { byId } from '@/store/byId';
 import { useAndroidBack } from '@/lib/androidBack';
 import { TextScale, colors, oneLine, radius, spacing, typography, font, useLargeText } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
@@ -144,22 +136,9 @@ const CALM_STRIP_PAD = { top: spacing.md, bottom: spacing.md } as const;
  * the title, never closer), the page's first part (the search box) starting right under it (HOME_PANE_TOP): 12, not
  * 16 + 10, the title's letters about 20 over the box, as an iPhone search under a large title.
  */
-const TOP_TIGHT_BELOW = spacing.xs;
-/**
- * The iPhone's Community page, a bigger map (Dec 28, owner: "Maybe map can be even bigger"): the map starts right under
- * the title and the search box lies on it, SEARCH_ON_MAP in from its top, as in a maps app; its foot runs down until
- * Up to hit's row ends just above the bar, with no sliver of the next thing kept showing there. The box keeps its place:
- * what the header gave up (TOP_TIGHT_BELOW was 12) is the box's own room on the map.
- */
-const SEARCH_ON_MAP = spacing.sm;
-/** The box's height until it is measured (larger text makes it taller). */
-const SEARCH_BOX_H = 40;
+const TOP_TIGHT_BELOW = spacing.md;
 /** The iPhone's Community page: the room above its first part, inside its scroller (none with TOP_TIGHT: it is the header's). */
 const HOME_PANE_TOP = TOP_TIGHT_ON ? 0 : PANE_TOP;
-/** The room the round buttons take at the top of the scrolled page, under the phone's own top. */
-const FLOATING_TOP = 64;
-/** The website's map on a phone runs to the screen's sides, as the iPhone's does (Dec 28, owner: "Website should be edge to edge"). A computer keeps the card. */
-const MAP_SIDE_TO_SIDE = Platform.OS === 'web';
 /** Find Players' head column: the gap between its parts. */
 const HEAD_GAP = 12;
 /** "Add a photo to <session>" (AddPhotoCard): its room above, as it always had, inside its fold so it goes with it. */
@@ -223,17 +202,7 @@ const joinedLabel = (iso: string) => {
   return days <= 0 ? 'Joined today' : days === 1 ? 'Joined yesterday' : `Joined ${days} days ago`;
 };
 
-/**
- * Community, with People you may know asked for up here (Dec 30): who has done something with you changes with a like, and
- * the page itself, everything on it, is drawn again only when the people on that row do.
- */
 function Discuss({ previewSection }: { previewSection?: string } = {}) {
-  // People you may know (admins first, PYMK_FOR_EVERYONE): null when off, resting or with nobody to show.
-  const pymk = usePeopleYouMayKnow();
-  return <DiscussPage previewSection={previewSection} pymk={pymk} />;
-}
-
-const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { previewSection?: string; pymk: PymkModel | null }) {
   useSimTrace(previewSection ? 'DiscussPreview' : 'Discuss');
   // A picture of the page (a thread's swipe back), with taps that answer sooner (admins first): it loads nothing and
   // leaves out what is never in sight. The real tab under the thread already loaded it all (Nov 3 review).
@@ -242,7 +211,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   const tapFast = useTapFast();
   const pictureOnly = !!previewSection && previewSection !== 'players' && tapFast;
   const styles = useThemedStyles(styleDefinitions);
-  const { questions, users, currentUserId, currentUser, blockedIds, blockedMeIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, restComing, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
+  const { questions, users, currentUserId, currentUser, blockedIds, blockedMeIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
   // The iPhone's Community list under the map (HOME_FEED: the friends' activity with the page's parts as rows among it):
   // the iPhone's, or under the website's own top, signed in, with communityMapLook's WEB_COMMUNITY_ORDER 'iphone' (Dec
   // 17, owner: "when you scroll from under the map, you should see a couple pictures and then the leaderboard and then
@@ -371,14 +340,11 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     const at = Math.max(0, Math.min(1, lineBase.value + lineProgress.value));
     return { color: interpolateColor(at, [0, 1], [textOff, textOn]) };
   });
-  const [typedSearch, setSearch] = useState('');
-  // Only spaces in the box is no search: the page stays as it is.
-  const search = typedSearch.trim() ? typedSearch : '';
+  const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const searchInput = useRef<TextInput | null>(null);
-  // At a large phone text size, or on the smallest phones, the full example would be cut off in the box: a shorter one then.
-  const { width: windowW } = useWindowDimensions();
-  const largeText = useLargeText() || windowW < 360;
+  // At a large phone text size the full example would be cut off in the box: a shorter one then.
+  const largeText = useLargeText();
   /** Out of the search: the box cleared, the keyboard away, the page back at the top (the map). */
   const cancelSearch = () => {
     setSearch('');
@@ -406,12 +372,10 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // nothing it is made from changes: a new list each time this tab drew made
   // the map work out and send every pin again (Oct 10, owner: "the buttons
   // like the settings. msg notifications, etc respond too slow").
-  // Handles are kept without their '@', so '@miraplays' looks for 'miraplays'.
-  const who = sought(search);
   const players = useMemo(() => users
-    .filter(u => u.id !== currentUserId && !blockedIds.includes(u.id) && holds(`${u.name} ${u.handle} ${u.location}`, who))
+    .filter(u => u.id !== currentUserId && !blockedIds.includes(u.id) && `${u.name} ${u.handle} ${u.location}`.toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => Number(sameCity(b)) - Number(sameCity(a))),
-  [users, currentUserId, blockedIds, who, myCity]); // eslint-disable-line react-hooks/exhaustive-deps
+  [users, currentUserId, blockedIds, search, myCity]); // eslint-disable-line react-hooks/exhaustive-deps
   // The players a search lists: search's own rule for every account (teens
   // like anyone; never someone blocked either way or a suspended account),
   // found by name or @handle only, never by town, and never sorted or
@@ -419,8 +383,10 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // is. A town typed here still finds places and courts (below). The map
   // keeps its own list above, and its own server rules.
   const { findable } = useFindable();
+  // Handles are kept without their '@', so '@miraplays' looks for 'miraplays'.
+  const who = search.trim().replace(/^@/, '').toLowerCase();
   const foundPlayers = who
-    ? users.filter((u) => findable(u) && holds(`${u.name} ${u.handle}`, who))
+    ? users.filter((u) => findable(u) && `${u.name} ${u.handle}`.toLowerCase().includes(who))
     : [];
   // One spot for every distance on Find Players (Courts near you, which hits
   // are near and how far, Your courts, the court search): where you are
@@ -440,11 +406,10 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   const nearCourts = useNearCourts(youAt);
   // Hits still ahead (or just started), not called off, not from anyone blocked
   // or muted, and only those the teen rule lets you see (as on court pages and the map).
-  const hitsClock = useHitsClock(hitRequests);
   const seenHits = useMemo(() => {
-    const usersById = byId(users);
+    const usersById = new Map(users.map((u) => [u.id, u]));
     return openHitsOf(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
-  }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing, hitsClock]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing]);
   // Near first (within 25 km, the reach of hit matches), soonest first, with how far:
   // everything that close is near, so today's game beats next week's a mile closer.
   // A place only typed has no spot, so it follows by time when its poster is near (their shared spot,
@@ -467,9 +432,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   const [furtherOpen, setFurtherOpen] = useState(false);
   const [moreHitsOpen, setMoreHitsOpen] = useState(false);
   const moreHits = Math.max(0, listedHits.length - HITS_SHOWN);
-  // Which ones show is picked in that order (yours first), then they are laid out under their days.
-  const { items: shownHits, starts: shownDays } = byDay(moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN), (x) => x.hit);
-  const { items: furtherShown, starts: furtherDays } = byDay(furtherOpen ? listedFurther : NO_HITS, (x) => x.hit);
+  const shownHits = moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN);
   // The hit tips (Oct 7, audit item 3): one card in the list carries one, once it is in view, and
   // only while this page is on show with no tutorial or search over it (see HitCard's tip).
   // "On show" is asked by the tip itself (tipAt), not here: the address changes with every page
@@ -552,17 +515,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // and Near you used to disagree (Oct 5): the row said nobody was up while Near you, a few
   // rows down, marked five people "open to hit".
   const ownSpot = detectedCoords ?? ownLastSpot;
-  // Away from your own town: the name of the one you stand in (the map card asks for the same one, so they share the answer).
-  const awayAt = ownSpot && myCityAt && milesBetween(ownSpot, myCityAt) > IN_TOWN_MILES ? ownSpot : null;
-  const [townHere, setTownHere] = useState('');
-  useEffect(() => {
-    setTownHere('');
-    if (!awayAt) return undefined;
-    let on = true;
-    void townNameAt(awayAt).then((name) => { if (on && name) setTownHere(name); });
-    return () => { on = false; };
-  }, [awayAt?.lat.toFixed(2), awayAt?.lng.toFixed(2)]); // eslint-disable-line react-hooks/exhaustive-deps
-  const upToday = useUpToday({ users, lastSeen, me: currentUserId, from: nearFrom, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], myTownAt: myCityAt, townHere, friendsOnly: onTeenMap(currentUser, teenMap) || (!!currentUser && notKnownAdult(currentUser)) });
+  const upToday = useUpToday({ users, lastSeen, me: currentUserId, from: nearFrom, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], friendsOnly: onTeenMap(currentUser, teenMap) || (!!currentUser && notKnownAdult(currentUser)) });
   // A teen (migration 78) has it too: only friends who follow each other with
   // them are in it, and only those friends see theirs. Under 16s too (migration 119), the same way.
   const teen = onTeenMap(currentUser, teenMap);
@@ -583,8 +536,10 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // while there is a board to show (on its way, or your city on it or waiting for players). Off, not open
   // to you, or not loaded: the page is exactly as before.
   const cityBoard = useCityBoard();
+  // People you may know (admins first, PYMK_FOR_EVERYONE): null when off, resting or with nobody to show.
+  const pymk = usePeopleYouMayKnow();
   // The iPhone's first page (HOME_FEED): People you may know as the activity's follow block, kept as it is between
-  // unrelated draws, so the activity's rows are not all drawn again.
+  // unrelated draws (the model is new each time; its parts are not), so the activity's rows are not all drawn again.
   const pymkCards = pymk?.cards;
   const pymkFollow = pymk?.follow;
   const pymkHide = pymk?.hide;
@@ -599,8 +554,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // With every board city listed (the ones not ranked at 0), there is always a list; with your town it leads it,
   // even in a month with none ranked yet. With no town and none ranked, only an A to Z of zeros: "You're early" keeps its place.
   const boardShown = cityBoard.status === 'loading' || (cityBoard.status === 'ready' && (cityBoard.cities.length > 0 || !!cityBoard.board?.me.cityId));
-  // (Nor while most of the players are still on their way, `restComing`: nobody near you yet is not nobody.)
-  const early = (!boardShown || forced('early')) && !!currentUser && !notKnownAdult(currentUser) && !!nearFrom && (lastSeenLoaded || !isSupabaseConfigured) && !restComing && (nearPlayers.length === 0 || forced('early'));
+  const early = (!boardShown || forced('early')) && !!currentUser && !notKnownAdult(currentUser) && !!nearFrom && (lastSeenLoaded || !isSupabaseConfigured) && (nearPlayers.length === 0 || forced('early'));
   // Round 3 (owner, Oct 28: "fill the rest with more circles without the ring"): after who is up, your home
   // city's regulars (by the town on their profile, never where they are), as the server picked them for you.
   const homeCityId = boardShown ? cityBoard.board?.me.cityId ?? null : null;
@@ -615,7 +569,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // A friend on the map is one anywhere (map_players sends friends who follow each other from
   // anywhere in the world, migration 98), not just within 30 miles, and needs no city of your own.
   const friendOnMap = Object.entries(lastSeen).some(([id, seen]) => id !== currentUserId && !!seen.mutual && !blockedIds.includes(id));
-  const friendsEarly = !!currentUser && notKnownAdult(currentUser) && (lastSeenLoaded || !isSupabaseConfigured) && !restComing && nearPlayers.length === 0 && !friendOnMap;
+  const friendsEarly = !!currentUser && notKnownAdult(currentUser) && (lastSeenLoaded || !isSupabaseConfigured) && nearPlayers.length === 0 && !friendOnMap;
   // The one thing this page leads with, for the tutorial's first tip to light (mapLead.ts).
   const lead: MapLead | null = early ? 'invite' : friendsEarly ? 'friends' : showUpToday ? (teen ? 'free-friends' : 'free') : null;
   useEffect(() => { if (!previewSection) setMapLead(lead); }, [lead, previewSection]);
@@ -653,7 +607,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     return () => { on = false; };
   }, [previewSection, currentUserId, onboardingComplete]);
   const followRow = (id: string) => {
-    const who = byId(users).get(id);
+    const who = users.find((u) => u.id === id);
     if (who && followingIds.includes(id)) confirmUnfollow(who, () => actions.toggleFollow(id));
     else actions.toggleFollow(id);
   };
@@ -679,7 +633,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // Cancel does), then the sort menu (Discussions' own), then from Discussions to Find Players.
   // Only then does it leave the app. Not for a picture of this tab sliding in.
   useAndroidBack(() => {
-    if (typedSearch || searching) { cancelSearch(); return true; }
+    if (search || searching) { cancelSearch(); return true; }
     if (section !== 'players') { setSection('players'); return true; }
     return false;
   }, !previewSection);
@@ -733,12 +687,6 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   const photoAsk = useAddPhotoPrompt();
   const homeUnderWanted = HOME_FEED && ((!!currentUser && !stripOn) || early || friendsEarly);
   const homeUnderOn = homeUnderWanted && !search;
-  // The search box lying on the map (SEARCH_ON_MAP): its height, measured, is how far up the map reaches under it.
-  const [searchH, setSearchH] = useState(SEARCH_BOX_H);
-  const searchOnMap = DISCOVER && TOP_TIGHT_ON && !!currentUser && !isGuest;
-  // While you search there, the map stays put behind frosted glass, the results on faintly see-through panels over it
-  // (Dec 28, owner: "make it kinda like Liquid Glass when you search so you can see faint background").
-  const frosted = searchOnMap && !!search;
   // headingTweaks OPEN_TO_HIT_POLISH: Open to hit's foot as one ground from the map's edge straight into the first photo
   // (with no "Friends' activity" row, HEADING_NONE, and nothing else, "You're early"…, between it and the activity; with
   // one there, all of it exactly as before): its own even room (CALM_STRIP_PAD), no column gap under it, and the first row
@@ -765,7 +713,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     paneTop: HOME_PANE_TOP,
     // (headingTweaks 3B: the map HEADING_PEEK shorter, its least height too, so on every iPhone the first activity's face
     // and name show above the bar on the first screen.)
-    ...(DISCOVER ? { heading: (calmFoot ? 0 : headingRoom) + (HEADING_PEEK_ON ? HEADING_PEEK : 0), least: HEADING_MAP_MIN - (HEADING_PEEK_ON ? HEADING_PEEK : 0), barGap: 0 } : null),
+    ...(DISCOVER ? { heading: headingRoom + (HEADING_PEEK_ON ? HEADING_PEEK : 0), least: HEADING_MAP_MIN - (HEADING_PEEK_ON ? HEADING_PEEK : 0), barGap: 0 } : null),
   });
   useEffect(() => { if (HOME_FEED && !homeUnderOn && !search) setHomeUnder(0); }, [homeUnderOn, search]);
   // Under the heading, down to the screen's foot (the bar's room, less the column's own gap): the page's own ground, so
@@ -899,23 +847,18 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
           elsewhere is a photo or clip. */}
       {(() => {
         const court = !listedHits.length ? promptCourt : null;
-        const who = hitsForFriends ? 'Friends who follow you back' : 'Players';
+        const who = hitsForFriends ? 'Friends who follow you' : 'Players';
         return (
           <PostHitField
             label={court ? `Play at ${labelOf(court)}?` : 'Schedule a hit'}
             accessibilityLabel={court ? `Schedule a hit at ${labelOf(court)}` : 'Schedule a hit'}
             onPress={() => (court ? playHere({ id: court.id, name: labelOf(court), lat: court.lat, lng: court.lng }) : router.push('/hit-request/new'))}
-            note={listedHits.length || LESS_AI ? null : `${court ? 'Pick a time' : 'Schedule a time and place'}. ${who} can tap I’m in, and you get a chat to sort out the rest.`}
+            note={listedHits.length || LESS_AI ? null : `${court ? 'Pick a time' : 'Schedule a time and place'}. ${who} can tap I’m in, and a chat opens to sort out the rest.`}
           />
         );
       })()}
       {/* Cards fold in and out (a hit posted or called off, More open hits) and the rest glide (Oct 22 sweep, item 7). */}
-      <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => (
-        <View style={styles.hitUnderDay}>
-          <DayHeading day={shownDays.get(hit.id)} />
-          <HitCard hit={hit} miles={miles} underDay {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />
-        </View>
-      )} />
+      <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />} />
       {moreHits ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreHitsOpen }} onPress={() => setMoreHitsOpen((o) => !o)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, MORE_HITS_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{moreHitsOpen ? 'Fewer open hits' : `More open hits (${moreHits})`}</Text>
@@ -928,12 +871,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>Further away ({listedFurther.length})</Text>
             <Ionicons name={furtherOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
           </Pressable>
-          <FoldList items={furtherShown} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => (
-            <View style={styles.hitUnderDay}>
-              <DayHeading day={furtherDays.get(hit.id)} />
-              <HitCard hit={hit} miles={miles} underDay />
-            </View>
-          )} />
+          <FoldList items={furtherOpen ? listedFurther : NO_HITS} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} />} />
         </>
       ) : null}
     </View>
@@ -943,36 +881,10 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // place (the ones further away after them, under a small label). No "Schedule a hit" box here: Up to hit on the
   // map and the bar's + already post one. With no hit anywhere the row is left out.
   const [homeHitsOpen, setHomeHitsOpen] = useState(false);
-  // Show fewer sits under every hit there is: the page goes back up to the section's heading first, and the hits fold
-  // away under it there. Folded where you stood, the shorter page left you somewhere far down the activity.
-  const homeHitsRef = useRef<View>(null);
-  const onePageRef = useRef<View>(null);
-  const homeHitsBack = useRef<ReturnType<typeof setInterval> | null>(null);
-  const insets = useSafeAreaInsets();
-  useEffect(() => () => { if (homeHitsBack.current) clearInterval(homeHitsBack.current); }, []);
-  const toggleHomeHits = () => {
-    if (!homeHitsOpen) { setHomeHitsOpen(true); return; }
-    if (homeHitsBack.current) return;
-    // Under the round buttons on a phone, or under the page's own header on a computer, whichever is lower.
-    const from = (top: number) => homeHitsRef.current?.measureInWindow((_x, y) => {
-      const to = Math.max(0, playersY.value + y - Math.max(insets.top + FLOATING_TOP, top + spacing.sm));
-      if (to >= playersY.value) { setHomeHitsOpen(false); return; }
-      playersRef.current?.scrollTo({ y: to, animated: true });
-      let looks = 0;
-      homeHitsBack.current = setInterval(() => {
-        if (playersY.value > to + 2 && ++looks < 20) return;
-        if (homeHitsBack.current) clearInterval(homeHitsBack.current);
-        homeHitsBack.current = null;
-        setHomeHitsOpen(false);
-      }, 50);
-    });
-    if (onePageRef.current) onePageRef.current.measureInWindow((_x, top) => from(top));
-    else from(0);
-  };
   const homeHitsRow = () => {
-    const { items: near, starts: nearDays } = byDay(homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    const near = homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN);
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
-    const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    const far = homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN);
     const rest = listedHits.length - near.length + listedFurther.length - far.length;
     const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
@@ -980,29 +892,26 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
     const inThem = [...new Set(behind.flatMap(({ hit }) => [hit.authorId, ...hit.joinedIds]))]
       .filter((id) => id !== currentUserId && !blockedIds.includes(id) && !blockedMeIds.includes(id))
-      .flatMap((id) => { const u = byId(users).get(id); return u ? [u] : []; });
+      .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
     const firsts = inThem.slice(0, 2).map((u) => u.name.split(' ')[0]);
     const more = inThem.length - firsts.length;
     const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
     return (
-      <View ref={homeHitsRef} collapsable={false}>
+      <View>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
-        {/* The rest fold in and out under the first two, rather than the page jumping to its new length. */}
-        <View style={styles.homeHits}>
-          <FoldList items={near} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={nearDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} />
-          <Fold open={far.length > 0} appear={homeHitsOpen}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text></Fold>
-          <FoldList items={far} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={farDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} />
-        </View>
+        {near.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
+        {far.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text> : null}
+        {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
         {rest > 0 || homeHitsOpen ? (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={toggleHomeHits} style={({ pressed }) => [styles.homeMore, homeHitsOpen && styles.homeFewer, pressed && styles.playerPressed]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={() => setHomeHitsOpen((o) => !o)} style={({ pressed }) => [styles.homeMore, pressed && styles.playerPressed]}>
             {inThem.length ? (
               <View style={styles.homeMoreFaces}>
-                {inThem.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -12 : 0, zIndex: 3 - i }}><Avatar grey name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} style={styles.homeMoreFace} /></View>)}
+                {inThem.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -12 : 0, zIndex: 3 - i }}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} style={styles.homeMoreFace} /></View>)}
               </View>
             ) : null}
-            <View style={homeHitsOpen ? undefined : styles.homeMoreWords}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeMoreText, homeHitsOpen && styles.homeFewerText]}>{label}</Text>
+            <View style={styles.homeMoreWords}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.homeMoreText}>{label}</Text>
               {whoPlays ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.homeMoreWho} numberOfLines={1}>{whoPlays}</Text> : null}
             </View>
             <Ionicons name={homeHitsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
@@ -1094,13 +1003,8 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // The iPhone's first page (HOME_FEED): the parts that sat under the map, as occasional rows among the activity, each
   // only when it has something to show (useGalleryInPage places them; the follow block is People you may know).
   const courtsShown = (!!youAt && nearCourts.rows.length > 0) || (courtExtras !== false && !!followedCourts?.length);
-  // Open hits, kept as it is while nothing it shows changes: this page is drawn again with every page of posts that lands
-  // while you scroll, and the row with its cards was laid out afresh each time.
-  const hitsInHome = home && !search && listedHits.length + listedFurther.length > 0;
-  const homeHitsNode = useMemo(() => (hitsInHome ? homeHitsRow() : null),
-    [hitsInHome, homeHitsOpen, listedHits, listedFurther, users, currentUserId, blockedIds, blockedMeIds, insets.top, styles, colors]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSlots: FeedSlot[] = home && !search ? [
-    ...(homeHitsNode ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsNode }] : []),
+    ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsRow() }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
     ...(boardShown ? [{ key: 'board', after: HOME_SLOT_AFTER.board, node: <CityBoardPreview /> }] : []),
     // (headingTweaks 6 'off', Nov 30, owner: "You can also remove near me for players on the community tab": not here.)
@@ -1108,14 +1012,14 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     ...(newPlayers.length ? [{ key: 'new', after: HOME_SLOT_AFTER.new, node: <View>{newSection()}</View> }] : []),
   ] : NO_SLOTS;
   // A guest (guest mode, Oct 17): open hits and courts near them, never the players map or people.
-  const content = (pane:string) => (pane === 'players' && isGuest ? <GuestFindPlayers /> : pane === 'players' ? <View style={[{ gap: HEAD_GAP }, frosted && { minHeight: homeMap.height }]}>
+  const content = (pane:string) => (pane === 'players' && isGuest ? <GuestFindPlayers /> : pane === 'players' ? <View style={{ gap: HEAD_GAP }}>
         {/* Cancel beside the box while you search, the way iPhone search boxes do: one tap clears it, puts the keyboard away and brings the map back (Oct 5, owner: "there should be an easier way to exit here"). */}
-        <View style={[styles.searchRow, searchOnMap && styles.searchOnMap]} onLayout={searchOnMap ? (e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== searchH) setSearchH(h); } : undefined}>
+        <View style={styles.searchRow}>
           <View style={styles.searchWrap}>
             <Ionicons name="search" size={17} color={colors.textFaint} style={styles.searchIcon} />
-            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={typedSearch} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, typedSearch ? styles.searchWithClear : null]} />
+            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={search} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, search ? styles.searchWithClear : null]} />
             {/* The (x) fades in and out rather than snapping (Oct 22 sweep, item 46). */}
-            {typedSearch ? (
+            {search ? (
               <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.searchClear}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={13} onPress={() => setSearch('')} style={({ pressed }) => pressed && { opacity: PRESS_DIM }} {...KEEP_FOCUS}>
                   <Ionicons name="close-circle" size={18} color={colors.textFaint} />
@@ -1124,7 +1028,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
             ) : null}
           </View>
           {/* Cancel slides in beside the box as the box narrows, and out again (Oct 22 sweep, item 46: it popped in and the box jumped). */}
-          <SearchCancel shown={searching || !!typedSearch} onPress={cancelSearch} />
+          <SearchCancel shown={searching || !!search} onPress={cancelSearch} />
         </View>
         {currentUser ? (pane === 'players'
           // Live while the tab is on show, beside Discussions too, so it is already drawn when it slides in.
@@ -1132,9 +1036,9 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
           // (One page, DISCOVER: what a finger does on it is noted, mapTouches, so only a tap opens the full map: tapOk.)
-          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={frosted ? styles.mapBehind : search ? styles.mapHidden : searchOnMap ? { marginTop: -(SEARCH_ON_MAP + searchH + HEAD_GAP) } : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, cardTop: searchOnMap ? SEARCH_ON_MAP + searchH : 0, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : MAP_SIDE_TO_SIDE && isPhone ? { edge: true } : null)} /><View style={frosted ? styles.stripAway : null}>{homeStrip}</View>{frosted ? <SearchFrost /> : null}</View>
+          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={search ? styles.mapHidden : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} />{homeStrip}</View>
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
-          : search ? null : <View style={[styles.mapStandIn, MAP_SIDE_TO_SIDE && isPhone && styles.mapStandInEdge]} />) : null}
+          : search ? null : <View style={styles.mapStandIn} />) : null}
         {/* "You're at <court>? Light it up" (AT_COURT_PROMPT, Oct 29, owner: "make it easy for ppl to say they are at a court"):
             only when the phone already knows you're standing at one; one tap, nothing shared before it. With Open to hit on
             the iPhone's map (stripOn), it is on that panel instead. */}
@@ -1217,23 +1121,23 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
         {/* Hits: someone wants a game, yours first, then near you. Posting one is right here. */}
         {!search && !home ? <FirstReveal order={openHits.length ? 1 : 3}>{hitsSection()}</FirstReveal> : null}
         {home ? null : courtsAt(false)}
-        {search && (foundPlayers.length || courtMatches.length || placeMatches.length) ? <SearchPanel on={frosted} gap={HEAD_GAP}><View style={styles.playersHead}>
+        {search && (foundPlayers.length || courtMatches.length || placeMatches.length) ? <View style={styles.playersHead}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Players</Text>
           {/* Players first (Oct 22 sweep, item 6): they are known the moment you type, so nothing that arrives later lands above them. A court matched but no one did: one quiet line, not a big empty state under the court that was found. */}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : restComing ? '' : `No players named “${search.trim()}”`}</Text>
-        </View>
-        {foundPlayers.map((user, index) => <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : `No players named “${search.trim()}”`}</Text>
+        </View> : null}
+        {search ? foundPlayers.map((user, index) => <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
           <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
           <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
             <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>@{user.handle}</Text>
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
-        </Pressable>)}</SearchPanel> : null}
+        </Pressable>) : null}
         {/* Courts by name, under the players, once two letters are typed. Courts from further away come a beat
             later: below the players, they only ever add rows under the one you were about to tap (Oct 22 sweep, item 6). */}
         <Fold open={!!search && courtMatches.length > 0} appear gap={16}>
-          <SearchPanel on={frosted}>
+          <View>
             <View style={styles.playersHead}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Courts</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{`${courtMatches.length} ${courtMatches.length === 1 ? 'match' : 'matches'}`}</Text>
@@ -1251,12 +1155,12 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
                 </Pressable>
               );
             })}
-          </SearchPanel>
+          </View>
         </Fold>
         {/* Places by name, last: a city, an address or a park, each opening the map there. The world's answer comes
             a moment after typing stops, so it only ever unfolds at the end of the list (Oct 22 sweep, item 6). */}
         <Fold open={!!search.trim() && placeMatches.length > 0} appear gap={16}>
-          <SearchPanel on={frosted}>
+          <View>
             <View style={styles.playersHead}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Places</Text>
               {placeSearch.failed || !LESS_AI ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{placeSearch.failed ? 'Search isn’t working right now' : 'See the courts there on the map'}</Text> : null}
@@ -1271,9 +1175,9 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
                 <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
               </Pressable>
             ))}
-          </SearchPanel>
+          </View>
         </Fold>
-        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}>{restComing ? <StillComing /> : <EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} />}</SearchPanel> : null}
+        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} /> : null}
         {/* Near you: friends checked in within 30 miles (only friends since migration 189), with how far, then the players
             whose profile town is yours (migration 190), by their town only: the same "near" as the map's Near me. */}
         {!search && !home && (nearPlayers.length || townNear.length) ? nearSection() : null}
@@ -1313,17 +1217,13 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     <View ref={growRef} collapsable={false} style={styles.growHost}>
     <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={topBarSlim} fadeTop={topFade && DISCUSSIONS_IN_FEED} slimRowHold={!isGuest}
       title="Community"
-      // On a computer the title lines up with the page under it (postWide), not with the usual narrower column.
-      column={wideNow.column || undefined}
       // (headingTweaks TOP_TIGHT: less room under the title, for the map.)
       headerBelow={TOP_TIGHT_ON ? TOP_TIGHT_BELOW : undefined}
       right={isGuest ? <GuestSignIn floating={floatTop} /> : (topBarSlim && isPhone) || floatTop ? <>
         {/* The slim top (topBarLook 'slim', on a phone) and the floating top: the same three as round glass buttons. */}
         <NotificationButton round />
         <InboxButton variant="round" />
-        {/* (Not on the iPhone's Community, DISCOVER: its search box is right under the title, so a magnifier beside it was the
-            same thing twice; Dec 28, owner: "Polish this screen to look better".) */}
-        {DISCOVER ? null : <TopRoundIcon icon="search" label={DISCUSSIONS_IN_FEED ? 'Search players' : 'Search discussions and players'} onPress={() => router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search')} />}
+        <TopRoundIcon icon="search" label={DISCUSSIONS_IN_FEED ? 'Search players' : 'Search discussions and players'} onPress={() => router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search')} />
       </> :
         // Bell, chats, search: the same order as Profile (bell, chats, then the page's own button), so both pages match.
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
@@ -1348,7 +1248,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
       {previewSection || peekLook !== 'N' ? null : <CourtsNearSnapshots />}
       {/* Community as one page (DISCUSSIONS_IN_FEED): the map's page alone, with no row over it (Discussions is
           Discover's, or the website's Feed's). */}
-      {DISCUSSIONS_IN_FEED ? <View ref={onePageRef} collapsable={false} style={styles.onePage}>{playersPane}</View> : <>
+      {DISCUSSIONS_IN_FEED ? <View style={styles.onePage}>{playersPane}</View> : <>
       {/* Under the header and out of every scroller, so it stays exactly where it is while
           either section scrolls or the two slide past each other. */}
       <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
@@ -1388,7 +1288,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     </View>
     </Reanimated.View>
   );
-});
+}
 
 /** The app's ease-out for things settling into place (the same curve as Fold and Collapse). */
 const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
@@ -1425,7 +1325,7 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
   return (
     <Reanimated.View key={restKey} style={[styles.cancelWrap, style]} pointerEvents={shown ? 'box-none' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} aria-hidden={!shown}>
       <View style={styles.cancelInner} pointerEvents="box-none">
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} onPress={onPress} focusable={shown} tabIndex={shown ? 0 : -1} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }} style={({ pressed }) => [styles.cancelButton, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} onPress={onPress} focusable={shown} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }} style={({ pressed }) => [styles.cancelButton, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.searchCancel} numberOfLines={1}>Cancel</Text>
         </Pressable>
       </View>
@@ -1444,23 +1344,15 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
  * show, or a picture of this tab): nothing marked seen, no pages asked for. A pull refreshes the page as before (the
  * map's players and hits, the posts) and lets the activity ask for older pages again.
  */
-function HomePane(props: HomePaneProps) {
-  const { remoteLoaded } = useApp();
-  // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
-  // Sessions only (Dec 19, owner: "Keep community only activities"): photos and clips are Posts'.
-  const gallery = useGalleryPosts(true);
-  return <HomePaneBody {...props} remoteLoaded={remoteLoaded} gallery={gallery} />;
-}
-
-type HomePaneProps = Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
+function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
   /** The first row right under Open to hit, flush (useGalleryInPage's leadFlush: headingTweaks OPEN_TO_HIT_POLISH). */
   leadFlush: boolean;
   /** People you may know folding shut (Not now), and told once it has: then it goes, with nothing left to move. */
-  followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] };
-
-/** The list itself, on its own (Dec 30): the part above follows every post in the app to find its few, and this is drawn again only when those change. */
-const HomePaneBody = React.memo(function HomePaneBody({ feedOn, paused, follow, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, remoteLoaded, gallery, ...pane }: HomePaneProps & { remoteLoaded: boolean; gallery: GalleryPosts }) {
-  const { list, showStart, nearCount, nearAuthors, ready, nearIn } = gallery;
+  followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] }) {
+  const { remoteLoaded } = useApp();
+  // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
+  // Sessions only (Dec 19, owner: "Keep community only activities"): photos and clips are Posts'.
+  const { list, showStart, nearCount, nearAuthors, ready, nearIn } = useGalleryPosts(true);
   const sessions = list.length;
   const startShown = !paused && feedOn;
   // Kept as it is between unrelated draws, so the activity's rows are not all drawn again for nothing.
@@ -1501,7 +1393,7 @@ const HomePaneBody = React.memo(function HomePaneBody({ feedOn, paused, follow, 
   // A photo tapped full screen (the gallery's viewer, its own full-screen layer) beside the list, which never moves under it.
   // (Its posts for the "Friends' activity" heading in the head, one page: HomeListContext.)
   return <HomeListContext.Provider value={list}><PaneScroller {...pane} onRefresh={pull} list={rows}>{children}</PaneScroller>{feed.viewerNode}</HomeListContext.Provider>;
-});
+}
 
 /** How many friends' faces the "Friends' activity" heading shows. */
 const HEADING_FACES = 3;
@@ -1586,18 +1478,11 @@ const styleDefinitions = StyleSheet.create({
   // Open hits as a row among the activity (homeHitsRow): its title as People you may know's, the hits on hairlines
   // running to the screen's edges, the words in the page's margins, and one full-width row that opens the rest.
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
-  hitUnderDay: { gap: spacing.sm },
-  homeDay: { paddingTop: spacing.lg },
-  // Edge to edge, so a row folding in is not cut at the sides.
-  homeHits: { marginHorizontal: -spacing.lg },
-  homeHit: { paddingHorizontal: spacing.lg },
+  homeHit: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
   homeHitLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  homeFurther: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },
+  homeFurther: { ...typography.smallStrong, color: colors.textMuted, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },
   homeMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 52, marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, paddingHorizontal: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   homeMoreText: { ...typography.bodyStrong, color: colors.text },
-  // Open, it only folds the list back: small and quiet in the middle, not a row as loud as the hits above it.
-  homeFewer: { justifyContent: 'center', gap: 6, minHeight: 44 },
-  homeFewerText: { ...typography.smallStrong, color: colors.textMuted },
   homeMoreFaces: { flexDirection: 'row', alignItems: 'center' },
   homeMoreFace: { borderWidth: 2, borderColor: colors.bg, borderRadius: 20 },
   homeMoreWords: { flex: 1, minWidth: 0, paddingVertical: 10 },
@@ -1625,8 +1510,6 @@ const styleDefinitions = StyleSheet.create({
   sectionUnderline: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },
   // No gap: Cancel brings its own room in as it slides in (SearchCancel).
   searchRow: { flexDirection: 'row', alignItems: 'center' },
-  // Lying on the map: over it, with the lift the map's own pills have.
-  searchOnMap: { marginTop: SEARCH_ON_MAP, zIndex: 2 },
   cancelWrap: { alignSelf: 'stretch', overflow: 'hidden' },
   // Wider than Cancel ever is, so its word is measured whole; the wrap shows only what has slid in.
   cancelInner: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 200, justifyContent: 'center', alignItems: 'flex-start' },
@@ -1641,10 +1524,6 @@ const styleDefinitions = StyleSheet.create({
   // On a phone it would not: the phone takes a view with display none off the screen entirely, its map's
   // web view with it, so clearing the search loaded the map afresh (blank, then popping in, and on the
   // place the page first opened on). There it stays put, laid over nothing, unseen and untouchable.
-  // On the iPhone's Community it stays in sight behind the frosted glass (SearchFrost), out of the layout all the same.
-  // Its players row keeps its place but not its look: only the map shows through the glass.
-  stripAway: { opacity: 0 },
-  mapBehind: { position: 'absolute', top: 0, left: 0, right: 0 },
   mapHidden: Platform.OS === 'web' ? { display: 'none' } : { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
   // headingTweaks TOP_TIGHT: the map closer under the search box (TOP_TIGHT_MAP_GAP, not the column's HEAD_GAP); the
   // results of a search keep their usual room under it.
@@ -1654,7 +1533,6 @@ const styleDefinitions = StyleSheet.create({
   mapStripFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   // The map card's own height, so nothing jumps when the card takes its place.
   mapStandIn: { height: CARD_HEIGHT, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  mapStandInEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderWidth: 0 },
   playersHead: { gap: 3, paddingTop: spacing.sm },
   playersTitle: { ...typography.title, color: colors.text },
   playersBody: { ...typography.small, color: colors.textMuted },

@@ -3,9 +3,9 @@ import { AppState } from 'react-native';
 
 import type { DetectedActivity, ID, Post, PracticeSession, SessionTag, User } from '@/data/types';
 import { sourceOn } from '@/features/activity/recent';
-import { firstName, isActive, peopleWords, tagsOnSession } from '@/features/activity/sessionTags';
+import { firstName, peopleWords } from '@/features/activity/sessionTags';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
-import { dayThings, lookOf, photoOfDay, pictureOf, postsBySession, waits, type DayThings, type SessionPosts } from '@/features/players/month/month';
+import { dayThings, lookOf, photoOfDay, postsBySession, waits, type DayThings, type SessionPosts } from '@/features/players/month/month';
 import { daySpoken, monthShort, sessionTitle, whoFrom, type Who } from '@/features/players/month/words';
 import { localDay } from '@/features/practice/stats';
 import { useApp } from '@/store/AppContext';
@@ -55,8 +55,6 @@ export interface Told {
   posts: SessionPosts;
   /** Accepted into your log from this tag: a tap opens it. */
   from?: SessionTag;
-  /** The players in it who are on CourtSide, whoever was across the net first. */
-  people: User[];
   /** Its tracker's own record, while the phone has it and the source is switched on. */
   activity?: DetectedActivity;
 }
@@ -90,7 +88,6 @@ export function useDays(me: ID, today: string): Days {
     return {
       session,
       from,
-      people: tagger ? [tagger] : tagsOnSession(sessionTags, session.id, me).filter(isActive).sort((a, b) => Number(b.role === 'opponent') - Number(a.role === 'opponent')).flatMap((t) => usersById.get(t.taggedId) ?? []),
       who: first ? { vs: across ? [first] : [], with: across ? [] : [first] } : whoFrom(peopleWords(session, sessionTags, users)),
       posts: postsOf(session),
       activity: found && sourceOn(found, flags) ? found : undefined,
@@ -99,13 +96,11 @@ export function useDays(me: ID, today: string): Days {
 
   const view = useCallback((day: string, opts?: { next?: boolean; month?: boolean }): DayView => {
     const d = opts?.next ? undefined : things.get(day);
-    const pictured = photoOfDay(d, (s) => postsOf(s).post);
-    const photo = pictured && pictureOf(pictured);
+    const photo = photoOfDay(d, (s) => postsOf(s).post);
     return {
       day,
       look: lookOf(d),
       photo,
-      crop: pictured?.crop,
       dot: waits(d),
       today: day === today,
       next: !!opts?.next,

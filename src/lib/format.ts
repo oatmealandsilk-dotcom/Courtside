@@ -1,5 +1,3 @@
-import { firstCharacter } from '@/lib/cutWords';
-
 /**
  * Dates and times in words, from formatters made once and kept: a Date's
  * toLocaleDateString and toLocaleTimeString, given options, make a new
@@ -12,31 +10,6 @@ import { firstCharacter } from '@/lib/cutWords';
 export const SHORT_DATE: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
 export const SHORT_DATE_YEAR: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
 export const SHORT_WEEKDAY: Intl.DateTimeFormatOptions = { weekday: 'short' };
-/** "9:00am", "6:30pm", "12:00pm": a hit's time and everything beside it, always with its minutes (Dec 28, owner: "Whole number should be 9:00 not 9"). */
-export function clockShort(d: Date): string {
-  const h = d.getHours();
-  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`;
-}
-
-/** "6:04 PM" as the app writes a clock time, "6:04pm"; a 24-hour clock ("18:04") is left as the phone says it. */
-export const tightClock = (words: string): string => words.replace(/[\s\u202f\u00a0]*([AP])\.?M\.?/gi, (_, m: string) => `${m.toLowerCase()}m`);
-
-/** The clock times inside a sentence the server wrote ("today at 7:00 AM · Alder Park"), the app's way: "today at 7:00am · Alder Park". Nothing else in it changes. */
-export const tightTimes = (words: string): string => words.replace(/(\d{1,2}:\d{2})[\s\u202f\u00a0]?([AP])M\b/g, (_, t: string, m: string) => `${t}${m.toLowerCase()}m`);
-
-/**
- * "today" or "tomorrow" in a hit's words as they were kept (hit_when, "tomorrow at 9:00 AM · Alder Park"), named by its
- * day once read on another day than it was written: "Tuesday at 9:00 AM · Alder Park". Nothing else in it changes.
- */
-export function dayThen(words: string, writtenAt: string, now: Date = new Date()): string {
-  const d = new Date(writtenAt);
-  if (d.toDateString() === now.toDateString()) return words;
-  return words.replace(/\b(today|tomorrow)(?= at \d| anytime)/, (day) => {
-    const on = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (day === 'tomorrow' ? 1 : 0));
-    return on.toLocaleDateString('en-US', { weekday: 'long' });
-  });
-}
-
 export const CLOCK_TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 const keptFormats = new Map<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>();
 let keptZone: number | null = null;
@@ -47,9 +20,9 @@ export function inWords(when: Date, options: Intl.DateTimeFormatOptions): string
     if (keptZone !== zone) { keptFormats.clear(); keptZone = zone; }
     let format = keptFormats.get(options);
     if (!format) { format = new Intl.DateTimeFormat(undefined, options); keptFormats.set(options, format); }
-    return options.hour !== undefined ? tightClock(format.format(when)) : format.format(when);
+    return format.format(when);
   } catch {
-    return options.hour !== undefined ? tightClock(when.toLocaleTimeString(undefined, options)) : when.toLocaleDateString(undefined, options);
+    return options.hour !== undefined ? when.toLocaleTimeString(undefined, options) : when.toLocaleDateString(undefined, options);
   }
 }
 
@@ -67,12 +40,6 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
   const when = new Date(iso);
   const sameYear = when.getFullYear() === now.getFullYear();
   return inWords(when, sameYear ? SHORT_DATE : SHORT_DATE_YEAR);
-}
-
-/** relativeTime after a word that needs the "ago": "Joined 3h ago", "Joined just now", "Joined Dec 25". */
-export function relativeAgo(iso: string, now: Date = new Date()): string {
-  const said = relativeTime(iso, now);
-  return /^\d+[mh]$/.test(said) ? `${said} ago` : said;
 }
 
 /**
@@ -95,7 +62,7 @@ export function agoInWords(iso: string, now: Date = new Date()): string {
 }
 
 /**
- * Just the clock time a message was sent, "9:41am", in the phone's own 12-
+ * Just the clock time a message was sent, "9:41 AM", in the phone's own 12-
  * or 24-hour style. A chat asks this for every message each time it draws,
  * so the formatter is made once and kept, until the phone's clock moves to
  * another time zone (flying to a tournament, or the clocks going forward):
@@ -109,19 +76,19 @@ export function chatTime(iso: string): string {
     if (!clockFormat || clockFormat.offset !== offset) {
       clockFormat = { format: new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }), offset };
     }
-    return tightClock(clockFormat.format.format(new Date(iso)));
+    return clockFormat.format.format(new Date(iso));
   } catch {
-    return tightClock(new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }));
+    return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   }
 }
 
-/** A time line in a chat: "Today 2:14pm", "Yesterday 9:03am", "Mon 4:20pm" this week, else the date and time. */
+/** A time line in a chat: "Today 2:14 PM", "Yesterday 9:03 AM", "Mon 4:20 PM" this week, else the date and time. */
 export function chatStamp(iso: string, now: Date = new Date()): string {
   const { day, time } = chatStampParts(iso, now);
   return /\d/.test(day) ? `${day}, ${time}` : `${day} ${time}`;
 }
 
-/** A chat's time line in its two parts, the day ("Today", "Mon", "Sep 25") and the time ("2:14pm"), for the day to be set a little stronger. */
+/** A chat's time line in its two parts, the day ("Today", "Mon", "Sep 25") and the time ("2:14 PM"), for the day to be set a little stronger. */
 export function chatStampParts(iso: string, now: Date = new Date()): { day: string; time: string } {
   const when = new Date(iso);
   const time = inWords(when, CLOCK_TIME);
@@ -136,31 +103,21 @@ export function chatStampParts(iso: string, now: Date = new Date()): { day: stri
 
 export function compactNumber(value: number): string {
   if (value < 1000) return String(value);
-  // By what it rounds to: 9,950 is "10k", never "10.0k", and 999,500 is "1.0m", never "1000k".
-  if (value < 999_500) return `${(value / 1000).toFixed(value < 9_950 ? 1 : 0)}k`;
+  if (value < 1_000_000) return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0)}k`;
   return `${(value / 1_000_000).toFixed(1)}m`;
 }
 
-/**
- * The letters in place of a photo, by the share card's rule (profile-card/card.ts): the first of the first two words, the
- * marks between and round them skipped, so "Ben (coach)" is BC and "#1 Player" 1P, never a bracket or half a flag (sweep
- * Dec 29). A name of nothing but emoji or marks shows its first emoji, whole, or else its first mark. Hawaii's mark and its
- * like count as letters to a computer, never here: ʻIolani Hitters is IH (it was "ʻH", sweep Dec 30).
- */
-export function initials(name: string, most = 2): string {
-  const words = name.normalize('NFC').replace(/[\u02b9-\u02bf]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
-  return words.length ? words.slice(0, most).map((word) => Array.from(word)[0]).join('').toUpperCase() : firstSign(name);
-}
-
-/** For a name with no letter in it: its first emoji, whole, or else its first mark. */
-export function firstSign(name: string): string {
-  const at = name.search(/[^\p{P}\p{Z}\p{C}\p{M}\p{Sm}\p{Sc}\p{Sk}\s]/u);
-  return firstCharacter(at < 0 ? name.trim() : name.slice(at));
+export function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
 }
 
 export function money(cents: number): string {
-  const digits = cents % 100 === 0 ? 0 : 2;
-  return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+  return `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`;
 }
 
 export function duration(minutes: number): string {
@@ -195,8 +152,7 @@ export function formatDate(iso: string): string {
 export function timeLeft(expiresIso: string, now: Date = new Date()): string {
   const diff = new Date(expiresIso).getTime() - now.getTime();
   if (diff <= 60_000) return 'ending';
-  const minutes = Math.ceil(diff / 60_000);
-  if (minutes < 60) return `${minutes}m left`;
+  if (diff < 3_600_000) return `${Math.ceil(diff / 60_000)}m left`;
   return `${Math.ceil(diff / 3_600_000)}h left`;
 }
 

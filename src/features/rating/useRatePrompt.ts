@@ -38,12 +38,8 @@ const STALE_MS = 2 * 60_000;
  * three-a-year limit on top.
  */
 export function useRatePrompt({ calm }: { calm: boolean }) {
-  const app = useApp();
-  const { currentUserId, currentUser, onboardingComplete, remoteLoaded } = app;
+  const { currentUserId, currentUser, onboardingComplete, remoteLoaded, sessions, posts, comments, stories, hitRequests } = useApp();
   const [able] = useState(canAskForRating);
-  // What a happy moment is found in: read only where the box can be shown (never in a browser), as the app's shell asks this.
-  const posts = able ? app.yourPosts : null, sessions = able ? app.sessions : null, comments = able ? app.comments : null;
-  const stories = able ? app.stories : null, hitRequests = able ? app.hitRequests : null;
   const loaded = !!currentUserId && onboardingComplete && (remoteLoaded || !isSupabaseConfigured);
   const teen = !!currentUser && notKnownAdult(currentUser);
   const joinedAt = currentUser?.joinedAt;
@@ -54,14 +50,14 @@ export function useRatePrompt({ calm }: { calm: boolean }) {
   const [moment, setMoment] = useState(0);
 
   useEffect(() => {
-    if (!posts || !sessions || !comments || !stories || !hitRequests || !loaded || !currentUserId || asked.current) return;
+    if (!able || !loaded || !currentUserId || asked.current) return;
     const now = Date.now();
     const look = rateLook(currentUserId, { sessions, posts, comments, stories, hitRequests }, new Date(now));
     const was = seen.current;
     seen.current = { user: currentUserId, since: was?.user === currentUserId ? was.since : now, look };
     if (!was || was.user !== currentUserId || now - was.since < SETTLE_MS) return;
     if (happyMoment(was.look, look, now)) setMoment(now);
-  }, [loaded, currentUserId, sessions, posts, comments, stories, hitRequests]);
+  }, [able, loaded, currentUserId, sessions, posts, comments, stories, hitRequests]);
 
   useEffect(() => {
     if (!moment || asked.current || !calm || !loaded) return undefined;

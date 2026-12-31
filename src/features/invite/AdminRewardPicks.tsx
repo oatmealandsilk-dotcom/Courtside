@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { RewardPick } from '@/data/types';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { buttonShape, colors, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { REWARDS, pickWords } from './affiliate';
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -78,7 +78,7 @@ const styleDefinitions = StyleSheet.create({
   lineSent: { color: colors.textMuted },
   sent: { ...typography.small, color: colors.textFaint },
   // An outline beside the row's filled "Mark paid": the gear is not money.
-  mark: { minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  mark: { height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   markBusy: { opacity: 0.6 },
   markText: { ...typography.smallStrong, color: colors.text },
 });

@@ -14,16 +14,6 @@ export function activeMention(text: string, caret: number): { start: number; que
   return { start, query: match[2] };
 }
 
-/**
- * Whether an "@" right after these words starts a name. Not in the middle of an address: "info@carytennis.com" lit up
- * @carytennis, a member who had nothing to do with it (sweep Dec 29). A full stop is fine: no address has one right
- * before its @, and people do write "Nice one.@sam". The database goes by the same rule (step 296).
- */
-export const nameMayStart = (before: string): boolean => !/[a-z0-9_-]$/i.test(before);
-
-/** Everyone written as @handle in some words, lower-cased, each once: by the same rule. */
-export const handlesIn = (text: string): string[] => [...new Set([...text.matchAll(/(?:^|[^a-z0-9_-])@([a-z0-9_]+)/gi)].map((m) => m[1].toLowerCase()))];
-
 /** Replaces the partial @handle at the caret with the chosen one, plus a space. */
 export function applyMention(text: string, start: number, caret: number, handle: string): { text: string; caret: number } {
   const before = text.slice(0, start);

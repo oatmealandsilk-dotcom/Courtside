@@ -1,7 +1,6 @@
 import { Platform } from 'react-native';
 
 import type { FeedGroup, PracticeGroup, PracticeGroupRow } from '@/data/types';
-import { dayOfWeek, weekKey } from '@/features/commit/week';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 /*
@@ -90,28 +89,6 @@ export const didDays = (r: PracticeGroupRow) => r.goal !== null && r.done >= r.g
 
 /** "3 days", "1 day". */
 export const daysWords = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
-
-/**
- * Which week a first number, or a lower one, starts in if it is promised now: this one on Monday, the next after it.
- * Null when Monday is over here but not yet a day over in UTC, which is what the server may go by: the page then says
- * neither week, and the server's own answer says which once it is made (keptWords).
- */
-export function startsIn(now: Date = new Date()): 'now' | 'next' | null {
-  if (dayOfWeek(now) === 0) return 'now';
-  return now.toISOString().slice(0, 10) <= dayAfter(weekKey(now)) ? null : 'next';
-}
-const dayAfter = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
-
-/** The promise as it is made: "I’ll play 4 days this week", "I’ll play every day from Monday"; "I’ll play 4 days a week" when which week isn't known. */
-export function promiseWords(days: number, starts: 'now' | 'next' | null): string {
-  const when = starts === 'now' ? ' this week' : starts === 'next' ? ' from Monday' : '';
-  if (days === DAYS_MAX) return `I’ll play every day${when}`;
-  return `I’ll play ${daysWords(days)}${starts === 'now' ? when : ` a week${when}`}`;
-}
-
-/** Under a promise just made: which week it starts in, by the server's answer, when that is next week or the promise couldn't say. */
-export const keptWords = (group: string, starts: 'now' | 'next', said: 'now' | 'next' | null) => (starts === 'next' ? 'Promise made. It starts Monday.'
-  : said === null ? 'Promise made. This week counts.' : `Promise made. ${group} can see it.`);
 
 /** The line under the streak: who the week is waiting on. */
 export function weekLine(week: PracticeGroup, name: (id: string) => string, me: string | null): string {

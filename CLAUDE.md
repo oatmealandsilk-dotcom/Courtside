@@ -62,10 +62,6 @@ comments", "Go back", "Message text") needs the same change in
 If dependency versions complain after an upgrade, `npx expo install --fix`
 aligns them to the installed Expo SDK.
 
-`npm run phone-motion-check` (also on every pushed branch) finds an animation
-calling a function that is not marked `'worklet'`: it closes the app on a phone
-and works on the website, so nothing else here would show it.
-
 ## Deployment
 
 Every push to `main` runs `.github/workflows/deploy.yml`, which exports the web
@@ -74,14 +70,6 @@ https://oatmealandsilk-dotcom.github.io/Courtside/. **Pushing to `main` is a
 public deploy** — flag it to the user first. The workflow sets
 `EXPO_BASE_URL=/Courtside` so assets resolve under the repo subpath, and copies
 `index.html` to `404.html` so deep links survive static hosting.
-
-## The second look
-
-A change to sign-up or sign-in, to privacy (who can see what), or to the
-database must be read by one fresh Claude subagent before it is merged to
-`main` or run on the live database. This is a standing request from the owner,
-so start that one subagent without asking. When it applies, what to give it and
-what to do with its findings are in `docs/second-look.md`.
 
 ## Architecture
 
@@ -116,29 +104,6 @@ preferences…) has genuinely different native and browser implementations.
 Metro picks the `.web` file on web automatically. **A behaviour change to one
 almost always needs the same change in its sibling** — check both before
 calling anything done.
-
-### The website's two files
-
-The website's pages come in two files (`src/features/navigation/webPages.tsx`):
-the first has the tabs, sign-in and the pages a shared link opens, and shows
-as soon as it is in; every other page waits in a second one, fetched quietly
-after that. A new page lands in the second by itself. Whatever the tabs,
-sign-in or `app/_layout` import goes in the first, so keep big things out of
-them: the auto-tester fails when the first download passes its limit
-(`FIRST_DOWNLOAD_KB` in `scripts/smoke.mjs`). Think twice before adding an
-`import()` of your own: whatever two such files share is moved back to the
-front. A page can also mount later than the account now, so wait for `ready`
-before an effect acts on what the page has shown.
-
-### The website's kept copy
-
-Someone who has been before opens the website from their own device
-(`public/sw.js`, started by `src/lib/instantUpdates.web.ts`): the version from
-their last visit shows at once, the newest is fetched on the side for the next
-opening. So after a publish the change shows after a reload or two, not a
-broken deploy. How to turn it off, and what to mind when changing it:
-`docs/kept-copy.md`. Never delete `public/sw.js`. `npm run kept-copy-check`
-tests it without a browser.
 
 ### Theming
 

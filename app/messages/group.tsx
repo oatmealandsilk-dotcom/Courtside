@@ -2,9 +2,6 @@ import { PRESS_DIM } from '@/theme/press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Reanimated, { Easing, FadeOut, LinearTransition, ZoomIn, ZoomOut } from 'react-native-reanimated';
-import { PickBox, PickMark } from '@/components/PickEase';
-import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -14,34 +11,23 @@ import { FaceLink } from '@/components/FaceLink';
 import { SearchField } from '@/components/SearchField';
 import { HitGlyph } from '@/components/HitGlyph';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
-import { StillComing } from '@/components/StillComing';
 import type { User } from '@/data/types';
-import { GrowRoom } from '@/features/messages/ChatBits';
 import { ChatSheet, type SheetOption } from '@/features/messages/ChatSheet';
-import { GROUP_CAP, GroupAvatar, groupChatOnlyNote, groupLockNote, groupName, hasGroupControls, holdsHitSpot, isGroupAdmin, isGroupChat, isMuted, leaveGroupMessage, named, othersIn, removeMemberMessage } from '@/features/messages/groups';
+import { GROUP_CAP, GroupAvatar, groupLockNote, groupName, hasGroupControls, holdsHitSpot, isGroupAdmin, isGroupChat, isMuted, leaveGroupMessage, named, othersIn, removeMemberMessage } from '@/features/messages/groups';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { MUTE_CHOICES, mutedLabel, muteUntil } from '@/features/messages/mute';
-import { hitWhenHere } from '@/features/hits/courtClock';
+import { hitWhen } from '@/features/hits/format';
 import { confirm, confirmAfterMenu, confirmBlock } from '@/lib/confirm';
-import { goBack, isChatPageOf, isHitPageOf, openOrReturn, useOnceInFront, useStillInFront } from '@/lib/goBack';
+import { goBack, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
-import { useApp, useReach } from '@/store/AppContext';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
-import { EASE_OUT } from '@/theme/motion';
 import { shownName } from '@/features/people/shownName';
-import { useFindable } from '@/features/people/findable';
-import { holds, sought } from '@/features/search/words';
-import { cutWords } from '@/lib/cutWords';
-
-// How a picked person's chip comes and goes, and the others make room (New message's own).
-const CHIP_IN = ZoomIn.duration(180).easing(EASE_OUT);
-const CHIP_OUT = ZoomOut.duration(130);
-const CHIP_GLIDE = LinearTransition.duration(200).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 
 const first = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'They';
 
@@ -82,22 +68,8 @@ type Notice = { kind: 'room' } | { kind: 'filled' } | { kind: 'said'; text: stri
 export default function ChatDetails() {
   const styles = useThemedStyles(styleDefinitions);
   const { id, add } = useLocalSearchParams<{ id?: string; add?: string }>();
-  const inFront = useStillInFront();
-  // Add people, once they are in: back to where it was opened from, or as soon as this page is in front again (left open
-  // under another page with nobody ticked, it looked as if they had not been added, sweep Dec 30).
-  const backOnce = useOnceInFront(() => goBack(`/messages/${id}`));
-  const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, restComing, actions } = useApp();
-  useReach();
-  // Who Add people can offer: search's own rule (never anyone blocked either way, or a suspended account).
-  const { findable } = useFindable();
-  // The chat as it stands now: a deleted account leaves without a word in it, so the count and the list could still have them.
-  useEffect(() => { if (id && currentUserId) void actions.syncConversation(id).catch(() => null); }, [id, currentUserId, actions]);
-  const found = conversations.find((c) => c.id === id);
-  // Left from here, or its person blocked: the page stays as it was while it slides away, not "This chat is gone" on the way out.
-  const going = useRef(false);
-  const held = useRef(found);
-  if (found) held.current = found;
-  const conversation = found ?? (going.current ? held.current : undefined);
+  const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions } = useApp();
+  const conversation = conversations.find((c) => c.id === id);
   const navigation = useNavigation();
   // The add-people page (see above); only ever for a group.
   const addOnly = add === '1' && !!conversation && isGroupChat(conversation);
@@ -108,8 +80,8 @@ export default function ChatDetails() {
   // yours; one already saved (Done, or a tap elsewhere) is the same name by then, and saving that again does nothing.
   const unsaved = useRef<{ chatId: string; title: string; rename: typeof actions.renameGroup } | null>(null);
   const typedTitle = useRef(false);
-  unsaved.current = typedTitle.current && currentUserId && found && isGroupChat(found) && (found.title ?? '') !== title.trim()
-    ? { chatId: found.id, title, rename: actions.renameGroup } : null;
+  unsaved.current = typedTitle.current && currentUserId && conversation && isGroupChat(conversation) && (conversation.title ?? '') !== title.trim()
+    ? { chatId: conversation.id, title, rename: actions.renameGroup } : null;
   useEffect(() => () => {
     const left = unsaved.current;
     unsaved.current = null;
@@ -139,13 +111,12 @@ export default function ChatDetails() {
   useEffect(() => {
     if (!addOnly || !conversation) return;
     // Only people already known to be locked: nobody new is asked about here.
-    const locked = actions.lockedNow(users.filter((u) => findable(u) && !conversation.participantIds.includes(u.id)).map((u) => u.id));
+    const locked = actions.lockedNow(users.filter((u) => u.id !== currentUserId && !conversation.participantIds.includes(u.id)).map((u) => u.id));
     if (locked.length) void actions.recheckFollows(locked);
   }, [addOnly, conversation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!conversation) {
-    // (The account is here and its chats are still on their way: not gone, not read yet.)
-    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}>{restComing ? <StillComing /> : <EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} />}</Screen>;
+    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it." action={wayOn.toMessages} /></Screen>;
   }
   const group = isGroupChat(conversation);
   const muted = isMuted(conversation);
@@ -154,7 +125,6 @@ export default function ChatDetails() {
   // the chat under it) taken off too. With no inbox further back (the chat
   // was opened from an alert, a profile, a hit…), it is opened fresh.
   const toInbox = () => {
-    going.current = true;
     const routes = navigation.getState()?.routes ?? [];
     if (routes.some((r) => r.name === 'messages/index')) { router.dismissTo('/messages'); return; }
     let ours = 0;
@@ -182,8 +152,6 @@ export default function ChatDetails() {
   // Message someone from here; locked, it says why in a note that stays to be read.
   const message = async (u: User) => {
     const lock = await actions.messageLock(u.id);
-    // Gone on to another page meanwhile: no chat opens over it.
-    if (!inFront()) return;
     if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
     router.push(`/messages/${actions.openConversationWith(u.id)}`);
   };
@@ -239,11 +207,11 @@ export default function ChatDetails() {
     return (
       <Screen title="Details" compactTitle onBack={back}>
         {other ? (
-          <Press accessibilityRole="link" accessibilityLabel={`${other.name}'s profile`} onPress={() => router.push(`/user/${other.id}`)} style={styles.top}>
+          <Pressable accessibilityRole="link" accessibilityLabel={`${other.name}'s profile`} onPress={() => router.push(`/user/${other.id}`)} style={styles.top}>
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={88} />
             {/* Their real name alone: the @handle is on their profile, a tap away (Dec 15). */}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{shownName(other)}</Text>
-          </Press>
+          </Pressable>
         ) : null}
         {draft ? null : settingsCard}
         {other ? (
@@ -280,7 +248,6 @@ export default function ChatDetails() {
                   title: `Report ${first(other)}?`,
                   message: draft ? `A person at CourtSide will look at ${first(other)}’s profile. ${first(other)} isn’t told it was you.` : `A person at CourtSide will look at this chat. ${first(other)} isn’t told it was you.`,
                   confirmLabel: 'Report',
-                  destructive: true,
                   // Reported as the chat, naming them, so the admin can read it and act on it (Oct 5).
                   // The thanks only once it is filed; otherwise a note to try again.
                   // A chat with nothing in it yet isn't on the server: their profile is reported, as from their page.
@@ -335,12 +302,12 @@ export default function ChatDetails() {
   const saveTitle = () => { if ((conversation.title ?? '') !== title.trim()) actions.renameGroup(conversation.id, title); };
 
   // Who can be added: people you follow first, then people you talk to, then
-  // everyone else. Never someone search leaves out (findable), or already in it.
-  const term = sought(query);
+  // everyone else. Never someone blocked, or already in it.
+  const term = query.trim().replace(/^@/, '').toLowerCase();
   const recent = [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).flatMap((c) => c.participantIds);
   const rank = (uid: string) => (followingIds.includes(uid) ? 0 : recent.includes(uid) ? 1 : 2);
   const candidates = users
-    .filter((u) => findable(u) && !conversation.participantIds.includes(u.id) && holds(`${u.name} ${u.handle}`, term))
+    .filter((u) => u.id !== currentUserId && !conversation.participantIds.includes(u.id) && !blockedIds.includes(u.id) && `${u.name} ${u.handle}`.toLowerCase().includes(term))
     .sort((a, b) => rank(a.id) - rank(b.id) || (rank(a.id) === 1 ? recent.indexOf(a.id) - recent.indexOf(b.id) : a.name.localeCompare(b.name)))
     .slice(0, 30);
   const pickedUsers = picks.map((p) => users.find((u) => u.id === p)).filter((u): u is User => !!u);
@@ -349,8 +316,6 @@ export default function ChatDetails() {
   // they are taken out.
   const stuck = picks.filter((p) => !actions.canAddToGroup(p));
   const togglePick = async (u: User) => {
-    // The ones ticked are being added: one more ticked now went with them, unasked and unsaid.
-    if (busy) return;
     setNotice(null);
     if (picks.includes(u.id)) { setPicks((p) => p.filter((x) => x !== u.id)); return; }
     // Locked: unless they follow you now, say why under their row (a second tap puts the note away).
@@ -368,7 +333,7 @@ export default function ChatDetails() {
     const outcome = await actions.addGroupMembers(conversation.id, picks);
     setBusy(false);
     // In: back to where Add people was opened from (the chat says "You added …").
-    if (outcome.ok) { setPicks([]); backOnce(); return; }
+    if (outcome.ok) { setPicks([]); back(); return; }
     // Otherwise the picks stay ticked and the reason shows at the top.
     if (outcome.why === 'full') { setNotice({ kind: 'filled' }); return; }
     const [one] = picks.length === 1 ? namesOf(picks) : [];
@@ -377,7 +342,6 @@ export default function ChatDetails() {
       kind: 'said',
       text: outcome.why === 'teen' ? groupLockNote(namesOf(outcome.who), true)
         : outcome.why === 'blocked' ? (blocked ? `${blocked.label} can’t be added to this group.` : 'One of the people you picked can’t be in this group. Try adding them one at a time.')
-        : outcome.why === 'linked' ? groupChatOnlyNote(one)
         : one ? `${one.label} wasn’t added. Check your connection and try again.` : 'Nobody was added. Check your connection and try again.',
     });
   };
@@ -425,7 +389,6 @@ export default function ChatDetails() {
     title: 'Report this group?',
     message: 'A person at CourtSide will look at it. Nobody in the group is told.',
     confirmLabel: 'Report',
-    destructive: true,
     onConfirm: () => { void actions.reportChat(conversation.id, 'group chat').then((filed) => showToast(filed ? { title: 'Thanks. A person will review this', icon: 'flag-outline' } : { title: 'Your report didn’t send', body: 'Check your connection and try again.', icon: 'alert-circle-outline' })); },
   });
   const removePhoto = () => confirm({
@@ -455,7 +418,7 @@ export default function ChatDetails() {
             onPress={() => { void addPicked(); }}
             style={({ pressed }) => [styles.headAdd, !canAdd && styles.headAddOff, pressed && { opacity: PRESS_DIM }]}
           >
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headAddText, !canAdd && styles.headAddTextOff]}>{busy ? 'Adding…' : picks.length ? `Add (${picks.length})` : 'Add'}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.headAddText}>{busy ? 'Adding…' : picks.length ? `Add (${picks.length})` : 'Add'}</Text>
           </Pressable>
         ) : undefined}
       >
@@ -466,28 +429,21 @@ export default function ChatDetails() {
                 The bare box before it was the card colour on the page with no edge, and on the Clean court all but
                 vanished. Given a style, it keeps the inbox's search corner rather than a full pill. */}
             <SearchField value={query} onChangeText={setQuery} placeholder="Search" accessibilityLabel="Find people to add" style={styles.searchPlace} />
-            {/* The picks' row opens and closes smoothly and its chips grow in, as on New message. */}
-            <View style={styles.chipsRoom}>
-            <GrowRoom from="top">
             {pickedUsers.length ? (
-              <Reanimated.View layout={CHIP_GLIDE} exiting={FadeOut.duration(130)} style={styles.chips}>
+              <View style={styles.chips}>
                 {pickedUsers.map((u) => {
                   const locked = stuck.includes(u.id);
                   return (
-                    <Reanimated.View key={u.id} entering={CHIP_IN} exiting={CHIP_OUT} layout={CHIP_GLIDE}>
-                    <Press accessibilityRole="button" accessibilityLabel={`Don’t add ${u.name}`} onPress={() => { void togglePick(u); }} style={[styles.chip, locked && styles.chipStuck]}>
+                    <Pressable key={u.id} accessibilityRole="button" accessibilityLabel={`Don’t add ${u.name}`} onPress={() => { void togglePick(u); }} style={[styles.chip, locked && styles.chipStuck]}>
                       <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} />
                       {locked ? <Ionicons name="lock-closed" size={11} color={colors.textMuted} /> : null}
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, locked && styles.chipTextStuck]} numberOfLines={1}>{first(u)}</Text>
                       <Ionicons name="close" size={13} color={locked ? colors.textMuted : colors.brand} />
-                    </Press>
-                    </Reanimated.View>
+                    </Pressable>
                   );
                 })}
-              </Reanimated.View>
+              </View>
             ) : null}
-            </GrowRoom>
-            </View>
             {/* Notes sit up here, under the picks they are about, where they're seen with the keyboard up. */}
             {stuck.length && !notice ? <LockNote text={groupLockNote(namesOf(stuck), true)} /> : null}
             {noticeText ? <LockNote text={noticeText} tone="alert" onClose={() => setNotice(null)} /> : null}
@@ -514,7 +470,7 @@ export default function ChatDetails() {
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{u.name}</Text>
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>@{u.handle}</Text>
                       </View>
-                      {allowed ? <PickBox style={[styles.tick, on && styles.tickOn]}><PickMark on={on}><Ionicons name="checkmark" size={15} color={colors.brandInk} /></PickMark></PickBox> : null}
+                      {allowed ? <View style={[styles.tick, on && styles.tickOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View> : null}
                     </Pressable>
                     {!allowed && explain === u.id ? <LockNote text={groupLockNote([nm(u)])} onClose={() => setExplain(null)} style={styles.rowNote} /> : null}
                   </View>
@@ -544,9 +500,9 @@ export default function ChatDetails() {
           />
         ) : <GroupAvatar people={people} size={88} photoUrl={conversation.photoUrl} name={name} />}
         {controls && conversation.photoUrl ? (
-          <Press accessibilityRole="button" hitSlop={8} onPress={removePhoto} style={styles.removePhoto}>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={removePhoto} style={styles.removePhoto}>
             <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.removePhotoText}>Remove photo</Text>
-          </Press>
+          </Pressable>
         ) : null}
         {/* A small pencil says the name can be changed, in place of a sentence saying so.
             An empty spacer on the other side keeps the name centred under the picture. */}
@@ -555,7 +511,7 @@ export default function ChatDetails() {
           <TextBox maxFontSizeMultiplier={TextScale.TITLE}
             ref={nameBox}
             value={title}
-            onChangeText={(v) => { typedTitle.current = true; setTitle(cutWords(v, 60)); }}
+            onChangeText={(v) => { typedTitle.current = true; setTitle(v.slice(0, 60)); }}
             onBlur={saveTitle}
             onSubmitEditing={saveTitle}
             placeholder={nameExample}
@@ -564,9 +520,9 @@ export default function ChatDetails() {
             accessibilityLabel="Group name"
             returnKeyType="done"
           />
-          <Press accessibilityRole="button" accessibilityLabel="Rename the group" hitSlop={10} onPress={() => nameBox.current?.focus()} style={styles.pencil}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Rename the group" hitSlop={10} onPress={() => nameBox.current?.focus()} style={styles.pencil}>
             <Ionicons name="pencil" size={15} color={colors.textFaint} />
-          </Press>
+          </Pressable>
         </View>
         {/* The name's width, measured where nobody sees it or reads it (see nameW). */}
         <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.nameMeasure}
@@ -590,7 +546,7 @@ export default function ChatDetails() {
             <View style={styles.lead}><HitGlyph size={20} color={colors.text} /></View>
             <View style={styles.words}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{hitLabel}</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{hitWhenHere(hit)} · {hit.place.name}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{hitWhen(hit.startsAt)} · {hit.place.name}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
           </Pressable>
@@ -727,7 +683,7 @@ const styleDefinitions = StyleSheet.create({
   // a full group reads as a list of people, not a list of things to delete
   // (and the words stay easy to read on every court theme's grey). 30 tall with a 7-point hitSlop: a 44-point
   // tap (Dec 22 polish; it was 6, two points short).
-  remove: { paddingHorizontal: 12, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  remove: { paddingHorizontal: 12, minHeight: 30, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   removePressed: { opacity: PRESS_DIM },
   removeText: { ...typography.smallStrong, color: colors.text },
   lead: { width: 26, alignItems: 'center' },
@@ -739,17 +695,14 @@ const styleDefinitions = StyleSheet.create({
   addText: { ...typography.bodyStrong, color: colors.brand },
   adding: { gap: spacing.sm, marginTop: spacing.sm },
   // Which group the add-people page adds to, and the room left in it.
-  addTo: { ...typography.small, color: colors.textMuted, paddingTop: spacing.xs },
+  addTo: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xs },
   // Add, in the add-people page's header: a small pill in the brand colour.
-  headAdd: { paddingHorizontal: 14, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
-  headAddOff: { backgroundColor: colors.surfaceAlt },
+  headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  headAddOff: { opacity: 0.4 },
   headAddText: { ...typography.smallStrong, color: colors.bg },
-  headAddTextOff: { color: colors.textMuted },
   // Where the search box sits: in the column, nothing more (passed so it takes the inbox's search corner).
   searchPlace: {},
-  // The column's gap over the chips comes off while their row is shut, and goes inside it while open.
-  chipsRoom: { marginTop: -spacing.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 5, paddingRight: 9, minHeight: 30, borderRadius: 15, backgroundColor: colors.brandDim },
   chipText: { ...typography.smallStrong, color: colors.brand, maxWidth: 120 },
   // A ticked person who can't be added after all: greyed, with the lock.

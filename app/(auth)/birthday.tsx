@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Press } from '@/components/Press';
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 
 import { BrandMark } from '@/components/BrandMark';
@@ -18,7 +17,7 @@ import { useApp } from '@/store/AppContext';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useAndroidBack } from '@/lib/androidBack';
-import { goBack, pageAfterGate, useBrowserBack } from '@/lib/goBack';
+import { goBack, pageAfterGate } from '@/lib/goBack';
 import { TERMS_VERSION } from '@/lib/legal';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { StatusShade } from '@/components/StatusShade';
@@ -29,7 +28,6 @@ import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { webHitArea } from '@/lib/webHitArea';
 import { TermsCheck } from '@/components/TermsCheck';
-import { PLAIN_MEASURE, PlainNote, PlainPage } from '@/components/plain/Plain';
 import { AskPick } from '@/features/onboarding/ask/AskBits';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
@@ -63,11 +61,7 @@ export default function Birthday() {
   const space = useGateSpace();
   // A short phone (an iPhone SE): the mark goes, the wheel is a little lower and the 18+ card is
   // tighter, so the buttons never leave the screen and "works without it" is never hidden under them.
-  const tall = useWindowDimensions().height;
-  const short = tall < 720;
-  // Shorter still (an iPhone SE's browser with its bars, a very small phone): the terms and the buttons together covered
-  // half the wheel, so there the terms are on the page, under the answer, and only the buttons stay at the foot.
-  const tiny = tall < 620;
+  const short = useWindowDimensions().height < 720;
   // The date boxes are scrolled clear of the keyboard as they are tapped (a short phone, a big keyboard).
   const keyboard = useKeyboardReveal();
   const { currentUserId, currentUser, remoteLoaded, onboardingComplete, termsVersion, actions, isGuest } = useApp();
@@ -111,8 +105,6 @@ export default function Birthday() {
     BackHandler.exitApp();
     return true;
   });
-  // The browser's Back too: from the 13-or-older question to the birthday.
-  useBrowserBack(() => { setStep('date'); setError(''); return true; }, step === 'skip');
   useEffect(() => { void isDeviceBlocked().then((b) => { if (b) setBlocked(true); }); }, []);
   // An account that opened on a phone after its under-13 answer, with no age
   // on file (a new Apple or Google sign-in takes no birthday first): one made
@@ -149,7 +141,7 @@ export default function Birthday() {
       if (result === 'under13') { setBlocked(true); return; }
       done();
     } catch {
-      setError('Couldn’t save that. Check your connection and try again.');
+      setError('Could not save that. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -163,7 +155,7 @@ export default function Birthday() {
       await actions.skipBirthday();
       leave(() => router.replace(next.current));
     } catch {
-      setError('Couldn’t save that. Check your connection and try again.');
+      setError('Could not save that. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -178,15 +170,14 @@ export default function Birthday() {
 
   if (blocked) {
     return (
-      // A page that states one thing, placed and drawn as "Couldn’t load your account" is (PlainPage).
-      <View style={[styles.root, { paddingTop: space.top, paddingBottom: space.bottom, paddingHorizontal: spacing.xl }]}>
-        <PlainPage groupStyle={styles.blocked}>
-          {/* Signed in, there was no way off this page: the account signs out here. */}
-          <PlainNote size="xl" title="CourtSide isn’t available to you yet" body="You need to be a bit older to have an account. Nothing you entered has been kept."
-            action={currentUserId
-              ? { label: 'Log out', onPress: () => leave(() => { actions.signOut(); router.replace('/sign-in'); }) }
-              : { label: 'Back to log in', onPress: () => router.replace('/sign-in') }} />
-        </PlainPage>
+      <View style={[styles.root, styles.centre, { paddingTop: space.top }]}>
+        <BrandMark size={56} />
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, styles.centred]}>CourtSide isn’t available to you yet</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.lead, styles.centred]}>You need to be a bit older to have an account. Nothing you entered has been kept.</Text>
+        {/* Signed in, there was no way off this page: the account signs out here. */}
+        {currentUserId
+          ? <Button label="Log out" variant="ghost" onPress={() => leave(() => { actions.signOut(); router.replace('/sign-in'); })} />
+          : <Button label="Back to log in" variant="ghost" onPress={() => router.replace('/sign-in')} />}
         {curtain}
       </View>
     );
@@ -194,9 +185,6 @@ export default function Birthday() {
 
   if (onCourt) {
     const skipping = step === 'skip';
-    const terms = asksTerms ? <TermsCheck checked={agreed} onChange={setAgreed} onGuidelines={() => router.push('/guidelines')} /> : null;
-    // Answered, with only the tick to go: the grey button says so, as it does on the email form.
-    const wayOn = termsHold && (skipping ? answer === 'over' : ready) ? 'Agree to the terms to continue' : 'Continue';
     return (
       <>
         <AskPage
@@ -210,13 +198,13 @@ export default function Birthday() {
               edge={under}
               // Under 13 needs no tick: they are turned away, not signed up.
               primary={skipping
-                ? { label: wayOn, loading: busy, disabled: !answer || (answer === 'over' && termsHold), onPress: () => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); } }
-                : { label: wayOn, loading: busy, disabled: !ready || termsHold, onPress: () => { void submit(); } }}
+                ? { label: 'Continue', loading: busy, disabled: !answer || (answer === 'over' && termsHold), onPress: () => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); } }
+                : { label: 'Continue', loading: busy, disabled: !ready || termsHold, onPress: () => { void submit(); } }}
               link={skipping
                 ? { label: 'Add my birthday', disabled: busy, onPress: () => { setStep('date'); setError(''); setAnswer(null); } }
                 : { label: 'Skip for now', disabled: busy, onPress: () => { setStep('skip'); setError(''); } }}
             >
-              {tiny ? null : terms}
+              {asksTerms ? <TermsCheck checked={agreed} onChange={setAgreed} onGuidelines={() => router.push('/guidelines')} /> : null}
             </SetupFooter>
           )}
         >
@@ -229,12 +217,11 @@ export default function Birthday() {
           ) : (
             <>
               {look === 'a'
-                ? <DateWheel plain value={wheel} onChange={(next) => { setWheel(next); setError(''); }} rowHeight={tiny ? 28 : short ? 32 : 36} label="Birthday (optional)" />
+                ? <DateWheel plain value={wheel} onChange={(next) => { setWheel(next); setError(''); }} rowHeight={short ? 32 : 36} label="Birthday (optional)" />
                 : <BirthdaySegments value={date} onChange={(next) => { setDate(next); setError(''); }} onSubmit={() => { if (ready) void submit(); }} />}
               <AgeLine {...parts} error={error} />
             </>
           )}
-          {tiny && terms ? <View style={styles.termsOnPage}>{terms}</View> : null}
         </AskPage>
         {curtain}
       </>
@@ -272,9 +259,9 @@ export default function Birthday() {
             onPress={() => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); }}
             full
           />
-          <Press reach={false} accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkV2}>Add my birthday instead</Text>
-          </Press>
+          </Pressable>
         </View>
         <StatusShade wash={setupLook.wash} />
         {curtain}
@@ -314,9 +301,9 @@ export default function Birthday() {
             full
           />
           {/* The way back to the birthday stays in sight on the shortest phone, under Continue. */}
-          <Press reach={false} accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>Add my birthday instead</Text>
-          </Press>
+          </Pressable>
         </View>
         <StatusShade />
         {curtain}
@@ -407,7 +394,8 @@ export default function Birthday() {
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   fill: { flex: 1 },
-  blocked: { width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' },
+  centre: { alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl },
+  centred: { textAlign: 'center' },
   scroll: { paddingHorizontal: spacing.xl, paddingBottom: spacing.lg, gap: spacing.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
   scrollShort: { gap: spacing.lg },
   head: { gap: spacing.sm },
@@ -415,8 +403,6 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 21 },
   picker: { gap: spacing.md },
   answers: { gap: spacing.md },
-  // Near enough that its first line shows over the foot's edge: there is more to read on under it.
-  termsOnPage: { marginTop: spacing.lg },
   footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, gap: spacing.sm, maxWidth: 460, width: '100%', alignSelf: 'center' },
   linkWrap: { alignSelf: 'center', paddingVertical: spacing.xs },
   link: { ...typography.smallStrong, color: colors.textMuted, textDecorationLine: 'underline' },

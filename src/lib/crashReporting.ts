@@ -1,10 +1,9 @@
 import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
-import * as Device from '@/lib/device';
+import * as Device from 'expo-device';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
 import { anyUploading, subscribeUploads } from '@/lib/uploads';
-import { cutWords } from '@/lib/cutWords';
 
 /**
  * Crash reports, filed in the app's own database (the app_errors table —
@@ -89,9 +88,9 @@ function reportFor(error: unknown, options: { fatal?: boolean; where?: string })
     : o && typeof o.message === 'string'
       ? Object.assign(new Error(o.message), { stack: typeof o.stack === 'string' ? o.stack : o.sourceURL ? `at ${String(o.sourceURL)}:${String(o.line)}:${String(o.column)}` : undefined })
       : new Error(typeof error === 'string' ? error : safeText(error));
-  const message = cutWords(`${options.where ? `[${options.where}] ` : ''}${err.message || 'Unknown error'}`, 2000);
+  const message = `${options.where ? `[${options.where}] ` : ''}${err.message || 'Unknown error'}`.slice(0, 2000);
   if (/ResizeObserver loop/.test(message)) return null; // a harmless browser notice, not a fault
-  return { message, stack: cutWords(err.stack ?? '', 8000), screen, app_version: appVersion(), fatal: !!options.fatal };
+  return { message, stack: (err.stack ?? '').slice(0, 8000), screen, app_version: appVersion(), fatal: !!options.fatal };
 }
 
 /** Puts one report in the table. True once it is there. */
@@ -131,7 +130,7 @@ export async function reportError(error: unknown, options: { fatal?: boolean; wh
 }
 
 function safeText(value: unknown) {
-  try { return cutWords(JSON.stringify(value), 500); } catch { return String(value); }
+  try { return JSON.stringify(value).slice(0, 500); } catch { return String(value); }
 }
 
 /* ---- Kept on the phone between opens ---- */
@@ -183,7 +182,7 @@ function writeNote(): Promise<void> {
  * Never more than a short wait. Sizes and step names only, never content.
  */
 export function noteStep(what: string): Promise<void> {
-  step = cutWords(what, 160);
+  step = what.slice(0, 160);
   stepAt = what ? new Date().toISOString() : '';
   return Promise.race([writeNote(), new Promise<void>((resolve) => setTimeout(resolve, 300))]);
 }
@@ -235,7 +234,7 @@ async function checkLastOpen(): Promise<void> {
     const during = note?.step ? `, during: ${note.step}` : '';
     if (pending) {
       // Its step, if any, was added when it was written down (see the handler below).
-      const sent = await send({ ...pending, message: cutWords(`[last open] ${pending.message}`, 2000) });
+      const sent = await send({ ...pending, message: `[last open] ${pending.message}`.slice(0, 2000) });
       if (sent) await AsyncStorage.removeItem(PENDING_KEY).catch(() => undefined);
       return;
     }
@@ -321,7 +320,7 @@ export function installCrashReporting() {
       appState = 'fatal';
       await Promise.race([writeNote(), new Promise((r) => setTimeout(r, 300))]);
       const report = reportFor(error, { fatal: true });
-      if (report && step) report.message = cutWords(`${report.message} (during: ${step})`, 2000);
+      if (report && step) report.message = `${report.message} (during: ${step})`.slice(0, 2000);
       if (report) {
         await Promise.race([AsyncStorage.setItem(PENDING_KEY, JSON.stringify(report)).catch(() => undefined), new Promise((r) => setTimeout(r, 400))]);
         if (await send(report)) await AsyncStorage.removeItem(PENDING_KEY).catch(() => undefined);

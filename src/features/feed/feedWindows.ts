@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
 import { makeMutable } from 'react-native-reanimated';
 
-import type { MediaCrop, Post } from '@/data/types';
+import type { Post } from '@/data/types';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { statsLine } from '@/features/activity/format';
@@ -287,8 +287,6 @@ export interface Spot {
   clip: boolean;
   landscape: boolean;
   poster?: string;
-  /** The poster is a clip's, cut like this. */
-  crop?: MediaCrop;
   text?: string;
   author?: string;
   /** The post on show, for a written card drawn as its page (header, words, buttons). */
@@ -304,7 +302,7 @@ export function spotOfPost(post: Post, page: string, author: string | undefined)
   const poster = (post.videoUrl ? startPicture(post) : post.thumbnailUrl ?? post.imageUrl) ?? post.imageUrls?.[0];
   // A session posted with no photo: its one line of numbers when it has no words.
   const text = post.body?.trim() || (post.session ? statsLine(post.session) : '') || undefined;
-  return { page, clip, landscape: post.orientation === 'landscape', poster, crop: post.crop, text, author, postId: post.id, full: post.kind === 'clip' };
+  return { page, clip, landscape: post.orientation === 'landscape', poster, text, author, postId: post.id, full: post.kind === 'clip' };
 }
 
 export function spotOf(item: FeedItem | undefined, page: string | undefined, nameOf: (id: string) => string | undefined): Spot {

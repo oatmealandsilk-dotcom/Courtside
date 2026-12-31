@@ -1,7 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Field } from '@/components/ui';
@@ -10,14 +9,13 @@ import { OPPONENT_MAX, flipRole, maxTagsFor, nameFor, nextRole, refusalWords, ro
 import { useMentionCandidates, type MentionCandidate } from '@/features/mentions/useMentionCandidates';
 import * as haptics from '@/lib/haptics';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
-import { useApp, useReach } from '@/store/AppContext';
-import { byId } from '@/store/byId';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 
 /**
  * Names listed under the box with nothing typed (Dec 22, owner: "Should be very easy to select a bunch of ppl"): the
- * hit’s people, then the people closest to you, as one list to tick down without typing; the sheet scrolls.
+ * hit's people, then everyone you follow, as one list to tick down without typing; the sheet scrolls.
  */
 const LISTED = 30;
 /** While typing (the keyboard is up on a phone), the closest matches. */
@@ -27,8 +25,8 @@ const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
 /**
  * "Who was there", on the log sheet and on a session's post: one box for the
  * people you played with or against. Typing finds CourtSide players with the
- * same search as Tag people on a post (the people closest to you
- * first), and with nothing typed the list is already there to tick down:
+ * same search as Tag people on a post (people you follow first, then your
+ * followers), and with nothing typed the list is already there to tick down:
  * a tap on a row picks or unpicks, the keyboard stays down, up to 3 on a match
  * (a doubles partner and two opponents) or 20 on a practice (a group, migration 259), and in a
  * match each says which side of the net they were on ("vs" or "with", a tap
@@ -36,8 +34,8 @@ const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
  * CourtSide: it stays in your log, for your eyes only, as it always has.
  *
  * The people picked are asked to accept; their name goes on a post only once
- * they do. From "How was the hit?", the people from the hit are picked
- * already (features/hits/useHitPlayers) and first in the list. Before the server can tag (`search` off), it is the free-text box alone.
+ * they do. From "How was the hit?", the people from the hit are offered
+ * first. Before the server can tag (`search` off), it is the free-text box alone.
  *
  * Opened again on a session already logged (`status`), each person says
  * where their tag stands: asked (quietly), or accepted (a tick; their side is fixed,
@@ -46,7 +44,7 @@ const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
  * no" or "Removed"; × takes them off your log, and they are still never
  * asked again on this session.
  */
-export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, suggested = [], status = {}, declined = [], closed = [], onDrop, ready = true }: {
+export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, suggested = [], status = {}, declined = [], closed = [], onDrop }: {
   kind: PracticeSession['kind'];
   players: SessionPlayer[];
   /** Takes a list or, like a state setter, a change to the list as it is when it lands. */
@@ -65,12 +63,9 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   closed?: ID[];
   /** × on someone who said no: off your log (the server keeps the no). */
   onDrop?: (id: ID) => void;
-  /** False while the sheet it is on is still sliding up: the names (up to 30 rows, below the fold) wait until it has landed. */
-  ready?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, actions } = useApp();
-  useReach();
   const candidates = useMentionCandidates(suggested);
   const box = useRef<TextInput>(null);
   const block = useRef<View>(null);
@@ -83,7 +78,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   const match = kind === 'match';
   const full = players.length >= maxTagsFor(kind);
   const picked = new Set(players.map((p) => p.id));
-  const userOf = (id: ID) => byId(users).get(id);
+  const userOf = (id: ID) => users.find((u) => u.id === id);
   // Accepted: their side is what they said yes to, so it is not switched here.
   const locked = useMemo(() => new Set(players.filter((p) => status[p.id] === 'accepted').map((p) => p.id)), [players, status]);
   const closedSet = useMemo(() => new Set([...closed, ...declined.map((d) => d.id)]), [closed, declined]);
@@ -107,20 +102,18 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
     const found = candidates(query, cap + players.length + closedSet.size)
       .filter((c) => !closedSet.has(c.user.id))
       .map((c) => ({ ...c, suggested: fromHit.has(c.user.id) }));
-    // With nothing typed: the hit’s people, then the people closest to you, to tick down.
+    // With nothing typed: the hit's people, then the people you follow, all of them to tick down.
     return found.slice(0, query ? cap : Math.max(LISTED, suggested.length));
   }, [search, candidates, query, suggested, players.length, closedSet, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   // The list is always there when people can be tagged: picking a group is a run of taps, not a search each time.
-  const open = search && ready;
+  const open = search;
   // From a hit, before anything is typed: its people as quick picks under the box (the list has them first anyway).
   const quick: User[] = [];
 
   // The box and the names under it stay above the phone's keys: lifted when
-  // the box gains focus, and again as the names under it change while you type.
-  // Never without the box in use: the names are there from the start, so this
-  // scrolled the whole sheet down to them by itself as it opened (Dec 28).
+  // the box gains focus, and again once names are listed under it.
   const showing = open && (listed.length > 0 || !!query);
-  useEffect(() => { if (showing && focused) reveal(block.current); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (showing) reveal(block.current); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // This phone's quick answer (the server is asked about each person listed, so a lock shows a moment later); the server's own check after each pick has the last word.
   const refusal = (u: User) => actions.tagHint(u.id);
@@ -276,7 +269,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
                   <Text style={styles.sub} numberOfLines={1}>@{user.handle}{sub ? ` · ${sub}` : ''}</Text>
                 </View>
                 {lockedOut ? <Ionicons name="lock-closed-outline" size={16} color={colors.textFaint} />
-                  : <PickBox style={[styles.check, on && styles.checkOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : <Ionicons name="add" size={16} color={colors.brand} />}</PickBox>}
+                  : <View style={[styles.check, on && styles.checkOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : <Ionicons name="add" size={16} color={colors.brand} />}</View>}
               </Pressable>
             );
           })}

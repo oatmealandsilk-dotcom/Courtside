@@ -4,13 +4,10 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { InkButton, TextAction } from '@/components/plain/Plain';
 import { ChipStrip, Chips } from '@/components/sheet/SheetForm';
-import { useToday } from '@/components/tennis/month/useDays';
 import type { HitRequest } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
-import { groupBars } from '@/features/hits/groupHit';
 import { anytimeOn } from '@/features/hits/anytime';
-import { otherClockLine } from '@/features/hits/courtClock';
-import { FORMAT_LABEL, daysAhead, hitShort } from '@/features/hits/format';
+import { FORMAT_LABEL, hitShort } from '@/features/hits/format';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { notKnownAdult } from '@/features/players/age';
@@ -54,20 +51,12 @@ export interface QuickPosted { id: string; when: string }
 export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place: HitRequest['place']; /** The open hits at this court, to spot one already up at the time picked. */ here: HitRequest[]; onPosted: (p: QuickPosted) => void; onCancel: () => void; /** The full hit form: with the game picked here, and the day and time (as `startsAt`), which its look E starts on. */
   onMore: (format: HitRequest['format'], startsAt?: string) => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, currentUserId, actions, feedGroups } = useApp();
-  // Counted again from the new today when the date changes with the step open.
-  const date = useToday();
-  const days = useMemo(() => Array.from({ length: 4 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), [date]); // eslint-disable-line react-hooks/exhaustive-deps
-  const today = useMemo(() => HOURS.filter(aheadToday).slice(0, TODAY_COUNT), [date]); // eslint-disable-line react-hooks/exhaustive-deps
-  // (A time picked last night for the day that is now today stays among today's.)
-  const timesFor = (d: number) => (d !== 0 ? LATER : gone && aheadToday(hour) && !today.includes(hour) ? [...today, hour].sort((a, b) => a - b) : today);
+  const { currentUser, currentUserId, actions } = useApp();
+  const days = useMemo(() => Array.from({ length: 4 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
+  const today = useMemo(() => HOURS.filter(aheadToday).slice(0, TODAY_COUNT), []);
+  const timesFor = (d: number) => (d === 0 ? today : LATER);
   const pickFor = (d: number) => (d === 0 ? today[0] : LATER_PICK);
-  // The day picked, kept as counted from the day the step opened, so past midnight it is still the same date.
-  const [openedOn] = useState(() => days[0]);
-  const gone = daysAhead(days[0], openedOn);
-  const [dayKept, keepDay] = useState(today.length ? 0 : 1);
-  const day = Math.min(days.length - 1, Math.max(0, dayKept - gone));
-  const setDay = (d: number) => keepDay(d + gone);
+  const [day, setDay] = useState(today.length ? 0 : 1);
   const [hour, setHour] = useState(() => pickFor(today.length ? 0 : 1));
   const [format, setFormat] = useState<HitRequest['format']>('singles');
   const [saving, setSaving] = useState(false);
@@ -78,7 +67,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const when = hitShort(start.toISOString());
   // Someone else's hit here at the same hour and game with a spot free: joining it beats posting a twin.
   const twin = here.find((h) => new Date(h.startsAt).getTime() === start.getTime() && h.format === format
-    && h.authorId !== currentUserId && !(currentUserId && h.joinedIds.includes(currentUserId)) && spotsFor(h, currentUserId ?? null) > 0 && !groupBars(h, currentUserId, feedGroups));
+    && h.authorId !== currentUserId && !(currentUserId && h.joinedIds.includes(currentUserId)) && spotsFor(h, currentUserId ?? null) > 0);
   const dayLabel = (i: number) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : days[i].toLocaleDateString([], { weekday: 'short' }));
   const pickDay = (v: string | undefined) => {
     const i = Number(v);
@@ -87,12 +76,10 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
     if (hour !== ANYTIME && !timesFor(i).includes(hour)) setHour(pickFor(i));
   };
   const pickTime = (v: number | 'other') => {
-    // (Other time… opens the full form, so it waits while this one is going up, as More options does.)
-    if (v === 'other') { if (!saving) onMore(format, start.toISOString()); return; }
+    if (v === 'other') { onMore(format, start.toISOString()); return; }
     if (v !== hour) { haptics.untap(); setHour(v); setError(''); }
   };
   const pickFormat = (f: HitRequest['format'] | undefined) => { if (f && f !== format) { haptics.untap(); setFormat(f); } };
-  // (Cancel and More options wait while it is going up: it was scheduled after "Cancel" all the same, or twice.)
   const post = async () => {
     if (saving) return;
     // Left open a while, a time today may have gone by: the full sheet's own rule and words.
@@ -116,14 +103,12 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
       setSaving(false);
     }
   };
-  // A court in another time zone: the times above are the phone's own.
-  const courtClock = otherClockLine(start.toISOString(), place);
   const levelWords = rating ? `Around ${rating.toFixed(1)}, your level` : 'Any level';
   const body = (
     <View style={styles.wrap}>
       <View style={styles.head}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">Schedule a hit here</Text>
-        <TextAction small tone="muted" label="Cancel" accessibilityLabel="Cancel scheduling a hit" onPress={() => { if (!saving) onCancel(); }} />
+        <TextAction small tone="muted" label="Cancel" accessibilityLabel="Cancel scheduling a hit" onPress={onCancel} />
       </View>
       {/* Day, time, game: each row says what it is by its words, so no heading sits over them. */}
       <Chips soft label="Day" value={String(day)} onChange={pickDay}
@@ -131,7 +116,6 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
       <ChipStrip<number | 'other'> soft inCard reveal label="Start time" value={hour} onChange={pickTime}
         options={[...timesFor(day).map((h) => ({ value: h as number | 'other', label: hourWords(h) })), { value: ANYTIME, label: 'Anytime', a11y: 'Anytime that day' }, { value: 'other', label: 'Other time…', a11y: 'Other time: opens the full hit form' }]} />
       <Chips soft fill label="Game" value={format} onChange={pickFormat} options={FORMATS.map((f) => ({ value: f, label: FORMAT_LABEL[f] }))} />
-      {courtClock ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine} accessibilityLiveRegion="polite">{courtClock}</Text> : null}
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine}>{`${levelWords} · ${format === 'doubles' ? '3 players' : '1 player'} needed${teen ? `. ${EVERYONE_FRIENDS_LINE}` : ''}`}</Text>
       {twin ? <Twin hit={twin} /> : null}
       {error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
@@ -140,7 +124,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const foot = (
     <View style={styles.actions}>
       <InkButton label={`Schedule · ${when}`} accessibilityLabel={`Schedule: ${FORMAT_LABEL[format]}, ${when}`} loading={saving} onPress={() => { void post(); }} style={styles.post} />
-      <TextAction small tone="brand" label="More options" accessibilityLabel="More options: the full hit form" onPress={() => { if (!saving) onMore(format, start.toISOString()); }} style={styles.more} />
+      <TextAction small tone="brand" label="More options" accessibilityLabel="More options: the full hit form" onPress={() => onMore(format, start.toISOString())} style={styles.more} />
     </View>
   );
   return { body, foot };

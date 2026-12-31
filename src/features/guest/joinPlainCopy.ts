@@ -42,7 +42,6 @@ export function plainCopy(ask: Pick<JoinAsk, 'what' | 'who' | 'target' | 'post'>
     case 'join this hit': return { title: name ? `Join to hit with ${name}.` : 'Join to say you’re in.', line: ask.target ? `It’s free. Once you’re in, we’ll take you straight to ${name ? `${name}’s` : 'the'} hit.` : free };
     case 'message players': return { title: name ? `Join to message ${name}.` : 'Join to send a message.', line: 'It’s free. Set up a hit, or just say hi.' };
     case 'report this': return { title: 'Join CourtSide to report this.', line: 'Or, without an account, email us and we’ll take a look.' };
-    // A page they came for from a link (AppShell): it opens once they are in, from over the Feed this sits on.
-    default: return { title: `Join CourtSide to ${ask.what}.`, line: ask.target ? 'It’s free. Once you’re in, we’ll take you straight to it.' : free };
+    default: return { title: `Join CourtSide to ${ask.what}.`, line: free };
   }
 }

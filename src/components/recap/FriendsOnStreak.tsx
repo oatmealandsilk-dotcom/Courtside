@@ -106,7 +106,7 @@ const styleDefinitions = StyleSheet.create({
   // The same card as the recap's highlights above it.
   card: { ...plainList, marginTop: spacing.lg },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  label: { ...typography.bodyStrong, color: colors.text },
+  label: { ...typography.smallStrong, color: colors.textMuted },
   headNote: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   mine: { backgroundColor: colors.brandDim },

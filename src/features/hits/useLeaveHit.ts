@@ -23,7 +23,7 @@ export function useLeaveHit(hit: HitRequest | undefined, opts?: {
     confirm({
       title: 'Free your spot?',
       message: `${posterFirst} gets a note, and you leave the hit’s chat.`,
-      confirmLabel: 'Free my spot',
+      confirmLabel: 'Can’t make it',
       destructive: true,
       onConfirm: async () => {
         const chat = hit.conversationId;

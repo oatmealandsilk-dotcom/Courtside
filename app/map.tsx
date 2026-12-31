@@ -1,5 +1,5 @@
 import { useTheme } from '@/theme/ThemeProvider';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -74,9 +74,6 @@ export default function MapScreen() {
   // database) opens their profile, never the map aimed at where they are.
   const personAlert = !mapPeopleOn && !!params.user;
   useEffect(() => { if (personAlert && params.user) router.replace(`/user/${params.user}`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // The same for someone who is not on the map any more ("was up for a hit", days old): their profile, as an open hit that
-  // is over opens its own page, never a map with nothing about them. Not if you have opened another page over it meanwhile.
-  const toTheirProfile = useCallback((id: string) => { if (navigation.isFocused()) router.replace(`/user/${id}`); }, [navigation]);
   // The map's first pins wait while "Who can see you on the map?" is up, so their wave is seen, not
   // played behind the sheet. Until it is known whether the map's rules are on the database (a
   // moment, at most 2.5 s) they wait too.
@@ -88,7 +85,7 @@ export default function MapScreen() {
     <View style={{ flex: 1, backgroundColor: grown ? colors.bgElevated : 'transparent' }}>
       <MoveInEdge />
       {personAlert ? null : currentUser ? (
-        <NearbyMap expanded fullscreen me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onBack={back} onOpen={(id) => router.push(`/user/${id}`)} focusCourt={focusCourt} focusHit={params.hit ?? null} focusUser={params.user ?? null} onUserGone={toTheirProfile} focusSpot={focusSpot} focusPlace={focusPlace} holdPins={holdPins} growFrom={growFrom} onGrown={() => setGrown(true)} moveIn={moveIn} moveSteady={moveSteady} moveSwipe={moveSwipe} />
+        <NearbyMap expanded fullscreen me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onBack={back} onOpen={(id) => router.push(`/user/${id}`)} focusCourt={focusCourt} focusHit={params.hit ?? null} focusUser={params.user ?? null} focusSpot={focusSpot} focusPlace={focusPlace} holdPins={holdPins} growFrom={growFrom} onGrown={() => setGrown(true)} moveIn={moveIn} moveSteady={moveSteady} moveSwipe={moveSwipe} />
       ) : (
         <EmptyState inset title="Log in to see who is around" body="Friends who are up for a hit, and the courts near you." action={{ label: 'Log in', onPress: () => router.push({ pathname: '/sign-in', params: { mode: 'sign-in' } }) }} />
       )}

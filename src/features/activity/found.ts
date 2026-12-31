@@ -1,7 +1,6 @@
 import type { DetectedActivity, ID, Notification } from '@/data/types';
 import { activityTitle } from '@/features/activity/format';
 import { sourceWord } from '@/features/activity/recent';
-import { lastWords } from '@/features/notifications/lastWord';
 
 /*
  * Several workouts found at once (owner, Oct 5: "go for … grouped noti").
@@ -98,9 +97,8 @@ export function foundBursts(rows: Notification[], held: DetectedActivity[] = [])
   return out;
 }
 
-/** How many rows Notifications shows as new (the bell's number): a go of more than three counts once, someone in and out of a hit once. */
-export function unseenCount(all: Notification[], held: DetectedActivity[] = []): number {
-  const rows = lastWords(all);
+/** How many rows Notifications shows as new (the bell's number): a go of more than three counts once. */
+export function unseenCount(rows: Notification[], held: DetectedActivity[] = []): number {
   const folded = new Set<ID>();
   let goes = 0;
   for (const b of foundBursts(rows, held)) {

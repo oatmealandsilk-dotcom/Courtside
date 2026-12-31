@@ -3,12 +3,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { Field } from '@/components/ui';
 import { AskInput } from '@/features/onboarding/ask/AskBits';
 import { PLACES, searchPlaces } from '@/data/locations';
 import { finishTown, searchCitiesRemote, type CityHit } from '@/features/places/search';
-import { plain } from '@/features/search/words';
 import { useApp } from '@/store/AppContext';
 import { currentKeyboardHeight, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { colors, radius, spacing, typography, font } from '@/theme';
@@ -23,8 +21,8 @@ import { TextScale } from '@/theme/textScale';
  */
 /** How many leading letters of a place the typed text already covers. */
 const matchLength = (name: string, typed: string) => {
-  const t = plain(typed);
-  return t && plain(name).startsWith(t) ? t.length : 0;
+  const t = typed.trim().toLowerCase();
+  return t && name.toLowerCase().startsWith(t) ? t.length : 0;
 };
 
 type At = { lat: number; lng: number };
@@ -80,11 +78,10 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
   const lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pressIn = () => { clearTimeout(lift.current); pressing.current = true; };
   const pressOut = () => { lift.current = setTimeout(() => { pressing.current = false; }, 400); };
-  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } inBox.current = false; setFocused(false); if (onSettle) takeWhole(); onSettle?.(); if (row && !wholeNow.current) finish(); }, 150); };
+  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } inBox.current = false; setFocused(false); onSettle?.(); if (row) finish(); }, 150); };
   // Sign-up: left with half a town's name (the tap on a place missed, or nobody tapped one), the name is finished for
   // them. Also when the page has moved on by then: the answer still goes to the page's own state.
   const inBox = useRef(false);
-  const wholeNow = useRef<CityHit | undefined>(undefined);
   const now = useRef({ value, onChange });
   now.current = { value, onChange };
   const finish = () => {
@@ -92,10 +89,6 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
     void finishTown(typed, detectedCoords).then((hit) => { if (hit && !inBox.current && now.current.value === typed) now.current.onChange(hit.name, { lat: hit.lat, lng: hit.lng }); });
   };
   const [remote, setRemote] = useState<CityHit[]>([]);
-  // What was typed here, letter by letter (null once a place is picked): a town typed in full stays on the list to tap.
-  const [typed, setTyped] = useState<string | null>(null);
-  const type = (next: string) => { setFocused(true); setTyped(next); onChange(next, null); };
-  const pick = (place: CityHit) => { setTyped(null); onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); };
   // The world's towns arrive a beat after typing stops; a newer search cancels an older one.
   useEffect(() => {
     const typed = value.trim();
@@ -109,14 +102,8 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
   const options = useMemo<CityHit[]>(() => {
     const local = searchPlaces(value).map((p) => ({ name: p.name, lat: p.lat, lng: p.lng }));
     const names = new Set(local.map((p) => p.name.toLowerCase()));
-    return [...local, ...remote.filter((r) => !names.has(r.name.toLowerCase()))].filter((p) => p.name !== value || typed === value).slice(0, MOST);
-  }, [value, remote, typed]);
-  // Typed in full, the same as one on the list: it is that town, with its spot, whether or not it is then tapped.
-  const whole = typed === value ? options.find((p) => plain(p.name) === plain(value)) : undefined;
-  // Sign-up (onSettle) takes it as the box is left: a town with its spot puts its keys away, which would cut the typing short.
-  wholeNow.current = whole;
-  const takeWhole = () => { if (wholeNow.current) now.current.onChange(now.current.value, { lat: wholeNow.current.lat, lng: wholeNow.current.lng }); };
-  useEffect(() => { if (!onSettle) takeWhole(); }, [whole?.name, whole?.lat, whole?.lng, value]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [...local, ...remote.filter((r) => !names.has(r.name.toLowerCase()))].filter((p) => p.name !== value).slice(0, MOST);
+  }, [value, remote]);
   const showDetected = locationEnabled && detectedLocation && detectedLocation !== value;
   // As the places open under the box (sweep, Nov 30: they were left behind the keys), the page lifts the box
   // far enough for all of them under it, but never past the page's top: the box being typed in stays in sight
@@ -158,7 +145,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
               accessibilityLabel="Town"
               placeholder="Search your town"
               value={value}
-              onChangeText={type}
+              onChangeText={(next) => { setFocused(true); onChange(next, null); }}
               onFocus={() => { inBox.current = true; setFocused(true); onOpen?.(); }}
               onBlur={leave}
               autoCapitalize="words"
@@ -174,7 +161,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
               accessibilityLabel="Town"
               placeholder="Search your town"
               value={value}
-              onChangeText={type}
+              onChangeText={(next) => { setFocused(true); onChange(next, null); }}
               onFocus={() => { inBox.current = true; setFocused(true); onOpen?.(); }}
               onBlur={leave}
               autoCapitalize="words"
@@ -192,7 +179,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
                 key={place.name}
                 accessibilityRole="button"
                 accessibilityLabel={`Use ${place.name}`}
-                onPress={() => pick(place)}
+                onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
                 onPressIn={pressIn}
                 onPressOut={pressOut}
                 onLayout={measureRow(index)}
@@ -223,7 +210,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
         <Field
           label="Location"
           value={value}
-          onChangeText={type}
+          onChangeText={(next) => { setFocused(true); onChange(next, null); }}
           onFocus={() => setFocused(true)}
           onBlur={leave}
           autoCapitalize="words"
@@ -240,7 +227,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
                   key={place.name}
                   accessibilityRole="button"
                   accessibilityLabel={`Use ${place.name}`}
-                  onPress={() => pick(place)}
+                  onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
                   onPressIn={pressIn}
                   onPressOut={pressOut}
                   onLayout={measureRow(index)}
@@ -259,11 +246,11 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
       </View>
       {showDetected ? (
         // The town's own centre, never where the phone is (Oct 27 audit #1): a profile keeps a town,
-        // not someone's home. detectedLocation is always a town from the built-in list, and only one near you (knownCityNear).
-        <Press accessibilityRole="button" onPress={useDetected} style={styles.detected}>
+        // not someone's home. detectedLocation is always a town from the built-in list (nearestPlace).
+        <Pressable accessibilityRole="button" onPress={useDetected} style={styles.detected}>
           <Ionicons name="navigate" size={16} color={colors.brand} />
           <Text style={styles.detectedText}>Use my location · {detectedLocation}</Text>
-        </Press>
+        </Pressable>
       ) : null}
     </View>
   );

@@ -3,14 +3,11 @@ import { Image, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { BrandMark } from '@/components/BrandMark';
-import type { CardLook } from '@/components/session/SessionCard';
 import { headSource, resultWord, scoreLine, sourceLabel } from '@/features/activity/format';
 import { postShare } from '@/features/activity/healthShare';
 import { formatDistance } from '@/features/activity/workouts';
 import { postZones, zoneColors } from '@/features/activity/zones';
 import type { SessionStory } from '@/features/share/sessionStory';
-import type { MediaCrop } from '@/data/types';
-import { cropLayer } from '@/lib/crop';
 import { duration } from '@/lib/format';
 import { colors, font, withAlpha, wordmarkFont } from '@/theme';
 
@@ -72,17 +69,40 @@ function bigLine(words: string): { text: string; size: number } {
   return { text: lines.join('\n'), size: Math.min(...lines.map(fit)) };
 }
 
-export function FullPhotoStory({ story, width, photo, crop, onPhotoLoad, bare = false, look }: {
+/** How far above the title the stand-in court's baseline sits. */
+const BASELINE = 16;
+
+/**
+ * The court from above that stands in until there is a photo, in a real
+ * court's proportions. It fills what the words leave, measured from its
+ * baseline up, so its lines never run through the title, however many lines
+ * the words take.
+ */
+function CourtAbove({ u }: { u: number }) {
+  const line = { position: 'absolute' as const, backgroundColor: withAlpha(colors.onMedia, 0.5) };
+  const w = Math.max(1, 2 * u);
+  const foot = 8; // One foot of court, so half of it (39 feet) is 312 of the story's 640.
+  const [left, right] = [180 - 18 * foot, 180 + 18 * foot];
+  const inner = 4.5 * foot;
+  return (
+    <View style={{ flex: 1, marginBottom: (BASELINE - RISE) * u, overflow: 'hidden' }}>
+      {[left, left + inner, right - inner, right].map((x) => <View key={x} style={[line, { left: x * u - w / 2, top: 0, bottom: 0, width: w }]} />)}
+      <View style={[line, { left: left * u - w / 2, bottom: 0, width: (right - left) * u + w, height: w * 1.6 }]} />
+      <View style={[line, { left: (left + inner) * u, bottom: 18 * foot * u, width: (right - left - inner * 2) * u, height: w }]} />
+      <View style={[line, { left: 180 * u - w / 2, bottom: 18 * foot * u, width: w, height: 42 * foot * u }]} />
+      {/* The net, a little wider than the court. */}
+      <View style={[line, { left: (left - 12) * u, bottom: 39 * foot * u, width: (right - left + 24) * u, height: w * 1.6, backgroundColor: colors.onMedia }]} />
+    </View>
+  );
+}
+
+export function FullPhotoStory({ story, width, photo, onPhotoLoad, bare = false }: {
   story: SessionStory;
   width: number;
   photo?: string;
-  /** It is a clip's cover, cut like this (lib/crop). */
-  crop?: MediaCrop;
   onPhotoLoad?: (ok: boolean) => void;
   /** "See-through background" (Dec 19): the words alone on nothing, no photo, court or shade behind them. */
   bare?: boolean;
-  /** On CourtSide's own ground (SessionStoryArt): that card's inks, and no shadow under the words. */
-  look?: CardLook;
 }) {
   const u = width / 360;
   const height = Math.round((width * 16) / 9);
@@ -107,7 +127,7 @@ export function FullPhotoStory({ story, width, photo, crop, onPhotoLoad, bare = 
   ]).filter((x): x is string => !!x).slice(0, 2);
 
   // A soft lift under the words, for a photo that is bright right where they start.
-  const lift: TextStyle = look ? { color: look.ink } : { color: colors.onMedia, textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 0.6 * u }, textShadowRadius: 5 * u };
+  const lift: TextStyle = { color: colors.onMedia, textShadowColor: 'rgba(0,0,0,0.3)', textShadowOffset: { width: 0, height: 0.6 * u }, textShadowRadius: 5 * u };
   const small: TextStyle = { ...font('500'), fontSize: 16 * u, lineHeight: 21 * u, letterSpacing: -0.15 * u, ...lift };
   const lines = main.text.split('\n').length;
   // About how tall the words and their shade come out (with a one-line title), so the shade is as deep at the title
@@ -116,9 +136,9 @@ export function FullPhotoStory({ story, width, photo, crop, onPhotoLoad, bare = 
 
   return (
     <View collapsable={false} style={{ width, height, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: bare ? undefined : colors.court }}>
-      {source && !bare ? (
-        <View style={{ position: 'absolute', left: -u, right: -u, top: -u, bottom: -u }}><Image source={source} resizeMode="cover" style={cropLayer(crop, 9 / 16)} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} /></View>
-      ) : null}
+      {bare ? null : source ? (
+        <Image source={source} resizeMode="cover" style={{ position: 'absolute', left: -u, right: -u, top: -u, bottom: -u }} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
+      ) : <CourtAbove u={u} />}
 
       <View style={{ paddingHorizontal: SIDE * u, paddingTop: RISE * u, paddingBottom: FOOT * u }}>
         {/* From nothing above the title to half by its first line, then a steady shade behind the numbers. A hair
@@ -131,17 +151,17 @@ export function FullPhotoStory({ story, width, photo, crop, onPhotoLoad, bare = 
         <Text allowFontScaling={false} numberOfLines={2} style={[lift, font('600'), { fontSize: 18 * u, lineHeight: 24 * u, letterSpacing: -0.3 * u }]}>{story.title}</Text>
         {headSource(s) ? <Text allowFontScaling={false} numberOfLines={1} style={[lift, font('600'), { fontSize: 14 * u, lineHeight: 19 * u }]}>{headSource(s)}</Text> : null}
         {/* A wider space between two sets, so each reads on its own. Pulled left by the room a big digit keeps on its own left, so its edge lines up with the small words'. */}
-        <Text allowFontScaling={false} numberOfLines={lines} style={[lift, look && { color: look.figure }, font('600'), { marginLeft: -main.size * 0.025 * u, marginRight: -SIDE * u, fontSize: main.size * u, lineHeight: main.size * 1.06 * u, letterSpacing: -main.size * (score ? 0.02 : 0.035) * u }]}>{score ? main.text.replace(/ /g, '\u2002') : main.text}</Text>
+        <Text allowFontScaling={false} numberOfLines={lines} style={[lift, font('600'), { marginLeft: -main.size * 0.025 * u, marginRight: -SIDE * u, fontSize: main.size * u, lineHeight: main.size * 1.06 * u, letterSpacing: -main.size * (score ? 0.02 : 0.035) * u }]}>{score ? main.text.replace(/ /g, '\u2002') : main.text}</Text>
         {quiet.length ? (
           <View style={[styles.row, { marginTop: 3 * u, gap: 16 * u }]}>
             {quiet.map((q) => <Text key={q} allowFontScaling={false} numberOfLines={1} style={small}>{q}</Text>)}
           </View>
         ) : null}
 
-        {zones ? <ZoneBar zones={zones} u={u} fills={look?.zones} /> : null}
+        {zones ? <ZoneBar zones={zones} u={u} /> : null}
 
         <View style={[styles.foot, { marginTop: 16 * u, gap: 4.5 * u }]}>
-          <BrandMark size={15 * u} color={look ? look.figure : colors.onMedia} weight={2.2} />
+          <BrandMark size={15 * u} color={colors.onMedia} weight={2.2} />
           <Text allowFontScaling={false} style={[lift, wordmarkFont('700'), { fontSize: 13.5 * u, lineHeight: 17 * u, letterSpacing: -0.3 * u }]}>CourtSide</Text>
           <View style={styles.grow} />
           {s.activityId && s.source && !headSource(s) ? <Text allowFontScaling={false} numberOfLines={1} style={[lift, font('500'), { fontSize: 10.5 * u, lineHeight: 17 * u }]}>{sourceLabel(s.source)}</Text> : null}
@@ -152,7 +172,8 @@ export function FullPhotoStory({ story, width, photo, crop, onPhotoLoad, bare = 
 }
 
 /** The five zones as one thin bar, easiest first, each part as long as its minutes. A zone with none is left out. */
-function ZoneBar({ zones, u, fills = zoneColors('story') }: { zones: number[]; u: number; fills?: string[] }) {
+function ZoneBar({ zones, u }: { zones: number[]; u: number }) {
+  const fills = zoneColors('story');
   return (
     <View style={[styles.row, { marginTop: 12 * u, height: 4 * u, gap: 2 * u, borderRadius: 2 * u, overflow: 'hidden' }]}>
       {zones.map((m, i) => (m ? <View key={i} style={{ flexGrow: m, flexBasis: 0, minWidth: 4 * u, backgroundColor: fills[i] }} /> : null))}

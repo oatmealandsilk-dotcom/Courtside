@@ -6,7 +6,7 @@ import type { PersonalRecord, PracticeSession, Records, RecordKey, SessionTag, U
 import { dayWords } from '@/features/activity/format';
 import { scoreText } from '@/features/activity/score';
 import { peopleText, peopleWords } from '@/features/activity/sessionTags';
-import { localDay, previous } from '@/features/practice/stats';
+import { localDay } from '@/features/practice/stats';
 import { weekRange } from '@/features/recap/recap';
 import { RECORD_ICON, RECORD_LABEL, recordValue } from '@/features/records/records';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -106,7 +106,7 @@ export function PersonalRecords({ records, sessions, sessionTags, users, current
   const streak = records.streak;
   const shown = (['match', 'win', 'week', 'month'] as RecordKey[]).filter((k) => !!records[k]);
   if (!shown.length && !streak) return null;
-  const ongoing = streak && streak.to >= previous(localDay(now)) && currentStreak >= streak.value;
+  const ongoing = streak && streak.to >= localDay(now.getTime() - 86_400_000) && currentStreak >= streak.value;
   return (
     <View>
       {heading ? <View style={styles.head}>

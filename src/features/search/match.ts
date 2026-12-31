@@ -1,11 +1,9 @@
 import { labelOf, score } from '@/components/CourtSearch';
-import { nameWords } from '@/features/places/courtName';
 import { atWordStart, plain, startsWord, wordStartIndex } from '@/features/search/words';
 import type { Court } from '@/features/players/courts';
 import { milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import type { Coach, ID, Post, Question, User } from '@/data/types';
-import { cutWords } from '@/lib/cutWords';
 
 /**
  * What was typed, read the way Instagram and TikTok read a search box:
@@ -207,11 +205,11 @@ export function snippet(text: string, words: string[], before = 28, length = 150
   const lower = plain(flat);
   const hits = words.map((w) => wordStartIndex(lower, w)).filter((i) => i >= 0);
   const at = hits.length ? Math.min(...hits) : 0;
-  if (at <= before) return cutWords(flat, length);
+  if (at <= before) return flat.slice(0, length);
   // Start on a word, never halfway through one.
   const space = flat.indexOf(' ', at - before);
   const start = space >= 0 && space < at ? space + 1 : at;
-  return `…${cutWords(flat.slice(start), length)}`;
+  return `…${flat.slice(start, start + length)}`;
 }
 
 /* --------------------------------- Courts --------------------------------- */
@@ -223,16 +221,14 @@ export function matchCourts(q: Query, courts: Court[], home: LatLng | null): Cou
   if (q.mode !== 'all' || q.text.length < 2) return [];
   const seen = new Set<string>();
   const out: (CourtHit & { rank: number })[] = [];
-  // "a.e. finley" finds A. E. Finley, as in the app's other court boxes.
-  const words = nameWords(q.text);
   for (const court of courts) {
     if (court.name === 'Tennis courts') continue;
     const key = `${court.lat.toFixed(3)},${court.lng.toFixed(3)}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const rank = score(labelOf(court), words);
+    const rank = score(labelOf(court), q.words);
     // From the start of a word, as everywhere in Search: "ark" does not find every Park.
-    if (rank === null || !words.every((w) => startsWord(plain(labelOf(court)), w))) continue;
+    if (rank === null || !q.words.every((w) => startsWord(plain(labelOf(court)), w))) continue;
     out.push({ court, miles: home ? milesBetween(home, court) : 0, rank });
   }
   return out.sort((a, b) => a.rank - b.rank || a.miles - b.miles).map(({ court, miles }) => ({ court, miles }));

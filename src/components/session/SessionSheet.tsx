@@ -2,7 +2,6 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
@@ -203,10 +202,10 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
         ))}
       </View>}
       {court && !sparse ? (
-        <Press accessibilityRole="link" accessibilityLabel={`${court.name}, see posts from here`} hitSlop={8} onPress={() => openCourt(court)} style={[styles.court, BETTER && styles.courtBetter]}>
+        <Pressable accessibilityRole="link" accessibilityLabel={`${court.name}, see posts from here`} hitSlop={8} onPress={() => openCourt(court)} style={[styles.court, BETTER && styles.courtBetter]}>
           <Ionicons name="location-outline" size={13} color={colors.textMuted} />
           <Text style={styles.courtText} numberOfLines={1} maxFontSizeMultiplier={1.2}>{BETTER ? court.name : court.name.split(/\s+/).slice(0, 2).join(' ')}</Text>
-        </Press>
+        </Pressable>
       ) : null}
     </View>
   ) : null;

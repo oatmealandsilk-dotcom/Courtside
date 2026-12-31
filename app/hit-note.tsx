@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { Avatar, Button, Field } from '@/components/ui';
 import { SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
@@ -11,13 +10,14 @@ import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { HIT_NOTE_MAX, cleanHitNote, hitNoteAudience } from '@/features/players/hitNote';
 import { confirmReport } from '@/lib/confirm';
-import { goBack, useStillInFront } from '@/lib/goBack';
+import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 /**
@@ -37,7 +37,7 @@ function WriteNote({ me }: { me: User | null }) {
   const { hitNotes, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
-  const [was, setWas] = useState(() => (me ? hitNotes[me.id] ?? '' : ''));
+  const [was] = useState(() => (me ? hitNotes[me.id] ?? '' : ''));
   const [words, setWords] = useState(was);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -47,28 +47,20 @@ function WriteNote({ me }: { me: User | null }) {
   // The keyboard comes once the sheet is up, never during its rise.
   useEffect(() => { const t = setTimeout(() => input.current?.focus(), 350); return () => clearTimeout(t); }, []);
   const note = cleanHitNote(words);
-  const newest = useRef(note);
-  newest.current = note;
 
   const save = async (next: string | null) => {
     if (saving) return;
     setSaving(true);
     setError('');
-    const asked = newest.current;
     const saved = await actions.saveHitNote(next);
     setSaving(false);
-    if (saved === 'saved') {
-      haptics.commit();
-      // Typed on while it was going: it stays open with those words, Save ready, rather than closing without them (sweep Dec 30).
-      if (newest.current === asked) close(); else setWas(next ?? '');
-      return;
-    }
+    if (saved === 'saved') { haptics.commit(); close(); return; }
     haptics.reject();
     setError(saved === 'blocked' ? BLOCKED_WORDS_NOTE : saved === 'not-up' ? 'You’re not up to hit any more. Turn it on first.' : 'That didn’t save. Check your connection and try again.');
   };
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} waitForFit contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={contentH || undefined}
       header={<SheetTitle title={was ? 'Your note' : 'Add a note'} line={me ? hitNoteAudience(me) : undefined} lines={2} onClose={close} />}>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
         <ScrollView ref={keyboard.scroller} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_, h) => { keyboard.contentChanged(); const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
@@ -91,7 +83,6 @@ function ReadNote({ who }: { who?: User }) {
   const close = () => setCloseSignal((n) => n + 1);
   const [contentH, setContentH] = useState(0);
   const [opening, setOpening] = useState(false);
-  const inFront = useStillInFront();
   // Held as it was opened, so it does not vanish mid-read as they stop being up.
   const [note] = useState(() => (who ? hitNotes[who.id] : undefined));
   const first = who?.name.split(' ')[0] ?? '';
@@ -101,15 +92,13 @@ function ReadNote({ who }: { who?: User }) {
     setOpening(true);
     try {
       const lock = actions.canMessage(who.id) ? null : await actions.messageLock(who.id);
-      // Closed while that was being asked: the page you went to stays.
-      if (!inFront()) return;
       if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
       router.replace(`/messages/${actions.openConversationWith(who.id)}`);
     } finally { setOpening(false); }
   };
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} waitForFit contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={contentH || undefined}
       header={<SheetTitle title={who ? `${first}’s note` : 'Note'} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {who && note ? (
@@ -124,12 +113,7 @@ function ReadNote({ who }: { who?: User }) {
             </View>
             <Quiet label="Report note" onPress={() => confirmReport('note', () => { afterReport(actions.reportHitNote(who.id), who, actions); close(); })} />
           </>
-        ) : (
-          <>
-            <Text style={styles.gone}>This note is gone. They’re no longer up to hit.</Text>
-            <View style={styles.buttons}><Button label="Close" variant="secondary" onPress={close} full /></View>
-          </>
-        )}
+        ) : <Text style={styles.gone}>This note is gone. They’re no longer up to hit.</Text>}
       </ScrollView>
     </DragSheet>
   );
@@ -139,9 +123,9 @@ function ReadNote({ who }: { who?: User }) {
 function Quiet({ label, onPress }: { label: string; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Press accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={styles.quiet}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{label}</Text>
-    </Press>
+    </Pressable>
   );
 }
 

@@ -1,7 +1,6 @@
 import type { CourtToday, ID, Post, User } from '@/data/types';
 import { demotedPosts } from '@/features/feed/demoted';
 import { colors, pageIsDark } from '@/theme';
-import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * Played here today (Oct 29, owner: "Played here today glow looks good, maybe if someone taps the played here
@@ -268,7 +267,7 @@ export function playedClip(posts: Post[], users: Map<ID, User>, me: ID | null, d
   const down = demotedPosts();
   const best = (that: (iso: string) => boolean): Post | undefined => posts
     .filter((p) => isClip(p) && that(p.createdAt) && !down.has(p.id) && isPublicPost(p, users.get(p.authorId), me))
-    .sort((a, b) => b.likedBy.length - a.likedBy.length || isoOrder(b.createdAt, a.createdAt))[0];
+    .sort((a, b) => b.likedBy.length - a.likedBy.length || b.createdAt.localeCompare(a.createdAt))[0];
   const today = best((iso) => isToday(iso, now));
   if (today) return { post: today, day: 'today' };
   const before = day === 'yesterday' ? best((iso) => playedDay(iso, now) === 'yesterday') : undefined;

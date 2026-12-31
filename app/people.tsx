@@ -3,10 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { PersonRow } from '@/components/PersonRow';
 import { PeopleSkeleton } from '@/components/Skeleton';
-import { StillComing } from '@/components/StillComing';
 import { EmptyState, Screen } from '@/components/ui';
 import type { User } from '@/data/types';
 import { canReadContacts } from '@/features/contacts/phoneContacts';
@@ -19,6 +17,7 @@ import { wayOn } from '@/lib/wayOn';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 /*
@@ -67,7 +66,7 @@ export default function FindPlayers() {
 /** The groups of players to follow. */
 function Suggested() {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, followingIds, followEdges, followRequests, mutedIds, newOnCourtside, restComing, actions } = useApp();
+  const { users, currentUserId, followingIds, followEdges, followRequests, mutedIds, newOnCourtside, actions } = useApp();
   const { findable } = useFindable();
   // Followed here: kept where they are, saying Following, rather than leaving under the finger.
   const [kept, setKept] = useState<string[]>([]);
@@ -92,7 +91,7 @@ function Suggested() {
       if (!keptSet.has(user.id) && (followingIds.includes(user.id) || asked.has(user.id))) continue;
       const group: Group = followsMe.has(user.id) ? 'follows' : kind === 'coach' ? 'other' : kind;
       // The reason line, less what the group's title already says (the level shows in its colour beside the name).
-      const said = kind === 'level' || kind === 'new' || kind === 'other' || (kind === 'town' && group === 'town') ? '' : kind === 'coach' ? 'Coach' : reason;
+      const said = kind === 'level' || kind === 'new' || kind === 'other' ? '' : kind === 'coach' ? 'Coach' : reason;
       put(group, { user, reason: said });
     }
     // New on CourtSide: also the server's own list of who joined lately (its rules decide who), anyone not placed yet.
@@ -120,9 +119,9 @@ function Suggested() {
                   <PersonRow key={r.user.id} user={r.user} reason={r.reason || undefined} first={i === 0} onPress={() => openPlayer(r.user.id, currentUserId)} onFollowed={keep} back={g.key === 'follows'} />
                 ))}
                 {g.rows.length > SHOWN ? (
-                  <Press accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setOpen((o) => (all ? o.filter((k) => k !== g.key) : [...o, g.key]))} style={styles.more}>
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setOpen((o) => (all ? o.filter((k) => k !== g.key) : [...o, g.key]))} style={({ pressed }) => [styles.more, pressed && { opacity: PRESS_DIM }]}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreText}>{all ? 'Fewer' : `Show all (${g.rows.length})`}</Text>
-                  </Press>
+                  </Pressable>
                 ) : null}
               </View>
             );
@@ -130,9 +129,6 @@ function Suggested() {
         </View>
       ) : !waited ? (
         <PeopleSkeleton />
-      ) : restComing ? (
-        // Most of the players are still on their way: not nobody.
-        <StillComing />
       ) : (
         // Nobody to suggest (a teen nobody follows yet, say): the ways to bring the people you already play with.
         <View style={styles.bleed}>
@@ -167,7 +163,7 @@ function LinkRow({ icon, label, note, onPress, first = true }: { icon: keyof typ
 /** A plain list of the people given (a court page's "and 3 others", an alert about several friends). */
 function ListOf({ ids, title }: { ids: string[]; title: string }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, restComing } = useApp();
+  const { users, currentUserId } = useApp();
   const { findable } = useFindable();
   const people = useMemo(() => {
     const byId = new Map(users.map((u) => [u.id, u]));
@@ -179,7 +175,7 @@ function ListOf({ ids, title }: { ids: string[]; title: string }) {
         <View style={styles.bleed}>
           {people.map((u, i) => <PersonRow key={u.id} user={u} first={i === 0} onPress={() => openPlayer(u.id, currentUserId)} />)}
         </View>
-      ) : restComing && ids.length ? <StillComing /> : <EmptyState icon="people-outline" title="No one to show" action={wayOn.findPlayers} />}
+      ) : <EmptyState icon="people-outline" title="No one to show" action={wayOn.findPlayers} />}
     </Screen>
   );
 }

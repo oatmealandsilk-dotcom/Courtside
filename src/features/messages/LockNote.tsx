@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
-import { AccessibilityInfo, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Press } from '@/components/Press';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { colors, radius, spacing, typography } from '@/theme';
@@ -37,9 +36,9 @@ export function LockNote({ text, onClose, tone = 'lock', style }: { text: string
       <Ionicons name={tone === 'alert' ? 'alert-circle-outline' : 'lock-closed-outline'} size={17} color={colors.textMuted} style={styles.icon} />
       <Text style={styles.text}>{text}</Text>
       {onClose ? (
-        <Press accessibilityRole="button" accessibilityLabel="Close this note" hitSlop={10} onPress={onClose} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close this note" hitSlop={10} onPress={onClose} style={styles.close}>
           <Ionicons name="close" size={16} color={colors.textFaint} />
-        </Press>
+        </Pressable>
       ) : null}
     </View>
   );

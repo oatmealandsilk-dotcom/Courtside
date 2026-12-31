@@ -1,30 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
-import { catchSecondTap } from '@/components/ConfirmHost';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { MediaEditor } from '@/components/MediaEditor';
 import { pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
 import { EmptyState, Screen } from '@/components/ui';
 import { isLocalMedia } from '@/data/remote';
-import { CAROUSEL_MAX, slidesOf } from '@/features/compose/carousel';
+import { CAROUSEL_MAX, photosOf } from '@/features/compose/carousel';
 import { firstFrameAt } from '@/features/compose/firstFrame';
 import { askMediaSource, fromSourceMany, type MediaSource } from '@/features/compose/mediaSource';
 import { PhotosStep } from '@/features/compose/PhotosStep';
 import { PhotoPlace } from '@/features/compose/SessionPhotoTop';
-import { autoPostPhotoPage, sayNeedsWords, takePicked } from '@/features/posts/addPhotos';
-import { hasMedia, hasMoreThanMedia, type PostMediaChange } from '@/features/posts/postMedia';
+import { autoPostPhotoPage, takePicked } from '@/features/posts/addPhotos';
+import { hasMedia, type PostMediaChange } from '@/features/posts/postMedia';
 import { confirm } from '@/lib/confirm';
-import { AskBeforeLeaving, goBack } from '@/lib/goBack';
-import { holdLightStatusBar } from '@/lib/statusBarStyle';
+import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale, buttonShape, colors, spacing, typography } from '@/theme';
 
 /** The feed's picture shape: 4 wide, 5 tall (as the New post page frames a photo). */
@@ -59,11 +57,9 @@ export default function PostPhotos() {
   // What the post had as the page opened: Save with the same again changes nothing.
   const start = useRef<string[]>([]);
   const had = useRef(false);
-  // The carousel's videos filmed sideways, told by their stills: one left on its own is shown wide.
-  const sideways = useRef(new Set<string>());
 
   // Not here yet (the alert opened the app): asked for once; until the answer, a spinner.
-  const [looked, setLooked] = useState<'gone' | 'failed' | null>(id ? null : 'gone');
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
   useEffect(() => {
     if (!ready || post || looked || !id) return undefined;
     let on = true;
@@ -71,13 +67,7 @@ export default function PostPhotos() {
     return () => { on = false; };
   }, [ready, post, looked, id, actions]);
 
-  // Once: a quick second tap on Save would save twice, or land on the page under this one and close that too.
-  const left = useRef(false);
-  const leave = () => { if (left.current) return; left.current = true; goBack(); catchSecondTap(); };
-  // Photos added, taken off, moved or cropped, and not saved: Back asks first, whichever way it is taken (AskBeforeLeaving).
-  const changed = setUp && (shots.length !== start.current.length || shots.some((s, i) => (s.uri ?? '') !== start.current[i]));
-  const back = () => { if (changed && !left.current) goBack(); else leave(); };
-  const asks = changed ? <AskBeforeLeaving saved={left} /> : null;
+  const leave = () => goBack();
 
   /** What was picked, onto the photos there are: one video alone is a clip; several things are their photos. */
   const take = (list: PickedMedia[], base: PickedMedia[]) => {
@@ -106,9 +96,7 @@ export default function PostPhotos() {
     }
     setSetUp(true);
     had.current = hasMedia(post);
-    // Each page as it is on the post: a carousel's video stays a video, shown by its still, and all keep the post's shape.
-    const existing: PickedMedia[] = post.videoUrl ? [] : slidesOf(post).map(({ picture, video }) => ({ uri: video ?? picture, label: video ? 'Video' : 'Photo', kind: video ? 'video' as const : 'photo' as const, thumbnailUrl: picture, orientation: post.orientation }));
-    for (const m of existing) if (m.kind === 'video' && m.uri && m.thumbnailUrl) { const video = m.uri; Image.getSize(m.thumbnailUrl, (w, h) => { if (w > h) sideways.current.add(video); }, () => undefined); }
+    const existing: PickedMedia[] = post.videoUrl ? [] : photosOf(post).map((uri) => ({ uri, label: 'Photo', kind: 'photo' as const, thumbnailUrl: uri }));
     start.current = existing.map((m) => m.uri ?? '');
     const handed = picked === '1' ? takePicked(post.id) : null;
     if (handed?.length) take(handed, existing);
@@ -121,7 +109,7 @@ export default function PostPhotos() {
     askMediaSource('all', (source: MediaSource) => {
       if (source === 'trim') return;
       const hold = Platform.OS === 'web' ? null : setTimeout(() => setAdding(true), 600);
-      fromSourceMany(source, 'all', CAROUSEL_MAX, true)
+      fromSourceMany(source, 'all', CAROUSEL_MAX)
         .then((list) => { if (list?.length) take(list, shotsNow.current); })
         .catch((err) => showToast({ title: 'Couldn’t add photos', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
         .finally(() => { if (hold) clearTimeout(hold); setAdding(false); });
@@ -149,7 +137,7 @@ export default function PostPhotos() {
   }, [empty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = (change: PostMediaChange) => {
-    if (!post || left.current) return;
+    if (!post) return;
     void actions.setPostMedia(post.id, change);
     leave();
   };
@@ -158,25 +146,16 @@ export default function PostPhotos() {
     // The same photos in the same order: nothing to change.
     if (now.length === start.current.length && now.every((u, i) => u === start.current[i]) && !(had.current && !now.length && post?.videoUrl)) { leave(); return; }
     if (!now.length) {
-      if (post && !hasMoreThanMedia(post)) { sayNeedsWords(); return; }
-      confirm({ title: post?.videoUrl ? 'Take the clip off?' : post?.slideVideos ? 'Take the photos and videos off?' : 'Take the photos off?', message: 'Your post stays, with its likes and comments.', confirmLabel: 'Take off', destructive: true, onConfirm: () => save({ kind: 'photos', photos: [] }) });
+      confirm({ title: post?.videoUrl ? 'Take the clip off?' : 'Take the photos off?', message: 'Your post stays, with its likes and comments.', confirmLabel: 'Take off', destructive: true, onConfirm: () => save({ kind: 'photos', photos: [] }) });
       return;
     }
-    const alone = shots.length === 1;
-    save({ kind: 'photos', photos: shots.map((s) => (s.kind === 'video'
-      ? { uri: s.thumbnailUrl ?? '', video: s.uri, orientation: alone && s.uri && sideways.current.has(s.uri) ? 'landscape' as const : s.orientation }
-      : { uri: s.uri ?? '', orientation: s.orientation })) });
+    save({ kind: 'photos', photos: shots.map((s) => ({ uri: s.uri ?? '', orientation: s.orientation })) });
   };
-
-  // The photos and the editor are black up under the phone's clock: its icons turn light while they are up, as on the New
-  // post page (they stood dark on black).
-  const blackUp = !!post && mine && (!post.autoLogged || setUp) && (!!clip || shots.length > 0);
-  useEffect(() => (blackUp ? holdLightStatusBar() : undefined), [blackUp]);
 
   if (!post || !mine || (post.autoLogged && !setUp)) {
     return (
       <Screen title="Photos" compactTitle onBack={leave}>
-        {post && !mine ? <EmptyState icon="lock-closed-outline" title="Only the person who posted this can change it" action={{ label: 'See the post', onPress: () => router.replace(`/post/${post.id}`) }} />
+        {post && !mine ? <EmptyState icon="lock-closed-outline" title="Only the person who posted this can change it" />
           : looked === 'failed' && !post ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
           : looked && !post ? <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It may have been deleted." action={wayOn.browseFeed} />
           : <View style={styles.wait}><CourtSpinner size={28} /></View>}
@@ -204,7 +183,6 @@ export default function PostPhotos() {
   if (cropping && cropAt !== null) {
     return (
       <View style={styles.deck}>
-        {asks}
         <MediaEditor
           key={cropping.uri}
           media={cropping}
@@ -220,18 +198,16 @@ export default function PostPhotos() {
   const title = had.current ? 'Edit photos' : 'Add photos';
   if (shots.length) {
     return (
-      <>
-      {asks}
       <PhotosStep
         photos={shots}
         max={CAROUSEL_MAX}
         adding={adding}
         title={title}
         nextLabel="Save"
-        onBack={back}
+        onBack={leave}
         onNext={savePhotos}
         onCrop={(i) => setCropAt(i)}
-        canCrop={(i) => shots[i]?.kind === 'photo' && isLocalMedia(shots[i]?.uri)}
+        canCrop={(i) => isLocalMedia(shots[i]?.uri)}
         onRemove={(i) => setShots((was) => was.filter((_, k) => k !== i))}
         onCover={(i) => setShots((was) => [was[i], ...was.filter((_, k) => k !== i)])}
         onMove={(from, to) => setShots((was) => {
@@ -241,26 +217,23 @@ export default function PostPhotos() {
           return next;
         })}
         onAdd={addMore}
-        addsPhotosOnly
       />
-      </>
     );
   }
 
   // Nothing on it (yet, or any more): the photo's own place, as on the New post page, and Save once one was taken off.
   return (
     <View style={[styles.deck, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-      {asks}
       <View style={styles.bar}>
-        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={back} style={styles.barSide}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={leave} style={styles.barSide}>
           <Ionicons name="chevron-back" size={26} color={colors.onMedia} />
-        </Press>
+        </Pressable>
         <Text style={styles.barTitle} maxFontSizeMultiplier={TextScale.CARD}>{title}</Text>
         <View style={[styles.barSide, styles.barRight]}>
           {had.current ? (
-            <Press accessibilityRole="button" accessibilityLabel="Save" hitSlop={8} onPress={savePhotos} style={styles.save}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Save" hitSlop={8} onPress={savePhotos} style={({ pressed }) => [styles.save, pressed && { opacity: PRESS_DIM }]}>
               <Text style={styles.saveText} maxFontSizeMultiplier={TextScale.CARD}>Save</Text>
-            </Press>
+            </Pressable>
           ) : null}
         </View>
       </View>
@@ -282,8 +255,8 @@ const styleDefinitions = StyleSheet.create({
   barSide: { minWidth: 72 },
   barRight: { alignItems: 'flex-end' },
   barTitle: { ...typography.smallStrong, color: colors.onMedia },
-  save: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  saveText: { ...typography.smallStrong, color: colors.brandInk },
+  save: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
+  saveText: { ...typography.smallStrong, color: colors.bg },
   stage: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.lg },
   place: { width: '84%', maxWidth: 440, aspectRatio: POST_RATIO, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   hint: { ...typography.small, color: colors.onMedia, opacity: 0.7, textAlign: 'center', marginTop: spacing.lg },

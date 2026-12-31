@@ -1,13 +1,12 @@
+import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { EmptyState, Field, Screen, Toggle } from '@/components/ui';
-import { Fold } from '@/components/ui/Fold';
 import type { HiddenWords } from '@/data/types';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords } from '@/features/hiddenWords/hiddenWords';
 import * as haptics from '@/lib/haptics';
@@ -45,10 +44,9 @@ export default function HiddenWordsPage() {
   useEffect(() => { if (currentUserId) load(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState('');
   const input = useRef<TextInput>(null);
-  // The words on show: the last one taken off stays drawn while its row folds shut.
-  const lastWords = useRef<string[]>([]);
-  if (hiddenWords?.customWords.length) lastWords.current = hiddenWords.customWords;
-  const chips = hiddenWords?.customWords.length ? hiddenWords.customWords : lastWords.current;
+  // The settings as they are now, for an Undo that comes after other changes.
+  const latest = useRef(hiddenWords);
+  latest.current = hiddenWords;
 
   if (!hiddenWords) {
     return (
@@ -70,10 +68,11 @@ export default function HiddenWordsPage() {
   const settings = hiddenWords;
   const locked = settings.locked;
   // Every change is saved at once; a refusal puts the page back and says why.
-  const refused = (problem: string | null) => { if (problem) showToast({ title: problem, icon: 'alert-circle-outline', long: true }); };
   const save = (patch: Partial<Omit<HiddenWords, 'locked'>>) => {
     const { locked: _locked, ...current } = settings;
-    void actions.saveHiddenWords({ ...current, ...patch }).then(refused);
+    void actions.saveHiddenWords({ ...current, ...patch }).then((problem) => {
+      if (problem) showToast({ title: problem, icon: 'alert-circle-outline', long: true });
+    });
   };
   const words = settings.customWords;
   const typed = draft.replace(/\s+/g, ' ').trim();
@@ -88,8 +87,27 @@ export default function HiddenWordsPage() {
     setDraft('');
     input.current?.focus();
   };
-  // (With Undo, which puts it back exactly where it sat: removeHiddenWord.)
-  const remove = (word: string) => { haptics.untap(); void actions.removeHiddenWord(word).then(refused); };
+  const remove = (word: string) => {
+    // Where it sat, so Undo puts it back exactly there, not at the end.
+    const at = words.indexOf(word);
+    haptics.untap();
+    save({ customWords: words.filter((w) => w !== word) });
+    showToast({
+      title: `Removed “${word}”`,
+      icon: 'eye-outline',
+      action: {
+        label: 'Undo',
+        onPress: () => {
+          const now = latest.current;
+          if (!now || now.customWords.some((w) => w.toLowerCase() === word.toLowerCase())) return;
+          const { locked: _locked, ...rest } = now;
+          const back = [...now.customWords];
+          back.splice(Math.min(Math.max(at, 0), back.length), 0, word);
+          void actions.saveHiddenWords({ ...rest, customWords: cleanWords(back) });
+        },
+      },
+    });
+  };
   const addNote = tooLong ? `Up to ${HIDDEN_WORD_LENGTH} characters each.`
     : already ? 'That one is on your list already.'
     : full ? `That’s ${HIDDEN_WORDS_MAX}, the most you can add. Remove one to add another.`
@@ -105,7 +123,7 @@ export default function HiddenWordsPage() {
       accessibilityState={{ checked: value, disabled }}
       aria-checked={value}
       disabled={disabled}
-      onPress={() => { (value ? haptics.untap : haptics.tap)(); onChange(!value); }}
+      onPress={() => onChange(!value)}
       style={({ pressed }) => [styles.row, pressed && !disabled && { backgroundColor: colors.surfaceAlt }]}
     >
       {/* Settings' row (Dec 22 polish): the icon in a fixed lead, and the hairline runs from the words, not across the icon. */}
@@ -126,11 +144,10 @@ export default function HiddenWordsPage() {
   return (
     <Screen title="Hidden words" compactTitle onBack={() => goBack()}>
       <Text style={styles.intro}>
-        {/* The server looks at a comment or a message once, as it is written or edited (migration 117), never again when these change. */}
-        Hide comments and messages you’d rather not see. Nobody is told. Changes count for new ones: what’s already hidden or shown stays as it is.
+        Hide comments and messages you’d rather not see. Nobody is told.
       </Text>
 
-      <Text accessibilityRole="header" style={styles.sectionTitle}>Offensive words and phrases</Text>
+      <Text style={styles.sectionTitle}>Offensive words and phrases</Text>
       <View style={styles.card}>
         {switchRow('chatbubble-outline', 'Hide offensive comments', 'From people you don’t follow', settings.hideOffensiveComments, (v) => save({ hideOffensiveComments: v }), true, locked)}
         {switchRow('paper-plane-outline', 'Hide offensive messages', 'From people you don’t follow', settings.hideOffensiveRequests, (v) => save({ hideOffensiveRequests: v }), false, locked)}
@@ -140,7 +157,7 @@ export default function HiddenWordsPage() {
         {locked ? (ageUnknown(currentUser) ? 'Always on for accounts under 18 or with no birthday on file (add one in Settings → Account center).' : 'Always on for accounts under 18.') : 'CourtSide keeps this list up to date.'}
       </Text>
 
-      <Text accessibilityRole="header" style={styles.sectionTitle}>Your words and phrases</Text>
+      <Text style={styles.sectionTitle}>Your words and phrases</Text>
       {/* Your words first, then what they hide (Instagram's order): each switch then reads as being about them. */}
       <View style={styles.card}>
         <View style={styles.addRow}>
@@ -149,32 +166,32 @@ export default function HiddenWordsPage() {
               inputRef={input}
               value={draft}
               onChangeText={setDraft}
-              placeholder="Word, phrase or emoji"
+              placeholder="Add a word, phrase or emoji"
               accessibilityLabel="Add a word, phrase or emoji"
               autoCapitalize="none"
               autoCorrect={false}
               onSubmitEditing={add}
+              well
             />
           </View>
-          <Press accessibilityRole="button" accessibilityLabel="Add" accessibilityState={{ disabled: !canAdd }} disabled={!canAdd} onPress={add} hitSlop={6} style={[styles.addButton, !canAdd && styles.addButtonOff]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Add" accessibilityState={{ disabled: !canAdd }} disabled={!canAdd} onPress={add} hitSlop={6} style={({ pressed }) => [styles.addButton, !canAdd && styles.addButtonOff, pressed && { opacity: PRESS_DIM }]}>
             <Text style={[styles.addText, !canAdd && styles.addTextOff]}>Add</Text>
-          </Press>
+          </Pressable>
         </View>
         {addNote ? <Text style={styles.addNote}>{addNote}</Text> : null}
-        {/* The first word opens the row and the last one off shuts it, so the switches under it glide rather than jump. */}
-        <Fold open={words.length > 0}>
+        {words.length ? (
           <View style={styles.words}>
-            {chips.map((word) => (
+            {words.map((word) => (
               // Only the × takes a word off: a tap on the word itself does nothing, so scrolling past never loses one.
               <View key={word} style={styles.word}>
                 <Text style={styles.wordText} numberOfLines={1}>{word}</Text>
-                <Press reach={false} accessibilityRole="button" accessibilityLabel={`Remove ${word}`} onPress={() => remove(word)} hitSlop={{ top: 12, bottom: 12, left: 8, right: 10 }} style={[styles.wordX, WORD_X_HIT]}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${word}`} onPress={() => remove(word)} hitSlop={{ top: 12, bottom: 12, left: 8, right: 10 }} style={({ pressed }) => [styles.wordX, WORD_X_HIT, pressed && { opacity: PRESS_DIM }]}>
                   <Ionicons name="close" size={14} color={colors.textMuted} />
-                </Press>
+                </Pressable>
               </View>
             ))}
           </View>
-        </Fold>
+        ) : null}
         <Text style={styles.count}>{words.length ? `${words.length} of ${HIDDEN_WORDS_MAX}` : 'Nothing added yet'}</Text>
       </View>
       <View style={[styles.card, styles.cardGap]}>
@@ -209,12 +226,12 @@ const styleDefinitions = StyleSheet.create({
   rowDetail: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
   note: { ...typography.small, color: colors.textFaint, paddingTop: spacing.sm, lineHeight: 19 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  addButton: { height: 48, paddingHorizontal: 18, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  addButton: { height: 44, paddingHorizontal: 18, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   addButtonOff: { backgroundColor: colors.surfaceAlt },
   addText: { ...typography.smallStrong, color: colors.bg },
   addTextOff: { color: colors.textMuted },
   addNote: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  words: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  words: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   word: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', paddingLeft: 12, paddingRight: 6, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },
   wordX: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   wordText: { ...typography.smallStrong, color: colors.text, flexShrink: 1 },

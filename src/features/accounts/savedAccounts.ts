@@ -8,8 +8,7 @@ import * as SecureStore from 'expo-secure-store';
  * Each entry keeps the account's refresh token: the credential Supabase hands
  * out for getting a fresh session without the password. On the phone it goes
  * in the keychain (SecureStore); in the browser, localStorage is what exists.
- * Signing out "everywhere" revokes these tokens, so that also forgets them:
- * here at once, on every other device as it hears that its login is over.
+ * Signing out "everywhere" revokes these tokens, so that also forgets them.
  */
 export interface SavedAccount {
   id: string;

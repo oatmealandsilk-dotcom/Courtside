@@ -1,26 +1,16 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { Easing, withTiming, type SharedValue } from 'react-native-reanimated';
-
-import { reduceMotionNow } from '@/lib/useReducedMotion';
 
 /** The backdrop's fade as the picture is swiped away (its CSS: 220ms ease-out), for the viewer's bars over it. */
 const FADE_OUT = { duration: 220, easing: Easing.out(Easing.quad) };
 
-/** Out of its spot on the page and back into it: the phone's own time and ease (TRAVEL in ZoomableMedia.tsx). */
-const TRAVEL_MS = 280;
-const TRAVEL_EASE = 'cubic-bezier(.33,1,.68,1)';
-const TRAVEL = { duration: TRAVEL_MS, easing: Easing.out(Easing.cubic) };
-/** A picture with no spot to grow out of (or go back to) comes and goes with a fade. */
-const FADE_MS = 180;
-
-/** `ratio`: the picture's own width over height, when the page knows it (its spot may show it cropped). */
-export interface HomeRect { x: number; y: number; width: number; height: number; radius?: number; ratio?: number }
+export interface HomeRect { x: number; y: number; width: number; height: number; radius?: number }
 export interface ZoomableMediaHandle { close: () => void }
 export interface ZoomableMediaProps {
   children: React.ReactNode;
   onDismiss?: () => void;
   home?: HomeRect;
-  /** Whether it grows out of `home` on opening (on by default). Off, it opens already full screen and only goes back into `home` on closing. */
+  /** The phone's viewer grows out of `home`; a browser's simply opens (kept so both take the same props). */
   grow?: boolean;
   /**
    * Which swipe puts it away: sideways (the feed's viewer), or down, as in
@@ -41,66 +31,12 @@ export interface ZoomableMediaProps {
  * never says when the fingers lift, so nothing springs back on its own);
  * sliding two fingers then moves around the picture, and pinching back out
  * or a double-click returns it to normal.
- *
- * As on the phone, it grows out of the picture's own spot on the page and
- * goes back into it (it used to open on a black flash and close in one blink).
  */
-export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>(function ZoomableMedia({ children, onDismiss, home, grow = true, dismissOn = 'sideways', chrome }, ref) {
+export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>(function ZoomableMedia({ children, onDismiss, dismissOn = 'sideways', chrome }, ref) {
   const down = dismissOn === 'down';
+  useImperativeHandle(ref, () => ({ close: () => onDismiss?.() }), [onDismiss]);
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
-  const leaving = useRef(false);
-  /**
-   * The full-screen picture laid exactly over its spot on the page: made small enough to cover that spot, and clipped
-   * to it. Moving and clipping only (never its size), so the browser keeps up on any phone.
-   */
-  const atHome = (spot: HomeRect): Keyframe | null => {
-    const el = inner.current;
-    const W = box.current?.clientWidth ?? 0;
-    const H = box.current?.clientHeight ?? 0;
-    if (!el || !W || !H) return null;
-    const img = el.querySelector('img');
-    // The picture's own shape: from the picture itself (already loaded on the page), else as the page gave it.
-    const ratio = (img?.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0) || spot.ratio || spot.width / spot.height;
-    // How big it is drawn full screen (whole, as large as fits), and how much smaller it is in its spot.
-    const w = Math.min(W, H * ratio);
-    const s = Math.max(spot.width / w, spot.height / (w / ratio));
-    const x = Math.max(0, (W - spot.width / s) / 2);
-    const y = Math.max(0, (H - spot.height / s) / 2);
-    return {
-      transform: `translate(${spot.x + spot.width / 2 - W / 2}px, ${spot.y + spot.height / 2 - H / 2}px) scale(${s})`,
-      clipPath: `inset(${y}px ${x}px ${y}px ${x}px round ${(spot.radius ?? 14) / s}px)`,
-    };
-  };
-  // In, before it is first painted. (Read once: a row that re-draws never grows it again.)
-  useLayoutEffect(() => {
-    const el = inner.current;
-    const back = box.current;
-    if (!el || !back || !grow || reduceMotionNow()) return;
-    const from = home ? atHome(home) : null;
-    const timing = { duration: from ? TRAVEL_MS : FADE_MS, easing: TRAVEL_EASE };
-    back.animate([{ backgroundColor: 'rgba(0,0,0,0)' }, { backgroundColor: '#000' }], timing);
-    el.animate(from ? [from, { transform: 'translate(0px, 0px) scale(1)', clipPath: 'inset(0px 0px 0px 0px round 0px)' }] : [{ opacity: 0 }, { opacity: 1 }], timing);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // Out: from wherever it is (zoomed, or part way through a swipe) back into its spot, or a fade where it has none.
-  const leave = () => {
-    if (leaving.current) return;
-    const el = inner.current;
-    const back = box.current;
-    if (!el || !back || !onDismiss || reduceMotionNow()) { onDismiss?.(); return; }
-    leaving.current = true;
-    const to = home ? atHome(home) : null;
-    const timing = { duration: to ? TRAVEL_MS : FADE_MS, easing: TRAVEL_EASE, fill: 'forwards' as const };
-    const now = getComputedStyle(el);
-    const ground = getComputedStyle(back).backgroundColor;
-    back.style.pointerEvents = 'none';
-    back.animate([{ backgroundColor: ground }, { backgroundColor: 'rgba(0,0,0,0)' }], timing);
-    el.animate(to ? [{ transform: now.transform === 'none' ? 'translate(0px, 0px) scale(1)' : now.transform, clipPath: 'inset(0px 0px 0px 0px round 0px)' }, to] : [{ opacity: now.opacity }, { opacity: 0 }], timing);
-    if (chrome) chrome.value = withTiming(0, to ? TRAVEL : FADE_OUT);
-    // By the clock, not the animation's own end: a browser tab put away half way still closes it.
-    setTimeout(onDismiss, timing.duration);
-  };
-  useImperativeHandle(ref, () => ({ close: leave }));
   const start = useRef<{ gap: number; fx: number; fy: number } | null>(null);
   // The trackpad zoom: how big, and how far the picture is moved (from centred).
   const zoom = useRef({ s: 1, x: 0, y: 0 });
@@ -184,7 +120,6 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
       // that bubbled through would swipe the page out from under it.
       onTouchStart={(e) => {
         e.stopPropagation();
-        if (leaving.current) return;
         if (zoom.current.s !== 1) zoom.current = { s: 1, x: 0, y: 0 };
         if (e.touches.length === 2) { const m = mid(e.touches); start.current = { gap: gap(e.touches), fx: m.x, fy: m.y }; drag.current = null; }
         else if (e.touches.length === 1) drag.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -228,9 +163,8 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
         const d = drag.current; drag.current = null;
         const rect = box.current?.getBoundingClientRect();
         const t = e.changedTouches[0];
-        // Swiping down to close: far enough down (or up), it goes back into its spot, or drops out of sight if it has none.
+        // Swiping down to close: far enough down (or up), it drops out of sight.
         if (down && !s && d && t && onDismiss && d.axis === 'y' && Math.abs(t.clientY - d.y) > 90) {
-          if (home) { leave(); return; }
           const el = inner.current;
           const dir = t.clientY - d.y >= 0 ? 1 : -1;
           if (el && rect) {
@@ -245,7 +179,6 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
         }
         // One finger, swiped sideways (a bit of diagonal is fine) with nothing zoomed: close.
         if (!down && !s && d && t && onDismiss && Math.abs(t.clientX - d.x) > 90 && Math.abs(t.clientX - d.x) > Math.abs(t.clientY - d.y) * 0.7) {
-          if (home) { leave(); return; }
           const el = inner.current;
           const dir = t.clientX - d.x >= 0 ? 1 : -1;
           if (el && rect) {

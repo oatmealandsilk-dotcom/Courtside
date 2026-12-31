@@ -4,11 +4,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import type { AdminReferralRow } from '@/data/types';
-import { relativeAgo } from '@/lib/format';
+import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -24,31 +23,30 @@ export default function AdminReferrals() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, actions } = useApp();
   const [rows, setRows] = useState<AdminReferralRow[] | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setRows(await actions.fetchAdminReferralClaims());
-      setFailed(false);
-    } catch {
-      setFailed(true);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load the claims.');
     }
   }, [actions]);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
 
   if (!currentUser?.isAdmin) {
-    return <AdminsOnly title="Referral claims" />;
+    return <Screen title="Referral claims" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
   }
   const flagged = rows?.filter((r) => r.flaggedAt).length ?? 0;
 
   return (
     <Screen title="Referral claims" compactTitle onBack={() => goBack()} onRefresh={load}>
       <View style={styles.body}>
-        {rows === null && failed ? (
-          <EmptyState icon="cloud-offline-outline" title="Couldn’t load claims" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
-        ) : rows === null ? (
-          <View style={styles.loading}><CourtSpinner size={28} /></View>
-        ) : rows.length ? (
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {rows === null && !error ? (
+          <View style={styles.loading}><CourtSpinner /></View>
+        ) : rows && rows.length ? (
           <>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
               {flagged ? `${flagged} flagged. ` : 'Nobody flagged. '}Affiliates are flagged once 5 people say they didn’t invite them.
@@ -80,16 +78,16 @@ export default function AdminReferrals() {
                       {r.saidNo.length ? (
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} numberOfLines={2}>{`Said no: ${r.saidNo.map((h) => `@${h}`).join(', ')}`}</Text>
                       ) : null}
-                      {r.flaggedAt ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.flagWhen}>{`Flagged ${relativeAgo(r.flaggedAt)}`}</Text> : null}
+                      {r.flaggedAt ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.flagWhen}>{`Flagged ${relativeTime(r.flaggedAt)}`}</Text> : null}
                     </View>
                   </Pressable>
                 );
               })}
             </View>
           </>
-        ) : (
+        ) : rows ? (
           <EmptyState icon="person-add-outline" title="No claims yet" body="When an affiliate says they brought someone, they show up here." />
-        )}
+        ) : null}
       </View>
     </Screen>
   );
@@ -100,6 +98,7 @@ const styleDefinitions = StyleSheet.create({
   loading: { paddingTop: spacing.xxl, alignItems: 'center' },
   // Dec 22 polish: the page's one muted line at the size every other admin page uses for it (Ratings, Removed, Links).
   lead: { ...typography.small, lineHeight: 19, color: colors.textMuted },
+  error: { ...typography.small, color: colors.danger },
   list: plainList,
   person: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingLeft: spacing.lg },
   pressed: { backgroundColor: colors.surfaceAlt },

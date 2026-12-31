@@ -4,18 +4,16 @@ import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 're
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Press } from '@/components/Press';
-import { FOLD_AWAY_MS, FoldAway } from '@/components/ui/FoldAway';
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
 import { appStoreUrl, noteAppTap } from '@/features/guest/campaign';
-import { useWindowBack } from '@/lib/goBack';
 import { useTourBusy } from '@/features/tour/tourStore';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+import { PRESS_DIM } from '@/theme/press';
 import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { isAppleMobileBrowser, isDesktopBrowser } from '@/lib/browserDevice';
@@ -58,10 +56,8 @@ const SETTLE_MS = 2500;
 
 const welcomeKey = (id: string) => `courtside-phone-welcome:${id}`;
 const rowKey = (id: string) => `courtside-phone-row-closed:${id}`;
-// Closed for this visit in any case, also where the browser keeps nothing (blocked, or full): the pop-up came back after every Not now.
-const closedNow = new Set<string>();
-const kept = (key: string) => { if (closedNow.has(key)) return true; try { return localStorage.getItem(key) === '1'; } catch { return false; } };
-const keep = (key: string) => { closedNow.add(key); try { localStorage.setItem(key, '1'); } catch { /* this visit only */ } };
+const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+const keep = (key: string) => { try { localStorage.setItem(key, '1'); } catch { /* closed for this visit only */ } };
 
 /** Whether this account has never opened the phone app, asked once per account per visit (null: not known). */
 const asked = new Map<string, Promise<boolean | null>>();
@@ -90,46 +86,37 @@ export function PhoneAppRow({ style }: { style?: object }) {
   const [closed, setClosed] = useState(() => !!currentUserId && kept(rowKey(currentUserId)));
   useEffect(() => { setClosed(!!currentUserId && kept(rowKey(currentUserId))); }, [currentUserId]);
   const [android] = useState(onAndroid);
-  // Closed, it folds away first, so the page under it glides up instead of jumping.
-  const [going, setGoing] = useState(false);
-  useEffect(() => {
-    if (!going) return undefined;
-    const t = setTimeout(() => { setClosed(true); setGoing(false); }, FOLD_AWAY_MS);
-    return () => clearTimeout(t);
-  }, [going]);
   if (!((none && !android) || forced('phone-app')) || closed || !currentUserId) return null;
-  const close = () => { keep(rowKey(currentUserId)); setGoing(true); };
+  const close = () => { keep(rowKey(currentUserId)); setClosed(true); };
   if (PLAIN_ROW) {
     // A line on the page between hairlines, not a tinted box: the words, the way there as words, and the ×.
     return (
-      <FoldAway gone={going}>
       <View style={[styles.plainRow, style]}>
         {/* The words are the way there (one tap target, with its ›), and the × beside them: two targets, not three. */}
-        <Press accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={styles.plainRowLink}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={({ pressed }) => [styles.plainRowLink, pressed && { opacity: PRESS_DIM }]}>
           <View style={{ flex: 1 }}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle}>Get CourtSide on your iPhone ›</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowMeta}>So you hear when someone wants to hit or replies to you.</Text>
           </View>
-        </Press>
-        <Press accessibilityRole="button" accessibilityLabel="Close the iPhone app card" hitSlop={10} onPress={close} style={styles.plainRowClose}>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close the iPhone app card" hitSlop={10} onPress={close} style={styles.plainRowClose}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Press>
+        </Pressable>
       </View>
-      </FoldAway>
     );
   }
   return (
     <View style={[styles.row, style]}>
-      <Press accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={styles.rowMain}>
+      <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={styles.rowMain}>
         <Ionicons name="logo-apple" size={20} color={colors.brand} />
         <View style={{ flex: 1 }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle}>Get CourtSide on your iPhone</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowMeta}>So you hear when someone wants to hit or replies to you.</Text>
         </View>
-      </Press>
-      <Press accessibilityRole="button" accessibilityLabel="Close the iPhone app card" hitSlop={10} onPress={close} style={styles.rowClose}>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Close the iPhone app card" hitSlop={10} onPress={close} style={styles.rowClose}>
         <Ionicons name="close" size={16} color={colors.textMuted} />
-      </Press>
+      </Pressable>
     </View>
   );
 }
@@ -153,8 +140,7 @@ export function PhoneAppWelcome({ calm }: { calm: boolean }) {
   }, [due, calm, touring, up]);
   // Once on screen it counts as shown, whatever is tapped.
   useEffect(() => { if (up && currentUserId) keep(welcomeKey(currentUserId)); }, [up, currentUserId]);
-  // Escape closes it on a computer, as every sheet does, and the browser's Back anywhere.
-  useWindowBack(up, () => setUp(false));
+  // Escape closes it on a computer, as every sheet does.
   useEffect(() => {
     if (!up) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setUp(false); } };

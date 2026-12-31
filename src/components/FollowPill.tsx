@@ -1,5 +1,5 @@
 import React, { startTransition, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { NavigationContext } from 'expo-router/build/react-navigation/core/NavigationContext';
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -184,8 +184,6 @@ type FollowPillProps = { following: boolean; onPress: () => void; small?: boolea
  */
 export function FollowPillAs({ stored, onPress, small = false, name, userId, wide = false, soft = false, ink = false, back = false }: Omit<FollowPillProps, 'following'> & { stored: FollowShown }) {
   useTheme();
-  // The smallest phones (320 wide): a list's pill gives a little of its width to the name beside it, and its tick with it.
-  const narrow = useWindowDimensions().width < 350 && small && !wide;
   // On the tap itself, with taps answering sooner (useQuickFollow); otherwise exactly what the app says.
   // The app's redraw for it waits until the colour fade below has played.
   const quick = useQuickFollow(stored, userId, onPress, FADE_MS + SETTLE_PAD_MS);
@@ -202,10 +200,9 @@ export function FollowPillAs({ stored, onPress, small = false, name, userId, wid
   // Read inside it, they were copied once, from whichever theme the pill first drew in (it stayed
   // Paris orange in every other theme until the app restarted).
   const { surfaceAlt, brand, borderStrong, text, brandInk, surface } = colors;
-  // Quiet: the fill is the page showing through. It is Following's own grey, see-through: from a see-through brand, the
-  // change passed through a murky green darker than either end.
+  // Quiet: the fill is the page showing through (a see-through brand, so the colour change into Following stays smooth).
   const softInk = !ink && readsOn(brand, surface) ? brand : text;
-  const rest = soft ? withAlpha(surfaceAlt, 0) : brand;
+  const rest = soft ? withAlpha(brand, 0) : brand;
   const restInk = soft ? softInk : brandInk;
   // Follow is the coloured one, the thing to tap; once you follow (or have asked to), the pill
   // goes quiet, the way Instagram does it (Oct 2, William: reverse the colours).
@@ -219,16 +216,16 @@ export function FollowPillAs({ stored, onPress, small = false, name, userId, wid
 
   const press = () => {
     // A small, quick press: a slight dip and a settle with no wobble (a deeper dip and a loose spring read as a bounce).
-    if (!reduced.current) bump.value = withSequence(withTiming(0.96, { duration: 60, easing: EASE }), withSpring(1, { damping: 36, stiffness: 320, mass: 1 }));
+    if (!reduced.current) bump.value = withSequence(withTiming(0.96, { duration: 60, easing: EASE }), withSpring(1, { damping: 36, stiffness: 320 }));
     haptics.tap();
     quick.press();
   };
 
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: filled }} accessibilityLabel={`${said}${name ? ` ${name}` : ''}`} onPress={press} hitSlop={6} style={wide ? styles.wide : undefined}>
-      <Animated.View style={[styles.pill, small && styles.small, narrow && styles.narrow, wide && styles.wide, pill]}>
+      <Animated.View style={[styles.pill, small && styles.small, wide && styles.wide, pill]}>
         {soft ? null : <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wash]}><BrandWash radius={buttonShape.smallRadius} curve /></Animated.View>}
-        {filled && !narrow ? <Ionicons name="checkmark" size={14} color={colors.text} /> : null}
+        {filled ? <Ionicons name="checkmark" size={14} color={colors.text} /> : null}
         <Animated.Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.text, small && styles.textSmall, label]}>{said}</Animated.Text>
       </Animated.View>
     </Pressable>
@@ -319,7 +316,7 @@ export function FollowShrink({ following, onPress, name, userId, followsYou = fa
     const now = Date.now();
     if (now - lastPress.current < 450) return;
     lastPress.current = now;
-    if (!reduced.current) bump.value = withSequence(withTiming(0.95, { duration: 60, easing: EASE }), withSpring(1, { damping: 36, stiffness: 320, mass: 1 }));
+    if (!reduced.current) bump.value = withSequence(withTiming(0.95, { duration: 60, easing: EASE }), withSpring(1, { damping: 36, stiffness: 320 }));
     haptics.tap();
     quick.press();
   };
@@ -371,8 +368,7 @@ const styles = StyleSheet.create({
   // the pill's size, so nothing beside it shifts when you tap (Oct 2). Sized for "✓ Following".
   // Instagram's shape (Oct 22): a compact rounded rectangle with Apple's smooth corner.
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: 116, minHeight: buttonShape.smallHeight, paddingVertical: 6, paddingHorizontal: 10, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1 },
-  small: { width: 104, paddingVertical: 5, paddingHorizontal: 8 },
-  narrow: { width: 86, paddingHorizontal: 4 },
+  small: { width: 104, minHeight: 32, paddingVertical: 5, paddingHorizontal: 8 },
   wide: { alignSelf: 'stretch', width: 'auto' },
   text: { ...typography.smallStrong, fontSize: 14 },
   textSmall: { fontSize: 13 },

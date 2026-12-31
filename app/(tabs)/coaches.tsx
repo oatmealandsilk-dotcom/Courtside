@@ -1,12 +1,11 @@
 import { useSimTrace } from '@/lib/simTrace';
 import { useFloatTopOn, useTopFadeOn } from '@/features/topBar/topFade';
 import { brandShadow } from '@/theme/fillMode';
-import { PRESS_SHRINK } from '@/theme/press';
+import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { asTabRoute } from '@/features/navigation/tabFocus';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useRef } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import { openJoinSheet } from '@/features/guest/joinAsk';
@@ -100,11 +99,11 @@ function Coaching() {
       {/* ------------------------------ Coach studio ---------------------------- */}
       {/* Coaches only: their studio comes first, not tucked under everything else. */}
       {myCoach && studio ? (
-        <Press
+        <SwipePressable
           accessibilityRole="link"
           accessibilityLabel={`Coach studio. ${studio.line}`}
           onPress={() => router.push('/coach-studio')}
-          style={styles.studio}
+          style={({ pressed }) => [styles.studio, pressed && styles.pressed]}
         >
           <View style={styles.studioMark}><Ionicons name="ribbon-outline" size={20} color={colors.brand} /></View>
           <View style={styles.rowWords}>
@@ -118,12 +117,12 @@ function Coaching() {
           </View>
           {studio.waiting ? <View style={styles.studioCount}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.studioCountText}>{studio.waiting}</Text></View> : null}
           <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-        </Press>
+        </SwipePressable>
       ) : null}
       {/* ------------------------------ Ask a coach ----------------------------- */}
       <View style={[styles.section, myCoach ? null : styles.sectionFirst]}>
         <View style={styles.sectionRow}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Ask a coach</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Ask a coach</Text>
           {LESS_AI ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sectionCount}>free</Text>}
         </View>
       </View>
@@ -151,7 +150,7 @@ function Coaching() {
       {isGuest && !shown.length ? <GuestJoinCard body="Make a free account to ask a coach about your game and see coaches near you." /> : null}
       {/* The AI coach shows up here once it is switched on (its key added on the server). */}
       {aiCoachOn ? (
-        <Press accessibilityRole="link" accessibilityLabel="AI coach" onPress={() => router.push('/ai-coach')} style={[styles.ai, PLAIN && isGuest && !shown.length && styles.aiAfterGuest]}>
+        <SwipePressable accessibilityRole="link" accessibilityLabel="AI coach" onPress={() => router.push('/ai-coach')} style={({ pressed }) => [styles.ai, PLAIN && isGuest && !shown.length && styles.aiAfterGuest, pressed && styles.pressed]}>
           {/* Just "AI coach" and a chevron (Oct 25, item 7): no sparkle tile, no sales line. */}
           {LESS_AI_ROUND2 ? null : <View style={styles.aiMark}><Ionicons name="sparkles" size={16} color={colors.brand} /></View>}
           <View style={styles.rowWords}>
@@ -159,12 +158,12 @@ function Coaching() {
             {LESS_AI_ROUND2 ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>A weekly plan, and answers any time.</Text>}
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Press>
+        </SwipePressable>
       ) : null}
       {/* ------------------------------ Coaches ---------------------------------- */}
       <View style={styles.section}>
         <View style={styles.sectionRow}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Coaches</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Coaches</Text>
           {/* A visitor sees no bare "0" (Nov 27). */}
           {isGuest && !shown.length ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sectionCount}>{shown.length}</Text>}
         </View>
@@ -193,7 +192,7 @@ function Coaching() {
             const user = users.find((u) => u.id === coach.userId);
             const price = coach.services.length ? Math.min(...coach.services.map((s) => s.priceCents)) : 0;
             return (
-              <Press key={coach.id} accessibilityRole="link" onPress={() => router.push(`/coach/${coach.id}`)} style={styles.coachCard}>
+              <SwipePressable key={coach.id} accessibilityRole="link" onPress={() => router.push(`/coach/${coach.id}`)} style={({ pressed }) => [styles.coachCard, pressed && styles.pressed]}>
                 {/* The coach's own picture colour, the same as on their page and in Messages (Oct 20 sweep: Tomás was beige here, blue everywhere else). */}
                 <Avatar name={user?.name ?? 'Coach'} seed={user?.avatarSeed ?? coach.id} uri={user?.avatarUrl} size={64} />
                 <View style={styles.coachWords}>
@@ -219,7 +218,7 @@ function Coaching() {
                   {/* Prices only where paid booking is open (admins, until it is released): no "Booking soon" placeholders. */}
                   {paidBooking && coach.payoutsReady !== false && price ? <View style={styles.priceTag}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.priceText}>from {money(price)}</Text></View> : null}
                 </View>
-              </Press>
+              </SwipePressable>
             );
           })}
         </ScrollView>
@@ -230,7 +229,7 @@ function Coaching() {
         <>
           <View style={styles.section}>
             <View style={styles.sectionRow}>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Questions</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Questions</Text>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sectionCount}>{unanswered ? `${unanswered} waiting` : 'all answered'}</Text>
             </View>
             {/* No explainer line: a private booking already says "Private, with <coach>" and carries a lock. */}
@@ -247,11 +246,11 @@ function Coaching() {
                   const author = users.find((u) => u.id === question.authorId);
                   const waiting = question.replyIds.length === 0;
                   return (
-                    <Press
+                    <SwipePressable
                       key={entry.key}
                       accessibilityRole="link"
                       onPress={() => router.push(`/coach-question/${question.id}`)}
-                      style={[styles.row, index > 0 && styles.rowLine]}
+                      style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && styles.pressed]}
                     >
                       <View style={styles.rowWords}>
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={2}>{question.title}</Text>
@@ -264,7 +263,7 @@ function Coaching() {
                         </View>
                       </View>
                       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-                    </Press>
+                    </SwipePressable>
                   );
                 }
                 const r = entry.request!;
@@ -273,7 +272,7 @@ function Coaching() {
                 const service = coach?.services.find((x) => x.id === r.serviceId);
                 const waiting = r.status === 'submitted' || r.status === 'in-review';
                 return (
-                  <Press key={entry.key} accessibilityRole="link" onPress={() => router.push(`/coach-request/${r.id}`)} style={[styles.row, index > 0 && styles.rowLine]}>
+                  <SwipePressable key={entry.key} accessibilityRole="link" onPress={() => router.push(`/coach-request/${r.id}`)} style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && styles.pressed]}>
                     <View style={styles.rowWords}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle} numberOfLines={2}>{r.question || service?.title || 'Coaching request'}</Text>
                       <View style={styles.metaRow}>
@@ -284,7 +283,7 @@ function Coaching() {
                       </View>
                     </View>
                     <Ionicons name="lock-closed-outline" size={14} color={colors.textFaint} />
-                  </Press>
+                  </SwipePressable>
                 );
               })}
           </View>
@@ -294,31 +293,32 @@ function Coaching() {
       {/* --------------------------- Coach on CourtSide -------------------------- */}
       {/* A coach with a studio has the card at the top (it counts the questions too). */}
       {myCoach ? null : currentUser?.isCoach ? (
-        <Press accessibilityRole="link" onPress={() => router.push('/coach-inbox')} style={styles.foot}>
+        <SwipePressable accessibilityRole="link" onPress={() => router.push('/coach-inbox')} style={({ pressed }) => [styles.foot, pressed && styles.pressed]}>
           <View style={styles.rowWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footTitle}>{unanswered} {unanswered === 1 ? 'question needs' : 'questions need'} an answer</Text>
           </View>
           <Ionicons name="arrow-forward" size={18} color={colors.text} />
-        </Press>
+        </SwipePressable>
       ) : shown.length === 0 ? null : LESS_AI ? (
         // A plain text link, not a card (Oct 24).
-        <Press accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply?from=app')} hitSlop={8} style={styles.applyLink}>
+        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply?from=app')} hitSlop={8} style={({ pressed }) => [styles.applyLink, pressed && styles.pressed]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Coach? <Text style={styles.applyLinkWord}>Apply to get listed</Text></Text>
-        </Press>
+        </SwipePressable>
       ) : (
-        <Press accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply?from=app')} style={styles.foot}>
+        <SwipePressable accessibilityRole="link" accessibilityLabel="Apply to be a coach" onPress={() => router.push('/coach-apply?from=app')} style={({ pressed }) => [styles.foot, pressed && styles.pressed]}>
           <View style={styles.rowWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footTitle}>Coach on CourtSide</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Apply to get listed.</Text>
           </View>
           <Ionicons name="arrow-forward" size={18} color={colors.text} />
-        </Press>
+        </SwipePressable>
       )}
     </Screen>
   );
 }
 
 const styleDefinitions = StyleSheet.create({
+  pressed: { opacity: PRESS_DIM },
   askNote: { ...typography.small, color: colors.textMuted, lineHeight: 18, paddingTop: spacing.sm, paddingLeft: 2 },
   // The tip above the box, a little air between its pointer and the box's top edge.
   askTip: { paddingBottom: spacing.sm },

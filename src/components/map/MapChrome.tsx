@@ -1,6 +1,3 @@
-import { Press } from '@/components/Press';
-import { inputCorner } from '@/theme/look';
-import { ShadeGradient } from '@/components/ui/ShadeGradient';
 import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -25,21 +22,17 @@ import { Tappable } from '@/components/Tappable';
 import * as haptics from '@/lib/haptics';
 import { isClosedCourt, type Court, type CourtRow } from '@/features/players/courts';
 import { courtSurfaceWord } from '@/features/places/courtSurface';
-import { useCourtKeptFresh } from '@/features/places/useCourtKeptFresh';
 import { HitCard } from '@/components/HitCard';
 import { HitGlyph } from '@/components/HitGlyph';
 import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PLAYED_TODAY_GLOW, playedAge, playedClip, playedDot, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
 import { spotsFor, spotsWords } from '@/features/hits/audience';
-import { hitWhenHere } from '@/features/hits/courtClock';
-import { FORMAT_LABEL, levelText } from '@/features/hits/format';
+import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { useCourtHits } from '@/features/places/useCourtHits';
 import { directionsTo } from '@/features/players/openInMaps';
-import { ratingHidden } from '@/features/players/ratingProof';
 import { useApp } from '@/store/AppContext';
-import { byId } from '@/store/byId';
 import { TipBubble } from '@/components/TipBubble';
 import { releaseTip, useTip } from '@/features/tips/tips';
 import { REASK_SHOW_MS, noteReaskNotNow, noteReaskShown, noteReaskYes } from '@/features/players/noOneReask';
@@ -47,7 +40,7 @@ import { TIP_SHOW_MS as UTH_TIP_SHOW_MS } from '@/features/players/upToHitTip';
 import { router } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
 import { formatMiles, milesBetween } from '@/features/players/geo';
-import { nearCityWords, type LatLng } from '@/features/players/positions';
+import type { LatLng } from '@/features/players/positions';
 import { relativeTime } from '@/lib/format';
 import { hitsWithinLine, isOpenToHit, tillLabel } from '@/features/players/openToHit';
 import { useOpenClock } from '@/features/players/useOpenClock';
@@ -98,8 +91,6 @@ import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
 import type { ListedHit } from '@/features/hits/listed';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { shownName } from '@/features/people/shownName';
-import { CropFit } from '@/components/CropFit';
-import { tileCropLayer } from '@/lib/crop';
 
 /** No boxes (features/noBoxes): the map's asks as plain words, words and one ink button. */
 const PLAIN = noBoxes(25);
@@ -153,7 +144,7 @@ const NO_ROWS: CourtRow[] = [];
  * see-through fill (MapGlass, Oct 22): never Apple's glass, so never put up
  * again, and the same every time the map opens.
  */
-export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCourt, places, onPickPlace, people = NO_PEOPLE, onPickPlayer, nearby = NO_ROWS, from = null, cityName = '', weather = null, copy = false, pinTaps = 0 }: { /** Goes up by one each time a pin is tapped on the map: the search's list is put away then. */ pinTaps?: number; /** The check-in zoom's copy over its layer (v8, NearbyMap's ZoomChromeCopy), and the full map it opened until it takes over: no tips of its own. */ copy?: boolean; onBack?: () => void; query: string; onQuery: (next: string) => void; /** The Check in button (useCheckIn, migration 189): the only way your spot is shared. */ checkIn?: CheckInControl; results?: CourtRow[]; onPickCourt?: (c: Court) => void; /** The place search as you type (usePlaceSearch). */ places?: PlaceSearch; onPickPlace?: (p: FoundPlace) => void; /** Players whose names (or handles) answer what is typed (mapModel searchPeople), listed first. */ people?: Listed[]; onPickPlayer?: (p: Listed) => void; /** The nearest courts, offered in the empty box with your recent picks. */ nearby?: CourtRow[]; /** Where distances are measured from (a recent court's "1.2 mi"). */ from?: LatLng | null; /** The town the bar names ("Search Los Angeles"); none yet, the bar's own words. */ cityName?: string; /** What it's like to play there today, at the bar's end. */ weather?: Weather | null }) {
+export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCourt, places, onPickPlace, people = NO_PEOPLE, onPickPlayer, nearby = NO_ROWS, from = null, cityName = '', weather = null, copy = false }: { /** The check-in zoom's copy over its layer (v8, NearbyMap's ZoomChromeCopy), and the full map it opened until it takes over: no tips of its own. */ copy?: boolean; onBack?: () => void; query: string; onQuery: (next: string) => void; /** The Check in button (useCheckIn, migration 189): the only way your spot is shared. */ checkIn?: CheckInControl; results?: CourtRow[]; onPickCourt?: (c: Court) => void; /** The place search as you type (usePlaceSearch). */ places?: PlaceSearch; onPickPlace?: (p: FoundPlace) => void; /** Players whose names (or handles) answer what is typed (mapModel searchPeople), listed first. */ people?: Listed[]; onPickPlayer?: (p: Listed) => void; /** The nearest courts, offered in the empty box with your recent picks. */ nearby?: CourtRow[]; /** Where distances are measured from (a recent court's "1.2 mi"). */ from?: LatLng | null; /** The town the bar names ("Search Los Angeles"); none yet, the bar's own words. */ cityName?: string; /** What it's like to play there today, at the bar's end. */ weather?: Weather | null }) {
   const styles = useThemedStyles(styleDefinitions);
   const input = useRef<TextInput>(null);
   const [focused, setFocused] = useState(false);
@@ -187,16 +178,6 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
   // Picking something ends the search: the bar goes back to the town and its weather at once, on every
   // phone (Oct 11: on iPhone it could stay in its typing look after a pick, green edge and all).
   const done = () => { input.current?.blur(); setFocused(false); };
-  // A pin tapped on the map puts the list away too (sweep Dec 29: it stayed up, over the very court just picked). What
-  // is typed stays in the bar, still filtering the pins; the bar tapped again, or another letter, brings the list back.
-  const [putAway, setPutAway] = useState(false);
-  const tapsSeen = useRef(pinTaps);
-  useEffect(() => {
-    if (tapsSeen.current === pinTaps) return;
-    tapsSeen.current = pinTaps;
-    done();
-    setPutAway(true);
-  }, [pinTaps]);
   // Each pick is kept on this phone for the empty box next time.
   const pickCourt = (c: Court) => { recents.add({ kind: 'court', court: c }); onPickCourt?.(c); };
   const pickPlace = (p: FoundPlace) => { recents.add({ kind: 'place', place: p }); onPickPlace?.(p); };
@@ -216,7 +197,7 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
   // list waits a moment before it goes, so its rows can still be clicked.
   const blurWait = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (blurWait.current) clearTimeout(blurWait.current); }, []);
-  const onFocus = () => { if (blurWait.current) clearTimeout(blurWait.current); blurWait.current = null; setPutAway(false); setFocused(true); };
+  const onFocus = () => { if (blurWait.current) clearTimeout(blurWait.current); blurWait.current = null; setFocused(true); };
   const onBlur = () => {
     if (Platform.OS !== 'web') { setFocused(false); return; }
     if (blurWait.current) clearTimeout(blurWait.current);
@@ -234,7 +215,7 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
   const short = city || 'Search places';
   const hint = focused ? 'Players, courts or places' : fieldW && sayW > fieldW ? short : say;
   // The list under the bar: players, courts, then places, or why there are none; the empty box, its recents and nearest courts.
-  const listUp = !putAway && !!(listed || placeNote || searching || recentRows.length || nearRows.length);
+  const listUp = !!(listed || placeNote || searching || recentRows.length || nearRows.length);
   return (
     // Above the filter chips under it, so the location tip hangs over them.
     <View style={{ zIndex: 5 }}>
@@ -245,7 +226,7 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
         </Pressable>
       ) : null}
       {/* The whole bar is the search: a tap anywhere on it (its weather too) puts the cursor in. */}
-      <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={() => input.current?.focus()} style={styles.searchLift}>
+      <Pressable accessible={false} focusable={false} onPress={() => input.current?.focus()} style={styles.searchLift}>
         <MapGlass radius={22} style={[styles.search, focused && styles.searchOn]}>
           <Ionicons name="search" size={17} color={colors.textMuted} />
           <View style={styles.searchField} onLayout={(e) => setFieldW(Math.floor(e.nativeEvent.layout.width))}>
@@ -264,7 +245,7 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
               accessibilityLabel="Search players, courts, or a city, address or park"
               accessibilityHint={city ? `Around ${city}` : undefined}
               value={query}
-              onChangeText={(next) => { setPutAway(false); onQuery(next); }}
+              onChangeText={onQuery}
               onFocus={onFocus}
               onBlur={onBlur}
               // The phone's own suggestions and corrections over the keyboard, as its maps app has (Dec 17, owner: "no
@@ -280,9 +261,9 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
           {query ? (
             // Faded in and out the way the weather it takes the place of is (never snapped in on the first letter).
             <Animated.View key="clear" entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
-              <Press accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={14} onPress={() => onQuery('')} style={styles.searchClear}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={14} onPress={() => onQuery('')} style={styles.searchClear}>
                 <Ionicons name="close-circle" size={17} color={colors.textFaint} />
-              </Press>
+              </Pressable>
             </Animated.View>
           ) : weather && !focused ? (
             // Quiet, after a hairline: the sky and the temperature, the way a phone's weather reads.
@@ -329,7 +310,7 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
               );
             }),
             ...peopleRows.map((p) => {
-              const meta = [townOf(p) ?? placedFar(p), listedUp(p) ? 'up to hit' : notUpOf(p)].filter(Boolean).join(' · ');
+              const meta = [townOf(p) ?? placedFar(p), listedUp(p) ? 'up to hit' : null].filter(Boolean).join(' · ');
               return (
                 <Pressable key={`u:${p.user.id}`} accessibilityRole="button" accessibilityLabel={`${p.user.name}${meta ? `, ${meta}` : ''}. ${townOf(p) !== null ? 'Open profile' : 'Show on the map'}`} onPress={() => { haptics.tap(); done(); pickPlayer(p); }} style={({ pressed }) => [styles.resultRow, pressed && styles.listPressed]}>
                   <Avatar name={p.user.name} seed={p.user.avatarSeed} size={30} ring={p.user.isCoach} />
@@ -341,14 +322,13 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
               );
             }),
             ...[...found, ...nearRows].map(({ c, miles }) => {
-              // Where you are isn't known: no distance, but the city it is by, so one of many Central Parks can be told apart.
-              const meta = [from ? formatMiles(miles) : nearCityWords(c), c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · ');
+              const meta = [formatMiles(miles), c.count > 1 ? `${c.count} courts` : null, c.lit ? 'lights' : null].filter(Boolean).join(' · ');
               return (
-                <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${labelOf(c)}${meta ? `, ${meta}` : ''}. Show on the map`} onPress={() => { haptics.tap(); done(); pickCourt(c); }} style={({ pressed }) => [styles.resultRow, pressed && styles.listPressed]}>
+                <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${labelOf(c)}, ${meta}. Show on the map`} onPress={() => { haptics.tap(); done(); pickCourt(c); }} style={({ pressed }) => [styles.resultRow, pressed && styles.listPressed]}>
                   <View style={styles.resultTile}><CourtGlyph size={13} color={colors.brand} /></View>
                   <View style={styles.listWords}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.listName} numberOfLines={1}>{labelOf(c)}</Text>
-                    {meta ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text> : null}
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
                   </View>
                 </Pressable>
               );
@@ -525,7 +505,7 @@ export function FilterChips({ filter, onFilter, onAgain, courtsOn, onCourts, cou
         {measured ? FILTERS.map((f) => { const spot = spots.current[f.key]; return spot ? <View key={`plate-${f.key}`} pointerEvents="none" style={[styles.chipPlate, { left: spot.x, width: spot.w }]} /> : null; }) : null}
         {measured ? <Animated.View pointerEvents="none" style={[styles.chipPill, pill]}><BrandWash /></Animated.View> : null}
         {FILTERS.map((f) => (
-          <Press
+          <Pressable
             key={f.key}
             hitSlop={CHIP_REACH}
             accessibilityRole="tab"
@@ -539,16 +519,16 @@ export function FilterChips({ filter, onFilter, onAgain, courtsOn, onCourts, cou
             style={[styles.chip, measured ? styles.chipClear : active === f.key && styles.chipOn]}
           >
             {measured && spots.current[f.key] ? <ChipLabel label={f.label} x={x} w={w} spot={spots.current[f.key]!} style={styles.chipText} /> : <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, active === f.key && styles.chipTextOn]}>{f.label}</Text>}
-          </Press>
+          </Pressable>
         ))}
         {/* Courts is an on/off switch, not one of the choices: a hairline sets it apart, and it scrolls with the row so nothing is ever tucked behind it. */}
         <View style={styles.chipGap} />
-        <Press accessibilityRole="switch" accessibilityState={{ checked: courtsOn }} accessibilityLabel="Show courts" hitSlop={CHIP_REACH} onPress={() => { haptics.tap(); onCourts(); }} style={styles.chip}>
+        <Pressable accessibilityRole="switch" accessibilityState={{ checked: courtsOn }} accessibilityLabel="Show courts" hitSlop={CHIP_REACH} onPress={() => { haptics.tap(); onCourts(); }} style={styles.chip}>
           {/* The green fades in and out over 180 ms, in step with the filter pill sliding beside it. */}
           <GreenFill key={`fill${courtsV.key}`} v={courtsV.v} radius={999} edge={1} />
           {courtsLoading ? <ActivityIndicator size="small" color={courtsOn ? colors.brandInk : colors.text} /> : <TwoTone key={`icon${courtsV.key}`} v={courtsV.v} off={<CourtGlyph size={15} color={colors.text} />} lit={<CourtGlyph size={15} color={colors.brandInk} />} />}
           <Animated.Text key={`words${courtsV.key}`} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, courtsLit]}>Courts</Animated.Text>
-        </Press>
+        </Pressable>
       </ScrollView>
     </View>
   );
@@ -705,15 +685,15 @@ export function MapCredit({ style, align = 'left' }: { style?: object; align?: '
       {open ? (
         <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={[styles.creditCard, align === 'right' ? { right: 0 } : { left: 0 }]}>
           {MAP_CREDITS.map((c) => (
-            <Press key={c.url} accessibilityRole="link" accessibilityLabel={c.label} hitSlop={4} onPress={() => { setOpen(false); void Linking.openURL(c.url); }}>
+            <Pressable key={c.url} accessibilityRole="link" accessibilityLabel={c.label} hitSlop={4} onPress={() => { setOpen(false); void Linking.openURL(c.url); }}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.creditText} numberOfLines={1}>{c.label}</Text>
-            </Press>
+            </Pressable>
           ))}
         </Animated.View>
       ) : null}
-      <Press accessibilityRole="button" accessibilityLabel={open ? 'Hide map credits' : 'Map and weather credits'} hitSlop={10} onPress={() => setOpen((v) => !v)} style={styles.credit}>
+      <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Hide map credits' : 'Map and weather credits'} hitSlop={10} onPress={() => setOpen((v) => !v)} style={styles.credit}>
         <Ionicons name={open ? 'close-circle-outline' : 'information-circle-outline'} size={13} color={colors.textFaint} />
-      </Press>
+      </Pressable>
     </View>
   );
 }
@@ -753,10 +733,8 @@ const lockOf = (lock: NearbyLock | undefined, query: string, filter: MapFilter) 
 
 /** A Near me row's town (a player listed by the town on their profile, never on the map), or null for a friend's check-in. */
 const townOf = (p: Listed): string | null => ('town' in p ? p.town : null);
-/** Someone you follow, found by name while they are not up to hit: their row says so, or null. */
-const notUpOf = (p: Listed): string | null => ('notUp' in p && p.notUp ? 'not up to hit' : null);
-/** How far a friend's check-in is ("1.2 mi"); a Near me row has no distance, ever, nor has anyone while where you are isn't known. */
-const placedFar = (p: Listed): string => ('miles' in p && !p.unmeasured ? formatSpotMiles(p.miles, p.rough) : '');
+/** How far a friend's check-in is ("1.2 mi"); a Near me row has no distance, ever. */
+const placedFar = (p: Listed): string => ('miles' in p ? formatSpotMiles(p.miles, p.rough) : '');
 
 /**
  * The list's one line: how many, and where ("10 players near Raleigh"). A
@@ -781,19 +759,12 @@ function listTitle(items: Listed[], query: string, filter: MapFilter, courts: Co
   return `${who} near ${place}`;
 }
 
-/** You gave no rating: My level has nothing to go by, and its empty list says so. */
-function useNoRating(): boolean {
-  const { currentUser } = useApp();
-  return !!currentUser && ratingHidden(currentUser.profile);
-}
-
 /** With nobody to list, the pill's few words for why: the list's own reason, shortened. */
-function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked: NearbyLock, nearTown = '', noRating = false): string {
-  if (query.trim()) return `Nobody here named “${query.trim()}”`;
+function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked: NearbyLock, nearTown = ''): string {
+  if (query.trim()) return `No players named “${query.trim()}”`;
   if (locked === 'location') return 'Turn on Location to see players';
   if (locked === 'hidden') return 'On Only me, players are hidden';
   if (filter === 'following') return 'You don’t follow anyone yet';
-  if (filter === 'level' && noRating) return 'Add your rating to see players';
   if (filter === 'level') return nearTown ? `No one at your level in ${nearTown} yet` : 'Add your city to see players';
   if (filter === 'near') return nearTown ? `No players in ${nearTown} yet` : 'Add your city to see players';
   if (filter === 'coaches') return nearTown ? `No coaches in ${nearTown} yet` : 'Add your city to see coaches';
@@ -802,9 +773,7 @@ function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked:
   // The map's people are friends who are up to hit, at any age (migration 189; Oct 27 audit wording; Oct 28 "Up to hit").
   // People on the map off (mapPeople): nobody is ever on it, so nothing says "no friends" as if they could be.
   if (!mapPeopleOn) return courts.length ? `${courts.length} ${courts.length === 1 ? 'court' : 'courts'} nearby` : 'Tap a court to see what’s on';
-  // "Here" (on the map), not "up to hit": a friend can be up to hit with no pin here (the Up to hit chip lists them). Short
-  // beside the courts: "on the map" was cut off on an Android's 360 points.
-  return courts.length ? `No friends here · ${courts.length} ${courts.length === 1 ? 'court' : 'courts'} nearby` : 'No friends on the map yet';
+  return courts.length ? `No friends up to hit · ${courts.length} ${courts.length === 1 ? 'court' : 'courts'} nearby` : 'No friends up to hit yet';
 }
 
 /**
@@ -816,9 +785,8 @@ function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked:
  */
 export function PlayersPill({ items, query = '', filter = 'all', courts = [], lock = null, nearTown = '', courtsComing = false, onOpen }: { items: Listed[]; query?: string; filter?: MapFilter; courts?: CourtRow[]; lock?: NearbyLock; /** The town on your profile, which Near me lists. */ nearTown?: string; /** The map's first courts are still on their way (mapModel's courtsComing). */ courtsComing?: boolean; onOpen: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const noRating = useNoRating();
   const n = items.length;
-  const said = n === 1 ? '1 player' : n ? `All ${n} players` : emptyLine(query, filter, courts, lockOf(lock, query, filter), nearTown, noRating);
+  const said = n === 1 ? '1 player' : n ? `All ${n} players` : emptyLine(query, filter, courts, lockOf(lock, query, filter), nearTown);
   // Its words held as they were (none yet, on a map just opened): while the courts are still coming, so it is drawn
   // once with the right words, never "Tap a court to see what's on" just before "3 courts nearby"; and while the Open
   // hits chip puts it away, so it only fades, its words and width as they were (it said "Nobody matches that", wider).
@@ -917,7 +885,6 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
   // server sends only your friends, so an empty list says how to see the
   // players near you instead of "No one sharing nearby yet".
   const locked = lockOf(lock, query, filter);
-  const noRating = useNoRating();
   const grabber = <View style={[styles.grabber, styles.listGrabber]} />;
   // Back from a player's card: the faces scroll to where they were, once they are laid out.
   const strip = useRef<ScrollView>(null);
@@ -997,7 +964,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
       onContentSizeChange={stops.onContentSizeChange}
     >
       {items.map((p, i) => (
-        <Pressable key={p.user.id} accessibilityRole="button" accessibilityLabel={townOf(p) !== null ? `${[p.user.name, townOf(p), notUpOf(p)].filter(Boolean).join(', ')}. Open profile` : `${p.user.name}${placedFar(p) ? `, ${placedFar(p)}` : ''}${upTag ? ', up to hit' : ''}`} onPress={() => open(p)} style={({ pressed }) => [styles.listRow, pressed && styles.listPressed]}>
+        <Pressable key={p.user.id} accessibilityRole="button" accessibilityLabel={townOf(p) !== null ? `${[p.user.name, townOf(p)].filter(Boolean).join(', ')}. Open profile` : `${p.user.name}, ${placedFar(p)}${upTag ? ', up to hit' : ''}`} onPress={() => open(p)} style={({ pressed }) => [styles.listRow, pressed && styles.listPressed]}>
           {/* A hairline between rows, from the names across, the way a contacts list draws it. */}
           {i > 0 ? <View pointerEvents="none" style={styles.listRowRule} /> : null}
           <View style={[styles.listRing, listedUp(p) && styles.listRingOn]}><Avatar name={p.user.name} seed={p.user.avatarSeed} size={40} ring={p.user.isCoach} /></View>
@@ -1007,7 +974,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
               <LevelPill profile={p.user.profile} userId={p.user.id} small />
             </View>
             {/* A friend's check-in: how far and how long ago (on Following, My level and Near me, "Up to hit" first, as those lists hold people who are not). A town row: only the town on their profile. */}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[(upTag && townOf(p) === null) || listedUp(p) ? 'Up to hit' : null, townOf(p) ?? placedFar(p), notUpOf(p), 'seenAt' in p && p.seenAt ? agoLabel(p.seenAt) : null].filter(Boolean).join(' · ')}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[(upTag && townOf(p) === null) || listedUp(p) ? 'Up to hit' : null, townOf(p) ?? placedFar(p), 'seenAt' in p && p.seenAt ? agoLabel(p.seenAt) : null].filter(Boolean).join(' · ')}</Text>
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
         </Pressable>
@@ -1077,24 +1044,23 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
           ) : query.trim() || filter !== 'all' || !courts.length ? (
             // With a name typed, say only that no player has it: a court's name finds the court, and the players are still there.
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetEmpty} numberOfLines={2}>
-              {query.trim() ? `Nobody here named “${query.trim()}”.`
+              {query.trim() ? `No players named “${query.trim()}”`
                 : filter === 'following' ? 'You don’t follow anyone yet.'
-                  : filter === 'level' && noRating ? 'Add your rating to your profile to see the players at your level.'
                   : filter === 'level' ? (nearTown ? `No players at your level in ${nearTown} yet.` : 'Add your city to your profile to see the players at your level.')
                   : filter === 'near' ? (nearTown ? `No players in ${nearTown} yet.` : 'Add your city to your profile to see the players in your town.')
                   : filter === 'coaches' ? (nearTown ? `No coaches in ${nearTown} yet.` : 'Add your city to your profile to see the coaches in your town.')
                   : filter === 'open' ? (nearTown ? `No one up to hit in ${nearTown} yet.` : 'Add your city to your profile to see who is up to hit in your town.')
                   : filter !== 'all' ? 'Nobody matches that.'
                     // The map's people are friends who are up to hit, at any age (migration 189; the pill's own words, emptyLine).
-                    : mapWords('No friends on the map yet. Tap a court to see what’s played there.', 'Tap a court to see what’s played there.')}
-              {/* Following and My level list people, not only who is up to hit: an empty one points to where to find some. So does a name the map doesn't have: the app's own search knows everyone (sweep Dec 29). */}
-              {query.trim() || filter === 'following' || (filter === 'level' && nearTown) ? <Text accessibilityRole="link" onPress={() => { haptics.tap(); router.push(query.trim() ? { pathname: '/search', params: { q: query.trim() } } : '/search'); }} style={styles.findLink}>{'  ·  Find players'}</Text> : null}
+                    : mapWords('No friends up to hit yet. Tap a court to see what’s played there.', 'Tap a court to see what’s played there.')}
+              {/* Following and My level list people, not only who is up to hit: an empty one points to where to find some. */}
+              {!query.trim() && (filter === 'following' || (filter === 'level' && nearTown)) ? <Text accessibilityRole="link" onPress={() => { haptics.tap(); router.push('/search'); }} style={styles.findLink}>{'  ·  Find players'}</Text> : null}
             </Text>
           ) : (
             // Nobody sharing yet: the nearest places to play instead, side by side like the faces, each a tap from its card.
             <View style={styles.emptyCourts}>
               {locked ? <View style={styles.lockBox}><LockNote lock={locked} onUnlock={onUnlock} /></View> : null}
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyCourtsTitle} numberOfLines={1}>{locked || !mapPeopleOn ? 'The nearest courts:' : 'No friends on the map yet. The nearest courts:'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyCourtsTitle} numberOfLines={1}>{locked || !mapPeopleOn ? 'The nearest courts:' : 'No friends up to hit yet. The nearest courts:'}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.courtStrip}>
                 {courts.map(({ c, miles }) => (
                   <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${c.name}, ${formatMiles(miles)}. Show on the map`} onPress={() => { haptics.tap(); onPickCourt?.(c.id); }} style={({ pressed }) => [styles.courtChip, pressed && styles.listPressed]}>
@@ -1209,13 +1175,13 @@ function TrayFace({ placed: p, onPress }: { placed: Listed; onPress: () => void 
   const seenAt = 'seenAt' in p ? p.seenAt : undefined;
   const far = town ?? placedFar(p);
   const ago = seenAt ? agoShort(seenAt) : '';
-  const said = [p.user.name, isOfficial(p.user.id) ? null : levelLabel(p.user.profile, ', '), far, seenAt ? agoLabel(seenAt) : null, open ? 'up to hit' : notUpOf(p)].filter(Boolean).join(', ');
+  const said = [p.user.name, isOfficial(p.user.id) ? null : levelLabel(p.user.profile, ', '), far, seenAt ? agoLabel(seenAt) : null, open ? 'up to hit' : null].filter(Boolean).join(', ');
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`${said}. ${town !== null ? 'Open profile' : 'Show on the map'}`} onPress={onPress} style={({ pressed }) => [styles.trayFace, pressed && styles.listPressed]}>
       <OpenRing open={open} size={TRAY_FACE} halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} size={TRAY_FACE} ring={p.user.isCoach} /></OpenRing>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.trayName} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
       <LevelPill profile={p.user.profile} userId={p.user.id} small stacked style={styles.trayLevel} />
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.trayMeta} numberOfLines={1}>{notUpOf(p) ? 'Not up to hit' : [far, ago].filter(Boolean).join(' · ')}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.trayMeta} numberOfLines={1}>{[far, ago].filter(Boolean).join(' · ')}</Text>
     </Pressable>
   );
 }
@@ -1303,7 +1269,7 @@ function useDragToClose(onClose: () => void, sideways = false) {
     .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
     .onEnd((e) => {
       if (e.translationY > 60 || e.velocityY > 600) { sheetFling.value = 1; runOnJS(onClose)(); }
-      else y.value = withSpring(0, { damping: 31, stiffness: 240, mass: 1 });
+      else y.value = withSpring(0, { damping: 31, stiffness: 240 });
     });
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   return { gesture, style };
@@ -1382,7 +1348,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
   // At a court: until when they're playing there, as they chose ("here till 6:30pm", migration 204); else how long ago.
   const hereTill = court ? tillWords(hereUntil) : null;
   // Farther than they'd like to go for a hit (migration 120): one friendly line, never a warning, and Ask to hit stays as it is.
-  const farLine = hitsWithinLine(user, placed.unmeasured ? null : miles, seenCity || user.location);
+  const farLine = hitsWithinLine(user, miles, seenCity || user.location);
   const till = up ? tillLabel(upUntil ?? user.openToHitUntil) : null;
   const first = user.name.split(' ')[0];
   // ⋯ holds what used to hang under the buttons (Add to a group), the profile, and Follow in words,
@@ -1395,7 +1361,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
   // and to a screen reader. Following back is what puts you both on each other's map.
   const followsYou = !!currentUserId && followEdges.some((e) => e.followerId === user.id && e.followingId === currentUserId);
   // Under their name: the town (or nothing at a court, whose own line follows), how far, and "Follows you" at a court.
-  const personWhere = [court ? null : seenCity || user.location || null, placedFar(placed), court && followsYou ? 'Follows you' : null].filter(Boolean).join(' · ');
+  const personWhere = [court ? null : seenCity || user.location || null, formatSpotMiles(miles, rough), court && followsYou ? 'Follows you' : null].filter(Boolean).join(' · ');
   const menu: MenuSheetItem[] = [
     ...(onAskToHit ? [{ icon: 'person-circle-outline' as const, label: 'View profile', onPress: () => afterMenu(onProfile) }] : []),
     ...(onAddToGroup ? [{ icon: 'people-outline' as const, label: 'Add to a group', onPress: () => afterMenu(onAddToGroup) }] : []),
@@ -1422,12 +1388,12 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
     <Animated.View style={[styles.sheet, pull.style]}>
       <View style={styles.grabber} />
       <View style={styles.personRow}>
-        <Press accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.faceSlot}>
+        <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.faceSlot}>
           {/* Open to hit, they wear the same green ring here as on their pin. */}
           <OpenRing open={up} size={50}><Avatar name={user.name} seed={user.avatarSeed} size={50} ring={user.isCoach} /></OpenRing>
-        </Press>
+        </Pressable>
         {/* The name opens the profile too, so a card with Ask to hit still reaches it in one tap. */}
-        <Press accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.personWords}>
+        <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.personWords}>
           <View style={styles.personTop}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{shownName(user)}</Text>
             <LevelPill profile={user.profile} userId={user.id} small />
@@ -1440,7 +1406,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
           {court ? <View style={styles.openRow}><CourtGlyph size={13} color={colors.court} /><Text style={styles.atCourt} numberOfLines={1}>At {court.name}{hereTill ? ` · here ${hereTill}` : seenAt ? ` · ${agoLabel(seenAt)}` : ''}</Text></View>
             : seenAt || followsYou ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[seenAt ? activeLabel(seenAt) : null, followsYou ? 'Follows you' : null].filter(Boolean).join(' · ')}</Text> : null}
           {up ? <View style={styles.openRow}><View style={styles.openDot} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openText}>{till ? `Up to hit ${till}` : 'Up to hit today'}</Text></View> : null}
-        </Press>
+        </Pressable>
         {/* Up by the name, where a card's close sits on a phone, rather than floating halfway down the words. */}
         <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, styles.closeTop, pressed && styles.closePressed]}>
           <Ionicons name="close" size={17} color={colors.textMuted} />
@@ -1533,9 +1499,9 @@ export function YouSheet({ me, open, until, teen = false, onToggle, onProfile, o
       <View style={styles.grabber} />
       <View style={styles.personRow}>
         {/* Your face opens your profile, as a player's face on their card does (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"): the sheet's own onProfile. */}
-        <Press accessibilityRole="link" accessibilityLabel="Open your profile" onPress={onProfile} style={styles.faceSlot}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Open your profile" onPress={onProfile} style={styles.faceSlot}>
           <OpenRing open={open} size={50} hairline><Avatar name={me.name} seed={me.avatarSeed} size={50} /></OpenRing>
-        </Press>
+        </Pressable>
         <View style={styles.personWords}>
           <View style={styles.personTop}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>You</Text>
@@ -1599,7 +1565,7 @@ export const COURT_CARD_HIT_BOXES: boolean = true;
 const HIT_BOX_PEEK = 28;
 
 /** The court card's hits as Community's boxes, side by side (COURT_CARD_HIT_BOXES). */
-function CourtHitBoxes({ hits, miles }: { hits: HitRequest[]; miles?: number }) {
+function CourtHitBoxes({ hits, miles }: { hits: HitRequest[]; miles: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { width: windowW } = useWindowDimensions();
   // The row's own width once laid out; until then the screen's, which on a phone is the same.
@@ -1652,7 +1618,7 @@ function PlayedClip({ post, day, author, mine, onOpen }: { post: Post; day: Play
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Played here ${playedWords(day)}: ${who ? `${who}'s clip` : 'a clip'}, ${when}. Play it`} onPress={onOpen} style={({ pressed }) => [styles.todayWrap, pressed && styles.postedPressed]}>
       <View style={styles.todayClip}>
-        {cover ? <CropFit crop={post.crop}><TileCover uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /></CropFit> : <View style={StyleSheet.absoluteFill}><MediaPlaceholder label={standIn} seed={post.id} fill /></View>}
+        {cover ? <TileCover uri={cover} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" /> : <View style={StyleSheet.absoluteFill}><MediaPlaceholder label={standIn} seed={post.id} fill /></View>}
         <View style={styles.todayShade} />
         <View style={styles.todayTag}>
           <View style={[styles.todayDot, { backgroundColor: playedDot() }]} />
@@ -1695,7 +1661,7 @@ function PlayedTag({ day }: { day: PlayedDay }) {
   );
 }
 
-type CourtSheetProps = { court: Court; /** From you; none while where you are isn't known (mapModel measured). */ miles?: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today or yesterday (playedToday): that day's clip from here at the top, when there is one; two days back or more (LIT_DAYS): "Played here 3 days ago" among its tags. */ played?: PlayedDay; onClose: () => void };
+type CourtSheetProps = { court: Court; miles: number; /** Played on this week: the disc wears the story ring. */ ringed?: boolean; /** Played here today or yesterday (playedToday): that day's clip from here at the top, when there is one; two days back or more (LIT_DAYS): "Played here 3 days ago" among its tags. */ played?: PlayedDay; onClose: () => void };
 
 /** The court card: today's, or one of the new looks that put finding a hit first (COURT_SHEET_LOOK, features/places/courtSheetLook). */
 export function CourtSheet(props: CourtSheetProps) {
@@ -1710,13 +1676,10 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   // Only a court OpenStreetMap knows can carry facts, follows and tags; a place sent without one
   // (a hit's place, a court from a chat) has nothing to load and nothing to add to.
   const mapCourt = isMapCourtId(court.id);
-  // The court's own life (migration 60), gone once a read has said the
-  // database is without it. While that is still being asked it is there
-  // already (as it is on every court after the first), so the card opens
-  // whole: Schedule a hit does not shrink, nor the name wrap, under a tap.
-  const extras = mapCourt && (courtExtras ?? !!currentUserId);
+  // The court's own life (migration 60), shown once a read has said the
+  // database has it: on one without it, nothing appears that cannot work.
+  const extras = mapCourt && courtExtras === true;
   useEffect(() => { if (mapCourt && currentUserId) void actions.loadCourtInfo([court.id]).catch(() => undefined); }, [court.id, mapCourt, currentUserId, actions]);
-  useCourtKeptFresh(mapCourt && currentUserId ? court.id : undefined);
   const facts = courtFacts[court.id];
   // Players' and admins' answers come with the facts; until they load, what the map's data said.
   const access = facts && facts.access !== 'unknown' ? facts.access : court.access ?? 'unknown';
@@ -1726,7 +1689,7 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   // only from the map while no player has said: then the facts line below
   // is the one place lights are mentioned, and the two can never disagree.
   const playersOnLights = !!facts && facts.lights.yes + facts.lights.no > 0;
-  const meta = [miles === undefined ? null : formatMiles(miles), court.count > 1 ? `${court.count} courts` : '1 court', courtSurfaceWord(court), court.lit && !playersOnLights ? 'lit at night' : null].filter(Boolean).join(' · ');
+  const meta = [formatMiles(miles), court.count > 1 ? `${court.count} courts` : '1 court', courtSurfaceWord(court), court.lit && !playersOnLights ? 'lit at night' : null].filter(Boolean).join(' · ');
   // Clips and photos people tagged here: the best proof a court gets played on.
   // The same posts, in the same order, as the court's own page and its reel.
   const place = useMemo(() => ({ id: mapCourt ? court.id : undefined, name: court.name, lat: court.lat, lng: court.lng }), [mapCourt, court.id, court.name, court.lat, court.lng]);
@@ -1750,8 +1713,8 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   const moreHits = COURT_CARD_MORE_HITS || !boxes ? allHits.length - hits.length : 0;
   const hitLine = (h: HitRequest) => {
     // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
-    const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? byId(users).get(h.authorId)?.name.split(' ')[0] : undefined;
-    return [hitWhenHere(h), FORMAT_LABEL[h.format], spotsWords(h, currentUserId), who].filter(Boolean).join(' · ');
+    const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
+    return [hitShort(h.startsAt), FORMAT_LABEL[h.format], spotsWords(h, currentUserId), who].filter(Boolean).join(' · ');
   };
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
   const lead = here[0];
@@ -1829,7 +1792,7 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
           {strip.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.postedRow}>
             {strip.map((p) => (
               <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.kind === 'clip' ? 'A clip from this court' : 'A post from this court'} onPress={() => openCourtReel(place, p.id)} style={({ pressed }) => [styles.postedThumb, pressed && styles.postedPressed]}>
-                <TileCover uri={p.thumbnailUrl ?? p.imageUrl} style={tileCropLayer(p)} contentFit="cover" cachePolicy="memory-disk" />
+                <TileCover uri={p.thumbnailUrl ?? p.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
                 {p.kind === 'clip' || p.videoUrl ? <View style={styles.postedPlay}><Ionicons name="play" size={11} color={colors.onMedia} /></View> : null}
               </Pressable>
             ))}
@@ -1891,8 +1854,7 @@ const COURT_PILL_GAP = 6;
 /** A court's distance from a searched place, naming the place: "0.4 mi from Durham", or "central Durham" / "at Pullen Park" when it is right there. */
 function milesFromPlace(miles: number, place: FoundPlace): string {
   if (miles < 0.15) return place.kind === 'area' ? `central ${place.title}` : `at ${place.title}`;
-  // (Not from where the phone is, so a rough spot of its own changes nothing here.)
-  return `${formatMiles(miles, false)} from ${place.title}`;
+  return `${formatMiles(miles)} from ${place.title}`;
 }
 
 /**
@@ -1954,10 +1916,10 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
           ) : failed ? (
             <>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNote}>Couldn’t load the courts here. Check your connection.</Text>
-              <Press accessibilityRole="button" onPress={onRetry} hitSlop={6} style={styles.lockAction}>
+              <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={6} style={styles.lockAction}>
                 <Ionicons name="refresh" size={14} color={colors.brand} />
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.lockActionText}>Try again</Text>
-              </Press>
+              </Pressable>
             </>
           ) : (
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNote}>No courts on the map here yet.</Text>
@@ -1977,7 +1939,7 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
 function AnonymousHitRow({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId } = useApp();
-  const words = [hitWhenHere(hit), FORMAT_LABEL[hit.format], spotsWords(hit, currentUserId), hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
+  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], spotsWords(hit, currentUserId), hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const where = [placeLabel(hit.place), far].filter(Boolean).join(' · ');
   return (
@@ -2080,17 +2042,17 @@ function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const left = spotsFor(hit, currentUserId);
   const spots = spotsWords(hit, currentUserId);
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
-  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, byId(users).get(hit.authorId)?.profile.skillSystem)}${hit.forGroup ? ' · Group only' : ''}`;
+  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}`;
   const mine = hit.authorId === currentUserId;
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hit.title ? `${hit.title}, ` : ''}${hitWhenHere(hit)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
+      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
       onPress={() => { haptics.tap(); router.push(`/hit-request/${hit.id}`); }}
       style={({ pressed }) => [styles.mapHit, pressed && styles.postedPressed]}
     >
       <View style={styles.mapHitTop}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={2}>{hit.title ? `${hit.title} · ` : ''}{hitWhenHere(hit)}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={1}>{hitWhen(hit.startsAt)}</Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitPlace} numberOfLines={1}>{placeLabel(hit.place)}{far ? <Text style={styles.mapHitMuted}>{` · ${far}`}</Text> : null}</Text>
@@ -2120,8 +2082,6 @@ const LABEL_SLIDE_NARROW = LinearTransition.duration(PILL_NARROW_MS).easing(Easi
  * label's halo; a phone's one shadow is kept just as short. `ground` is the
  * court's page colour, the map's own ground.
  */
-/** The page's colour, seen through: an edge that fades to this never passes through grey. */
-const clearOf = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}00` : 'transparent');
 const labelEdge = (ground: string) => (Platform.OS === 'web'
   ? ({ textShadow: `0 0 1px ${ground}, 0 0 2px ${ground}, 0 0 3px ${ground}` } as object)
   : { textShadowColor: ground, textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } });
@@ -2133,14 +2093,13 @@ const labelEdge = (ground: string) => (Platform.OS === 'web'
  * says "open" — a map is plainly a thing you tap. (Oct 5 moved the name to
  * the top; Oct 6 the owner wanted it back in the middle, as it always was.)
  */
-export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false, fade = label, topInset = 0 }: { /** The map eases into the page above and below it (the iPhone's Community card, and the website's on a phone). */ fade?: boolean; /** The page's search box lies on this much of the card's top (the iPhone's Community): Up to hit and its tips hang from under it. */ topInset?: number; /** headingTweaks MAP_ALIVE: told the town's name block's measured size (it sits exactly in the card's middle), so the card keeps its hit courts, flags and quiet courts from under it (the card's own copy only, never `copy`). */ onNameRoom?: (r: { w: number; h: number }) => void; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
+export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false }: { /** headingTweaks MAP_ALIVE: told the town's name block's measured size (it sits exactly in the card's middle), so the card keeps its hit courts, flags and quiet courts from under it (the card's own copy only, never `copy`). */ onNameRoom?: (r: { w: number; h: number }) => void; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
   const labelsOut = useGrowLabels();
   // The check-in zoom's grow (mapGrow): the weather slips down out of the card at its own size as the page pushes in.
   const weatherAway = useGrowAway('bottom');
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
-  const ground = themes[theme].bg;
-  const edge = labelEdge(ground);
+  const edge = labelEdge(themes[theme].bg);
   // A teen sees only friends who follow each other with them (migration 78),
   // so for anyone not known to be an adult an empty map says nothing about
   // the town: no "be the first" for them.
@@ -2248,14 +2207,6 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
           </View>
         </Animated.View>
       ) : null}
-      {/* The iPhone's Community card: the map eases into the page above and below it, rather than stopping at a line (Dec 28,
-          owner: "Polish this screen to look better"). Under the words, and gone with them as the card grows into the full map. */}
-      {fade ? (
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, labelsOut]}>
-          <ShadeGradient colors={[ground, clearOf(ground)]} style={[styles.mapEdge, styles.mapEdgeTop]} />
-          <ShadeGradient colors={[clearOf(ground), ground]} style={[styles.mapEdge, styles.mapEdgeFoot]} />
-        </Animated.View>
-      ) : null}
       {chip || small ? null : <>
       {/* The city's name is the top layer, so a player's ring or a court never
           sits over the words however busy the middle of town gets. Each word
@@ -2267,11 +2218,9 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
         <View style={styles.cityGlow} onLayout={onNameRoom && !copy ? (e) => { const { width: w, height: h } = e.nativeEvent.layout; onNameRoom({ w: Math.round(w), h: Math.round(h) }); } : undefined}>
           {/* (headingTweaks 1C, the iPhone's Community card: a long town's name at a large Text Size, "Rancho Palos Verdes",
               shrinks a little to fit rather than ending in "…".) */}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, label && styles.cityNameBig, edge]} numberOfLines={1} adjustsFontSizeToFit={label} minimumFontScale={label ? 0.8 : undefined}>{labelPlace}</Text>
-          {/* (The iPhone's Community card: who or where, and the open hits, on one line in ink, not a green line and a grey one:
-              small green words were hard to read where a road runs behind them.) */}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityCount, (count > 0 || placeCount > 0) && styles.cityCountOn, label && styles.cityCountInk, edge]}>{label && hitCount && (count || placeCount) ? `${line.replace(' nearby', '')} · ${hitCount} open ${hitCount === 1 ? 'hit' : 'hits'}` : line}</Text>
-          {label && hitCount && (count || placeCount) ? null : hitCount ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hitCount === 1 ? '1 open hit nearby' : `${hitCount} open hits nearby`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1} adjustsFontSizeToFit={label} minimumFontScale={label ? 0.8 : undefined}>{label ? labelPlace : cityName}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityCount, (count > 0 || placeCount > 0) && styles.cityCountOn, edge]}>{line}</Text>
+          {hitCount ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hitCount === 1 ? '1 open hit nearby' : `${hitCount} open hits nearby`}</Text>
             // Nobody to show, but courts to play on: how to see the players here, or (sharing already) a next step, not an empty town.
             : !count && placeCount && hint ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hint}</Text>
               // Not with the "You're early" card under the map: that card is the one ask for this moment.
@@ -2279,15 +2228,8 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
         </View>
       </Animated.View>
       </>}
-      {/* The zoom's copy of the card lies over the page, its search box too: the box is drawn here as well, and goes with the words. */}
-      {copy && topInset ? (
-        <Animated.View pointerEvents="none" style={[styles.searchCopy, { height: topInset - 8 }, labelsOut]}>
-          <Ionicons name="search" size={17} color={colors.textFaint} />
-          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.searchCopyText}>Search players, courts or places</Text>
-        </Animated.View>
-      ) : null}
       {checkIn ? (
-        <View pointerEvents="box-none" style={[styles.underSearch, { top: topInset }]}>
+        <>
           {copy ? null : <View pointerEvents="none" style={styles.previewPulse}><TipPulse where="card" size={32} /></View>}
           {/* The Up to hit pill (Oct 27, the owner's pick: "Up to hit"; migration 189): "Up to hit", or while it is on,
               "Up to hit · till 10pm" on green (a tap turns it off). UpToHit: it springs to its words as the green sweeps in. */}
@@ -2297,7 +2239,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
             <UpToHitTip ready={uthTip && !checkIn.on && !checkIn.busy} span={checkIn.span} />
             <NoOneReaskTip ready={reask && !checkIn.on && !checkIn.busy} span={checkIn.span} />
           </>}
-        </View>
+        </>
       ) : null}
       {weatherChip && !chip && !label ? (
         <Animated.View pointerEvents="none" style={[styles.previewWeather, weatherAway]}>{weatherChip}</Animated.View>
@@ -2326,10 +2268,10 @@ function HideTip({ where, style }: { where: TipSpot; style: object }) {
   if (!shown) return null;
   return (
     <Animated.View entering={FadeIn.duration(260).delay(120)} exiting={FadeOut.duration(180)} style={[styles.tip, style]}>
-      <Press accessibilityRole="button" accessibilityLabel={`${text} Got it`} onPress={dismissHideTip} style={styles.tipBody}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${text} Got it`} onPress={dismissHideTip} style={styles.tipBody}>
         <View style={styles.tipArrow} />
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.tipText}>{text}</Text>
-      </Press>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -2673,17 +2615,8 @@ const styleDefinitions = StyleSheet.create({
   // Holds the words, each with its thin edge (labelEdge); nothing is drawn behind them.
   cityGlow: { alignItems: 'center', gap: 2, paddingHorizontal: 12, paddingVertical: 6 },
   cityName: { ...typography.title, fontSize: 26, letterSpacing: -0.4, color: colors.text },
-  cityNameBig: { fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   cityCount: { ...typography.smallStrong, color: colors.textMuted },
   cityCountOn: { color: colors.brand },
-  cityCountInk: { color: colors.text, textAlign: 'center' },
-  // (box-none: a tap beside the pill still reaches the map.)
-  underSearch: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 11 },
-  searchCopy: { position: 'absolute', left: spacing.lg, right: spacing.lg, top: 8, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.border, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surface },
-  searchCopyText: { ...typography.body, fontSize: 16, color: colors.textFaint, flexShrink: 1 },
-  mapEdge: { position: 'absolute', left: 0, right: 0 },
-  mapEdgeTop: { top: 0, height: 20 },
-  mapEdgeFoot: { bottom: 0, height: 36 },
   cityHits: { ...typography.caption, letterSpacing: 0, color: colors.textMuted },
   // The map search's courts, under the bar: the bar's own glass, one row per place.
   resultsWrap: { paddingHorizontal: spacing.md },

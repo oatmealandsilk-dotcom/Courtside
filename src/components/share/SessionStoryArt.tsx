@@ -2,22 +2,20 @@ import React, { useMemo } from 'react';
 import { Image, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { BrandMark } from '@/components/BrandMark';
-import { CardWash, SessionCard, cardLook, type CardLook } from '@/components/session/SessionCard';
+import { SessionCard, cardLook } from '@/components/session/SessionCard';
 import { FullPhotoStory } from '@/components/share/FullPhotoStory';
 import { SessionStamp } from '@/components/share/SessionStamp';
 import { HeartRateOverlay, heartRateOf } from '@/components/share/HeartRateOverlay';
 import { ShadedMark, type Halo } from '@/components/share/ShadedMark';
 import { useShareDensity } from '@/components/share/density';
-import { cropLayer } from '@/lib/crop';
 import { duration } from '@/lib/format';
 import { headSource, scoreLine } from '@/features/activity/format';
 import { scoreScale } from '@/features/activity/score';
 import { formatDistance } from '@/features/activity/workouts';
-import type { ID, MediaCrop } from '@/data/types';
+import type { ID } from '@/data/types';
 import type { SessionStory } from '@/features/share/sessionStory';
 import { storyFullOn } from '@/features/share/storyFullLook';
-import { useTheme, type ThemeName } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
@@ -44,11 +42,6 @@ export const STORY_DESIGNS: { key: StoryDesign; label: string }[] = [
  * - 'none': nothing at all, a see-through sticker to lay over a story of your own.
  */
 export type StoryGround = 'photo' | 'color' | 'none';
-
-/** CourtSide's own looks, whose colour is the session card's ground rather than a court's solid colour. */
-const OWN_GROUND: ReadonlySet<ThemeName> = new Set<ThemeName>(['clean', 'default', 'night']);
-/** What goes behind a shared picture in Instagram's own editor (share-session's storyLook). */
-export const ownGround = (theme: ThemeName) => OWN_GROUND.has(theme);
 
 /**
  * The designs offered for this session: the four, and "Heart rate"
@@ -79,14 +72,12 @@ export function storyDesigns(story: SessionStory | null): { key: StoryDesign; la
  * Only what `story` carries is drawn: its maker (sessionStory.ts) has
  * already left out health numbers that were not shared and a teen's court.
  */
-export function SessionStoryArt({ design, story, width, photo, crop, hidden = [], onPhotoLoad, ground: asked }: {
+export function SessionStoryArt({ design, story, width, photo, hidden = [], onPhotoLoad, ground }: {
   design: StoryDesign;
   story: SessionStory;
   width: number;
   /** The photo behind the words: the post's own, or one picked here. */
   photo?: string;
-  /** The post's own is a clip's cover, cut like this. None for one picked here. */
-  crop?: MediaCrop;
   hidden?: ID[];
   /** Told when the photo has drawn (or failed), so the picture waits for it. */
   onPhotoLoad?: (ok: boolean) => void;
@@ -98,13 +89,7 @@ export function SessionStoryArt({ design, story, width, photo, crop, hidden = []
   const d = useShareDensity();
   // One source object per photo: a new one each draw makes a browser load it again.
   const source = useMemo(() => (photo ? { uri: photo } : undefined), [photo]);
-  // The photo asked for with none picked yet: the court's own colour stands in for it (deep green until Dec 30, 2026).
-  const ground: StoryGround = asked === 'photo' && !photo ? 'color' : asked;
   const height = Math.round((width * 16) / 9);
-  // CourtSide's own courts in a colour: the session card's ground, soft or dark, with the card's inks (Dec 30, 2026, owner:
-  // "Big cards though and stuff need to not be green"). A city keeps its solid colour and white words.
-  const own = ground === 'color' && OWN_GROUND.has(theme) ? cardLook(theme) : undefined;
-  const over: TextStyle | undefined = own && { color: own.ink, textShadowColor: 'transparent' };
   const common = { session: story.session, author: story.author, eyebrow: story.eyebrow, place: story.place, hidden, brand: true, play: false, picture: true } as const;
 
   // White words in no court's colours: on the photo, and on nothing.
@@ -112,10 +97,10 @@ export function SessionStoryArt({ design, story, width, photo, crop, hidden = []
   /** Card, Overlay and Heart rate on whichever ground is picked. */
   const grounded = (words: React.ReactElement) => {
     if (ground === 'none') return words;
-    if (ground === 'color') return <Filled width={width} height={height} look={own}>{words}</Filled>;
+    if (ground === 'color') return <Filled width={width} height={height}>{words}</Filled>;
     return (
       <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: colors.court }}>
-        <PhotoGround source={source} crop={crop} onPhotoLoad={onPhotoLoad} />
+        <PhotoGround source={source} onPhotoLoad={onPhotoLoad} />
         {/* Their words run the whole height, so one even shade over all of it rather than Photo's low down. */}
         <View style={[StyleSheet.absoluteFill, styles.dim]} />
         {words}
@@ -124,8 +109,8 @@ export function SessionStoryArt({ design, story, width, photo, crop, hidden = []
   };
 
   if (design === 'story') {
-    const full = <FullPhotoStory story={story} width={width} photo={ground === 'photo' ? photo : undefined} crop={crop} onPhotoLoad={onPhotoLoad} bare={ground !== 'photo'} look={own} />;
-    return ground === 'color' ? <Filled width={width} height={height} look={own}>{full}</Filled> : full;
+    const full = <FullPhotoStory story={story} width={width} photo={ground === 'photo' ? photo : undefined} onPhotoLoad={onPhotoLoad} bare={ground !== 'photo'} />;
+    return ground === 'color' ? <Filled width={width} height={height}>{full}</Filled> : full;
   }
 
   if (design === 'card') {
@@ -144,7 +129,7 @@ export function SessionStoryArt({ design, story, width, photo, crop, hidden = []
     // The zones as bars under the time and calories (Oct 10, owner): only when the post shares them;
     // else (never offered then, but asked for anyway) the Overlay below.
     const hr = heartRateOf(story.session);
-    if (hr) return grounded(<HeartRateOverlay hr={hr} width={width} look={own} />);
+    if (hr) return grounded(<HeartRateOverlay hr={hr} width={width} />);
   }
 
   if (design === 'overlay' || design === 'heart') {
@@ -169,15 +154,15 @@ export function SessionStoryArt({ design, story, width, photo, crop, hidden = []
       // Centred on what Instagram leaves clear (its buttons cover about 13% at the top and 17% at the
       // foot), so the bigger logo under the numbers stays clear of the reply bar.
       <View collapsable={false} style={[styles.centre, { width, height, gap: 14 * u, paddingBottom: 26 * u }]}>
-        {headSource(s) ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overLabel, { fontSize: 17 * u, lineHeight: 22 * u, textShadowRadius: 6 * d }, over]}>{headSource(s)}</Text> : null}
+        {headSource(s) ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overLabel, { fontSize: 17 * u, lineHeight: 22 * u, textShadowRadius: 6 * d }]}>{headSource(s)}</Text> : null}
         {stats.map((st) => {
           // A long score (tiebreak points since Oct 10, like 7–6(5) 6–7(3) (10–7)) a little smaller, so it stays on
           // one line across the story; a longer one still (five sets with tiebreaks) goes onto a second line, centred.
           const k = st.label === 'Score' ? scoreScale(st.value, 15) : 1;
           return (
             <View key={st.label} style={styles.centre}>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overLabel, { fontSize: 15 * u, lineHeight: 20 * u, textShadowRadius: 6 * d }, over]}>{st.label}</Text>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overValue, { textShadowRadius: 8 * d, fontSize: 36 * u * k, lineHeight: 42 * u * k, maxWidth: 320 * u, textAlign: 'center' }, over, own && { color: own.figure }]}>{st.value}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overLabel, { fontSize: 15 * u, lineHeight: 20 * u, textShadowRadius: 6 * d }]}>{st.label}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overValue, { textShadowRadius: 8 * d, fontSize: 36 * u * k, lineHeight: 42 * u * k, maxWidth: 320 * u, textAlign: 'center' }]}>{st.value}</Text>
             </View>
           );
         })}
@@ -187,8 +172,8 @@ export function SessionStoryArt({ design, story, width, photo, crop, hidden = []
             stands off a green, blue or night court; the bright green, the same on
             every court (Oct 10, owner), gets a soft dark shadow instead, as the white numbers have. */}
         <View style={[styles.overBrand, { gap: 8 * u, marginTop: 12 * u }]}>
-          {own ? <BrandMark size={33 * u} color={own.figure} weight={1.5} /> : <ShadedMark size={33 * u} u={u} color={colors.brandBright} halo={halo} weight={1.5} sideWeight={1.05} />}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overWord, { fontSize: 30 * u, lineHeight: 36 * u, letterSpacing: -0.9 * u, color: own ? own.figure : colors.brandBright }, own ? null : wordHalo(halo, u)]}>CourtSide</Text>
+          <ShadedMark size={33 * u} u={u} color={colors.brandBright} halo={halo} weight={1.5} sideWeight={1.05} />
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.overWord, { fontSize: 30 * u, lineHeight: 36 * u, letterSpacing: -0.9 * u, color: colors.brandBright }, wordHalo(halo, u)]}>CourtSide</Text>
         </View>
       </View>
     );
@@ -227,8 +212,7 @@ export function SessionStoryArt({ design, story, width, photo, crop, hidden = []
   );
   return (
     <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: ground === 'none' ? undefined : ground === 'color' ? cardLook(theme).fill : colors.court }}>
-      {own ? <CardWash look={own} radius={0} edge={false} keepGlow /> : null}
-      {ground === 'photo' ? <PhotoGround source={source} crop={crop} onPhotoLoad={onPhotoLoad} /> : null}
+      {ground === 'photo' ? <PhotoGround source={source} onPhotoLoad={onPhotoLoad} /> : null}
       {/* A soft shade low down, so the words read on a bright photo too. */}
       {ground === 'photo' ? <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.22)']} style={[styles.shade, { height: height * 0.35 }]} /> : null}
       {stamp}
@@ -259,17 +243,16 @@ const styles = StyleSheet.create({
   dim: { backgroundColor: 'rgba(0,0,0,0.34)' },
 });
 
-/** The photo edge to edge. */
-function PhotoGround({ source, crop, onPhotoLoad }: { source?: { uri: string }; crop?: MediaCrop; onPhotoLoad?: (ok: boolean) => void }) {
-  return source ? <Image source={source} resizeMode="cover" style={cropLayer(crop, 9 / 16)} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} /> : null;
+/** The photo edge to edge, or the court's own colours until there is one. */
+function PhotoGround({ source, onPhotoLoad }: { source?: { uri: string }; onPhotoLoad?: (ok: boolean) => void }) {
+  return source ? (
+    <Image source={source} resizeMode="cover" style={StyleSheet.absoluteFill} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
+  ) : (
+    <LinearGradient colors={[colors.court, colors.brand]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={StyleSheet.absoluteFill} />
+  );
 }
 
-/** A story's whole ground in the court's colour: Story, Overlay and Heart rate in a colour. `look`: CourtSide's own, the session card's ground. */
-function Filled({ width, height, look, children }: { width: number; height: number; look?: CardLook; children: React.ReactNode }) {
-  return (
-    <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: look ? look.fill : colors.brand }}>
-      {look ? <CardWash look={look} radius={0} edge={false} keepGlow /> : null}
-      {children}
-    </View>
-  );
+/** A story's whole ground in the court's colour, as Card's is (SessionCard's fill): Story, Overlay and Heart rate in a colour. */
+function Filled({ width, height, children }: { width: number; height: number; children: React.ReactNode }) {
+  return <View collapsable={false} style={{ width, height, backgroundColor: colors.brand }}>{children}</View>;
 }

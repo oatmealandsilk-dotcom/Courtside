@@ -1,10 +1,9 @@
 import React, { createContext, useContext, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { ClipVideo } from '@/components/ClipVideo';
 import { ZoomableMedia, type HomeRect, type ZoomableMediaHandle } from '@/components/ZoomableMedia';
 import { pickFromDevice } from '@/components/MediaPicker';
@@ -12,9 +11,7 @@ import type { Answer } from '@/data/types';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing } from '@/theme';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
-import { PICTURE_BUTTON } from '@/lib/spoken';
 import { show as showToast } from '@/lib/toast';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
@@ -49,9 +46,9 @@ export function AttachButton({ onPick, disabled, color, size = 22 }: { onPick: (
     } finally { setBusy(false); }
   };
   return (
-    <Press accessibilityRole="button" accessibilityLabel="Add a photo or video" hitSlop={8} disabled={disabled || busy} onPress={pick} style={{ opacity: disabled ? 0.4 : 1 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Add a photo or video" hitSlop={8} disabled={disabled || busy} onPress={pick} style={{ opacity: disabled ? 0.4 : 1 }}>
       {busy ? <ActivityIndicator size="small" color={colors.brand} /> : <Ionicons name="image-outline" size={size} color={color ?? colors.brand} />}
-    </Press>
+    </Pressable>
   );
 }
 
@@ -61,9 +58,9 @@ export function AttachedPreview({ media, onRemove }: { media: ReplyAttachment; o
     <View style={styles.preview}>
       {media.thumb ? <ExpoImage source={{ uri: media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, styles.blank]} />}
       {media.kind === 'video' ? <View style={styles.playBadge}><Ionicons name="play" size={12} color="#FFFFFF" /></View> : null}
-      <Press accessibilityRole="button" accessibilityLabel="Remove the photo or video" hitSlop={8} onPress={onRemove} style={styles.remove}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Remove the photo or video" hitSlop={8} onPress={onRemove} style={styles.remove}>
         <Ionicons name="close" size={14} color="#FFFFFF" />
-      </Press>
+      </Pressable>
     </View>
   );
 }
@@ -73,7 +70,7 @@ export function AttachedPreview({ media, onRemove }: { media: ReplyAttachment; o
  * plays, with sound. A photo opens full screen on a tap, growing out of its
  * spot the way a post's photo does; pinch to look closer, swipe to close.
  */
-export function ReplyMediaView({ media, of = 'reply', onLongPress }: { media: ReplyAttachment; /** What it is said to be in, to a screen reader: a thread's own photo is not a reply's. */ of?: 'reply' | 'thread'; onLongPress?: () => void }) {
+export function ReplyMediaView({ media, onLongPress }: { media: ReplyAttachment; onLongPress?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   const [playing, setPlaying] = useState(false);
@@ -84,42 +81,41 @@ export function ReplyMediaView({ media, of = 'reply', onLongPress }: { media: Re
   const frame = useRef<View>(null);
   const zoom = useRef<ZoomableMediaHandle>(null);
   const later = useContext(MediaLaterContext);
-  const close = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
-  useStandsAside(full, close);
   if (media.kind === 'photo') {
     const open = () => {
       const node = frame.current;
       if (!node) { setFull(true); return; }
       node.measureInWindow((x, y, width, height) => { setHome(width > 0 && height > 0 ? { x, y, width, height, radius: radius.lg } : undefined); setFull(true); });
     };
+    const close = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
     return (
       <>
-        <Press ref={frame} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`Photo ${of === 'thread' ? 'with this thread' : 'in this reply'}. Tap to see it full screen.`} onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
+        <Pressable ref={frame} accessibilityRole="imagebutton" accessibilityLabel="Photo in this reply. Tap to see it full screen." onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
           {later ? null : <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />}
-        </Press>
+        </Pressable>
         <Modal visible={fullShown} transparent animationType="none" statusBarTranslucent onRequestClose={close}><SwipeArea on={false}>
           {/* Its own gesture root: on Android a Modal's pinch and swipe need one (see PostVideo). */}
           <GestureHandlerRootView style={{ flex: 1 }}>
             <ZoomableMedia ref={zoom} home={home} onDismiss={() => { setFull(false); setHome(undefined); }}>
               <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomableMedia>
-            <Press accessibilityRole="button" accessibilityLabel="Close full screen" onPress={close} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={close} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
               <Ionicons name="close" size={22} color="white" />
-            </Press>
+            </Pressable>
           </GestureHandlerRootView>
         </SwipeArea></Modal>
       </>
     );
   }
   return (
-    <Press accessibilityRole="button" accessibilityLabel={playing ? 'Pause the video' : 'Play the video'} onPress={() => setPlaying((p) => !p)} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
+    <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Pause the video' : 'Play the video'} onPress={() => setPlaying((p) => !p)} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
       {playing ? <ClipVideo uri={media.url} poster={media.thumb} active muted={false} fit="cover" /> : (
         <>
           {media.thumb ? (later ? null : <ExpoImage source={{ uri: media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />) : <View style={[StyleSheet.absoluteFill, styles.blank]} />}
           <View style={styles.bigPlay}><Ionicons name="play" size={26} color="#FFFFFF" /></View>
         </>
       )}
-    </Press>
+    </Pressable>
   );
 }
 

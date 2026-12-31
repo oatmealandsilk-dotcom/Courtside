@@ -3,9 +3,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
+import { SwipePressable } from '@/components/SwipePressable';
 import { Avatar } from '@/components/ui';
 import { colors, font, spacing } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { ClipStill, useStill } from './ClipStill';
@@ -41,11 +42,11 @@ export const QuestionRow = React.memo(function QuestionRow({ item, first }: { it
   }, [item.quote, item.words, item.lead, fresh, room, scale]);
   const words = <>{said.text}{said.cut ? MORE : null}</>;
   return (
-    <Press
+    <SwipePressable
       accessibilityRole="link"
       accessibilityLabel={[item.title, [item.lead, item.ago ? `${item.ago}.` : null, item.words].filter(Boolean).join(' ')].join('. ')}
       onPress={() => router.push(item.href as never)}
-      style={[styles.row, !first && styles.line]}
+      style={({ pressed }) => [styles.row, !first && styles.line, pressed && styles.pressed]}
     >
       <View style={styles.words}>
         <Text {...even} maxFontSizeMultiplier={TextScale.CARD} style={[styles.title, evenWeb]} numberOfLines={3}>{item.title}</Text>
@@ -71,7 +72,7 @@ export const QuestionRow = React.memo(function QuestionRow({ item, first }: { it
       </View>
       {clip ? <View style={styles.still}><ClipStill clip={clip} /></View> : null}
       {item.state === 'private' ? <Ionicons name="lock-closed-outline" size={LOCK} color={colors.textFaint} style={styles.lock} /> : null}
-    </Press>
+    </SwipePressable>
   );
 });
 
@@ -79,6 +80,7 @@ const LOCK = 14;
 const styleDefinitions = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg, paddingVertical: spacing.lg },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  pressed: { opacity: PRESS_DIM },
   words: { flex: 1, gap: 6, minWidth: 0 },
   title: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },
   answer: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },

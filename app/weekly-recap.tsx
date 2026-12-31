@@ -1,7 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PaneFade } from '@/components/PickEase';
 import { useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -14,8 +13,7 @@ import { WeekPlain, WeekPlainFoot } from '@/components/recap/WeekPlain';
 import { Button, Screen } from '@/components/ui';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
-import { usePostsOf } from '@/features/posts/useLoads';
-import { lastWeekStart, recapStreakNow, weekRange, weekRecap } from '@/features/recap/recap';
+import { lastWeekStart, weekRange, weekRecap } from '@/features/recap/recap';
 import { weekStart } from '@/features/records/records';
 import { canCopyStory, canSaveStory, exportStory, stageSize, warmStory, type StoryAction } from '@/features/share/storyImage';
 import { duration } from '@/lib/format';
@@ -58,16 +56,11 @@ const ACTIONS: { key: StoryAction; label: string; spoken: string; icon: React.Co
 export default function WeeklyRecap() {
   const styles = useThemedStyles(styleDefinitions);
   const { week: weekParam } = useLocalSearchParams<{ week?: string }>();
-  const { currentUser, currentUserId, sessions, posts, stories, ready } = useApp();
-  // Opened by its own address, the app holds only the newest few of your posts, and a streak counts them all.
-  usePostsOf(currentUserId);
+  const { currentUserId, sessions, posts, stories, ready } = useApp();
   const week = weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekStart(weekParam) : lastWeekStart();
   // "Your week says what happened" (features/inspo/weekrecap): no boxed card, off unless switched on.
   const plain = useWeekRecapLook();
   const recap = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, week) : null), [currentUserId, sessions, posts, stories, week]);
-  // A streak still going is today's count here, the number beside your name everywhere else.
-  const live = currentUser?.stats.currentStreakDays ?? 0;
-  const streakNow = useMemo(() => (recap && currentUserId ? recapStreakNow(recap, live, currentUserId, sessions, posts, stories) : undefined), [recap, live, currentUserId, sessions, posts, stories]);
 
   // The out-of-sight copy that is photographed, at 1080 × 1920 pixels (storyImage.ts).
   const stage = useRef<View>(null);
@@ -75,12 +68,6 @@ export default function WeeklyRecap() {
   useEffect(() => { warmStory(); }, []);
   const [busy, setBusy] = useState<StoryAction | null>(null);
   const [note, setNote] = useState('');
-  // It has the place of "Only you see this…" for a few seconds, then that line is back.
-  useEffect(() => {
-    if (!note) return undefined;
-    const t = setTimeout(() => setNote(''), 5000);
-    return () => clearTimeout(t);
-  }, [note]);
   const run = async (action: StoryAction) => {
     if (busy) return;
     setBusy(action);
@@ -148,7 +135,7 @@ export default function WeeklyRecap() {
               <WeekPlain recap={recap} me={currentUserId} sessions={sessions} />
             ) : (
               <>
-                <RecapCard recap={recap} label={label} streak={streakNow} />
+                <RecapCard recap={recap} label={label} />
                 <RecapHighlights recap={recap} sessions={sessions} />
               </>
             )}
@@ -166,11 +153,11 @@ export default function WeeklyRecap() {
                 );
               })}
             </View>
-            {/* What a button did takes this line's own place, so nothing under it moves. */}
-            <PaneFade of={note || 'only'} style={styles.only}>
-              {plain || note ? null : <Ionicons name="eye-off-outline" size={13} color={colors.textMuted} />}
-              <Text accessibilityLiveRegion="polite" style={note ? styles.note : styles.onlyText}>{note || 'Only you see this until you share it.'}</Text>
-            </PaneFade>
+            {note ? <Text style={styles.note}>{note}</Text> : null}
+            <View style={styles.only}>
+              {plain ? null : <Ionicons name="eye-off-outline" size={13} color={colors.textMuted} />}
+              <Text style={styles.onlyText}>Only you see this until you share it.</Text>
+            </View>
             {plain ? <WeekPlainFoot recap={recap} sessions={sessions} /> : null}
             {/* Friends on a streak: only here, never on the picture above. */}
             {plain ? <View style={styles.friendsPlain}><FriendsOnStreak /></View> : <FriendsOnStreak />}

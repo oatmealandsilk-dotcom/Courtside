@@ -1,5 +1,4 @@
 import type { Post } from '@/data/types';
-import { clockShort } from '@/lib/format';
 
 /**
  * The weekly challenge: one prompt a week, the same for everyone, entered by
@@ -45,7 +44,7 @@ export function challengeFor(now = Date.now(), offset = 0): Challenge {
 }
 
 /**
- * "3 days left", "Ends tomorrow", "Ends today at 7:00pm". Counted in the phone's own days: the week ends at midnight UTC,
+ * "3 days left", "Ends tomorrow", "Ends today at 7pm". Counted in the phone's own days: the week ends at midnight UTC,
  * which is Sunday evening in America, so an hours count said "Ends today" there on the Saturday. Where that is the
  * phone's own midnight (London in winter) it ends "tonight at midnight", never "today at 12am", which read as already
  * over; where it is the small hours of Monday (Paris, Berlin) and less than a day away, "tonight at 1am", never
@@ -54,15 +53,20 @@ export function challengeFor(now = Date.now(), offset = 0): Challenge {
 export function timeLeft(challenge: Challenge, now = Date.now()): string {
   const at = new Date(challenge.endsAt);
   const dayOf = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const clock = (d: Date) => {
+    const h = d.getHours() % 12 || 12;
+    const m = d.getMinutes();
+    return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'am' : 'pm'}`;
+  };
   const today = dayOf(new Date(now));
   const endDay = dayOf(at);
-  if (endDay <= today) return `Ends today at ${clockShort(at)}`;
+  if (endDay <= today) return `Ends today at ${clock(at)}`;
   if (endDay - today === DAY) {
     if (at.getHours() === 0 && at.getMinutes() === 0) return 'Ends tonight at midnight';
-    if (at.getHours() < SMALL_HOURS && challenge.endsAt - now < DAY) return `Ends tonight at ${clockShort(at)}`;
+    if (at.getHours() < SMALL_HOURS && challenge.endsAt - now < DAY) return `Ends tonight at ${clock(at)}`;
   }
   const days = Math.round((dayOf(new Date(challenge.endsAt - 1)) - today) / DAY);
-  if (days <= 0) return `Ends today at ${clockShort(at)}`;
+  if (days <= 0) return `Ends today at ${clock(at)}`;
   return days === 1 ? 'Ends tomorrow' : `${days} days left`;
 }
 

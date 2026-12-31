@@ -6,7 +6,6 @@ import { tipWords, type TipKey } from '@/features/tips/tips';
 import { colors, font, pageIsDark } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
-import { Press } from '@/components/Press';
 
 /**
  * A just-in-time tip: a small dark bubble with one line, a little pointer,
@@ -25,8 +24,6 @@ import { Press } from '@/components/Press';
 export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down', pointerInset, pointerRight, inline = false, on = 'media', actions }: { /** Two answers in place of "Got it" (the No one re-ask's Turn on and Not now): the bubble itself then takes no tap. */ actions?: { label: string; onPress: () => void; strong?: boolean }[]; tip: TipKey; /** Its words now, when they change with the time of day (otherwise the tip's own). */ words?: string; shown: boolean; onClose: () => void; style?: StyleProp<ViewStyle>; pointer?: 'up' | 'down' | 'none'; /** With the bubble lined up on its left (`alignItems: 'flex-start'`): how far in from that edge the pointer sits. */ pointerInset?: number; /** With the bubble lined up on its right (`alignItems: 'flex-end'`): how far in from that edge the pointer sits. */ pointerRight?: number; /** In the page's flow, pushing what follows down while it shows. */ inline?: boolean; /** What it sits on: a video or a map (the fixed dark bubble), or a plain page (the page's own colours when it is dark). */ on?: 'media' | 'page' }) {
   const styles = useThemedStyles(styleDefinitions);
   const lifted = on === 'page' && pageIsDark();
-  // Over a clip or a map: a fine light edge, so the dark bubble still has a shape on a dark picture.
-  const edged = on === 'media';
   const visible = useSharedValue(0);
   useEffect(() => { visible.value = withTiming(shown ? 1 : 0, { duration: shown ? 260 : 160, easing: Easing.out(Easing.cubic) }); }, [shown, visible]);
   const look = useAnimatedStyle(() => ({ opacity: visible.value, transform: [{ translateY: (1 - visible.value) * (pointer === 'up' ? -6 : 6) }] }));
@@ -42,21 +39,19 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
     const t = setTimeout(() => setCatching(false), Platform.OS === 'web' ? 400 : 0);
     return () => clearTimeout(t);
   }, [shown]);
-  // It leaves the page altogether once it has eased shut: unseen, a keyboard and a screen reader still found it, and inline a page's gap would keep room for it.
+  // Inline, it leaves the page altogether once it has eased shut (a page's gap would keep room for it otherwise).
   const [present, setPresent] = useState(shown);
   useEffect(() => {
     if (shown) { setPresent(true); return undefined; }
     const t = setTimeout(() => setPresent(false), 420);
     return () => clearTimeout(t);
   }, [shown]);
-  // Closed and faded away on the website: out of the Tab key's and a screen reader's way too, not only out of sight.
-  const away = Platform.OS === 'web' && !shown && !catching ? styles.away : null;
-  const pointerStyle = [styles.pointer, edged && styles.pointerEdged, lifted && styles.pointerLifted, pointerInset !== undefined && { marginLeft: pointerInset }, pointerRight !== undefined && { marginRight: pointerRight }];
+  const pointerStyle = [styles.pointer, lifted && styles.pointerLifted, pointerInset !== undefined && { marginLeft: pointerInset }, pointerRight !== undefined && { marginRight: pointerRight }];
   const body = (
     <>
-      {pointer === 'up' ? <Animated.View style={[pointerStyle, styles.pointerUp, (edged || lifted) && styles.pointerUpLifted]} /> : null}
+      {pointer === 'up' ? <Animated.View style={[pointerStyle, styles.pointerUp, lifted && styles.pointerUpLifted]} /> : null}
       {actions ? (
-        <Animated.View accessibilityRole="alert" style={[styles.bubble, styles.bubbleAsk, edged && styles.bubbleEdged, lifted && styles.bubbleLifted]}>
+        <Animated.View accessibilityRole="alert" style={[styles.bubble, styles.bubbleAsk, lifted && styles.bubbleLifted]}>
           <Text style={[styles.text, lifted && styles.textLifted]}>{words ?? tipWords(tip)}</Text>
           <Animated.View style={styles.asks}>
             {actions.map((a) => (
@@ -67,34 +62,32 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
           </Animated.View>
         </Animated.View>
       ) : (
-        <Press accessibilityRole="button" accessibilityLabel={`Tip: ${words ?? tipWords(tip)} Tap to close.`} onPress={(e) => { e.stopPropagation?.(); onClose(); }} style={[styles.bubble, edged && styles.bubbleEdged, lifted && styles.bubbleLifted]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Tip: ${words ?? tipWords(tip)} Tap to close.`} onPress={(e) => { e.stopPropagation?.(); onClose(); }} style={[styles.bubble, lifted && styles.bubbleLifted]}>
           <Text style={[styles.text, lifted && styles.textLifted]}>{words ?? tipWords(tip)}</Text>
           <Text style={[styles.ok, lifted && styles.okLifted]}>Got it</Text>
-        </Press>
+        </Pressable>
       )}
-      {pointer === 'down' ? <Animated.View style={[pointerStyle, styles.pointerDown, (edged || lifted) && styles.pointerDownLifted]} /> : null}
+      {pointer === 'down' ? <Animated.View style={[pointerStyle, styles.pointerDown, lifted && styles.pointerDownLifted]} /> : null}
     </>
   );
-  if (!shown && !present) return null;
   if (inline) {
+    if (!shown && !present) return null;
     return (
       <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.room, room]}>
-        <Animated.View onLayout={measure} style={[styles.inlineWrap, style, look, away]}>{body}</Animated.View>
+        <Animated.View onLayout={measure} style={[styles.inlineWrap, style, look]}>{body}</Animated.View>
       </Animated.View>
     );
   }
   return (
-    <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.wrap, style, look, away]}>{body}</Animated.View>
+    <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.wrap, style, look]}>{body}</Animated.View>
   );
 }
 
 /** The fixed dark bubble, over a video or a map (and on every light page). */
 const INK = 'rgba(20, 24, 21, 0.92)';
-const EDGE = 'rgba(255, 255, 255, 0.28)';
 
 const styleDefinitions = StyleSheet.create({
   wrap: { position: 'absolute', zIndex: 30, alignItems: 'center' },
-  away: { visibility: 'hidden' } as object as ViewStyle,
   // Inline: the room in the page, and the tip laid out at its top (not clipped, so its shadow is never cut off).
   room: { zIndex: 1 },
   inlineWrap: { position: 'absolute', left: 0, right: 0, top: 0, paddingVertical: 4, alignItems: 'center' },
@@ -111,8 +104,6 @@ const styleDefinitions = StyleSheet.create({
   pointer: { width: 12, height: 12, backgroundColor: INK, transform: [{ rotate: '45deg' }] },
   pointerDown: { marginTop: -7 },
   pointerUp: { marginBottom: -7 },
-  bubbleEdged: { borderWidth: StyleSheet.hairlineWidth, borderColor: EDGE },
-  pointerEdged: { borderColor: EDGE, zIndex: 1 },
   // On a dark page: a shade lighter than the page, a hairline round it, in the page's own ink.
   bubbleLifted: { backgroundColor: colors.surfaceAlt, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong, boxShadow: '0px 6px 20px rgba(0,0,0,0.45)' },
   textLifted: { color: colors.text },

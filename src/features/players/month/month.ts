@@ -2,7 +2,6 @@ import type { DetectedActivity, ID, Post, PracticeSession, SessionTag } from '@/
 import { activityDay } from '@/features/activity/format';
 import { localDay } from '@/features/practice/stats';
 import { weekStart } from '@/features/records/records';
-import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * What your calendar of days says: which day is what, which weeks are shown, which day the page opens on, and the
@@ -46,9 +45,9 @@ export function dayThings({ me, sessions, tags, waiting }: { me: ID | null; sess
   for (const t of tags) on(t.day).tags.push(t);
   for (const a of waiting) on(activityDay(a)).waiting.push(a);
   for (const d of days.values()) {
-    d.sessions.sort((a, b) => isoOrder(b.createdAt, a.createdAt));
-    d.tags.sort((a, b) => isoOrder(b.createdAt, a.createdAt));
-    d.waiting.sort((a, b) => isoOrder(b.startedAt, a.startedAt));
+    d.sessions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    d.tags.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    d.waiting.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   }
   return days;
 }
@@ -66,7 +65,7 @@ export function lookOf(d: DayThings | undefined): DayLook | undefined {
 export const waits = (d: DayThings | undefined): boolean => !!d && (d.tags.length > 0 || d.waiting.length > 0);
 
 /** Days further back than `from` that still wait for you, the newest first. */
-export const waitingBefore = (things: Map<string, DayThings>, from: string): DayThings[] => [...things.values()].filter((d) => d.day < from && waits(d)).sort((a, b) => isoOrder(b.day, a.day));
+export const waitingBefore = (things: Map<string, DayThings>, from: string): DayThings[] => [...things.values()].filter((d) => d.day < from && waits(d)).sort((a, b) => b.day.localeCompare(a.day));
 
 /* --------------------------------- counts --------------------------------- */
 
@@ -228,13 +227,14 @@ export function postsBySession(posts: Post[], me: ID | null): (s: Pick<PracticeS
   return (s) => ({ post: find(own, s), auto: find(auto, s) });
 }
 
-/** The post with the day's photo (pictureOf): the look's own match first (the later of two), then whatever else on it has one. */
-export function photoOfDay(d: DayThings | undefined, postFor: (s: PracticeSession) => Post | undefined): Post | undefined {
+/** The day's photo: the look's own match first (the later of two), then whatever else on it has one. */
+export function photoOfDay(d: DayThings | undefined, postFor: (s: PracticeSession) => Post | undefined): string | undefined {
   if (!d) return undefined;
   const told = d.sessions.find((s) => s.kind === 'match' && s.won !== undefined && s.ended?.how !== 'stopped');
   for (const s of told ? [told, ...d.sessions.filter((x) => x !== told)] : d.sessions) {
     const post = postFor(s);
-    if (post && pictureOf(post)) return post;
+    const uri = post ? pictureOf(post) : undefined;
+    if (uri) return uri;
   }
   return undefined;
 }
