@@ -165,7 +165,7 @@ function Tiles<K extends DayOneAnswer>({ step, title, lead, tiles, onPick, onBac
   const { actions } = useApp();
   const tile = ({ key, label, photo }: Tile<K>, i: number, row: Tile<K>[]) => (
     <Press key={key} dip accessibilityRole="button" accessibilityLabel={label} onPress={() => { haptics.tap(); onPick(key); }} style={styles.tile}>
-      <Image source={photo} style={[styles.photo, row.length === 1 && styles.wide]} contentFit="cover" />
+      <Image source={photo} style={[styles.photo, row.length === 1 && styles.wide]} contentFit="cover" contentPosition={row.length === 1 ? 'top' : 'center'} />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{label}</Text>
     </Press>
   );
@@ -185,7 +185,7 @@ const styleDefinitions = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 14 },
   tile: { flex: 1, minWidth: 0, gap: 9 },
   photo: { width: '100%', aspectRatio: 0.922, borderRadius: corner(14), backgroundColor: colors.surfaceAlt },
-  /** The last of three, across the whole row, as tall as the two over it. */
-  wide: { aspectRatio: 1.93 },
+  /** The last of three, across the whole row, low enough that its name shows on a small phone. */
+  wide: { aspectRatio: 2.3 },
   label: { ...typography.bodyStrong, color: colors.text },
 });
