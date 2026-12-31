@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing, ReduceMotion, cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue,
   withDelay, withRepeat, withSequence, withTiming, type SharedValue,
@@ -8,7 +8,6 @@ import { usePathname } from 'expo-router';
 import { barDim } from '@/lib/barTint';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/ui/Button';
 import { useCurtainDown } from '@/features/feed/warmup';
 import { setBarCompact } from '@/features/navigation/barShrink';
 import { TAB_BAR_H } from '@/features/navigation/barInset';
@@ -16,7 +15,9 @@ import { isAtStop, slidePagesTo, type PageStop } from '@/features/navigation/pag
 import { START_SECTION, START_TAB, isTabPage } from '@/features/navigation/startTab';
 import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { isPageDragging, isPageScrolling } from '@/features/navigation/swipeLock';
-import { LAST_BUTTON, TOUR_STEPS, tourPageAt, type HoleShape, type TourSpot, type TourStep, type TourTargetId } from '@/features/tour/steps';
+import { LAST_BUTTON, PRACTISED, TOUR_STEPS, tourPageAt, type HoleShape, type TourSpot, type TourStep, type TourTargetId } from '@/features/tour/steps';
+import { DAY_ONE, NEXT_HIT_FIRST, isDayOneComing } from '@/features/dayOne/dayOne';
+import { PracticeUp } from '@/features/tour/PracticeUp';
 import { useTourHeld } from '@/features/tour/tourHold';
 import { useMapLead } from '@/features/tour/mapLead';
 import { TOUR_ON, hasSeenTour, isNewAccount, markTourSeen } from '@/features/tour/tourSeen';
@@ -24,6 +25,7 @@ import {
   endTourQuietly, lastTourRect, measureTourTarget, nextStep, prevStep, openTour, setTourPending, skipTour, useTour, useTourRequest,
   type TourRect, type TourRun,
 } from '@/features/tour/tourStore';
+import * as haptics from '@/lib/haptics';
 import { useWindowBack } from '@/lib/goBack';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { sinceLastPost, useAnyUploading } from '@/lib/uploads';
@@ -31,9 +33,8 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, pageIsDark, radius, typography } from '@/theme';
-import { InkButton } from '@/components/plain/Plain';
-import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { buttonShape, colors, pageIsDark, radius, spacing, typography } from '@/theme';
+import { TextScale } from '@/theme/textScale';
 import { PRESS_DIM } from '@/theme/press';
 
 /**
@@ -104,12 +105,12 @@ const TITLE_ID = 'courtside-tour-title';
 /** The phone bar's glass starts 14 points in from each side; a lit tab never spills past it. */
 const BAR_SIDE = 15;
 /**
- * How dark the dim is: light enough that the page reads clearly through it,
+ * How dark the dim is (lighter still since Dec 30: the note itself is dark, so the page can stay alive under it): light enough that the page reads clearly through it,
  * so the player sees where they are. A dark page needs a little more of the
  * same black to look dimmed at all, so both end up looking about as light.
  */
-const DIM_LIGHT = 0.36;
-const DIM_DARK = 0.5;
+const DIM_LIGHT = 0.16;
+const DIM_DARK = 0.32;
 /**
  * The soft light just outside a lit window, so it still stands out from a
  * lighter dim. White shows more on a dark page, so there it is softer, with
@@ -234,6 +235,8 @@ function useBackToStart(run: TourRun, here: React.MutableRefObject<string>) {
     const was = wasOpen.current;
     wasOpen.current = run.open;
     if (!was || run.open || (run.ended !== 'done' && run.ended !== 'skipped')) return undefined;
+    // Their own court comes next (DayOneStarter), and leaves them on the map itself.
+    if (isDayOneComing()) return undefined;
     const home: PageStop = { pathname: START_TAB, section: START_SECTION };
     // A player who taps another tab the moment it closes has gone where they
     // wanted: the glide doesn't drag them back. (A turn the tutorial itself
@@ -328,7 +331,9 @@ function useTourStarter(eligible: boolean) {
       }));
       if (cancelled) return;
       // A tip whose button isn't on screen is left out, and the dots count only the tips shown.
-      const keys = inLayout.filter((_, i) => found[i]).map((s) => s.key);
+      // A new player goes from the last tip straight onto their own court, where the + is the one thing to tap: no tip for it here.
+      const court = !forced && DAY_ONE && NEXT_HIT_FIRST && isDayOneComing();
+      const keys = inLayout.filter((s, i) => found[i] && !(court && s.key === 'create')).map((s) => s.key);
       const lit = inLayout.filter((s, i) => found[i] && s.target[layout]).length;
       // Too little of the bar to point at: try another time, and don't count this one as seen.
       if (lit < 2) { setTourPending(false); return; }
@@ -519,7 +524,10 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   // A tip left out of this layout never reaches here; the phone's words stand in for the types' sake.
   // The words for what the map leads with are about the thing lit on the page, so only while it is.
   const leadWords = (s: TourStep) => (lead && !(s === step && standIn && pageMeasured && !pageFound) ? s.byLead?.[lead] : undefined);
-  const wordsFor = (s: TourStep) => (reader && s.screenReader) || leadWords(s) || s[layout] || s.phone;
+  // The first tip is tried, not only read: a tap on your own face (or anywhere) turns its ring on, as a practice nobody sees.
+  const [practised, setPractised] = useState(false);
+  const canPractise = !reader && layout === 'phone' && step.key === 'map' && !!pageFound && (lead === 'free' || lead === 'free-friends');
+  const wordsFor = (s: TourStep) => (practised && s.key === 'map' ? PRACTISED : null) || (reader && s.screenReader) || leadWords(s) || s[layout] || s.phone;
 
   /* ---- Where the bar's targets are ---- */
   // Seeded with the measurements taken just before the tour opened, so the first tip can draw at once.
@@ -663,7 +671,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const mainShape = pageHole ? pageSpot?.shape : spot?.shape;
 
   /* ---- The card's size, from a hidden copy of every tip's words ---- */
-  const cardW = layout === 'phone' ? Math.min(280, W - M * 2) : 300;
+  const cardW = layout === 'phone' ? Math.min(316, W - M * 2) : 300;
   const innerW = cardW - 2 - PAD * 2;
   const [sizes, setSizes] = useState<Sizes>({});
   const noteSize = (key: TourStep['key'], h: number) => setSizes((s) => (s[key] === h ? s : { ...s, [key]: h }));
@@ -915,6 +923,13 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const settling = () => waiting || (!reader && Date.now() - landedAt.current < (step.slidesTo ? SWIPE_DWELL : DWELL));
   const tryNext = () => {
     if (!open || settling()) return false;
+    if (canPractise && !practised) {
+      haptics.promised(1);
+      setPractised(true);
+      // Long enough for the face to land on the map before a second tap counts.
+      landedAt.current = Date.now() + 700;
+      return false;
+    }
     movedAt.current = Date.now();
     nextStep();
     return true;
@@ -1079,7 +1094,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const frame = { borderWidth: reach, borderColor: `rgba(0, 0, 0, ${dimAlpha})` };
   // A soft light just outside each lit window, so it stands out from the lighter dim; on a dark page a faint light rim as well.
   const glow = [{ boxShadow: `0px 0px 14px 2px rgba(255, 255, 255, ${glowAlpha})` }, dark ? styles.holeRim : null];
-  const edge = dark ? colors.borderStrong : colors.border;
+  const edge = colors.text;
   const pointerSides = place.side === 'down' ? styles.pointerDown : place.side === 'up' ? styles.pointerUp : styles.pointerLeft;
   // The swipe tip carries the fingertip that shows the swipe. (The first
   // tip's "Tap anywhere to continue" chip went on Oct 5: Next is the one way
@@ -1131,6 +1146,8 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
         <Animated.View style={[styles.ring, ringStyle]} />
       </Animated.View>
 
+      {practised && step.key === 'map' && pageHole ? <PracticeUp hole={pageHole} width={W} open={open} /> : null}
+
       {/* Stepped aside for a page turn, the card is out of sight, so its buttons don't answer either. */}
       <Animated.View style={[styles.cardWrap, { width: cardW, pointerEvents: waiting ? 'none' : 'auto' }, cardStyle]}>
         {/* A thumb's swipe means nothing to a mouse, so a computer never gets the swipe tip at all (steps.ts). */}
@@ -1173,7 +1190,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
                 ) : null}
                 {/* One button in one place on every tip, so a thumb can stay put; only its word changes, on the last. */}
                 <View ref={nextRef}>
-                  <NextButton last={shownLast} onPress={() => act.current.next()} style={styles.pill} />
+                  <NextButton last={shownLast} onPress={() => act.current.next()} />
                 </View>
               </View>
             </View>
@@ -1200,13 +1217,15 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   );
 }
 
-/** The way on, in ink like the app's other main buttons: "Next", and on the last tip "Got it". */
-function NextButton({ last, onPress, style }: { last: boolean; onPress: () => void; style: StyleProp<ViewStyle> }) {
-  const label = last ? LAST_BUTTON : 'Next';
-  const spoken = last ? LAST_BUTTON : 'Next tip';
-  return noBoxes(43)
-    ? <InkButton small label={label} accessibilityLabel={spoken} onPress={onPress} style={style} />
-    : <Button label={label} accessibilityLabel={spoken} onPress={onPress} style={style} />;
+/** The way on: "Next", and on the last tip "Got it", or "Next" too where their own court follows. */
+function NextButton({ last, onPress }: { last: boolean; onPress: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const done = last && !isDayOneComing();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={done ? LAST_BUTTON : 'Next tip'} hitSlop={6} onPress={onPress} style={({ pressed }) => [styles.pill, pressed && styles.pressed]}>
+      <Text selectable={false} maxFontSizeMultiplier={TextScale.TITLE} style={styles.pillWord}>{done ? LAST_BUTTON : 'Next'}</Text>
+    </Pressable>
+  );
 }
 
 type Hidden = { accessibilityElementsHidden: boolean; importantForAccessibility: 'no-hide-descendants'; 'aria-hidden': boolean };
@@ -1280,9 +1299,10 @@ const styleDefinitions = StyleSheet.create({
   cardWrap: { position: 'absolute' },
   // The app's own card, floating: so it takes the overlay shadow, not the page's.
   card: {
-    backgroundColor: colors.surface,
+    // The note is the page's own colours turned round, so it stands out with next to no dim behind it.
+    backgroundColor: colors.text,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.text,
     borderRadius: radius.lg,
     overflow: 'hidden',
     // A touch deeper than a page's own cards: with the lighter dim, this is what lifts it off the page.
@@ -1291,19 +1311,20 @@ const styleDefinitions = StyleSheet.create({
   // A browser's focus ring would draw round the whole card each time a tip lands.
   focusRing: { outlineStyle: 'solid', outlineWidth: 0 },
   words: { position: 'absolute', top: PAD, left: PAD, right: PAD },
-  title: { ...typography.heading, color: colors.text, marginBottom: TITLE_GAP },
-  body: { ...typography.body, lineHeight: 21, color: colors.textMuted },
+  title: { ...typography.bodyStrong, fontSize: 17, lineHeight: 22, color: colors.bg, marginBottom: TITLE_GAP },
+  body: { ...typography.body, lineHeight: 21, color: colors.bg, opacity: 0.72 },
   footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: { position: 'absolute', left: PAD, right: PAD, bottom: PAD },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.borderStrong },
-  dotOn: { width: 16, height: 6, borderRadius: 3, backgroundColor: colors.brand },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.bg, opacity: 0.35 },
+  dotOn: { width: 16, height: 6, borderRadius: 3, backgroundColor: colors.bg },
   // Never narrower than "Got it", so the button keeps its size from the first tip to the last.
-  pill: { minWidth: 72 },
+  pill: { minWidth: 72, height: 36, paddingHorizontal: spacing.lg, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  pillWord: { ...typography.smallStrong, color: colors.text },
   // A small square turned on its corner, edged on its two outer sides, so the card's outline runs on round it.
   // Its centre sits on the middle of the card's 1-point edge, so its tip lands about 6 points from the window.
   pointerClip: { position: 'absolute', overflow: 'hidden' },
-  pointer: { position: 'absolute', width: 12, height: 12, backgroundColor: colors.surface, borderColor: colors.border, transform: [{ rotate: '45deg' }] },
+  pointer: { position: 'absolute', width: 12, height: 12, backgroundColor: colors.text, borderColor: colors.text, transform: [{ rotate: '45deg' }] },
   pointerDown: { left: 4, top: -5.5, borderRightWidth: 1, borderBottomWidth: 1 },
   pointerUp: { left: 4, top: 3.5, borderTopWidth: 1, borderLeftWidth: 1 },
   pointerLeft: { left: 3.5, top: 4, borderBottomWidth: 1, borderLeftWidth: 1 },
@@ -1314,7 +1335,7 @@ const styleDefinitions = StyleSheet.create({
   skipSpot: { position: 'absolute', top: 0, right: 0 },
   skip: { paddingTop: PAD + 2, paddingBottom: 10, paddingHorizontal: PAD, alignItems: 'center', justifyContent: 'center' },
   titleBesideSkip: { paddingRight: 48 },
-  skipText: { ...typography.smallStrong, color: colors.textMuted },
+  skipText: { ...typography.smallStrong, color: colors.bg, opacity: 0.72 },
   // Next, Skip and Back dim a little while held, as the app's other word buttons do.
   pressed: { opacity: PRESS_DIM },
   measurer: { position: 'absolute', left: 0, top: 0, opacity: 0 },

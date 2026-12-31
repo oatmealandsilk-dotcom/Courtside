@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ShareCard } from '@/components/ShareCard';
+import { SOFT } from '@/components/ui/SoftGround';
 import { ShareActions } from '@/components/share/ShareActions';
 import { EmptyState, Screen } from '@/components/ui';
 import { inviteLink } from '@/features/invite/referral';
@@ -60,7 +61,7 @@ export default function ShareCardScreen() {
     setBusy(action);
     setSteps(null);
     try {
-      const said = await exportStory(stage.current, action, author ? `${author.name} on CourtSide` : 'CourtSide', { sticker: false, top: colors.brand.slice(0, 7), bottom: colors.bg.slice(0, 7) }, currentUser?.handle ? inviteLink(currentUser.handle) : undefined);
+      const said = await exportStory(stage.current, action, author ? `${author.name} on CourtSide` : 'CourtSide', { sticker: false, top: post && (post.thumbnailUrl || post.imageUrl) ? colors.brand.slice(0, 7) : SOFT.base, bottom: post && (post.thumbnailUrl || post.imageUrl) ? colors.bg.slice(0, 7) : SOFT.base }, currentUser?.handle ? inviteLink(currentUser.handle) : undefined);
       if (!said) haptics.commit();
       else if (said === INSTAGRAM_NOTE) { haptics.commit(); setSteps(said); }
       else if (storyNoteOk(said)) { haptics.commit(); showToast({ title: said, icon: 'checkmark-circle-outline', long: said.length > 40 }); }
