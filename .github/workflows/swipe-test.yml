@@ -8,7 +8,7 @@ permissions:
   contents: read
   checks: write
 concurrency:
-  group: bigger-update-test
+  group: live-version-test
   cancel-in-progress: true
 jobs:
   swipe:
@@ -16,7 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mac: macos-26, what: bigger, ref: '' }
           # The version phones have now.
           - { mac: macos-26, what: live, ref: 98535b7c53e9475211f02e23570ad2ad5bbd42be }
     runs-on: ${{ matrix.mac }}

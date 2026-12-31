@@ -94,8 +94,13 @@ def taps(name, n, before):
     ok &= good == n; say(f"{name} {good} of {n} {'RIGHT' if good == n else 'WRONG'}", '\n'.join(lines))
 def fresh(): again(); cmd('go to=/hit-request/hit-demo-8', 8)
 def hop(): cmd('go to=/discuss', 4); cmd('go to=/hit-request/hit-demo-8', 8)
+time.sleep(30)
+for k in range(4):
+    open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n' + see('Create'))
+    r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=400)
+    if r.returncode == 0: break
+say(f'the tapping tool started, try {k + 1}: {r.returncode}', (r.stdout + r.stderr)[-600:] if r.returncode else '', False)
 if os.environ.get('ONLY') == 'live':
-    time.sleep(30)
     taps('+ right after opening the app', 5, fresh); taps('+ with the app open a while', 6, hop)
     fresh()
     flow('Edit opens', '- tapOn: "Edit this hit"\n' + see('Nothing changed yet'))
