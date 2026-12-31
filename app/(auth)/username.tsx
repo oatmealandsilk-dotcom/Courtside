@@ -21,6 +21,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 /** Only what a username may hold, as it is typed: lowercase letters, numbers, underscores (as on app/change-handle). */
 const clean = (text: string) => text.toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_]/g, '').slice(0, 24);
 const FITS = /^[a-z0-9_]{3,24}$/;
+/** How long a save may take before the page stops waiting for it. */
+const SAVE_MS = 15000;
 
 /**
  * Setup's username page (Dec 31, owner: "Why don't we have an option to change username", "Somewhere in the setup"): after
@@ -70,15 +72,19 @@ export default function UsernameStep() {
   if (!currentUser || (asks === undefined && !asked.current)) return <View style={styles.root} />;
   if (!asked.current) return <Redirect href="/photo" />;
 
-  // Status null: the live check could not be made. The server has the last word.
-  const ready = !changed || (FITS.test(handle) && (status === 'ok' || status === null));
+  // Status null: the live check could not be made, and the server has the last word. 'yours': it was saved, but the answer
+  // was lost on the way; asked again, the server says yes and changes nothing.
+  const ready = !changed || (FITS.test(handle) && (status === 'ok' || status === 'yours' || status === null));
   const go = async () => {
     if (!ready || busy || going.current) return;
     if (!changed) { onward(); return; }
     setBusy(true);
     setError('');
     try {
-      await actions.changeHandle(handle);
+      // On a line that hangs, the page's buttons come back: there is no other way off it. A late yes still counts.
+      let late: ReturnType<typeof setTimeout> | undefined;
+      const tooLong = new Promise<never>((_, fail) => { late = setTimeout(() => fail(new Error('Couldn’t reach CourtSide. Check your connection and try again.')), SAVE_MS); });
+      await Promise.race([actions.changeHandle(handle), tooLong]).finally(() => clearTimeout(late));
       onward();
     } catch (e) {
       haptics.untap();

@@ -17,8 +17,11 @@ export function useAsksUsername(): boolean | undefined {
   useEffect(() => {
     if (!isSupabaseConfigured || !id) return undefined;
     let live = true;
-    auth.typedHandle().catch(() => null).then((said) => { if (live) setTyped(said); });
-    return () => { live = false; };
+    const say = (said: string | null) => { if (live) setTyped(said); };
+    auth.typedHandle().catch(() => null).then(say);
+    // A login that has run out is renewed first, over the network: not waited for long. Asking someone again costs them a tap.
+    const enough = setTimeout(() => setTyped((said) => (said === undefined ? null : said)), 2500);
+    return () => { live = false; clearTimeout(enough); };
   }, [id]);
   if (!currentUser || typed === undefined) return undefined;
   return !currentUser.handleChangedAt && typed !== currentUser.handle.toLowerCase();
