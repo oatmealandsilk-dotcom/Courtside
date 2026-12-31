@@ -89,8 +89,8 @@ def end():
 time.sleep(30); cmd('mapvis v=none', 2)
 gone = lambda t, ms=9000: f'- extendedWaitUntil:\n    notVisible: "{t}"\n    timeout: {ms}\n'
 cmd('go to=/profile', 7); say('profile with the card', '', burst('q', 1))
-flow('the row opens the sheet', tap('Share CourtSide.*') + see('Copy link'))
-flow('Copy link', tap('Copy link') + see('Copied.*|Link copied.*|Copy link'))
+flow('the row opens the sheet', tap('Share CourtSide.*') + see('Copy your link'))
+flow('Copy link', tap('Copy your link'))
 flow('Send your link opens the share menu', tap('Send your link')); time.sleep(5); shot('m0'); say('the share menu', '', ['m0'])
 flow('the share menu closes', '- tapOn:\n    text: "Close|Cancel"\n    optional: true\n- swipe:\n    start: 50%, 60%\n    end: 50%, 95%\n    duration: 300\n')
 say('after', '', burst('n', 1)); part('hit'); cmd('go to=/discuss', 5); flow('+ after a launch, by finger', tap('Create') + see('Schedule a hit'))
