@@ -3577,10 +3577,33 @@ const STEPS = [
       await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
       if (await page.eval('window.__smokeClips.cards[2].silent')) throw new Error('Demo clip 2 is silent though the sound was turned on at clip 1: it stays on for the next video (src/features/feed/sound.ts)');
+      // A clip full screen: held on either side it plays at double speed until let go, and never in the middle (Reels').
+      await page.tap({ label: 'June\'s clip, Demo clip 2' });
+      await page.waitFor({ label: 'Pause clip' }, 20000);
+      const speeds = await page.eval(`(async () => {
+        const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+        const b = [...document.querySelectorAll('button[aria-label="Pause clip"]')].find((x) => { const r = x.getBoundingClientRect(); return r.top < 300 && r.bottom > 300; });
+        const box = b.getBoundingClientRect();
+        const fastest = () => Math.max(...[...document.querySelectorAll('video')].map((v) => v.playbackRate));
+        const out = [];
+        for (const at of [0.1, 0.5, 0.9]) {
+          const where = { bubbles: true, clientX: box.left + box.width * at, clientY: 400 };
+          b.dispatchEvent(new PointerEvent('pointerdown', where));
+          await rest(450);
+          out.push(fastest());
+          b.dispatchEvent(new PointerEvent('pointerup', where));
+          await rest(80);
+          out.push(fastest());
+        }
+        return out.join(' ');
+      })()`);
+      if (speeds !== '2 1 1 1 2 1') throw new Error(`A hold on a full-screen clip's left, middle and right (held, let go) played at ${speeds}, not 2 1 1 1 2 1 (src/features/feed/holdSides.ts)`);
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'June\'s clip, Demo clip 2' }, 10000);
       // A carousel's videos play the same way (the owner's screenshot, Dec 26: a still with a big play mark): its first
-      // page, nothing on the photo's, then its third. A tap on one opens it full screen with its sound still on, playing on
-      // from there (Dec 31, owner: "Should be a way to view this in full screen without muting the clip"); a tap there
-      // pauses it, the speaker there is the sound's, and closed the card plays on.
+      // page, nothing on the photo's, then its third. A tap on one turns its sound off and on, as on
+      // Instagram. The button beside its speaker opens it full screen with its sound still on, playing on from there
+      // (Dec 31, owner: "Should be a way to view this in full screen without muting the clip"); a tap there pauses it, the speaker there is the sound's, and closed the card plays on.
       const now = () => page.eval(`(() => {
         const v = [...document.querySelectorAll('video')].filter((x) => !x.paused);
         const slide = v[0]?.closest('[aria-label^="Demo carousel, video"]');
@@ -3610,6 +3633,12 @@ const STEPS = [
       await turnTo(2);
       await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the carousel\'s third page, a video, to play by itself');
       await page.tap({ label: 'Demo carousel, video 3 of 3' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: true }, 'a tap on the carousel\'s video to turn its sound off');
+      await page.waitFor({ label: 'Unmute video' }, 5000);
+      await sleep(400); // Past the double tap's window: two quick ones are a like.
+      await page.tap({ label: 'Demo carousel, video 3 of 3' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'a second tap to turn it back on');
+      await page.tap({ label: 'Watch full screen' });
       await page.waitFor({ label: 'Video 3 of 3. Pause it' }, 10000);
       await until({ playing: 1, slide: null, silent: false }, 'the video opened full screen to play there, alone, with its sound still on');
       await page.waitFor({ label: 'Turn sound off' }, 5000);
