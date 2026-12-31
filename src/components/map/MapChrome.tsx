@@ -28,7 +28,8 @@ import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PLAYED_TODAY_GLOW, playedAge, playedClip, playedDot, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
 import { spotsFor, spotsWords } from '@/features/hits/audience';
-import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { useCourtHits } from '@/features/places/useCourtHits';
 import { directionsTo } from '@/features/players/openInMaps';
@@ -2042,17 +2043,17 @@ function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const left = spotsFor(hit, currentUserId);
   const spots = spotsWords(hit, currentUserId);
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
-  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}`;
+  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}${hit.forGroup ? ' · Group only' : ''}`;
   const mine = hit.authorId === currentUserId;
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
+      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hit.title ? `${hit.title}, ` : ''}${hitWhenHere(hit)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
       onPress={() => { haptics.tap(); router.push(`/hit-request/${hit.id}`); }}
       style={({ pressed }) => [styles.mapHit, pressed && styles.postedPressed]}
     >
       <View style={styles.mapHitTop}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={1}>{hitWhen(hit.startsAt)}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={2}>{hit.title ? `${hit.title} · ` : ''}{hitWhenHere(hit)}</Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitPlace} numberOfLines={1}>{placeLabel(hit.place)}{far ? <Text style={styles.mapHitMuted}>{` · ${far}`}</Text> : null}</Text>

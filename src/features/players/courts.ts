@@ -422,14 +422,19 @@ let noPlayerSurface = false;
  * own database, for a place beyond the courts already on the phone. Two
  * letters at least: one letter matches a thousand courts. Answers are kept
  * for the session. The demo searches its own made-up parks.
+ *
+ * `anywhere`: no such limit, for someone whose town isn't known (positions
+ * homeIsStandIn): `near` then only says which come first. Every word typed
+ * is asked for then, as the first alone can match more courts than fit.
  */
-export async function searchCourtsByName(text: string, near: LatLng, signal?: AbortSignal): Promise<Court[]> {
+export async function searchCourtsByName(text: string, near: LatLng, signal?: AbortSignal, anywhere = false): Promise<Court[]> {
   // Only letters, digits, apostrophes and hyphens reach the query, so nothing typed can change its meaning.
-  const word = (plain(text).split(' ')[0] ?? '').replace(/[^\p{L}\p{N}'-]/gu, '');
+  const [word = '', ...others] = plain(text).split(' ').map((w) => w.replace(/[^\p{L}\p{N}'-]/gu, ''));
+  const reach = anywhere ? Infinity : 300000;
   if (word.length < 2) return [];
   // The demo looks through its own made-up parks.
-  if (!supabase) return fold(demoCourtsNamed(word), near, 300000);
-  const key = `${word}|${near.lat.toFixed(1)},${near.lng.toFixed(1)}`;
+  if (!supabase) return fold(demoCourtsNamed(word), near, reach);
+  const key = anywhere ? `${[word, ...others].join(' ')}|anywhere` : `${word}|${near.lat.toFixed(1)},${near.lng.toFixed(1)}`;
   const kept = named.get(key);
   if (kept) return kept;
   const db = supabase;
@@ -437,10 +442,10 @@ export async function searchCourtsByName(text: string, near: LatLng, signal?: Ab
     let q = db
       .from('courts')
       .select(columns)
-      .gte('lat', near.lat - 2).lte('lat', near.lat + 2)
-      .gte('lng', near.lng - 2.5).lte('lng', near.lng + 2.5)
       .or(`name.ilike."${word}%",name.ilike."% ${word}%"`)
       .limit(500);
+    if (anywhere) for (const w of others) { if (w) q = q.ilike('name', `%${w}%`); }
+    else q = q.gte('lat', near.lat - 2).lte('lat', near.lat + 2).gte('lng', near.lng - 2.5).lte('lng', near.lng + 2.5);
     if (signal) q = q.abortSignal(signal);
     return q;
   };
@@ -454,7 +459,7 @@ export async function searchCourtsByName(text: string, near: LatLng, signal?: Ab
     ({ data, error } = await ask(columns()));
   }
   if (error) throw error;
-  const out = fold((data ?? []) as unknown as Row[], near, 300000);
+  const out = fold((data ?? []) as unknown as Row[], near, reach);
   named.set(key, out);
   return out;
 }

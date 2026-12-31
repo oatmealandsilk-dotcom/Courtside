@@ -89,11 +89,19 @@ async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
 /** The last place the device answered with this session, and when (only in memory, never kept or sent). */
 let lastFix: { lat: number; lng: number; at: number } | null = null;
 
+/** How many readings are being waited for now, and who wants to know (useNoHomeLine: "Finding you…" only while one is). */
+let looking = 0;
+const lookers = new Set<() => void>();
+const setLooking = (by: 1 | -1) => { looking += by; lookers.forEach((fn) => fn()); };
+export const lookingForYou = (): boolean => looking > 0;
+export const onLooking = (fn: () => void) => { lookers.add(fn); return () => { lookers.delete(fn); }; };
+
 export function getPosition(ask: Ask = {}): Promise<GeoResult> {
+  setLooking(1);
   return (Platform.OS === 'web' ? fromBrowser(ask) : fromDevice(ask)).then((r) => {
     if (r.ok) lastFix = { lat: r.lat, lng: r.lng, at: Date.now() };
     return r;
-  });
+  }).finally(() => setLooking(-1));
 }
 
 /**

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { HitRequest, ID } from '@/data/types';
 import { tipWaiting } from '@/features/tips/tips';
 import { joinedCount } from './audience';
+import { groupBars } from './groupHit';
 import { isHitFull } from './order';
 
 /*
@@ -47,6 +48,6 @@ export function hitTipCard(
   const mine = posted && tipWaiting('hit-posted') ? hits.find((h) => h.id === posted && h.authorId === me && joinedCount(h) === 0) : undefined;
   if (mine) return { hitId: mine.id, tip: 'hit-posted' };
   if (!tipWaiting('join-hit')) return null;
-  const theirs = hits.find((h) => h.authorId !== me && !h.joinedIds.includes(me) && !isHitFull(h, me) && (!teen || followingIds.includes(h.authorId)));
+  const theirs = hits.find((h) => h.authorId !== me && !h.joinedIds.includes(me) && !isHitFull(h, me) && !groupBars(h, me, []) && (!teen || followingIds.includes(h.authorId)));
   return theirs ? { hitId: theirs.id, tip: 'join-hit' } : null;
 }

@@ -42,7 +42,7 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
 import { HitGlyph } from '@/components/HitGlyph';
 import { spotsWords } from '@/features/hits/audience';
-import { hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { goBack, isHitPageOf, isProfilePageOf, openOrReturn } from '@/lib/goBack';
@@ -505,9 +505,9 @@ export default function Thread() {
   // Back to the hit's page when that is the page under this chat (I'm in opened it from there), never a second copy.
   const hitLine = chatHit && canWrite ? (
     <View style={[styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }]}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhen(chatHit.startsAt)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLineOpen, pressed && styles.hitLinePressed]}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhenHere(chatHit)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLineOpen, pressed && styles.hitLinePressed]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLineText} numberOfLines={1}>
-          <Text style={styles.hitLineWhen}>{hitWhen(chatHit.startsAt)}</Text>
+          <Text style={styles.hitLineWhen}>{hitWhenHere(chatHit)}</Text>
           <Text style={styles.hitLineDot}>{'  ·  '}</Text>
           {placeLabel(chatHit.place)}
         </Text>
@@ -1964,7 +1964,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     const hitCard = (onLongPress?: () => void) => (
       <Tappable
         accessibilityRole="link"
-        accessibilityLabel={`${hit ? `Looking for a hit, ${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit is over'}, sent ${sentAt}`}
+        accessibilityLabel={`${hit ? `Looking for a hit, ${hit.title ? `${hit.title}, ` : ''}${hitWhenHere(hit)}, ${hit.place.name}` : 'This hit is over'}, sent ${sentAt}`}
         scaleTo={0.97}
         onLongPress={onLongPress}
         onPress={() => (hit ? router.push(`/hit-request/${hit.id}`) : undefined)}
@@ -1976,8 +1976,8 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         </View>
         {hit ? (
           <>
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.courtName}>{hitWhen(hit.startsAt)}</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={hit.title ? 2 : 1} style={styles.courtName}>{hit.title ?? hitWhenHere(hit)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={hit.title ? 3 : 2} style={styles.sharedBody}>{hit.title ? `${hitWhenHere(hit)} · ` : ''}{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
           </>
         ) : (
           // Gone (played or called off): a quiet card that says so, not a live-looking one.

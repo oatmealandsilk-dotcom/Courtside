@@ -88,6 +88,8 @@ export function DragSheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
+  followRef,
+  coverHeader = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -131,14 +133,16 @@ export function DragSheet({
   bleed?: boolean;
   /** A fitted sheet the keyboard took up fits its contents again once the keyboard goes, unless a finger moved it (see the native twin). */
   refitAfterKeyboard?: boolean;
+  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
+  coverHeader?: boolean;
 }) {
   // On a computer a bottom sheet stretched across a wide window looks lost;
   // there it is a centred box instead, the way Instagram's dialogs are.
   const dialog = typeof window !== 'undefined' && isDesktopBrowser() && window.innerWidth >= 700;
   if (dialog && side && window.innerWidth >= SIDE_MIN_WINDOW) return <SidePanel header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} active={active} beforeClose={beforeClose}>{children}</SidePanel>;
-  if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain}>{children}</DialogBox>;
+  if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} coverHeader={coverHeader}>{children}</DialogBox>;
   if (stage) return <StageSheet header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} geo={stage} stageOverlay={stageOverlay} active={active} bleed={bleed}>{children}</StageSheet>;
-  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard}>{children}</Sheet>;
+  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard} followRef={followRef} coverHeader={coverHeader}>{children}</Sheet>;
 }
 
 let sheetTitles = 0;
@@ -271,7 +275,7 @@ function SidePanel({ header, children, onDismissed, closeSignal, onSettled, acti
 }
 
 /** The centred box a sheet becomes on a computer: fades and settles in, dims and blurs what is behind. */
-function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onSettled, active, beforeClose, handOverSignal = 0, plain = false }: { header: React.ReactNode; children: React.ReactNode; onDismissed: () => void; closeSignal: number; fitContent: boolean; onSettled?: () => void; active: boolean; beforeClose?: (how: SheetCloseHow) => boolean; handOverSignal?: number; plain?: boolean }) {
+function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onSettled, active, beforeClose, handOverSignal = 0, plain = false, coverHeader = false }: { coverHeader?: boolean; header: React.ReactNode; children: React.ReactNode; onDismissed: () => void; closeSignal: number; fitContent: boolean; onSettled?: () => void; active: boolean; beforeClose?: (how: SheetCloseHow) => boolean; handOverSignal?: number; plain?: boolean }) {
   useTheme();
   const mayClose = useMayClose(beforeClose);
   const box = useRef<HTMLDivElement>(null);
@@ -341,8 +345,8 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
           display: 'flex', flexDirection: 'column',
         }}
       >
-        {plain ? null : <Wash height={300} strength={0.85} />}
-        <div style={{ position: 'relative', paddingTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>{header}</div>
+        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
+        <div style={{ position: 'relative', zIndex: coverHeader ? 3 : undefined, paddingTop: coverHeader ? 0 : 14, display: 'flex', flexDirection: 'column', gap: 10 }}>{header}</div>
         <div style={{ position: 'relative', flex: fitContent ? '0 1 auto' : 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: fitContent ? 'auto' : undefined }}>{children}</div>
       </div>
     </div>
@@ -366,6 +370,8 @@ function Sheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
+  followRef,
+  coverHeader = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -382,6 +388,8 @@ function Sheet({
   slideOpen?: boolean;
   bleed?: boolean;
   refitAfterKeyboard?: boolean;
+  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
+  coverHeader?: boolean;
 }) {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
@@ -493,6 +501,18 @@ function Sheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentHeight]);
 
+  // followRef: as tall as the contents say, now.
+  useLayoutEffect(() => {
+    if (!followRef) return undefined;
+    followRef.current = (h) => {
+      if (touched.current || dismissed.current || leaving.current) return;
+      fit.current = h;
+      measureRef.current();
+      if (geometry.current.openOffset !== current.current) place(geometry.current.openOffset, 0);
+    };
+    return () => { followRef.current = null; };
+  });
+
   const finish = () => {
     if (dismissed.current) return;
     dismissed.current = true;
@@ -589,17 +609,18 @@ function Sheet({
           height: 0,
         }}
       >
-        {plain ? null : <Wash height={300} strength={0.85} />}
+        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
         <div
           ref={head}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          style={{ position: 'relative', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 10, touchAction: 'none', cursor: 'grab', userSelect: 'none' }}
+          style={{ position: 'relative', zIndex: coverHeader ? 3 : undefined, paddingTop: coverHeader ? 0 : 10, display: 'flex', flexDirection: 'column', gap: coverHeader ? 0 : 10, touchAction: 'none', cursor: 'grab', userSelect: 'none' }}
         >
-          <div style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center' }} />
+          {coverHeader ? null : <div style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center' }} />}
           <div ref={headWords} style={{ display: 'flex', flexDirection: 'column' }}>{header}</div>
+          {coverHeader ? <div style={{ position: 'absolute', top: 10, left: '50%', marginLeft: -20, width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.8)', pointerEvents: 'none' }} /> : null}
         </div>
         {/* Clear of a phone's home bar, the same as the app's own sheet. */}
         <div ref={body} style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', paddingBottom: bleed ? 0 : insets.bottom }}>{children}</div>

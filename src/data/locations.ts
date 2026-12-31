@@ -1,3 +1,4 @@
+import { milesBetween } from '@/features/players/geo';
 /**
  * The place bank. Typing a city offers these; turning Location on picks the
  * nearest one to where the device says you are. A real build would ask a
@@ -107,6 +108,18 @@ export function searchPlaces(query: string, limit = 5): Place[] {
   const starts = PLACES.filter((p) => p.name.toLowerCase().startsWith(q));
   const within = PLACES.filter((p) => !p.name.toLowerCase().startsWith(q) && p.name.toLowerCase().includes(q));
   return [...starts, ...within].slice(0, limit);
+}
+
+/** How close to one of these cities still counts as being in or by it, in miles (the same as mapModel's IN_TOWN_MILES). */
+export const KNOWN_CITY_MILES = 30;
+
+/**
+ * The city of the list you are in or near ("which city am I in"), or null far from all of them: the nearest one can be
+ * a state away, and is not your town (sweep Dec 29: a phone in Honolulu read "San Francisco").
+ */
+export function knownCityNear(lat: number, lng: number): Place | null {
+  const place = nearestPlace(lat, lng);
+  return milesBetween({ lat, lng }, place) <= KNOWN_CITY_MILES ? place : null;
 }
 
 /** Closest entry to a coordinate. Good enough for "which city am I in". */

@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'reac
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useIsFocused } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HitCard } from '@/components/HitCard';
@@ -12,6 +12,7 @@ import { Press } from '@/components/Press';
 import { StillComing } from '@/components/StillComing';
 import { Avatar } from '@/components/ui';
 import type { HitRequest, ID, User } from '@/data/types';
+import { DISCOVER } from '@/features/community/communityMapLook';
 import { isAnytime } from '@/features/hits/anytime';
 import { EVERYONE_FRIENDS_LINE, HIT_FRIENDS, invitesOver, isHitOpen, spotsFor } from '@/features/hits/audience';
 import { isFlexibleHit } from '@/features/hits/flexible';
@@ -19,6 +20,7 @@ import { hitTime } from '@/features/hits/format';
 import { InvitePlayersPage } from '@/features/hits/InvitePlayers';
 import { sendHitInvites } from '@/features/hits/sendInvites';
 import { chatLockNote, named } from '@/features/messages/groups';
+import { NEW_BAR, newBarFoot } from '@/features/navigation/tabBarLook';
 import { forced } from '@/features/noBoxes/demoForce';
 import { AskGlow } from '@/features/onboarding/ask/AskGlow';
 import { usePeoplePicks } from '@/features/people/usePeoplePicks';
@@ -31,9 +33,10 @@ import { shareLink } from '@/lib/shareLink';
 import { shareOutside } from '@/lib/shareOutside';
 import { show as showToast } from '@/lib/toast';
 import { useGateSpace } from '@/lib/useGateSpace';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
-import { buttonShape, colors, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { EASE_OUT } from '@/theme/motion';
 import { PRESS_DIM } from '@/theme/press';
@@ -55,9 +58,6 @@ const TURNS = 3;
 /** The panel's own round top, and how much of the page it may take. */
 const PANEL_CORNER = 24;
 const PANEL_MOST = 0.68;
-/** The list closes first: on an iPhone a page opened over one still closing can go down with it (as notifications/goTo waits). */
-const LIST_GONE_MS = 340;
-const NO_ONE: Map<ID, string> = new Map();
 
 /** Players near them, for the court and the rows under it: the ones the app would offer anyway (usePeoplePicks), never a coach, a stranger to someone not known to be an adult, or anyone far off. */
 function useAcross(teen: boolean) {
@@ -81,22 +81,21 @@ function useAcross(teen: boolean) {
 
 /**
  * The next hit, on their own court (features/dayOne/court). One scene for all of it: players near them take turns across the
- * net and the other end is left empty; Pick a day opens Schedule a hit; whoever is asked lands across the net; then it is set. Only the panel's words change.
+ * net and the other end is left empty; the + (standing where the tab bar's does, looking the same, opening the same Create
+ * box) schedules the hit; whoever is asked lands across the net; then it is set. Only the panel's words change. On a
+ * computer, where there is no tab bar, the + is a button that opens Schedule a hit itself.
  */
-export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onAdding, onNotYet, onSent, onNobody, onLater, onMore, onDone }: {
+export function NextHitScene({ stage, hit, covered, linked, onPlus, onNear, onNotYet, onSent, onNobody, onLater, onMore, onDone }: {
   stage: Stage;
   /** Their hit, once it is up. */
   hit?: HitRequest;
-  /** Schedule a hit is over this page. */
+  /** The Create box, or what it opened, is over this page: the app's own bar shows then, so this one steps aside. */
   covered: boolean;
-  /** Another page of the first day has slid over this one. */
-  away: boolean;
   /** A link went out. */
   linked: boolean;
-  /** `ask`: who it is for, picked first in the empty end of the court. */
-  onPlus: (ask?: ID[]) => void;
-  /** The list of who to add has opened: nothing takes this page's place under it. */
-  onAdding: () => void;
+  onPlus: (straight: boolean) => void;
+  /** Open hits to join, when there are some. */
+  onNear: () => void;
   onNotYet: () => void;
   onSent: (by: 'invite' | 'link') => void;
   onNobody: () => void;
@@ -110,11 +109,7 @@ export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onAddi
   const insets = useSafeAreaInsets();
   const teen = !currentUser || notKnownAdult(currentUser);
   const { near, close } = useAcross(teen);
-  // The empty end, tapped: who to add. Then the time and the court, with them on it.
-  const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState<ID[]>([]);
-  const add = () => { haptics.tap(); onAdding(); setAdded([]); setAdding(true); };
-  const nearIds = useMemo(() => (near ?? []).flatMap((n) => (n.user ? [n.user.id] : [])), [near]);
+  const [open, setOpen] = useState(false);
   // How tall each stage's words are: the panel stands that far up, and moves from one to the next.
   const [tall, setTall] = useState<Partial<Record<Stage, number>>>({});
   const most = Math.round(height * PANEL_MOST);
@@ -142,44 +137,91 @@ export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onAddi
   if (!currentUser) return <View style={styles.root} />;
   return (
     <View style={styles.root}>
-      {focused && !away ? <StatusBar style="light" animated /> : null}
+      {focused ? <StatusBar style="light" animated /> : null}
       <View style={[styles.stage, { width: wide }]}>
         {base ? (
-          <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, court]}><CourtScene
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, court]}><CourtScene
             surface={surfaceOf(currentUser.profile) ?? 'hard'} width={wide} top={insets.top + 72} foot={foot}
-            me={currentUser} near={near} across={across} isIn={joined.length > 0} paused={covered || away} onAdd={stage === 'plus' ? add : undefined}
+            me={currentUser} near={near} across={across} isIn={joined.length > 0} paused={covered} onOpen={() => setOpen(true)}
           /></Animated.View>
         ) : null}
         <Animated.View style={[styles.panel, { height: most }, panel]}>
           <View style={styles.glow}><AskGlow strength={1.5} /></View>
           <ScrollView key={stage} style={{ maxHeight: most }} scrollEnabled={(tall[stage] ?? 0) > most} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Animated.View entering={FadeInDown.delay(stage === 'plus' ? 200 : 160).duration(380).easing(EASE_OUT)} {...words(stage)}>
-              {stage === 'plus' ? <PlanWords teen={teen} close={close} onPlan={() => onPlus()} onNotYet={onNotYet} /> : null}
+              {stage === 'plus' ? <PlusWords teen={teen} near={near} close={close} lit={open} covered={covered} onPlus={onPlus} onNear={onNear} onNotYet={onNotYet} /> : null}
               {stage === 'who' && hit ? <WhoWords hit={hit} teen={teen} near={near ?? []} onSent={onSent} onNobody={onNobody} onLater={onLater} /> : null}
               {stage === 'planned' && hit ? <SetWords hit={hit} teen={teen} linked={linked} joined={joined} asked={asked} onMore={onMore} onDone={onDone} isPhone={isPhone} /> : null}
             </Animated.View>
           </ScrollView>
         </Animated.View>
       </View>
-      <InvitePlayersPage
-        visible={adding} focus={false} onClose={() => setAdding(false)} picked={added} onPicked={setAdded} first={nearIds} today={false}
-        asks={{ taken: NO_ONE, groups: !teen, act: 'Pick a time', firstTitle: teen ? 'Your friends' : 'Near you', send: async () => { setAdding(false); await new Promise((r) => { setTimeout(r, LIST_GONE_MS); }); onPlus(added); return ''; } }}
-      />
     </View>
   );
 }
 
-/** One goal, one button (owner, Dec 31: "What is the point of this screen"; "There should always be a clear objective and a clear button to click"). The + on the court is for whoever knows who already. */
-function PlanWords({ teen, close, onPlan, onNotYet }: { teen: boolean; close: number; onPlan: () => void; onNotYet: () => void }) {
+function PlusWords({ teen, near, close, lit, covered, onPlus, onNear, onNotYet }: { teen: boolean; near: Across[] | null; close: number; /** The other end stands empty: the + asks to be tapped. */ lit: boolean } & Pick<React.ComponentProps<typeof NextHitScene>, 'covered' | 'onPlus' | 'onNear' | 'onNotYet'>) {
   const styles = useThemedStyles(styleDefinitions);
-  const { isPhone } = useResponsive();
+  const { isPhone, width } = useResponsive();
   const space = useGateSpace();
+  const insets = useSafeAreaInsets();
+  const { hits } = useNearHits();
+  const lead = teen ? 'Pick a time, then invite a friend.'
+    : close > 1 ? `${close} players near you are around your level.`
+      : near?.length ? `${near[0].name} plays near you. Pick a time, then ask.`
+        : 'Pick a time, then bring a friend. A link gets them in.';
   return (
-    <View style={[styles.words, { paddingBottom: isPhone ? space.footer : plainFoot(space.footer - spacing.md) }]}>
-      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Plan your first hit</Text>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{teen || close < 2 ? 'Pick a day, then ask someone to play.' : `Pick a day, then ask someone to play.\n${close} players near you are around your level.`}</Text>
-      <InkButton label="Pick a day" onPress={onPlan} style={styles.main} />
-      <View style={styles.quietWay}><TextAction label="Skip for now" tone="muted" onPress={onNotYet} /></View>
+    <View style={{ paddingBottom: isPhone ? newBarFoot(insets.bottom || 12) : plainFoot(space.footer - spacing.md) }}>
+      <View style={styles.words}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Who’s your next hit with?</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{lead}</Text>
+        <View style={styles.ways}>
+          {hits.length ? <TextAction label={teen ? 'See your friends’ hits' : width < 360 ? 'See open hits' : 'See open hits near you'} style={styles.flush} onPress={() => { haptics.tap(); onNear(); }} /> : null}
+          <TextAction label="Not yet" tone="muted" style={styles.flush} onPress={onNotYet} />
+        </View>
+      </View>
+      <View style={styles.foot}>
+        {isPhone ? <PlusBar hidden={covered} lit={lit} onPlus={() => onPlus(false)} /> : <InkButton label="Schedule a hit" onPress={() => onPlus(true)} style={styles.wide} />}
+      </View>
+    </View>
+  );
+}
+
+const TABS: { label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
+  { label: 'Community', icon: 'people-outline' },
+  DISCOVER ? { label: 'Discover', icon: 'compass-outline' } : { label: 'Feed', icon: 'play-circle-outline' },
+  { label: 'Coaching', icon: 'clipboard-outline' },
+  { label: 'Profile', icon: 'person-outline' },
+];
+
+/** The tab bar as a picture, its + the one thing lit and the one thing to tap. */
+function PlusBar({ hidden, lit, onPlus }: { hidden: boolean; lit: boolean; onPlus: () => void }) {
+  const { width } = useResponsive();
+  const styles = useThemedStyles(styleDefinitions);
+  const still = useReducedMotion();
+  const ring = useSharedValue(0);
+  useEffect(() => {
+    if (still || !lit) return undefined;
+    ring.value = withRepeat(withTiming(1, { duration: 1500 }), -1, false);
+    return () => cancelAnimation(ring);
+  }, [still, lit, ring]);
+  const spread = useAnimatedStyle(() => ({ opacity: !lit ? 0 : still ? 0.22 : 0.4 * (1 - ring.value), transform: [{ scale: still ? 1.3 : 1 + ring.value * 0.62 }] }), [lit, still]);
+  const tab = (t: (typeof TABS)[number]) => (
+    <View key={t.label} style={styles.tab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <Ionicons name={t.icon} size={22} color={colors.textMuted} />
+      <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.tabWord, width < 360 && styles.tabWordTight]}>{t.label}</Text>
+    </View>
+  );
+  return (
+    <View style={[styles.bar, hidden && styles.gone]}>
+      {TABS.slice(0, 2).map(tab)}
+      <View style={styles.plusSlot}>
+        <Animated.View pointerEvents="none" style={[styles.ring, spread]} />
+        <Press dip accessibilityRole="button" accessibilityLabel="Create" accessibilityHint="Opens Schedule a hit" hitSlop={10} onPress={() => { haptics.tap(); onPlus(); }} style={styles.plus}>
+          <Ionicons name="add" size={26} color={colors.brandInk} />
+        </Press>
+      </View>
+      {TABS.slice(2).map(tab)}
     </View>
   );
 }
@@ -206,7 +248,7 @@ function WhoWords({ hit, teen, near, onSent, onNobody, onLater }: { hit: HitRequ
   const taken = useMemo(() => new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]), [hit.invitedIds, hit.joinedIds]);
   const canAsk = !invitesOver(hit);
   // A link opens only what anyone may join: a hit for invites only stays between the people asked.
-  const canLink = isHitOpen(hit) && !hit.groupOnly;
+  const canLink = isHitOpen(hit) && !hit.forGroup;
   const link = async () => { haptics.tap(); if (await sendLink(hit, currentUser, teen)) { setOpen(false); onSent('link'); } };
   const send = async () => {
     const failed = await sendHitInvites(hit.id, picked, users, actions, true);
@@ -277,13 +319,13 @@ export function NearPage({ mine, onBack, onDone, onNext }: { mine?: HitRequest; 
   const teen = !currentUser || notKnownAdult(currentUser);
   const { offered, hits, inHit } = useNearHits();
   if (inHit) return <JoinedHit hit={inHit} onDone={onDone} />;
-  const open = !!mine && isHitOpen(mine) && !mine.groupOnly;
+  const open = !!mine && isHitOpen(mine) && !mine.forGroup;
   const yours = mine ? (open ? `Your hit ${soonDay(mine.startsAt)} is up too, and players nearby can join it.` : `Your hit ${soonDay(mine.startsAt)} is only for the people you ask.`) : '';
   return (
     <DayOnePage
       step="near" title={!offered || hits.length ? (teen ? 'Your friends’ hits' : 'Hits near you') : 'You’re first'} onBack={onBack}
       lead={!offered ? undefined : hits.length ? `Join one.${yours ? ` ${yours}` : ''}` : `No other open hits near you right now. ${yours}`.trim()}
-      main={mine ? { label: 'Done', onPress: onNext } : undefined} quiet={mine ? undefined : { label: 'Skip for now', onPress: onNext }}
+      main={mine ? { label: 'Done', onPress: onNext } : undefined} quiet={mine ? undefined : { label: 'Not yet', onPress: onNext }}
     >
       {!offered ? <StillComing /> : <View>{hits.map(({ hit, miles }) => <View key={hit.id} style={styles.row}><HitCard hit={hit} miles={miles} flat /></View>)}</View>}
     </DayOnePage>
@@ -321,6 +363,10 @@ const styleDefinitions = StyleSheet.create({
   words: { paddingHorizontal: spacing.xl, paddingTop: spacing.xl },
   title: { ...typography.display, fontSize: 26, lineHeight: 32, color: colors.text },
   lead: { ...typography.body, fontSize: 16, lineHeight: 23, color: colors.textMuted, marginTop: 4 },
+  ways: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingTop: spacing.lg, paddingBottom: spacing.md },
+  // Its words on the title's own edge.
+  flush: { marginHorizontal: -spacing.md },
+  foot: { alignItems: 'center', paddingHorizontal: NEW_BAR.side },
   main: { alignSelf: 'stretch', marginTop: spacing.xl },
   quietWay: { alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.xs },
   rows: { marginTop: spacing.lg, gap: 2 },
@@ -329,6 +375,15 @@ const styleDefinitions = StyleSheet.create({
   asking: { opacity: PRESS_DIM },
   askWord: { ...typography.smallStrong, color: colors.text },
   note: { ...typography.small, lineHeight: 19, color: colors.text, marginTop: spacing.sm },
+  wide: { alignSelf: 'stretch' },
+  bar: { alignSelf: 'stretch', height: NEW_BAR.height, borderRadius: NEW_BAR.height / 2, marginTop: spacing.xs, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceAlt, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  tab: { flexGrow: 1, flexShrink: 1, minWidth: 0, alignItems: 'center', gap: 2 },
+  tabWord: { ...font('500'), fontSize: 11, lineHeight: 14, color: colors.textMuted },
+  tabWordTight: { fontSize: 10, letterSpacing: -0.2 },
+  gone: { opacity: 0 },
+  plusSlot: { width: 64, alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute', width: 46, height: 46, borderRadius: 23, backgroundColor: colors.brand },
+  plus: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
   search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, height: 50, paddingHorizontal: spacing.md, borderRadius: corner(14), borderWidth: 1, borderColor: colors.borderStrong },
   searchWord: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.textMuted },
   disc: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },

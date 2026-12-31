@@ -26,6 +26,7 @@ import { blankVideoLocation } from '@/lib/videoLocation';
 import { noteStep } from '@/lib/crashReporting';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
+import type { MyRepeat } from '@/features/hits/repeat';
 import type { AutoLogAudience, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
@@ -761,7 +762,7 @@ const toActivity = (r: ActivityRow): DetectedActivity => ({
 const activitiesQuery = (me: ID, days = 14, limit = 150) => need().from('detected_activities').select('*').eq('user_id', me)
   .gte('ended_at', new Date(Date.now() - days * 86_400_000).toISOString()).order('started_at', { ascending: false }).limit(limit);
 
-interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null; group_only?: boolean | null }
+interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; title?: string | null; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null; group_only?: boolean | null; repeat_days?: number | null }
 /** A flexible hit's place as saved (migration 187 rebuilds it on the server): its town and its rough area, nothing else. */
 const flexibleFrom = (p: Record<string, unknown>): HitRequest['place'] => {
   const near = nearWord(p.near);
@@ -769,19 +770,25 @@ const flexibleFrom = (p: Record<string, unknown>): HitRequest['place'] => {
   const area = a && typeof a.lat === 'number' && typeof a.lng === 'number' && Number.isFinite(a.lat) && Number.isFinite(a.lng) ? { lat: a.lat, lng: a.lng } : undefined;
   return { flexible: true, name: flexibleName(near), ...(near ? { near } : {}), ...(area ? { area } : {}) };
 };
+/**
+ * A hit's place as saved. The court's map id when it was picked from the courts list (kept only if it is one), so the hit
+ * lands on that court's page. "Flexible" (no court yet, migration 187): never an id or a spot, only its town and rough area
+ * (features/hits/flexible).
+ */
+const toHitPlace = (p: HitRow['place']): HitRequest['place'] => (p?.flexible === true ? flexibleFrom(p)
+  : { id: isMapCourtId(p?.id) ? p.id : undefined, name: String(p?.name ?? 'A court').slice(0, 120), lat: typeof p?.lat === 'number' ? p.lat : undefined, lng: typeof p?.lng === 'number' ? p.lng : undefined });
 const toHit = (r: HitRow): HitRequest => {
   const joinedIds = (r.hit_joins ?? []).map((j) => j.user_id);
   // How many are in that this account is not shown (migration 95's count, kept by the server); none before it.
   const hiddenJoins = typeof r.joined_count === 'number' ? Math.max(0, r.joined_count - joinedIds.length) : 0;
   return {
     id: r.id, authorId: r.author_id, startsAt: r.starts_at,
-    // The court's map id when it was picked from the courts list (kept only if it is one), so the hit lands on that court's page.
-    // "Flexible" (no court yet, migration 187): never an id or a spot, only its town and rough area (features/hits/flexible).
-    place: r.place?.flexible === true ? flexibleFrom(r.place)
-      : { id: isMapCourtId(r.place?.id) ? r.place.id : undefined, name: String(r.place?.name ?? 'A court').slice(0, 120), lat: typeof r.place?.lat === 'number' ? r.place.lat : undefined, lng: typeof r.place?.lng === 'number' ? r.place.lng : undefined },
-    levelMin: r.level_min ?? undefined, levelMax: r.level_max ?? undefined, format: r.format, spots: r.spots, note: r.note ?? undefined,
+    place: toHitPlace(r.place),
+    levelMin: r.level_min ?? undefined, levelMax: r.level_max ?? undefined, format: r.format, spots: r.spots, title: r.title ?? undefined, note: r.note ?? undefined,
     conversationId: r.conversation_id ?? undefined, cancelled: r.cancelled, createdAt: r.created_at, joinedIds,
     ...(hiddenJoins ? { hiddenJoins } : {}),
+    // It comes round again (migration 277; none without it).
+    ...(r.repeat_days === 1 || r.repeat_days === 7 || r.repeat_days === 14 ? { repeats: r.repeat_days } : {}),
     // Who sees it first (migration 76). A database without it sends none of these: every hit is for everyone.
     ...(r.audience === 'invite_first' || r.audience === 'invite_only'
       ? { audience: r.audience, opensAt: r.opens_at ?? undefined, includeGroups: !!r.include_groups, invitedIds: [] as ID[] }
@@ -789,9 +796,27 @@ const toHit = (r: HitRow): HitRequest => {
       : r.saved_until && Date.parse(r.saved_until) > Date.now()
         ? { audience: 'save_spot' as const, savedUntil: r.saved_until, savedFor: r.saved_for ?? 0, invitedIds: [] as ID[] }
         : r.saved_until ? { savedBefore: true } : {}),
-    ...(r.group_only ? { groupOnly: true } : {}),
+    // Only one group can join it (migration 280). Which one is asked for on its own (withGroups).
+    ...(r.group_only ? { forGroup: {} } : {}),
   };
 };
+/**
+ * Which group each group's hit is for, and whether you are in it (my_hit_groups, migration 280): one ask, and only when
+ * there is such a hit. It could not be read: the hits stay as they are, for a group not named.
+ */
+async function withGroups(hits: HitRequest[]): Promise<HitRequest[]> {
+  const ids = hits.filter((h) => h.forGroup).map((h) => h.id);
+  if (!ids.length) return hits;
+  try {
+    const { data, error } = await need().rpc('my_hit_groups', { hits: ids });
+    if (error || !Array.isArray(data)) return hits;
+    const by = new Map((data as ({ hit: ID; id?: ID; name?: string; member?: boolean; requested?: boolean } & LookRow)[]).map((g) => [g.hit, g]));
+    return hits.map((h) => {
+      const g = h.forGroup && by.get(h.id);
+      return g ? { ...h, forGroup: { id: g.id, name: g.name, look: g.id ? lookFrom(g) : undefined, member: !!g.member, requested: g.requested || undefined } } : h;
+    });
+  } catch { return hits; }
+}
 /** Who was invited to which hit: the poster reads every invite to their own hit, an invited player only their own (migration 76). Nothing without it. */
 const hitInvitesQuery = () => need().from('hit_invites').select('hit_id, user_id').order('created_at', { ascending: true }).limit(1000);
 const withInvites = (hits: HitRequest[], rows: { hit_id: string; user_id: string }[] | null | undefined): HitRequest[] => {
@@ -1053,7 +1078,7 @@ const toCoachApplication = (r: CoachApplicationRow): CoachApplication => ({
 
 /** A chat member's row. `role` came with migration 54 (admin or member); a database without it leaves it out. */
 interface MemberRow { user_id: string; last_read_at: string | null; role?: string | null; read_receipts?: boolean | null }
-interface ConversationRow { id: string; updated_at: string; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[] }
+interface ConversationRow { id: string; updated_at: string; feed_group_id?: string | null; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[] }
 interface MessageRow { id: string; conversation_id: string; sender_id: string; body: string; kind: string; shared_id: string | null; reactions: Record<string, string> | null; created_at: string; edited_at?: string | null; place?: { id?: string; name: string; lat: number; lng: number; count?: unknown } | null; audio_url?: string | null; audio_ms?: number | null; event?: { type?: string; targets?: unknown; title?: string | null; on?: boolean | null; hit?: unknown } | null; photos?: unknown; reply_to_id?: string | null }
 
 /**
@@ -1140,6 +1165,7 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
       isGroup: c.is_group ?? undefined,
       title: c.title ?? undefined,
       createdBy: c.created_by ?? undefined,
+      feedGroupId: c.feed_group_id ?? undefined,
       adminIds: hasRoles && c.is_group ? admins : undefined,
       receiptsOffIds: members.some((m) => m.read_receipts === false) ? members.filter((m) => m.read_receipts === false).map((m) => m.user_id) : undefined,
       photoUrl: media(c.photo_url),
@@ -1656,7 +1682,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const hasColumn = (column: string) => db.from('user_state').select(column).limit(0).then(({ error }) => !error, () => false);
   const [contactsFindableReady, alertSwitchesReady] = ustate.data || ustate.error ? [false, false]
     : await Promise.all([hasColumn('contacts_findable'), hasColumn('push_joined')]);
-  const hitList = openHits && await withMyHits(openHits.map(toHit), me);
+  const hitList = openHits && await withGroups(await withMyHits(openHits.map(toHit), me));
   // Tournament plans (where and when someone will play) are only for
   // themselves and friends who follow each other, whoever they are. Since
   // migration 123 they live in each owner's settings row: yours comes with
@@ -4256,7 +4282,7 @@ export const remote = {
     const { data, error } = await need().from('hit_requests').select('*, hit_joins(user_id)').eq('cancelled', false)
       .gte('starts_at', new Date(Date.now() - 3_600_000).toISOString()).order('starts_at', { ascending: true }).limit(HITS_CAP);
     if (error) { fail('hits')(error); return null; }
-    const hits = await withMyHits((data as HitRow[]).map(toHit), me);
+    const hits = await withGroups(await withMyHits((data as HitRow[]).map(toHit), me));
     // Your own hits always say who was asked, whoever they are for.
     if (!hits.some((h) => h.audience || (!!me && h.authorId === me))) return hits;
     const invites = await hitInvitesQuery();
@@ -5399,17 +5425,27 @@ export const remote = {
     const { error } = await need().from('hit_requests').insert({
       id: h.id, author_id: h.authorId, starts_at: h.startsAt, place: h.place, level_min: h.levelMin ?? null, level_max: h.levelMax ?? null,
       format: h.format, spots: h.spots, note: h.note ?? null,
+      // Only a hit with a name says so, so one without still posts on a database without migration 281.
+      ...(h.title ? { title: h.title } : {}),
       // Only an invite-first or invite-only hit names who sees it (migration 76), so a hit for everyone still posts on a database without it.
       // When it opens is the server's to work out.
       // "Save a spot" is posted for everyone; saveSpots keeps the spots.
       ...(h.audience && h.audience !== 'save_spot' ? { audience: h.audience, include_groups: !!h.includeGroups } : {}),
+      // Only this group can join (migration 280): named only then, as above.
+      ...(h.forGroup?.id ? { join_group_id: h.forGroup.id } : {}),
     });
+    // Sent again under the same id after an answer that was lost: it is up.
+    if (error?.code === '23505') return;
     if (error) {
       // A note refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
       fail('hit request')(error);
+      if (h.title && /title/.test(error.message)) throw new Error('Names on hits aren’t ready yet. Take the name off, or try again later.');
       // Never posted for everyone instead: a database without migration 76 says no, and so does the app.
       if (h.audience && /audience|include_groups/.test(error.message)) throw new Error('Invite-first hits aren’t ready yet. Schedule it for everyone, or try again later.');
+      if (/not_in_group/.test(error.message)) throw new Error('You’re not in that group anymore. Pick who can join again.');
+      // Never posted for anyone instead: a database without migration 280 says no.
+      if (h.forGroup && /join_group_id/.test(error.message)) throw new Error('Hits for one group aren’t ready yet. Pick who can join again, or try later.');
       throw new Error('That didn’t schedule. Try again.');
     }
   },
@@ -5429,6 +5465,28 @@ export const remote = {
   async freeSavedSpots(hitId: ID) {
     const { error } = await need().rpc('free_hit_spots', { hit: hitId });
     if (error) { fail('free hit spots')(error); throw new Error('That didn’t go through. Try again.'); }
+  },
+  /** Your own hit comes round every 1, 7 or 14 days, at the same time by this zone's clock (migration 277). Asked once its invites have gone: they are what repeats. */
+  async repeatHit(hitId: ID, days: 1 | 7 | 14, zone: string) {
+    const { error } = await need().rpc('repeat_hit', { hit: hitId, days, zone });
+    if (error) { fail('repeat hit')(error); throw new Error(/too_many_repeats/.test(error.message) ? 'You already have 5 repeating hits. Stop one first.' : 'Schedule it again next time, or try later.'); }
+  },
+  /** Your hits that repeat now, whether or not one is up (migration 277). None without it, or when it can't be read. */
+  async myRepeats(): Promise<MyRepeat[]> {
+    const { data, error } = await need().rpc('my_repeats');
+    if (error) { if (!missingFunction(error)) fail('my repeats')(error); return []; }
+    // Its usual time comes as a clock reading with no zone, so it is read as this phone's own clock.
+    return ((data ?? []) as { id: string; every_days: number; local_start: string; place_name: string }[])
+      .map((r) => ({ id: r.id, every: r.every_days === 1 || r.every_days === 14 ? r.every_days : 7, start: new Date(r.local_start), place: r.place_name }));
+  },
+  async stopRepeat(id: ID) {
+    const { error } = await need().rpc('stop_repeat', { which: id });
+    if (error) { fail('stop repeat')(error); throw new Error('That didn’t go through. It still repeats.'); }
+  },
+  /** No more after the one that is up (migration 277). */
+  async stopRepeating(hitId: ID) {
+    const { error } = await need().rpc('stop_repeating', { hit: hitId });
+    if (error) { fail('stop repeating')(error); throw new Error('That didn’t go through. It still repeats.'); }
   },
   /** "Open to everyone now", on your own invite-first hit (migration 76). */
   async openHitNow(hitId: ID) {
@@ -5465,6 +5523,7 @@ export const remote = {
       ...(c.format ? { format: c.format } : {}),
       ...(c.spots ? { spots: c.spots } : {}),
       ...(c.level !== undefined ? { level_min: c.level?.min ?? null, level_max: c.level?.max ?? null } : {}),
+      ...(c.title !== undefined ? { title: c.title } : {}),
       ...(c.note !== undefined ? { note: c.note } : {}),
     } });
     if (!error) return;
@@ -5482,6 +5541,7 @@ export const remote = {
       // Past the day's limit of hits with new people (migration 109), said plainly rather than "Try again".
       if (/age_rule_limit/.test(error.message)) return { error: 'You’ve joined a lot of hits with new people today. Try again tomorrow.', reason: 'limit' };
       if (/blocked/.test(error.message)) return { error: 'You can’t join this one.' };
+      if (/only open to its group/.test(error.message)) return { error: 'Only the group it’s for can join this hit.' };
       // An admin took you out of this hit's chat (migration 54): only someone in it can add you back. Never says who.
       if (/\bremoved\b/.test(error.message)) return { error: 'You were removed from this hit’s chat, so you can’t rejoin it.' };
       const plain = error.message.match(/That hit[^.]*\.|That is your own hit\./);

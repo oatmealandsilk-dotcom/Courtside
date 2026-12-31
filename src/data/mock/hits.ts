@@ -22,8 +22,8 @@ const at = (n: number) => { const c = DEMO_PARK(n); return { id: c.id, name: c.n
  * area, never on the map or a court's page.
  */
 export const demoHits: HitRequest[] = [
-  { id: 'hit-demo-1', authorId: 'u-sam', startsAt: laterToday(3), place: at(1), levelMin: 3.5, levelMax: 4.5, format: 'singles', spots: 1, note: 'Lefty, steady rally pace. Bring balls if you have a fresh can.', createdAt: hoursFromNow(-2), joinedIds: [] },
-  { id: 'hit-demo-2', authorId: 'u-marcus', startsAt: tomorrowAt(9), place: at(3), format: 'doubles', spots: 3, note: 'Easygoing doubles, all levels welcome.', createdAt: hoursFromNow(-5), joinedIds: ['u-sam'] },
+  { id: 'hit-demo-1', title: 'Point play', authorId: 'u-sam', startsAt: laterToday(3), place: at(1), levelMin: 3.5, levelMax: 4.5, format: 'singles', spots: 1, note: 'Lefty, steady rally pace. Bring balls if you have a fresh can.', createdAt: hoursFromNow(-2), joinedIds: [] },
+  { id: 'hit-demo-2', title: 'Open doubles', authorId: 'u-marcus', startsAt: tomorrowAt(9), place: at(3), format: 'doubles', spots: 3, note: 'Easygoing doubles, all levels welcome.', createdAt: hoursFromNow(-5), joinedIds: ['u-sam'] },
   { id: 'hit-demo-3', authorId: 'u-priya', startsAt: daysFromNowAt(2, 18), place: { name: 'Oak Knoll school courts' }, levelMin: 4.0, levelMax: 5.0, format: 'hit', spots: 1, createdAt: hoursFromNow(-20), joinedIds: [] },
   { id: 'hit-demo-4', authorId: 'u-tomas', startsAt: daysFromNowAt(3, 8), place: { name: 'Harbor View Park', lat: 32.72, lng: -117.16 }, format: 'singles', spots: 1, note: 'In San Diego for the weekend.', createdAt: hoursFromNow(-30), joinedIds: [] },
   { id: 'hit-demo-5', authorId: 'u-ella', startsAt: laterToday(5), place: at(2), format: 'singles', spots: 1, createdAt: hoursFromNow(-1), joinedIds: [] },
@@ -38,7 +38,7 @@ export const demoHits: HitRequest[] = [
   { id: 'hit-demo-7', authorId: 'u-sam', startsAt: laterToday(2), place: at(1), format: 'singles', spots: 1, createdAt: hoursFromNow(-6), joinedIds: [CURRENT_USER_ID], conversationId: 'cv-hit-demo-7', cancelled: true },
   // Your own hit tomorrow evening, which Priya was in until she tapped
   // "Can't make it": its spot is open again, and her note is in your alerts.
-  { id: 'hit-demo-8', authorId: CURRENT_USER_ID, startsAt: tomorrowAt(18), place: at(2), levelMin: 3.5, levelMax: 4.5, format: 'singles', spots: 1, note: 'Match play, best of three tiebreak sets.', createdAt: hoursFromNow(-8), joinedIds: [] },
+  { id: 'hit-demo-8', title: 'Pro league', authorId: CURRENT_USER_ID, startsAt: tomorrowAt(18), place: at(2), levelMin: 3.5, levelMax: 4.5, format: 'singles', spots: 1, note: 'Match play, best of three tiebreak sets.', createdAt: hoursFromNow(-8), joinedIds: [], repeats: 7 },
   // Two more at Cypress Hollow, so one court on the demo map carries three open hits and its "+3" badge
   // (Oct 29, owner: "+however many for hits scheduled there"); Alder Park keeps one (Sam's), and Marigold
   // Park, a court nobody is at, gets one, so a quiet court's "+1" shows too.
@@ -52,6 +52,8 @@ export const demoHits: HitRequest[] = [
   { id: 'hit-demo-13', authorId: 'u-priya', startsAt: daysFromNowAt(-4, 17), place: at(4), format: 'singles', spots: 1, createdAt: hoursFromNow(-120), joinedIds: [] },
   { id: 'hit-demo-14', authorId: 'u-marcus', startsAt: daysFromNowAt(-6, 9), place: at(2), format: 'hit', spots: 1, createdAt: hoursFromNow(-170), joinedIds: [] },
   { id: 'hit-demo-15', authorId: 'u-priya', startsAt: daysFromNowAt(-8, 18), place: at(5), format: 'singles', spots: 1, createdAt: hoursFromNow(-220), joinedIds: [] },
+  // Nadia's morning for the Silver Lake group, which you are not in: you see it and who's going, and join the group to play.
+  { id: 'hit-demo-17', authorId: 'u-nadia', startsAt: daysFromNowAt(4, 9), place: { name: 'Silver Lake Courts' }, format: 'hit', spots: 3, note: 'Club practice, 9 to 11. All levels.', createdAt: hoursFromNow(-10), joinedIds: ['u-tomas', 'u-leo'], forGroup: { id: 'g-silverlake', name: 'Silver Lake sunrise', look: { color: 'gold', emoji: '☀️' }, member: false } },
   // Rosa's hit with no court yet: its town and a town-sized area (0.05°), the way the server keeps one (migration 187).
   { id: 'hit-demo-9', authorId: 'u-rosa', startsAt: tomorrowAt(17), place: { flexible: true, name: 'Court flexible · near Glendale', near: 'Glendale', area: { lat: 34.15, lng: -118.25 } }, levelMin: 3.0, levelMax: 4.0, format: 'hit', spots: 1, note: 'New to LA and still finding courts. Happy to play wherever suits you.', createdAt: hoursFromNow(-3), joinedIds: [] },
 ];

@@ -93,7 +93,8 @@ import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/featur
 import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
-import { canAskMore, opensAtFor, savedUntilFor } from '@/features/hits/audience';
+import { hitPlayed, opensAtFor, savedUntilFor } from '@/features/hits/audience';
+import { phoneZone, type MyRepeat } from '@/features/hits/repeat';
 import { canEditHit, changedWords, tellsPlayers, withChanges, type HitChanges } from '@/features/hits/editHit';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
 import { keepUnsentThread } from '@/features/community/unsentThread';
@@ -1162,7 +1163,13 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * Invite first or invite only (migration 76): `invitedIds` are invited once
    * it is up (and told); the card in each chat is the caller's to send.
    */
-  postHit: (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>) => Promise<ID>;
+  postHit: (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void, onNoRepeat?: (why: string) => void) => Promise<ID>;
+  /** No more after this one: your repeating hit stays up as a one-time hit. False when it didn't go through (a note says so). */
+  stopRepeating: (hitId: ID) => Promise<boolean>;
+  /** Your hits that repeat now, whether or not one is up at this moment. */
+  myRepeats: () => Promise<MyRepeat[]>;
+  /** Stops one of them (by myRepeats' id). */
+  stopRepeat: (id: ID) => Promise<boolean>;
   /** Invites more players to your own hit that is already up. On a hit for everyone, a spot is saved for them. Who the server took; throws a plain sentence when it didn't go. */
   inviteToHit: (hitId: ID, people: ID[]) => Promise<ID[]>;
   /** "Open to everyone now" on your own invite-first hit. */
@@ -2965,6 +2972,9 @@ function activityToast(count: number, newestFirst: DetectedActivity[], holdMs?: 
 
 /** The oldest of these threads' times (guest mode's Discussions page back from it), or null for none. */
 const oldestAt = (xs: { createdAt: string }[]) => xs.reduce<string | null>((o, x) => (!o || Date.parse(x.createdAt) < Date.parse(o) ? x.createdAt : o), null);
+
+/** How long something whose save had no clear answer is sent again under the same id. */
+const SENT_AGAIN_MS = 60 * 60_000;
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>({
@@ -5498,51 +5508,107 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return remote.fetchTeensToSuggest();
   }, []);
 
-  const postHit = useCallback(async (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>): Promise<ID> => {
+  // Something new whose save had no clear answer may be on the server all the same. Sent again word for word within the
+  // hour it goes under the same id, so there is only ever one of it. Once it lands, or it says something else, it is a new one.
+  const unsureSends = useRef(new Map<string, { id: ID; at: number }>());
+  // (`now`: what it said by the time it went, when it had been edited while its photo was going up.)
+  const sendAs = (prefix: string, content: unknown): { id: ID; unsure: (now?: unknown) => void } => {
+    const by = stateRef.current.currentUserId;
+    const keyOf = (what: unknown) => `${prefix}:${by}:${JSON.stringify(what)}`;
+    const key = keyOf(content);
+    const had = unsureSends.current.get(key);
+    unsureSends.current.delete(key);
+    // (Not one deleted, left or called off here since: that one is over with.)
+    const again = had && Date.now() - had.at < SENT_AGAIN_MS && !doing.current.touched(had.at).has(`gone:${had.id}`);
+    const id = again ? had.id : nextId(prefix);
+    return { id, unsure: (now = content) => { unsureSends.current.set(keyOf(now), { id, at: Date.now() }); } };
+  };
+
+  // "I'm in" and "Can't make it" on one hit reach the server one at a time, in the order they were tapped: the last one is what it keeps.
+  const hitTurns = useRef(new Map<ID, Promise<unknown>>());
+  const inHitTurn = <T,>(hitId: ID, ask: () => Promise<T>): Promise<T> => {
+    const before = hitTurns.current.get(hitId);
+    const run = before ? before.then(ask, ask) : ask();
+    hitTurns.current.set(hitId, run);
+    const over = () => { if (hitTurns.current.get(hitId) === run) hitTurns.current.delete(hitId); };
+    run.then(over, over);
+    return run;
+  };
+
+  const postHit = useCallback(async (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void, onNoRepeat?: (why: string) => void): Promise<ID> => {
     const me = requireUser();
-    const { audience: chosen, includeGroups, invitedIds, ...rest } = input;
+    const { audience: chosen, includeGroups, invitedIds, repeats, ...rest } = input;
     // "Everyone" is the same as saying nothing, so a hit for everyone posts on a database without migration 76.
     const audience = chosen && chosen !== 'everyone' ? chosen : undefined;
-    const invite = audience ? Array.from(new Set((invitedIds ?? []).filter((x) => x !== me))).slice(0, 20) : [];
+    // For one group alone (migration 280): its people can be asked too, with no spot kept, as nobody else could take one.
+    const invite = audience || rest.forGroup ? Array.from(new Set((invitedIds ?? []).filter((x) => x !== me))).slice(0, 20) : [];
     const now = new Date();
+    const send = sendAs('hitreq', input);
     const hit: HitRequest = {
-      ...rest, id: nextId('hitreq'), authorId: me, createdAt: now.toISOString(), joinedIds: [],
+      ...rest, id: send.id, authorId: me, createdAt: now.toISOString(), joinedIds: [], ...(repeats && !live(me) ? { repeats } : {}),
       // When it opens is the server's; the same rule here, so the card can say so straight away.
       ...(audience ? { audience, includeGroups: !!includeGroups, invitedIds: invite, ...(audience === 'invite_first' ? { opensAt: opensAtFor(rest.startsAt, now.getTime()) } : {}),
         ...(audience === 'save_spot' ? { savedUntil: savedUntilFor(rest.startsAt, now.getTime()), savedFor: invite.length } : {}) } : {}),
     };
     haptics.commit();
-    setState((prev) => ({ ...prev, hitRequests: [...prev.hitRequests, hit].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) }));
+    setState((prev) => ({ ...prev, hitRequests: [...prev.hitRequests.filter((h) => h.id !== hit.id), hit].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) }));
     if (live(me)) {
       try { await doing.current.follow(`add:${hit.id}`, remote.insertHit(hit)); } catch (e) {
+        send.unsure();
         setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.filter((h) => h.id !== hit.id) }));
         throw e;
       }
+      let unsent = false;
       if (invite.length) {
         // Who the server took (never someone blocked, or a teen you don't follow both ways).
         const saving = audience === 'save_spot';
         const took = await (saving ? remote.saveSpots(hit.id, invite) : remote.inviteToHit(hit.id, invite)).catch(() => null);
-        if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
+        onTook?.(took);
+        // For a group alone, its people see it whether or not anyone was asked: it still repeats.
+        unsent = !rest.forGroup && (!took || (!took.length && !saving && !includeGroups));
+        if (rest.forGroup) {
+          if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took } : h)) }));
+          else showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Your group can still see it and join.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        } else if (took && saving && !took.length) {
+          // Nobody could be asked, so nothing is saved: a plain hit for everyone, as the server has it.
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));
+        } else if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
         else if (saving) {
           // Up for everyone all the same, with nothing kept.
           setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));
-          showToast({ title: 'Your hit is up, but the spot isn’t saved', body: 'Anyone can take it.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
-        } else showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: 'Only you can see it for now. Call it off and schedule it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+          showToast({ title: 'Your hit is up, but the spot isn’t saved', body: `Anyone can take it.${repeats ? ' It won’t repeat.' : ''}`, icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        } else {
+          // Nobody was asked: the hit says so too, not the list that never went.
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: undefined } : h)) }));
+          showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: `Only you can see it for now${repeats ? ', and it won’t repeat' : ''}. Call it off and schedule it again.`, icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        }
       }
+      // After the invites, which are part of what repeats: with none gone, nothing would be asked again, so it doesn't repeat.
+      // Not set: the hit is up all the same, just once. The hit says it repeats only once it does.
+      if (repeats && !unsent) {
+        const zone = phoneZone();
+        try {
+          if (!zone) throw new Error('This phone didn’t say its time zone.');
+          await remote.repeatHit(hit.id, repeats, zone);
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, repeats } : h)) }));
+        } catch (e) {
+          onNoRepeat?.(e instanceof Error ? e.message : 'Try again later.');
+        }
+      } else if (repeats) onNoRepeat?.('The people you picked weren’t invited.');
       // The hit is up: someone joining it is worth an alert (the "why turn on alerts" card, off until he picks it).
       void askForAlertsAt('hit-posted');
-    }
+    } else if (invite.length) onTook?.(invite);
     return hit.id;
   }, [requireUser]);
 
   const inviteToHit = useCallback(async (hitId: ID, people: ID[]): Promise<ID[]> => {
     const me = requireUser();
     const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
-    if (!had || !canAskMore(had, me)) throw new Error('This hit has started, or it was called off.');
+    if (!had || !canEditHit(had, me)) throw new Error('This hit has started, or it was called off.');
     const ask = people.filter((x) => x !== me && !had.joinedIds.includes(x));
     if (!ask.length) return [];
     // Out for everyone with nothing saved yet: a spot is kept for each, as Schedule a hit does. Any other hit just asks them.
-    const saving = !had.groupOnly && (!had.audience || had.audience === 'everyone');
+    const saving = !had.forGroup && (!had.audience || had.audience === 'everyone');
     const took = !live(me, hitId) ? ask : await (saving ? remote.saveSpots(hitId, ask) : remote.inviteToHit(hitId, ask));
     if (!took.length) return took;
     haptics.commit();
@@ -5582,6 +5648,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const joinHit = useCallback(async (hitId: ID) => {
     const me = requireUser();
+    const asked = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (asked && hitPlayed(asked)) return { error: 'That hit has already happened.' };
     haptics.commit();
     setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId && !h.joinedIds.includes(me) ? { ...h, joinedIds: [...h.joinedIds, me] } : h)) }));
     if (!live(me, hitId)) {
@@ -5617,7 +5685,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       return { conversationId };
     }
-    const result = await doing.current.follow(`join:${hitId}`, remote.joinHit(hitId), (r) => !r.error);
+    const result = await doing.current.follow(`join:${hitId}`, inHitTurn(hitId, () => remote.joinHit(hitId)), (r) => !r.error);
+    // Tapped again meanwhile ("Can't make it"): the screen is that tap's to settle.
+    if (hitTurns.current.has(hitId)) return result;
     if (result.error) {
       setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, joinedIds: h.joinedIds.filter((x) => x !== me) } : h)) }));
       return result;
@@ -5630,7 +5700,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // The hit's chat was just made (or joined) on the server: bring it in so it can open.
       const fetched = await remote.fetchConversation(me, conversationId);
       const got = fetched && chatUnhidden(me, fetched);
-      if (got && stateRef.current.currentUserId === me) setState((prev) => ({
+      // (Out again while it was on its way: its chat stays away.)
+      const out = hitTurns.current.has(hitId) || stateRef.current.hitRequests.some((h) => h.id === hitId && !h.joinedIds.includes(me));
+      if (got && !out && stateRef.current.currentUserId === me) setState((prev) => ({
         ...prev,
         conversations: [got.conversation, ...prev.conversations.filter((c) => c.id !== conversationId)],
         messages: [...prev.messages.filter((m) => m.conversationId !== conversationId), ...got.messages],
@@ -5655,7 +5727,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (!live(me, hitId)) return true;
     const left = chat ? doing.current.start(`gone:${chat.id}`) : undefined;
-    const ok = await doing.current.follow(`join:${hitId}`, remote.leaveHit(hitId, hit.conversationId)).catch(() => false);
+    const ok = await doing.current.follow(`join:${hitId}`, inHitTurn(hitId, () => remote.leaveHit(hitId, hit.conversationId))).catch(() => false);
     left?.(ok);
     if (ok || stateRef.current.currentUserId !== me) return ok;
     // Still in on the server: the spot and the chat come back here too.
@@ -6217,6 +6289,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const back = new Set(now.followEdges.filter((e) => e.followingId === me).map((e) => e.followerId));
     return keep(now.users.flatMap((u) => (u.streak && back.has(u.id) ? [{ userId: u.id, ...u.streak }] : [])));
   }, []);
+
+  const stopRepeating = useCallback(async (hitId: ID): Promise<boolean> => {
+    const me = requireUser();
+    const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (!had || had.authorId !== me || !had.repeats) return true;
+    const set = (repeats: HitRequest['repeats']) => setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, repeats } : h)) }));
+    haptics.commit();
+    set(undefined);
+    if (!live(me, hitId)) return true;
+    try { await remote.stopRepeating(hitId); void refreshHits(); return true; } catch (e) {
+      set(had.repeats);
+      showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. It still repeats.', icon: 'alert-circle-outline' });
+      return false;
+    }
+  }, [requireUser, refreshHits]);
+
+  const myRepeats = useCallback(async (): Promise<MyRepeat[]> => {
+    const me = stateRef.current.currentUserId;
+    if (!me) return [];
+    if (live(me)) return remote.myRepeats();
+    return stateRef.current.hitRequests.flatMap((h) => (h.authorId === me && h.repeats ? [{ id: h.id, every: h.repeats, start: new Date(h.startsAt), place: h.place.name }] : []));
+  }, []);
+  const stopRepeat = useCallback(async (id: ID): Promise<boolean> => {
+    if (!live(stateRef.current.currentUserId)) return stopRepeating(id);
+    try { await remote.stopRepeat(id); void refreshHits(); return true; } catch (e) {
+      showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. It still repeats.', icon: 'alert-circle-outline' });
+      return false;
+    }
+  }, [stopRepeating, refreshHits]);
 
   // The hits this phone called off (id → the hit as it was): called off, a hit leaves every list, so without
   // this its own page would say "This hit is over" to the one who just called it off (calledOffHit).
@@ -11978,6 +12079,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshHits,
       leaveHit,
       cancelHit,
+      stopRepeating,
+      myRepeats,
+      stopRepeat,
       calledOffHit,
       recentHits,
       loadMySessionPosts,
@@ -12261,6 +12365,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshHits,
       leaveHit,
       cancelHit,
+      stopRepeating,
+      myRepeats,
+      stopRepeat,
       calledOffHit,
       recentHits,
       loadMySessionPosts,
