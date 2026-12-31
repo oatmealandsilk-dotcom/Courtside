@@ -3589,6 +3589,27 @@ const STEPS = [
     expect: [{ text: 'week group streak' }, { text: 'This week' }],
   },
   {
+    // Your year in tennis (features/wrapped; Dec 31, owner: "Your year last time could look better"): a photo a month,
+    // all of them together, and Share. ?fullyear=1 gives the demo's player a whole year.
+    name: 'your-year',
+    title: 'Your year in tennis: tapped through to Share',
+    // (`any`: the whole screen is one "Next" button, and the words over it let a tap through to it.)
+    async run(page) {
+      await page.goto('/wrapped?as=you&fullyear=1');
+      await page.waitFor({ text: 'January', any: true }, 45000);
+      // Through the photos it plays by itself.
+      await page.waitFor({ text: { re: '^days on court in' }, any: true }, 30000);
+      await page.tap({ label: 'Next' });
+      await page.waitFor({ text: 'Your most-liked photo', any: true });
+      await page.tap({ label: 'Next' });
+      await page.waitFor({ text: 'Who you played with', any: true });
+      await page.tap({ label: 'Next' });
+      await page.waitFor({ text: 'Share your year' });
+    },
+    expect: [{ text: 'Share your year' }, { text: { re: '^My 20' } }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-year'); true"); },
+  },
+  {
     // Groups first (Dec 28, owner's pick; features/messages/GroupCards): a group's card opens its chat, two times are
     // asked from the "+" (features/messages/AskWhenSheet), and the chat's "…" opens the group's own page.
     name: 'group-chat',
