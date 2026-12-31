@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
+import { SOFT, SoftGround } from '@/components/ui/SoftGround';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import Svg, { Line } from 'react-native-svg';
@@ -34,10 +35,10 @@ export type CardPerson = { id: ID; handle: string; name: string; role: 'opponent
 export type CardLook = {
   dark: boolean;
   /**
-   * The fade laid inside the box: the court's shirt's, the brand's own on the plain green box, a soft
+   * The fade laid inside the box: the court's shirt's, CourtSide's soft ground on Clean, a soft
    * wash of the court's pale accent from the top corner (the quiet light box, QUIET_BOX), or none (Clean's light box).
    */
-  wash: 'brand' | 'shirt' | 'soft' | 'none';
+  wash: 'brand' | 'ground' | 'shirt' | 'soft' | 'none';
   /** The soft wash's top corner ('soft'): a little of the court's pale accent on the box's own fill. */
   tint?: string;
   /**
@@ -56,7 +57,7 @@ export type CardLook = {
    */
   plain?: boolean;
   /**
-   * A full-colour box with light words on it (the city shirts, the green box): small marks on it take
+   * A full-colour box with light words on it (the city shirts): small marks on it take
    * the card's ink rather than their own colours, which would fight the fill.
    */
   filled: boolean;
@@ -76,18 +77,19 @@ export type CardLook = {
 };
 
 /**
- * Courts whose session box is the plain green box with the brand's own wash
- * rather than a shirt: Clean has no shirt. (Adding 'wimbledon' here puts
- * London back on its green box, as it was before Oct 6.)
+ * Courts whose session box is CourtSide's soft ground (SoftGround: peach low
+ * on the left, green high on the right) rather than a shirt: Clean has no
+ * shirt. It was solid deep green until Dec 30, 2026 (owner: "Big cards though
+ * and stuff need to not be green").
  */
-const BRAND_BOX: ReadonlySet<ThemeName> = new Set<ThemeName>(['clean']);
+const SOFT_BOX: ReadonlySet<ThemeName> = new Set<ThemeName>(['clean']);
 
 /**
  * Courts whose session boxes in the app are drawn like the stats sheet
- * rather than as the green box (Oct 24, owner: "On clean, the color card
+ * rather than as a full-colour box (Oct 24, owner: "On clean, the color card
  * should not be green it should be like second screnshot", the sheet): the
  * page's light surface with a hairline, no fade, the page's inks. The
- * pictures made to share keep the green box (cardLook).
+ * pictures made to share have the soft ground (cardLook).
  */
 const SHEET_BOX: ReadonlySet<ThemeName> = new Set<ThemeName>(['clean']);
 
@@ -204,26 +206,26 @@ function sheetLook(): CardLook {
  *   court (navy, aubergine), the pill in that ink with the fill's colour.
  * - Night, New York (dark pages): the shirt's own dark ground with its
  *   lettering colour, and the page's hairline border.
- * - Clean: the green box with the brand's ink (BRAND_BOX).
+ * - Clean: the soft ground, green numbers on it (SOFT_BOX).
  */
 export function cardLook(theme: ThemeName): CardLook {
-  if (BRAND_BOX.has(theme)) {
+  if (SOFT_BOX.has(theme)) {
     return {
-      dark: pageIsDark(),
-      wash: 'brand',
-      filled: true,
-      fill: colors.brand,
+      dark: false,
+      wash: 'ground',
+      filled: false,
+      fill: SOFT.base,
       border: 'transparent',
-      rim: null,
-      figure: colors.brandInk,
-      ink: colors.brandInk,
-      muted: withAlpha(colors.brandInk, 0.7),
-      faint: withAlpha(colors.brandInk, 0.62),
-      eyebrow: withAlpha(colors.brandInk, 0.78),
-      pillFill: colors.brandInk,
-      pillInk: colors.brand,
-      lines: withAlpha(colors.brandInk, 0.1),
-      zones: zoneColors('brand'),
+      rim: withAlpha(colors.brand, 0.14),
+      figure: colors.brand,
+      ink: SOFT.ink,
+      muted: SOFT.words,
+      faint: SOFT.words,
+      eyebrow: SOFT.words,
+      pillFill: colors.brand,
+      pillInk: colors.brandInk,
+      lines: withAlpha(colors.brand, 0.13),
+      zones: zoneColors('page'),
     };
   }
   const shirt = {
@@ -325,7 +327,7 @@ export const clearWordShade = (u: number): TextStyle => ({ textShadowColor: 'rgb
 /**
  * The fade inside a session box, laid as its first child: the court's shirt
  * (with the cream box's hairline, unless `edge` is off for a picture drawn
- * edge to edge), or the brand's wash in the plain green box.
+ * edge to edge), or the soft ground on Clean.
  */
 export function CardWash({ look, radius, edge = true, keepGlow = false, flat = LESS_AI }: {
   look: CardLook;
@@ -339,6 +341,8 @@ export function CardWash({ look, radius, edge = true, keepGlow = false, flat = L
   // The hand-made look (Oct 24, owner: the glows "seem a bit ai"): the box's own flat fill, only its hairline kept.
   // Clean's light box (boxLook) never has a fade.
   const rim = edge && look.rim ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: look.rim }]} /> : null;
+  // The soft ground is the box itself, never left out.
+  if (look.wash === 'ground') return <><SoftGround radius={radius} />{rim}</>;
   if ((flat && !keepGlow) || look.wash === 'none') return rim;
   if (look.wash === 'brand') return <BrandWash radius={radius} glow />;
   // The quiet light box: the court's pale accent in the top corner, gone into the fill by three quarters of the way.
