@@ -1,0 +1,52 @@
+# Temporary (Dec 30): walks the next bigger update in a simulated iPhone. Demo data only. Taken out again right after.
+name: Bigger update look
+on:
+  push:
+    branches: [claude/project-thread-knb1tx]
+    paths: ['.github/bigger-look/**', '.github/workflows/bigger-look.yml']
+permissions:
+  contents: read
+  checks: write
+concurrency:
+  group: bigger-look
+  cancel-in-progress: true
+jobs:
+  swipe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mac: macos-26, what: pro, phone: iPhone 17 Pro }
+          - { mac: macos-26, what: small, phone: iPhone 16e }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WHICH: ${{ matrix.what }}
+      PHONE: ${{ matrix.phone }}
+      EXPO_PUBLIC_SIM_DRIVER: '1'
+      EXPO_PUBLIC_SIM_SIGNED_IN: '1'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: test }
+      - run: mkdir -p /tmp/test && cp test/.github/bigger-look/*.py /tmp/test/ && rm -rf test
+      - uses: actions/checkout@v4
+        with: { ref: '2ab64d7f605c5f03c4cc2f56127d213c1a49b598' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build the demo app with this code
+        run: |
+          python3 /tmp/test/patch.py
+          npm ci --no-audit --no-fund 2>&1 | tail -3
+          mkdir -p out built
+          npx expo prebuild -p ios > out/prebuild.log 2>&1 || { tail -40 out/prebuild.log; exit 1; }
+          ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1 || { grep "error:" out/xcodebuild.log | head -20; exit 1; }
+          cp -R dd/Build/Products/Release-iphonesimulator/*.app built/
+      - name: Walk through
+        timeout-minutes: 60
+        run: python3 /tmp/test/run.py
