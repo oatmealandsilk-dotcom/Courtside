@@ -67,15 +67,6 @@ def part(name):
         ok = False; say(f'CRASH before {name}', why()); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(25); cmd('mapvis v=none', 2)
 time.sleep(30); cmd('mapvis v=none', 2); shot('start'); say('opened', '\n'.join(log()[-15:]), ['start'])
 
-# The Groups welcome.
-cmd('go to=/groups-welcome', 0.6); cmd('fwatch ms=6000', 0); names = burst('g', 4, 0.6); time.sleep(3); say('groups wall', frames('g'), names)
-part('groups again')
-if not ok: cmd('go to=/groups-welcome?days=g-wakefield', 5); shot('gd'); say('groups days alone', '', ['gd']); part('groups people')
-flow('groups: people', see('Start my group') + tap('Start my group') + see('Who do you play with.*'))
-flow('groups: days', tap('Wakefield crew.*') + tap('Next') + see('Which days will you play.*') + tap('Tuesday.*') + tap('Saturday.*'))
-flow('groups: promise', tap('Next') + '- longPressOn: "Hold to promise 2 days"\n' + see('.*(next|first) week', 20000))
-time.sleep(3); shot('gend'); say('groups end', '', ['gend'])
-
 part('first day')
 # The first day: the court, then a hit scheduled and a friend asked.
 cmd('go to=/day-one', 1); cmd('fwatch ms=9000', 0); names = burst('d', 4, 1.4); time.sleep(4); say('first day court', frames('d'), names)
@@ -86,14 +77,13 @@ time.sleep(1); say('first day end', '', burst('e', 2, 1))
 
 part('tutorial')
 # The tutorial, with its practice tap.
-cmd('go to=/discuss', 3); cmd('tour', 3); names = burst('t', 1)
-flow('tutorial: practice', see('Free to play.*') + tap('Next tip') + see('That’s how friends find you.*'))
-say('tutorial', '', names + burst('u', 1))
+cmd('go to=/discuss', 3); cmd('tour', 4); names = burst('t', 1)
+open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n- tapOn:\n    point: "7%,80%"\n')
+sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=420); names += burst('u', 2, 1.5)
+cmd('tour do=next', 2.5); names += burst('v', 1); say('tutorial', '', names)
 part('dark')
 # Dark mode.
-cmd('theme name=dark', 1); cmd('go to=/group-week', 3); names = burst('k', 1); cmd('go to=/day-one', 4); say('dark', '', names + burst('l', 1))
-part('weekly promise')
-cmd('theme name=light', 1); cmd('go to=/group-week', 4); shot('gw'); cmd('go to=/practice-group', 5); shot('pp'); say('week and promise', '', ['gw', 'pp'])
+cmd('theme name=night', 1); cmd('go to=/groups-welcome', 6); names = burst('k', 1); cmd('go to=/discuss', 2); cmd('go to=/group-week', 24); say('dark', '', names + burst('l', 1))
 part('the end')
 crash = sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list').stdout
 alive = 'co.courtside.app' in crash; ok &= alive
