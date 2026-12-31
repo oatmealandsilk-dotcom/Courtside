@@ -1,58 +1,43 @@
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import type { User } from '@/data/types';
+import { BALL } from '@/features/wrapped/YearBall';
+import { courtOf } from '@/features/players/court/courtLook';
+import { ballSize, layYear, onCourt, scatter, yearPhoto, yearShade } from '@/features/wrapped/yearCourt';
 import type { YearInTennis } from '@/features/wrapped/yearInTennis';
-import { compactNumber } from '@/lib/format';
-import { SOFT, SoftGround } from '@/components/ui/SoftGround';
-import { fontFamily, withAlpha, wordmarkFont } from '@/theme';
+import { font, wordmarkFont } from '@/theme';
+
+const BASE = 360;
+const HIGH = 640;
 
 /**
- * The year on one 9:16 card, for Instagram Stories: the four biggest numbers
- * in a grid, the streak and the busiest month underneath, whose year it was.
- * Fixed brand colours, like every shared card.
+ * The year on one 9:16 picture, for Instagram Stories: your own court from above with a ball for every day you played, as
+ * the page ends on. Yours alone: nobody else's name or face goes on it. The same in every theme, as the photo is.
  */
 export function WrappedCard({ year, me, width }: { year: YearInTennis; me?: User; width: number }) {
-  const u = width / 360;
-  const figures: [string, string][] = [];
-  if (year.days) figures.push([String(year.days), year.days === 1 ? 'day playing' : 'days playing']);
-  if (year.hours) figures.push([String(year.hours), year.hours === 1 ? 'hour on court' : 'hours on court']);
-  if (year.clips) figures.push([String(year.clips), year.clips === 1 ? 'clip posted' : 'clips posted']);
-  if (year.matchesWon || year.matchesLost) figures.push([`${year.matchesWon}–${year.matchesLost}`, 'match record']);
-  else if (year.matchesPlayed) figures.push([String(year.matchesPlayed), year.matchesPlayed === 1 ? 'match played' : 'matches played']);
-  if (year.views && figures.length < 4) figures.push([compactNumber(year.views), 'views']);
-  if (year.likes && figures.length < 4) figures.push([compactNumber(year.likes), 'likes']);
-  const lines = [year.longestStreak >= 2 ? `Longest streak: ${year.longestStreak} days` : null, year.busiestMonth ? `Busiest month: ${year.busiestMonth}` : null].filter(Boolean);
+  const u = width / BASE;
+  const height = Math.round((width * 16) / 9);
+  const photo = yearPhoto(me ? courtOf(me) : undefined);
+  const { stage, size, spots } = useMemo(() => {
+    // The whole court, under the words. (A photo with little over its court, the grass one, starts a little higher.)
+    const foot = HIGH - 40;
+    const laid = layYear(photo, BASE, HIGH, Math.min(146, (photo.court.top * foot) / photo.court.foot), foot);
+    return { stage: laid, size: ballSize(year.played.length, laid.court.right - laid.court.left), spots: scatter(year.played, (laid.court.net - laid.court.top) / (laid.court.foot - laid.court.top)).map((s) => onCourt(laid, s)) };
+  }, [photo, year]);
+  const box = size * (48 / 39);
   return (
-    <View collapsable={false} style={{ width, height: Math.round((width * 16) / 9), overflow: 'hidden' }}>
-      <SoftGround />
-      <View style={{ position: 'absolute', right: -60 * u, top: 90 * u, width: 300 * u, height: 300 * u, borderRadius: 150 * u, borderWidth: 1.5, borderColor: withAlpha(SOFT.green, 0.16) }} />
-      <View style={{ position: 'absolute', right: -10 * u, top: 140 * u, width: 200 * u, height: 200 * u, borderRadius: 100 * u, borderWidth: 1.5, borderColor: withAlpha(SOFT.green, 0.12) }} />
-      <View style={{ flex: 1, padding: 26 * u, justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <Text style={{ ...wordmarkFont('700'), fontSize: 20 * u, color: SOFT.ink, letterSpacing: -0.3 * u }}>CourtSide</Text>
-          <Text style={{ fontFamily: fontFamily.bold, fontWeight: '700', fontSize: 20 * u, color: SOFT.words, fontVariant: ['tabular-nums'] }}>{year.year}</Text>
-        </View>
-        <View style={{ gap: 26 * u }}>
-          <Text style={{ fontFamily: fontFamily.bold, fontWeight: '700', fontSize: 40 * u, lineHeight: 42 * u, letterSpacing: -0.7 * u, color: SOFT.ink }}>My year{'\n'}in tennis</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 22 * u }}>
-            {figures.slice(0, 4).map(([n, label]) => (
-              <View key={label} style={{ width: '50%', gap: 2 * u }}>
-                <Text style={{ fontFamily: fontFamily.bold, fontWeight: '700', fontSize: 44 * u, lineHeight: 50 * u, letterSpacing: -0.7 * u, color: SOFT.green, fontVariant: ['tabular-nums'] }}>{n}</Text>
-                <Text style={{ fontFamily: fontFamily.medium, fontWeight: '500', fontSize: 14 * u, color: SOFT.words }}>{label}</Text>
-              </View>
-            ))}
-          </View>
-          {lines.length ? (
-            <View style={{ gap: 6 * u, paddingTop: 16 * u, borderTopWidth: 1, borderTopColor: withAlpha(SOFT.green, 0.2) }}>
-              {lines.map((l) => <Text key={l!} style={{ fontFamily: fontFamily.semibold, fontWeight: '600', fontSize: 15 * u, color: SOFT.ink }}>{l}</Text>)}
-            </View>
-          ) : null}
-        </View>
-        <View style={{ gap: 4 * u }}>
-          {me?.handle ? <Text style={{ fontFamily: fontFamily.semibold, fontWeight: '600', fontSize: 14 * u, color: SOFT.ink }}>@{me.handle}</Text> : null}
-          <Text style={{ fontFamily: fontFamily.medium, fontWeight: '500', fontSize: 11 * u, color: SOFT.words }}>app.courtsidebase.com</Text>
-        </View>
+    <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: '#0B120E' }}>
+      <Image source={photo.source as number} resizeMode="stretch" style={{ position: 'absolute', left: stage.photo.left * u, top: stage.photo.top * u, width: stage.photo.width * u, height: stage.photo.height * u }} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: yearShade(me ? courtOf(me) : undefined) }]} />
+      {spots.map((s, i) => <Image key={i} source={BALL} style={{ position: 'absolute', left: (s.x - box / 2) * u, top: (s.y - box / 2) * u, width: box * u, height: box * u, transform: [{ rotate: `${(i * 137) % 360}deg` }] }} />)}
+      <View style={{ position: 'absolute', left: 26 * u, right: 26 * u, top: 32 * u }}>
+        <Text style={{ ...font('600'), fontSize: 52 * u, lineHeight: 57 * u, color: '#FFFFFF' }}>{year.days} {year.days === 1 ? 'day' : 'days'}</Text>
+        <Text style={{ ...font('600'), fontSize: 17 * u, lineHeight: 23 * u, color: '#FFFFFF' }}>of tennis in {year.year}{year.hours ? `, ${year.hours.toLocaleString('en-US')} ${year.hours === 1 ? 'hour' : 'hours'}` : ''}</Text>
+      </View>
+      <View style={{ position: 'absolute', left: 26 * u, right: 26 * u, bottom: 12 * u, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <Text style={{ ...wordmarkFont('700'), fontSize: 16 * u, color: '#FFFFFF' }}>CourtSide</Text>
+        <Text style={{ ...font('600'), fontSize: 14 * u, color: '#FFFFFF' }}>{me?.handle ? `@${me.handle}` : 'courtsidebase.com'}</Text>
       </View>
     </View>
   );

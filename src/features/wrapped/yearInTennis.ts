@@ -1,14 +1,10 @@
 import type { HitRequest, ID, Post, PracticeSession, SessionTag, Story } from '@/data/types';
 import { activeDays, localDay, matchRecord } from '@/features/practice/stats';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
 export interface YearInTennis {
   year: number;
   /** Days you logged a session or posted anything. */
   days: number;
-  /** The month with the most sessions on court, as Personal records counts it. */
-  busiestMonth?: string;
   hours: number;
   /** Sessions on court, the ones the hours are from: never the gym. */
   sessions: number;
@@ -21,8 +17,12 @@ export interface YearInTennis {
   /** A match with no result is played, but neither won nor lost. */
   matchesLost: number;
   longestStreak: number;
-  /** The people you played with most: tagged in your posts, in the same hits, or on the same logged sessions. */
-  partners: ID[];
+  /** The people you played with most, and on how many days: tagged in your posts, in the same hits, or on the same logged sessions. */
+  partners: { id: ID; days: number }[];
+  /** Each of those days, first to last ("2026-03-14"). */
+  played: string[];
+  /** The days of the longest streak, first to last. */
+  streak: string[];
 }
 
 /**
@@ -37,7 +37,7 @@ export function wrappedYear(now = new Date()): number | null {
 }
 
 /** Your year in tennis, worked out from what you logged and posted in it. */
-export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSession[]; posts: Post[]; stories: Story[]; hitRequests: HitRequest[]; sessionTags?: SessionTag[] }, now = Date.now()): YearInTennis {
+export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSession[]; posts: Post[]; stories: Story[]; hitRequests: HitRequest[]; sessionTags?: SessionTag[]; /** Never named: people you blocked. */ leaveOut?: ID[] }, now = Date.now()): YearInTennis {
   const inYear = (at: string) => new Date(at).getFullYear() === year;
   const sessions = data.sessions.filter((s) => s.userId === me && s.day.startsWith(`${year}-`));
   const posts = data.posts.filter((p) => p.authorId === me && !p.archived && inYear(p.createdAt));
@@ -45,19 +45,16 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   const days = [...activeDays(me, sessions, posts, stories)].filter((d) => d.startsWith(`${year}-`)).sort();
 
   const onCourt = sessions.filter((s) => s.kind !== 'fitness');
-  const perMonth = new Array(12).fill(0) as number[];
-  for (const s of onCourt) perMonth[Number(s.day.slice(5, 7)) - 1] += 1;
-  const peak = Math.max(...perMonth);
 
   // The longest run of days in a row with something tennis in it.
-  let longest = 0;
-  let run = 0;
+  let streak: string[] = [];
+  let run: string[] = [];
   let before = '';
   for (const d of days) {
     const prev = new Date(`${d}T12:00:00`);
     prev.setDate(prev.getDate() - 1);
-    run = before === localDay(prev) ? run + 1 : 1;
-    longest = Math.max(longest, run);
+    run = before === localDay(prev) ? [...run, d] : [d];
+    if (run.length > streak.length) streak = run;
     before = d;
   }
 
@@ -67,21 +64,25 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   const loggedDays = new Set(loggedMatches.map((s) => s.day));
   const postedMatches = posts.filter((p) => p.match && !loggedDays.has(localDay(p.createdAt)));
 
-  const partnerCount = new Map<ID, number>();
-  const bump = (id: ID) => { if (id !== me) partnerCount.set(id, (partnerCount.get(id) ?? 0) + 1); };
-  for (const p of posts) p.taggedUserIds?.forEach(bump);
+  // By the day: a hit you also logged, and posted, is one day with them, not three.
+  const partnerDays = new Map<ID, Set<string>>();
+  const bump = (id: ID, day: string) => {
+    if (id === me || data.leaveOut?.includes(id)) return;
+    partnerDays.set(id, (partnerDays.get(id) ?? new Set()).add(day));
+  };
+  for (const p of posts) p.taggedUserIds?.forEach((id) => bump(id, localDay(p.createdAt)));
   for (const h of data.hitRequests) {
     // Only a hit that has begun: one still ahead has not been played with anyone.
     if (h.cancelled || !inYear(h.startsAt) || Date.parse(h.startsAt) > now) continue;
     const people = [h.authorId, ...h.joinedIds];
-    if (people.includes(me)) people.forEach(bump);
+    if (people.includes(me)) people.forEach((id) => bump(id, localDay(h.startsAt)));
   }
   // And each session played together this year (sweep Dec 15): a tag on it they accepted, yours of them or theirs of
   // you. Only posts' tags and hits counted, so a partner you logged sessions with every week could be left out.
   for (const t of data.sessionTags ?? []) {
     if (t.status !== 'accepted' || t.dropped || !t.day.startsWith(`${year}-`)) continue;
-    if (t.taggerId === me) bump(t.taggedId);
-    else if (t.taggedId === me) bump(t.taggerId);
+    if (t.taggerId === me) bump(t.taggedId, t.day);
+    else if (t.taggedId === me) bump(t.taggerId, t.day);
   }
 
   const clips = posts.filter((p) => p.kind === 'clip' || !!p.videoUrl);
@@ -89,7 +90,6 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   return {
     year,
     days: days.length,
-    busiestMonth: peak > 0 ? MONTHS[perMonth.indexOf(peak)] : undefined,
     hours: Math.round(onCourt.reduce((sum, s) => sum + s.minutes, 0) / 60),
     sessions: onCourt.length,
     clips: clips.length,
@@ -99,7 +99,9 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
     matchesPlayed: loggedMatches.length + postedMatches.length,
     matchesWon: record.won + postedMatches.filter((p) => p.match?.won === true).length,
     matchesLost: record.lost + postedMatches.filter((p) => p.match?.won === false).length,
-    longestStreak: longest,
-    partners: [...partnerCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id),
+    longestStreak: streak.length,
+    streak,
+    played: days,
+    partners: [...partnerDays].map(([id, on]) => ({ id, days: on.size })).sort((a, b) => b.days - a.days).slice(0, 3),
   };
 }
