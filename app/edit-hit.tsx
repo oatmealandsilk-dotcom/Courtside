@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -23,13 +23,15 @@ import { formatMiles, milesBetween } from '@/features/players/geo';
 import { clockWords } from '@/features/players/openToHit';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
+import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, spacing, typography } from '@/theme';
+import { TextScale, colors, font, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 
 // The same days and times Schedule a hit offers (app/hit-request/new.tsx).
 const DAYS = 15;
@@ -220,6 +222,19 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     : tellsPlayers(changes) ? `${who} ${inIt === 1 ? 'gets' : 'get'} a note, and it’s said in the chat.`
       : `${who} ${inIt === 1 ? 'gets' : 'get'} a note if the time, court or game changes.`;
 
+  // Deleting it is calling it off, as on its card (Dec 31, owner: "You can also delete a hit when you edit it"): it asks
+  // first, and whoever is in gets a note. The sheet goes with it, whatever was changed and not saved.
+  const remove = () => {
+    if (saving) return;
+    Keyboard.dismiss();
+    confirm({
+      title: 'Delete this hit?',
+      message: inIt ? `It comes off Open hits, and ${inIt === 1 ? 'the player who’s in gets' : `the ${inIt} players who are in get`} a note.` : 'It comes off Open hits.',
+      confirmLabel: 'Delete', destructive: true,
+      onConfirm: () => { const gone = actions.cancelHit(hit.id); saved.current = null; close(); return gone; },
+    });
+  };
+
   // ---- The lines, one open at a time ----
   const [openLine, setOpenLine] = useState<LineName | null>(null);
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
@@ -277,6 +292,9 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
               icon={(c) => <Ionicons name="pencil-outline" size={20} color={c} />} title={openLine === 'note' ? 'Note' : note.trim() || 'Add a note'} muted={!note.trim() && openLine !== 'note'}>
               <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
             </Line>
+            <Pressable accessibilityRole="button" accessibilityLabel="Delete this hit" disabled={saving} onPress={remove} style={({ pressed }) => [styles.remove, pressed && { opacity: PRESS_DIM }]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.removeText}>Delete hit</Text>
+            </Pressable>
           </ScrollView>
         </KeyboardScrollContext.Provider>
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
@@ -294,6 +312,9 @@ const styleDefinitions = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 },
   form: { ...formBody, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
+  // Quiet, away from Save: red words, no box. Save stays the one button.
+  remove: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, marginTop: spacing.xs },
+  removeText: { ...typography.small, ...font('600'), color: colors.danger },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
 });
