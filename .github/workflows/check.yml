@@ -103,7 +103,7 @@ jobs:
           path: ${{ runner.temp }}/courtside-smoke
           key: smoke-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
-      # Chrome comes installed on GitHub's Ubuntu machines. Stopped after 7
+      # Chrome comes installed on GitHub's Ubuntu machines. Stopped after 12
       # minutes, so a stuck run still counts as failed and keeps its screenshots.
       - name: Click through the app
         run: npm run smoke

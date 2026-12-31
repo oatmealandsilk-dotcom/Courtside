@@ -211,6 +211,8 @@ const demoUsers: User[] = [
     location: 'Miami, FL',
     joinedAt: isoDaysAgo(900),
     avatarSeed: 'tomas-herrera',
+    // Known to be an adult, as every approved coach is: so a visitor's coach page can be tried here too.
+    ageGroup: 'adult',
     isCoach: true,
     followers: 9100,
     following: 84,

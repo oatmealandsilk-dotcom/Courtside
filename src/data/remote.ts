@@ -29,7 +29,7 @@ import { caloriesEaten } from '@/lib/integrations';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
-import type { AutoLogAudience, FreeTimes, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, PracticePlanRow, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { Lesson, LessonPage, LessonPeople, LessonSetup, OpenLesson, AutoLogAudience, FreeTimes, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, PracticePlanRow, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -2440,6 +2440,11 @@ const groupWord = (error: { code?: string; message: string }) =>
   missingFunction(error) ? 'not_ready'
     : /adults_only|their_age|group_limit|their_limit|not_admin|not_found|name_needed|slow_down|bad_photo|bad_look|blocked_words|invite_limit|not_member|suspended|bad_days|bad_week/.exec(error.message)?.[0] ?? 'failed';
 
+/** The server's word for why a lesson action said no (migration 290), or 'failed'. */
+const lessonWord = (error: { code?: string; message: string }) =>
+  missingFunction(error) ? 'not_ready'
+    : /adults_only|not_coach|bad_hours|blocked_words|time_taken|too_many|slow_down|not_found|lesson_over|suspended|own_lesson|offer_gone/.exec(error.message)?.[0] ?? 'failed';
+
 /**
  * Of these messages, the ones your Hidden words hid for you (migration 117).
  * Empty on a database without them, or when it could not be asked (they
@@ -3633,7 +3638,7 @@ export const remote = {
     const { error } = await need().from('coach_reviews').insert({ id: review.id, coach_id: review.coachId, author_id: review.authorId, rating: review.rating, body: review.body });
     if (error?.code === '23505') return false;
     // Said in plain words, never the database's own text: too long (its 1,200-character check), or anything else.
-    if (error) { throwRefusal(error); throw new Error(/row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.'); }
+    if (error) { throwRefusal(error); throw new Error(/row-level security/.test(error.message) ? 'You can review a coach once you have had a lesson with them, or they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.'); }
     return true;
   },
   async insertCoachResult(result: CoachResult) {
@@ -5302,6 +5307,47 @@ export const remote = {
     const { data, error } = await need().rpc('my_practice_group', { monday });
     if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }
     return data ? { ...(data as Omit<PracticeGroup, 'week'>), week: monday } : null;
+  },
+  /** A coach's free lesson times (migration 290), visitors too; null when they take none, or on a database without them. Throws when it could not be asked. */
+  async lessonPage(coachId: ID): Promise<LessonPage | null> {
+    const { data, error } = await need().rpc('lesson_page', { p_coach: coachId });
+    if (error) { if (missingFunction(error)) return null; throw new Error(lessonWord(error)); }
+    return (data ?? null) as LessonPage | null;
+  },
+  /** Coaches with a free time, for the open hits list. */
+  async openLessons(): Promise<OpenLesson[]> {
+    const { data, error } = await need().rpc('open_lessons');
+    if (error) { if (missingFunction(error)) return []; throw new Error(lessonWord(error)); }
+    return (data ?? []) as OpenLesson[];
+  },
+  /** Your lessons, as a player and as a coach, and a coach's own setup; 'off' on a database without them. */
+  async myLessons(): Promise<{ setup: LessonSetup | null; lessons: Lesson[] } | 'off'> {
+    const { data, error } = await need().rpc('my_lessons');
+    if (error) { if (missingFunction(error)) return 'off'; throw new Error(lessonWord(error)); }
+    return (data ?? { setup: null, lessons: [] }) as { setup: LessonSetup | null; lessons: Lesson[] };
+  },
+  /** Every one of these throws with the server's word. */
+  async setLessonSetup(s: LessonSetup): Promise<void> {
+    const { error } = await need().rpc('set_lesson_setup', { p_open: s.open, p_place: s.place, p_hours: s.hours, p_tz: s.tz, p_offers: s.offers, p_notice: s.noticeHours, p_note: s.note });
+    if (error) throw new Error(lessonWord(error));
+  },
+  async setLessonDayOff(day: string, off: boolean): Promise<void> {
+    const { error } = await need().rpc('set_lesson_day_off', { p_day: day, p_off: off });
+    if (error) throw new Error(lessonWord(error));
+  },
+  async bookLesson(coachId: ID, start: string, minutes: number, people: LessonPeople, price: number | null, place: string, forChild: boolean, note: string): Promise<ID> {
+    const { data, error } = await need().rpc('book_lesson', { p_coach: coachId, p_start: start, p_minutes: minutes, p_people: people, p_price: price, p_place: place, p_child: forChild, p_note: note });
+    if (error) throw new Error(lessonWord(error));
+    return data as ID;
+  },
+  async holdLessonTime(start: string, minutes: number, heldFor: string): Promise<ID> {
+    const { data, error } = await need().rpc('hold_lesson_time', { p_start: start, p_minutes: minutes, p_for: heldFor });
+    if (error) throw new Error(lessonWord(error));
+    return data as ID;
+  },
+  async cancelLesson(id: ID): Promise<void> {
+    const { error } = await need().rpc('cancel_lesson', { p_lesson: id });
+    if (error) throw new Error(lessonWord(error));
   },
   /** Your practice group's hours (migration 272), null when you have none; 'off' on a database without them. Throws when it could not be asked. */
   async groupHours(monday: string): Promise<GroupHours | null | 'off'> {

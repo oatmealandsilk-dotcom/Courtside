@@ -15,6 +15,8 @@ const OPEN = new Set([
   '/about', '/help', '/guidelines', '/privacy-center',
   // A clip, full screen (Dec 1, features/posts/newPostLook): a clip card a guest reads in a post's page opens here.
   '/reel',
+  // A coach's open times, as their own page shows a visitor: Book asks to join (Dec 30).
+  '/book-lesson',
 ]);
 
 const ASK: [RegExp, string][] = [
