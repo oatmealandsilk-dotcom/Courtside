@@ -21,7 +21,10 @@ export function InvitedOnIphone({ handle, onWebsite }: { handle: string; onWebsi
   const copy = async () => { if (await copyLink(handle)) { haptics.tap(); setCopied(true); } };
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.fill}>
-      <Image source={{ uri: '/waitlist/invite.jpg' }} style={styles.photo} accessibilityIgnoresInvertColors accessibilityLabel="Two players shaking hands on court" />
+      {/* The invite's own picture, square, its words at its foot: a short screen takes from the top, never the words. */}
+      <View style={styles.photoBox}>
+        <Image source={{ uri: '/waitlist/invite.jpg' }} style={styles.photo} accessibilityIgnoresInvertColors accessibilityLabel="You’re invited. Tennis is better with friends. Two players about to shake hands on court." />
+      </View>
       <View style={styles.words}>
         <Text style={styles.title}>Get CourtSide to play with @{handle}</Text>
         <View style={styles.code}>
@@ -47,8 +50,9 @@ export function InvitedOnIphone({ handle, onWebsite }: { handle: string; onWebsi
 const styleDefinitions = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   // An iPad's browser gets this too: a phone's width, in the middle.
-  fill: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },
-  photo: { width: '100%', flexGrow: 1, minHeight: 220 },
+  fill: { minHeight: '100%', maxHeight: '100%', width: '100%', maxWidth: 480, alignSelf: 'center' },
+  photoBox: { width: '100%', aspectRatio: 1, flexShrink: 1, minHeight: 180, overflow: 'hidden', justifyContent: 'flex-end' },
+  photo: { width: '100%', aspectRatio: 1, flexShrink: 0 },
   words: { padding: spacing.xl, paddingBottom: spacing.lg },
   title: { ...typography.title, color: colors.text },
   code: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.lg, marginBottom: spacing.md, padding: spacing.md, paddingLeft: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },

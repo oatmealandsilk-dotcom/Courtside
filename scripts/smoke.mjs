@@ -294,6 +294,8 @@ const OPTS = {
 
 /** The phone the browser pretends to be: a touch screen, so the app lays itself out as it does on a phone. */
 const PHONE_AGENT = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36';
+/** The phone the steps run on, said in full; a step that says it is another one puts this back. */
+const PHONE_BROWSER = { userAgent: PHONE_AGENT, platform: 'Linux armv8l', userAgentMetadata: { mobile: true, platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8', brands: [{ brand: 'Chromium', version: '129' }, { brand: 'Google Chrome', version: '129' }] } };
 
 /**
  * Console errors known to be harmless. Each is a pattern on the message text;
@@ -829,7 +831,7 @@ class Page {
     await this.send('Emulation.setTimezoneOverride', { timezoneId: OPTS.timezone });
     await this.send('Emulation.setDeviceMetricsOverride', { width: OPTS.width, height: OPTS.height, deviceScaleFactor: 2, mobile: true });
     await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await this.send('Emulation.setUserAgentOverride', { userAgent: PHONE_AGENT, platform: 'Linux armv8l', userAgentMetadata: { mobile: true, platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8', brands: [{ brand: 'Chromium', version: '129' }, { brand: 'Google Chrome', version: '129' }] } });
+    await this.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
     await this.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_HELPERS });
     // A light screen, whatever this machine's own setting: a fresh browser is a new player, whose app
     // follows the screen's light or dark mode (Match phone, on for new players since Oct 25), and the
@@ -1379,6 +1381,26 @@ const STEPS = [
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
+  },
+  {
+    // A friend's invite link in an iPhone's browser (Dec 31): the iPhone app, and the name to type there.
+    name: 'invited-on-iphone',
+    title: 'An invite link on an iPhone: the app, or the website',
+    async run(page) {
+      await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
+      try {
+        await page.goto('/join?ref=miraplays');
+        await page.waitFor({ text: 'Get CourtSide to play with @miraplays' }, 45000);
+        await page.waitFor({ label: 'Get the iPhone app' });
+        await page.waitFor({ label: 'Copy miraplays' });
+        await page.tap({ label: 'Use the website instead' });
+        await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'the website’s sign-up');
+      } finally {
+        await page.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
+        await page.eval("['courtside-ref', 'courtside-ref-court', 'courtside-campaign'].forEach((k) => localStorage.removeItem(k)); true");
+      }
+    },
+    expect: [{ text: 'Create your account' }],
   },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).

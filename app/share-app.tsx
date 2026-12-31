@@ -37,6 +37,8 @@ export default function ShareApp() {
   const { width, height } = useWindowDimensions();
   const [closeSignal, setCloseSignal] = useState(0);
   const [copied, setCopied] = useState(false);
+  // The sheet rises once, to what is in it.
+  const [contentH, setContentH] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const handle = currentUser?.handle ?? '';
@@ -64,7 +66,7 @@ export default function ShareApp() {
   };
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack('/profile')} header={
+    <DragSheet fitContent peekFraction={0.94} waitForFit contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack('/profile')} header={
       <View style={styles.header}>
         <Text style={styles.heading}>Share CourtSide</Text>
         <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={webHitArea(11)} onPress={() => setCloseSignal((n) => n + 1)}>
@@ -72,7 +74,7 @@ export default function ShareApp() {
         </Press>
       </View>
     }>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))}>
         {qr && currentUser ? (
           <View accessible accessibilityRole="image" accessibilityLabel="Your code. A friend scans it with their camera to join CourtSide." style={styles.card}>
             <Svg width={side} height={side} viewBox={`${-QUIET} ${-QUIET} ${qr.size + QUIET * 2} ${qr.size + QUIET * 2}`}>

@@ -3,12 +3,33 @@ import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { handleFromText, rememberReferrer, takeInviteCourt } from '@/features/invite/referral';
+import { CAMPAIGNS } from '@/features/guest/campaign';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { remote } from '@/data/remote';
+import { handleFromText, isBatchCode, rememberReferrer, takeInviteCourt } from '@/features/invite/referral';
 import { InvitedOnIphone } from '@/features/invite/InvitedOnIphone';
 import { isAppleMobileBrowser } from '@/lib/browserDevice';
 import { courtHref } from '@/features/players/courtLink';
 import { useApp } from '@/store/AppContext';
 import { colors } from '@/theme';
+
+/** How long the server may take to say whose link this is, before the website's sign-up opens as it always did. */
+const ASK_MS = 1500;
+
+/**
+ * Whether the name on a link is a player's, now: only then does the page for iPhones say it and ask for it to be typed,
+ * so a made-up link never puts a word there. A username let go of ("held") is not: setup in the app would not find it,
+ * while the website still credits it. Nor is a code or a campaign's label (some of those the server calls taken too).
+ */
+async function isPlayer(handle: string): Promise<boolean> {
+  if (!/^[a-z0-9_]{2,24}$/.test(handle) || CAMPAIGNS.includes(handle) || isBatchCode(handle)) return false;
+  if (!isSupabaseConfigured) return true;
+  const said = await Promise.race([
+    remote.handleStatus(handle).catch(() => null),
+    new Promise<null>((done) => { setTimeout(() => done(null), ASK_MS); }),
+  ]);
+  return said === 'taken';
+}
 
 /**
  * Where an invite link lands. The handle on it (and the court, when the
@@ -38,8 +59,8 @@ export default function Join() {
         const there = await takeInviteCourt();
         if (there) router.replace(courtHref(there)); else router.replace('/');
       }
-      else if (isAppleMobileBrowser() && /^[a-z0-9_]{2,24}$/.test(handleFromText(String(ref ?? '')))) setAsk(true);
-      else router.replace({ pathname: '/sign-in', params: { mode: 'create' } });
+      else if (ref && isAppleMobileBrowser() && await isPlayer(handleFromText(String(ref)))) { if (live) setAsk(true); }
+      else if (live) router.replace({ pathname: '/sign-in', params: { mode: 'create' } });
     })();
     return () => { live = false; };
   }, [ref, court, name, lat, lng, currentUserId, authResolved, actions]);
