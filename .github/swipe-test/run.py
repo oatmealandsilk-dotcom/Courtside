@@ -82,6 +82,25 @@ def gone(t): return f'- extendedWaitUntil:\n    notVisible: "{t}"\n    timeout: 
 REST = '- waitForAnimationToEnd:\n    timeout: 3000\n'
 # Two things on a sheet are called Close: the dark outside (first) and the X (second).
 X = '- tapOn:\n    text: "Close"\n    index: 1\n'
+def taps(name, n, before):
+    """The + on your own hit, tapped once each time: does the invite list open?"""
+    global ok
+    good = 0; lines = []
+    for k in range(n):
+        before(); m = len(log())
+        open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n- tapOn:\n    text: "Open spot. Invite a player"\n    retryTapIfNoChange: false\n' + see('Invite players', 8000))
+        r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=300); time.sleep(1); good += r.returncode == 0
+        lines.append(f"{k + 1} {'opened' if r.returncode == 0 else 'MISSED'} " + ' | '.join(l for l in log()[m:] if 'tap-timing' in l))
+    ok &= good == n; say(f"{name} {good} of {n} {'RIGHT' if good == n else 'WRONG'}", '\n'.join(lines))
+def fresh(): again(); cmd('go to=/hit-request/hit-demo-8', 8)
+def hop(): cmd('go to=/discuss', 4); cmd('go to=/hit-request/hit-demo-8', 8)
+if os.environ.get('ONLY') == 'live':
+    time.sleep(30)
+    taps('+ right after opening the app', 5, fresh); taps('+ with the app open a while', 6, hop)
+    fresh()
+    flow('Edit opens', '- tapOn: "Edit this hit"\n' + see('Nothing changed yet'))
+    flow('Edit, the X closes it', X + gone('Nothing changed yet') + see('Call off'))
+    raise SystemExit(0 if ok else 1)
 time.sleep(30)
 for to in ('/discuss', '/', '/coaches', '/profile', '/messages', '/notifications', '/settings'):
     cmd('go to=' + to, 10); say('looks at ' + to, '')

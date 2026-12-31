@@ -14,23 +14,32 @@ jobs:
   swipe:
     strategy:
       fail-fast: false
-      matrix: { mac: [macos-26] }
+      matrix:
+        include:
+          - { mac: macos-26, what: bigger, ref: '' }
+          # The version phones have now.
+          - { mac: macos-26, what: live, ref: 98535b7c53e9475211f02e23570ad2ad5bbd42be }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
-      WHICH: bigger-${{ matrix.mac }}
+      WHICH: ${{ matrix.what }}
+      ONLY: ${{ matrix.what }}
       EXPO_PUBLIC_SIM_DRIVER: '1'
       EXPO_PUBLIC_SIM_SIGNED_IN: '1'
       MAESTRO_CLI_NO_ANALYTICS: '1'
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
     steps:
       - uses: actions/checkout@v4
+        with: { path: test }
+      - run: mkdir -p /tmp/test && cp test/.github/swipe-test/*.py /tmp/test/ && rm -rf test
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - name: Build the demo app with this code
         run: |
-          python3 .github/swipe-test/patch.py
+          if [ "$ONLY" = bigger ]; then python3 /tmp/test/patch.py; fi
           npm ci --no-audit --no-fund 2>&1 | tail -3
           mkdir -p out built
           npx expo prebuild -p ios > out/prebuild.log 2>&1 || { tail -40 out/prebuild.log; exit 1; }
@@ -47,4 +56,4 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
       - name: Swipe
         timeout-minutes: 60
-        run: python3 .github/swipe-test/run.py
+        run: python3 /tmp/test/run.py
