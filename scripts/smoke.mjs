@@ -3321,7 +3321,9 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: /Where do you play\?$/ });
+      // The camera comes down to the scoreboard with the name on it first (Dec 31, features/onboarding/ask/NamePage), about 5 seconds.
+      await page.waitFor({ text: /Where do you play\?$/ }, 20000);
+      await sleep(600);
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
       // Its courts are counted under the question.
       await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
