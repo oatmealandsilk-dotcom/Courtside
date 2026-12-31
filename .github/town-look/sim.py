@@ -2,6 +2,7 @@
 def ed(p, a, b, n=1):
     s = open(p).read(); assert s.count(a) >= 1, (p, a, s.count(a)); open(p, 'w').write(s.replace(a, b, n))
 ed('src/data/mock/users.ts', "location: 'Los Angeles, CA',", "location: '',")
+ed('src/features/onboarding/ask/TownMap.tsx', "c.name === 'Tennis courts' ? '' : c.name", "c.name === 'Tennis courts' ? 'Test Park ' + c.id.slice(-2) : c.name")
 ed('src/data/api.ts', "export function demoInviteOpen(): boolean {\n  try {", "export function demoInviteOpen(): boolean {\n  if (typeof window !== 'object' || !('localStorage' in window)) return true;\n  try {")
 T = 'src/components/map/TownFlight.tsx'
 ed(T, "api=null;\n", "api=null;window.__csSwoopTrace=[];var G=[],L=0,N=0;(function f(t){if(L){N++;if(t-L>24)G.push(Math.round(t-L))}L=t;requestAnimationFrame(f)})(0);setInterval(function(){var c=window.__csSwoopTrace;window.__csSwoopTrace=[];var z=0,w=0;for(var i=1;i<c.length;i++){z=Math.max(z,Math.abs(c[i][1]-c[i-1][1]));w=Math.max(w,c[i][0]-c[i-1][0])}post({type:'gaps',n:N,gaps:G,ride:c.length,step:z,wait:w,from:c.length?c[0]:0,to:c.length?c[c.length-1]:0});G=[];N=0},2000);\n")
@@ -11,10 +12,18 @@ s = open(T).read(); open(T, 'w').write("import { simLog } from '@/lib/simDriver'
 p = 'src/components/SimDriverHost.tsx'
 s = open(p).read(); i = s.rindex('  return null;\n}')
 s = s[:i] + '  return <SimPress />;\n}' + s[i + len('  return null;\n}'):]
-s = s.replace("      simAction('launchlook',", "      simAction('press', (q) => simPress(q.t ?? '')),\n      simAction('launchlook',", 1)
+s = s.replace("      simAction('launchlook',", "      simAction('press', (q) => simPress(q.t ?? '')),\n      simAction('type', (q) => simType(q.to ?? '', q.t ?? '')),\n      simAction('launchlook',", 1)
 s += """
 let simRoot: any = null;
 class SimPress extends React.Component { componentDidMount() { simRoot = this; } render() { return null; } }
+function simType(label: string, words: string) {
+  let f = simRoot?._reactInternals; while (f?.return) f = f.return;
+  let hit: any = null;
+  const visit = (n: any) => { for (; n; n = n.sibling) { const p = n.memoizedProps; if (p && typeof p.onChangeText === 'function' && p.accessibilityLabel === label) hit = p; if (n.child) visit(n.child); } };
+  visit(f?.stateNode?.current?.child ?? f?.child);
+  simLog('[press] ' + (hit ? 'typed ' + words : 'NO BOX ' + label));
+  if (hit) hit.onChangeText(words);
+}
 function simPress(want: string) {
   const re = new RegExp('^(' + want + ')$');
   let f = simRoot?._reactInternals; while (f?.return) f = f.return;

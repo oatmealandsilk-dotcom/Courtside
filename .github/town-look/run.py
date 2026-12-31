@@ -4,7 +4,7 @@ from urllib.parse import quote
 def sh(*a, t=300, i=None):
     try: return subprocess.run(a, capture_output=True, text=True, timeout=t, input=i or '')
     except subprocess.TimeoutExpired as e: return subprocess.CompletedProcess(a, 99, str(e.stdout or ''), 'timed out')
-A = 'co.courtside.app'; R = os.environ['GITHUB_REPOSITORY']; W = os.environ['WHICH']; t0 = time.time(); made = []; notes = []
+os.environ['SIMCTL_CHILD_TZ'] = 'America/New_York'; A = 'co.courtside.app'; R = os.environ['GITHUB_REPOSITORY']; W = os.environ['WHICH']; t0 = time.time(); made = []; notes = []
 def keep(name, path):
     r = sh('gh', 'api', f'repos/{R}/git/blobs', '--input', '-', '--jq', '.sha', i=json.dumps({'encoding': 'base64', 'content': base64.b64encode(open(path, 'rb').read()).decode()}))
     made.append(f'{name} {r.stdout.strip() or r.stderr[-200:]}'); print(made[-1], flush=True)
@@ -55,18 +55,16 @@ try:
     m = len(log())
     with film('zoom'): cmd('fwatch ms=11000', 0); press('Use my location', 13)
     frames(m); shot('b-town'); say('the ride')
-    rows = '- tapOn:\n    text: ".*[0-9]+ courts?.*"\n    index: 0\n'
     m = len(log())
-    with film('place'): flow('a row tapped', rows); time.sleep(3)
-    frames(m); shot('c-place')
-    flow('Change', '- tapOn: "Change your town"\n'); time.sleep(2); shot('d-typing')
-    flow('typed', '- inputText: "Ralei"\n'); time.sleep(3); shot('e-list')
-    m = len(log())
-    with film('typed-zoom'): flow('picked from the list', '- tapOn: "Use Raleigh, NC"\n'); time.sleep(8)
-    frames(m); shot('f-picked')
-    flow('Change again', '- tapOn: "Change your town"\n- inputText: "Austin"\n- tapOn: "Done"\n'); time.sleep(9); shot('g-done')
-    flow('swiped back from the typing', '- tapOn: "Change your town"\n- swipe:\n    start: 1%, 45%\n    end: 85%, 45%\n- extendedWaitUntil:\n    visible: "Your town"\n    timeout: 6000\n'); shot('g2-swiped')
-    press('Continue', 4); shot('h-next'); press('Back', 6); shot('i-back'); say('typing and picking')
+    with film('place'): press('.*Test Park.*court.*', 4)
+    frames(m); shot('c-place'); say('a place')
+    typed = lambda w: cmd('type to=Town&t=' + quote(w), 3)
+    press('Change your town', 3); shot('d-typing'); typed('Ralei'); shot('e-list'); press('Use Raleigh, NC', 6); shot('f-picked')
+    m = len(log()); press('Change your town', 3); typed('Austin'); press('Use Austin, TX', 9); frames(m); shot('g-austin')
+    press('Change your town', 2); typed('Bosto'); press('Done', 9); shot('g1-done'); say('typing and picking')
+    press('Change your town', 3)
+    flow('swiped back from the typing', '- swipe:\n    start: 1%, 45%\n    end: 85%, 45%\n'); time.sleep(3); shot('g2-swiped')
+    press('Continue', 4); shot('h-next'); press('Back', 6); shot('i-back'); say('on and back')
     sh('xcrun', 'simctl', 'terminate', U, A); sh('xcrun', 'simctl', 'privacy', U, 'revoke', 'location', A)
     to_town('j'); press('Use my location', 4); shot('k-denied')
     cmd('theme name=night', 2); shot('l-dark')
