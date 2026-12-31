@@ -1,3 +1,4 @@
+import { Press } from '@/components/Press';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -18,9 +19,11 @@ import { DIM_IN, DIM_OUT, SHEET_IN, SHEET_OUT } from '@/features/guest/JoinSheet
 import { forgetShareTarget, rememberReferrer, rememberShareTarget } from '@/features/invite/referral';
 import { formatSpotMiles } from '@/features/players/geo';
 import { getPosition } from '@/lib/geo';
+import { useBrowserBack } from '@/lib/goBack';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useApp } from '@/store/AppContext';
 import { buttonShape, colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
+import { corner } from '@/theme/look';
 import { InkButton, PlainActions, PlainNote, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
@@ -109,7 +112,8 @@ export default function Peek() {
     fetchPeekHits(point, 30).then((found) => land({ hits: found, from: point })).catch(() => land({ hits: null, from: point }));
     return () => { live = false; };
   }, []);
-  // Escape puts the "I'm in" sheet away, as it does the guest Join sheet.
+  // The browser's Back puts the "I'm in" sheet away and stays on the page, and so does Escape, as with the guest Join sheet.
+  useBrowserBack(() => { setAsking(null); void forgetShareTarget(); return true; }, !!asking);
   useEffect(() => {
     if (!asking || Platform.OS !== 'web') return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setAsking(null); void forgetShareTarget(); } };
@@ -165,9 +169,9 @@ export default function Peek() {
               <BrandMark size={26} />
               <Text style={styles.wordmark}>CourtSide</Text>
             </View>
-            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { void signUp(null, false); }}>
+            <Press accessibilityRole="button" hitSlop={10} onPress={() => { void signUp(null, false); }}>
               <Text style={styles.signIn}>Log in</Text>
-            </Pressable>
+            </Press>
           </View>
 
           <View style={styles.hero}>
@@ -180,9 +184,9 @@ export default function Peek() {
               <View style={[styles.pill, styles.pillOn]}>
                 <Ionicons name="navigate" size={14} color={colors.brand} />
                 <Text style={[styles.pillText, styles.pillOnText]}>Nearest first</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Stop using my location" hitSlop={10} onPress={() => setNear(null)}>
+                <Press accessibilityRole="button" accessibilityLabel="Stop using my location" hitSlop={10} onPress={() => setNear(null)}>
                   <Ionicons name="close" size={15} color={colors.brand} />
-                </Pressable>
+                </Press>
               </View>
             ) : PLAIN_ASK ? (
               // No boxes: words with their arrow, in ink, not a green pill.
@@ -197,11 +201,11 @@ export default function Peek() {
               </Pressable>
             )}
             {!near && areas.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.areas}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.areasBleed} contentContainerStyle={styles.areas}>
                 {[null, ...areas].map((a) => (
-                  <Pressable key={a ?? 'all'} accessibilityRole="button" accessibilityState={{ selected: area === a }} onPress={() => setArea(a)} style={[styles.pill, area === a && styles.pillOn]}>
+                  <Press key={a ?? 'all'} accessibilityRole="button" accessibilityState={{ selected: area === a }} onPress={() => setArea(a)} style={[styles.pill, area === a && styles.pillOn]}>
                     <Text style={[styles.pillText, area === a && styles.pillOnText]}>{a ?? 'Everywhere'}</Text>
-                  </Pressable>
+                  </Press>
                 ))}
               </ScrollView>
             ) : null}
@@ -262,9 +266,9 @@ export default function Peek() {
         ) : (
         <View style={styles.stickyInner}>
           <Button label="Create a free account" full onPress={() => { void signUp(null, true); }} />
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { void signUp(null, false); }} style={styles.already}>
+          <Press accessibilityRole="button" hitSlop={8} onPress={() => { void signUp(null, false); }} style={styles.already}>
             <Text style={styles.alreadyText}>Already on CourtSide? <Text style={styles.alreadyLink}>Log in</Text></Text>
-          </Pressable>
+          </Press>
         </View>
         )}
       </View>
@@ -351,9 +355,9 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
           <Text style={styles.sheetNote}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
           <Button label="Create a free account" full onPress={() => onGo(true)} />
           <Button label="I already have an account" variant="secondary" full onPress={() => onGo(false)} />
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.already}>
+          <Press accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.already}>
             <Text style={styles.alreadyText}>Not now</Text>
-          </Pressable>
+          </Press>
         </View>
         )}
       </Animated.View>
@@ -374,7 +378,9 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.display, fontSize: 34, letterSpacing: -0.7, color: colors.text },
   lede: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   tools: { gap: spacing.sm },
-  areas: { gap: spacing.sm, paddingRight: spacing.lg },
+  // The towns run on to the screen's own edges, not cut short of them at the page's margin.
+  areasBleed: { marginHorizontal: -spacing.lg },
+  areas: { gap: spacing.sm, paddingHorizontal: spacing.lg },
   pill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   pillText: { ...typography.smallStrong, color: colors.textMuted },
   pillOn: { backgroundColor: colors.brandDim, borderColor: colors.brandDim },
@@ -390,13 +396,14 @@ const styleDefinitions = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm, ...lift },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   when: { ...typography.title, color: colors.text, flexShrink: 1 },
-  spots: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.brandDim },
+  // Tags, not buttons, so no pills: the corner the app's own hit cards give theirs.
+  spots: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: corner(6), backgroundColor: colors.brandDim },
   spotsText: { ...typography.smallStrong, color: colors.brand },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   place: { ...typography.heading, color: colors.text, flexShrink: 1 },
   where: { ...typography.small, color: colors.textMuted, marginTop: -4, marginLeft: 22 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: 2 },
-  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  chip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: corner(6), backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   chipText: { ...typography.smallStrong, color: colors.textMuted },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: 2 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },

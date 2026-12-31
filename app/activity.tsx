@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -14,6 +14,9 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { useLikedPosts, useSavedPosts, useUpvotedThreads } from '@/features/posts/useLoads';
 import { colors, spacing, typography } from '@/theme';
 import { openPost } from '@/features/navigation/openPost';
+import { openDiscussions } from '@/features/navigation/discussionsTab';
+import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
+import { wayOn } from '@/lib/wayOn';
 import { shownName } from '@/features/people/shownName';
 
 type Section = 'likes' | 'upvotes' | 'saved';
@@ -23,6 +26,7 @@ const PEEK = 12;
 
 /** Everything you have done, newest first — the way Instagram's activity log works. */
 export default function Activity() {
+  const { width } = useWindowDimensions();
   const styles = useThemedStyles(styleDefinitions);
   const { posts, questions, users, currentUserId, saved, blockedIds, actions } = useApp();
   // Everything bookmarked, however far back, as Saved asks for it: without it the number here was short until Saved had been opened.
@@ -57,7 +61,7 @@ export default function Activity() {
         {/* The picture opens whoever posted it; the rest of the row still opens the post (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
         <FaceLink userId={post.authorId} name={who?.name}><Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? post.id} size={40} /></FaceLink>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.title} numberOfLines={2}>{post.body}</Text>
+          <Text style={styles.title} numberOfLines={2}>{post.body.trim() || (post.kind === 'clip' ? 'A clip' : 'A post')}</Text>
           <Text style={styles.meta} numberOfLines={1}>{who ? `${shownName(who)} · ` : ''}{relativeTime(post.createdAt)}</Text>
         </View>
         <Ionicons name={icon} size={17} color={colors.textFaint} />
@@ -79,11 +83,12 @@ export default function Activity() {
     );
   };
 
+  // Each with its own mark and a way on, as the Saved page has.
   const empties = {
-    likes: { title: 'No likes yet', body: 'Posts you like show up here.' },
-    upvotes: { title: 'No upvotes yet', body: 'Discussions you upvote show up here.' },
-    saved: { title: 'Nothing saved', body: 'Tap the bookmark on a post or thread to keep it.' },
-  };
+    likes: { icon: 'heart-outline', title: 'No likes yet', body: 'Posts you like show up here.', action: wayOn.browseFeed },
+    upvotes: { icon: 'arrow-up-outline', title: 'No upvotes yet', body: 'Threads you upvote show up here.', action: { label: DISCUSSIONS_IN_FEED ? 'Browse Discussions' : 'Browse Community', onPress: () => openDiscussions() } },
+    saved: { icon: 'bookmark-outline', title: 'Nothing saved yet', body: 'Tap the bookmark on a post or thread to keep it.', action: wayOn.browseFeed },
+  } as const;
 
   // Each section is its own pane, side by side, slid between (Oct 20 sweep, as Profile's sections do).
   const pane = (which: Section) => {
@@ -95,24 +100,34 @@ export default function Activity() {
     const empty = empties[which];
     // Never "none" of something still on its way, or that could not be read.
     const asked = which === 'likes' ? likedLoads : which === 'upvotes' ? upvotedLoads : loads;
-    const failed = which === 'likes' ? 'Couldn’t load your likes' : which === 'upvotes' ? 'Couldn’t load your upvotes' : 'Couldn’t load your saved posts';
+    const failed = which === 'likes' ? 'Couldn’t load your likes' : which === 'upvotes' ? 'Couldn’t load your upvotes' : 'Couldn’t load what you saved';
     if (!rows.length && asked.state === 'loading') return <View style={styles.wait}><CourtSpinner size={28} /></View>;
     if (!rows.length && asked.state === 'failed') return <EmptyState icon="cloud-offline-outline" title={failed} body="Check your connection and try again." action={{ label: 'Try again', onPress: asked.retry }} />;
-    return <View>{rows.length ? rows : <EmptyState icon="time-outline" title={empty.title} body={empty.body} />}</View>;
+    return <View>{rows.length ? rows : <EmptyState {...empty} />}</View>;
   };
 
+  // On a small phone the dot goes, so "Upvotes 2" stays whole.
+  const gap = width < 360 ? ' ' : ' · ';
+  // A number only once all of them are here, as on Saved: never "0" of what is still on its way or could not be read. Known
+  // once, it stays while they are asked for again.
+  const known = useRef<Record<Section, boolean>>({ likes: false, upvotes: false, saved: false });
+  if (likedLoads.state === 'done') known.current.likes = true;
+  if (upvotedLoads.state === 'done') known.current.upvotes = true;
+  if (loads.state === 'done') known.current.saved = true;
+  const count = (which: Section, n: number) => (known.current[which] ? `${gap}${n}` : '');
   return (
     <Screen title="Your activity" compactTitle onBack={() => goBack()}>
       <View style={{ paddingBottom: spacing.lg }}>
         <SegmentedControl<Section>
           slide
           calm
+          small={width < 360}
           value={section}
           onChange={setSection}
           segments={[
-            { value: 'likes', label: `Likes · ${likedPosts.length}` },
-            { value: 'upvotes', label: `Upvotes · ${upvoted.length}` },
-            { value: 'saved', label: `Saved · ${savedPosts.length + savedQuestions.length}` },
+            { value: 'likes', label: `Likes${count('likes', likedPosts.length)}` },
+            { value: 'upvotes', label: `Upvotes${count('upvotes', upvoted.length)}` },
+            { value: 'saved', label: `Saved${count('saved', savedPosts.length + savedQuestions.length)}` },
           ]}
         />
       </View>

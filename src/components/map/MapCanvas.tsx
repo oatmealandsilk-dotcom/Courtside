@@ -157,6 +157,9 @@ const PLACE_NAMES = ['label_city', 'label_city_capital', 'label_town', 'label_vi
 const NAMES_FROM = 14.6;
 const NAMES_IN = 15;
 
+/** JSON as it is written into the page's own script: a "<" in a name stays a letter of that name (as TownFlight does). */
+const inPage = (json: string) => json.replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+
 /**
  * The phone's map: the same MapLibre vector map the browser draws, inside
  * a web view, so the phone gets the app's own warm-paper look instead of
@@ -285,8 +288,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle, Props>(function MapCanvas({
   const html = useMemo(() => { lockBuilt.current = phaseLock; return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>html,body,#m{margin:0;height:100%;background:${look.background?.fill ?? '#F4EFE6'};overflow:hidden}.maplibregl-ctrl{display:none}.maplibregl-canvas{outline:none}${MAP_PIN_CSS.replace(/\n/g, '')}${GROW_CLEAR_CSS}${VEIL_CSS}${layer ? V7_CSS : ''}</style></head>
 <body><div id="m"></div><script>
-var LOOK=${lookNow.current};var APPLIED=null;var INIT=${markersNow.current};var WARMED={};var SYNCED=false,SETTLING=false,MOVES=0;var SWOOPER=${interactive ? SWOOP_JS : 'null'},SWOOP=null,LOADED=false;
-var PUSH=${full || veilNow.current ? PUSH_JS : 'null'},LENS=null,LZ=0,VEIL=${veilNow.current ? JSON.stringify(veilNow.current) : 'null'};${phaseLock ? PHASE_LOCK_JS : ''}${layer ? "var V7S=null,FULLE=null,FULLI=null,V7IN=null,V7ME=null,V7OUT=0;document.documentElement.classList.add('cs-v7rest');" : ''}
+var LOOK=${inPage(lookNow.current)};var APPLIED=null;var INIT=${inPage(markersNow.current)};var WARMED={};var SYNCED=false,SETTLING=false,MOVES=0;var SWOOPER=${interactive ? SWOOP_JS : 'null'},SWOOP=null,LOADED=false;
+var PUSH=${full || veilNow.current ? PUSH_JS : 'null'},LENS=null,LZ=0,VEIL=${veilNow.current ? inPage(JSON.stringify(veilNow.current)) : 'null'};${phaseLock ? PHASE_LOCK_JS : ''}${layer ? "var V7S=null,FULLE=null,FULLI=null,V7IN=null,V7ME=null,V7OUT=0;document.documentElement.classList.add('cs-v7rest');" : ''}
 if(VEIL)document.documentElement.classList.add('cs-veil','cs-hide');
 document.body.classList.toggle('cs-still',${stillNow.current ? 'true' : 'false'});
 var post=function(o){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))};

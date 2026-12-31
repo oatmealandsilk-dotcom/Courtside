@@ -1,7 +1,6 @@
-import { PRESS_DIM } from '@/theme/press';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { SwipePressable } from '@/components/SwipePressable';
+import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Highlighted, plain } from '@/components/CourtSearch';
@@ -14,6 +13,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { spokenKind } from '@/features/posts/postWord';
+import { tileCropLayer } from '@/lib/crop';
 
 /**
  * One post as a grid tile, the way a profile shows them: its cover picture
@@ -43,11 +43,11 @@ export function PostTile({ post, width, height, onPress, label, words }: {
   const tag = missing.length ? post.tags.map((t) => t.replace(/^#/, '')).find(hits) : undefined;
   const place = missing.length && !tag ? [post.court?.name, post.location].find((x): x is string => !!x && hits(x)) : undefined;
   return (
-    <SwipePressable
+    <Press
       accessibilityRole="link"
       accessibilityLabel={label ?? `Open ${spokenKind(post)}: ${post.body}`}
       onPress={onPress}
-      style={({ pressed }) => [styles.tile, { width, height }, pressed && styles.pressed]}
+      style={[styles.tile, { width, height }]}
     >
       {words?.length ? (
         <View style={[StyleSheet.absoluteFill, styles.found]}>
@@ -65,18 +65,18 @@ export function PostTile({ post, width, height, onPress, label, words }: {
           <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.text}>{post.body}</Text>
         </View>
       )}
-      {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} /> : null}
-      {clip ? <Ionicons name="play" size={14} color="#FFFFFF" style={styles.play} /> : null}
+      {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={tileCropLayer(post, width / height)} contentFit="cover" recyclingKey={post.id} transition={120} /> : null}
+      {/* White on a picture; on a tile of words (a clip with no cover yet) white was lost, so there it is the words' ink (and a view count brings its own mark). */}
+      {clip && (picture || !post.views) ? <Ionicons name="play" size={14} color={picture ? '#FFFFFF' : colors.textMuted} style={picture ? styles.play : styles.playOnWords} /> : null}
       {/* Several photos: the stacked mark, where a clip has its play mark. */}
       {picture ? <CarouselMark post={post} /> : null}
       {clip && (post.views ?? 0) > 0 ? <TileViews views={post.views ?? 0} /> : null}
-    </SwipePressable>
+    </Press>
   );
 }
 
 const styleDefinitions = StyleSheet.create({
   tile: { borderWidth: 1, borderColor: colors.bg, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
-  pressed: { opacity: PRESS_DIM },
   blank: { padding: 10, justifyContent: 'center' },
   text: { fontSize: 11, lineHeight: 15, color: colors.textMuted },
   found: { padding: 10, justifyContent: 'flex-start' },
@@ -87,4 +87,6 @@ const styleDefinitions = StyleSheet.create({
   whyPlaceText: { flexShrink: 1, marginBottom: 0, color: colors.textMuted },
   textMatch: { ...font('700'), color: colors.text },
   play: { position: 'absolute', top: 6, right: 6, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
+  /* The words start at the top, so there the mark takes the foot's empty corner. */
+  playOnWords: { position: 'absolute', bottom: 8, right: 8 },
 });

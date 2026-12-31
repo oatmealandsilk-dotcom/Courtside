@@ -1,11 +1,13 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { PaneFade, PickBox } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 
+import { Press } from '@/components/Press';
 import { Button, EmptyState, Screen } from '@/components/ui';
 import { PAGE_WASH, PageWashContext } from '@/components/ui/pageWash';
 import { Wash } from '@/components/Wash';
@@ -13,9 +15,11 @@ import { BoardHead, Medal, Movement, hasCoin } from '@/features/cityBoard/BoardB
 import { MIN_PLAYERS, isFinal, isHot, monthName, morePlayersWords, nextTarget, ordinal, rankCities, resetsOn, sessionsWords, whenWords, type BoardMode, type RankedCity } from '@/features/cityBoard/board';
 import { isAllTime } from '@/features/cityBoard/flag';
 import { useCityBoard } from '@/features/cityBoard/useCityBoard';
+import { useApp } from '@/store/AppContext';
 import { cityLabel, zeroCities, type ZeroCity } from '@/features/cityBoard/catalog';
 import { useBarInset } from '@/features/navigation/barInset';
 import { goBack } from '@/lib/goBack';
+import { LAYOUT } from '@/lib/useResponsive';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -91,6 +95,7 @@ export default function CityBoard() {
   const { status, stale, month, board: data, cities, mySessions, countsHere, retry } = useCityBoard();
   const board = useMemo(() => rankCities(cities, mode), [cities, mode]);
   const homeId = data?.me.cityId ?? null;
+  const { currentUser } = useApp();
   // Every other city at 0, yours first, then the biggest: the same on both tabs (nothing they did can move them). In a
   // month with none ranked yet, every city (keyed by the ids, so a new count of yours does not sort them again).
   const rankedIds = useMemo(() => cities.map((c) => c.id).sort().join(','), [cities]);
@@ -191,14 +196,20 @@ export default function CityBoard() {
         : `${per ? target.gap.toFixed(1) : target.gap} to pass ${cityLabel(target.city)}`
     : board[1] ? `${per ? (mine.value - board[1].value).toFixed(1) : mine.sessions - board[1].sessions} clear of ${cityLabel(board[1])}` : 'Only city ranked yet';
   const valueOf = (c: RankedCity) => (per ? c.value.toFixed(1) : String(c.sessions));
+  // A small phone (320 wide) has room for the first half only: "57 to pass Austin · you ..." was cut.
+  const narrow = windowW < 350;
+  // A longer city's name needs a wider one ("26 clear of Los Angeles · you adde…" at 390, sweep Dec 30): about 6.5 points a
+  // letter, in what the place and the count leave of the row. These words never grow with the phone's text size.
+  const fits = (words: string) => words.length * 6.5 <= windowW - 162;
   const subOf = (c: RankedCity) => {
     if (c.id === mine?.id) {
       // "you added": yours this month, only while your month counts here (after a move it stays where it began).
-      return per || !countsHere || !mySessions || board.length === 1 ? chaseWords : `${chaseWords} · you added ${mySessions}`;
+      const both = `${chaseWords} · you added ${mySessions}`;
+      return per || !countsHere || !mySessions || board.length === 1 || !fits(both) ? chaseWords : both;
     }
     if (per) return `${sessionsWords(c.sessions)} · ${c.players} players`;
     // A city on a run says how long it has lasted (from 2 weeks: "1 weeks running" says nothing).
-    return isHot(c) && (c.run ?? 0) >= 2 ? `${c.players} players · climbing ${c.run} weeks running` : `${c.players} players`;
+    return !narrow && isHot(c) && (c.run ?? 0) >= 2 ? `${c.players} players · up ${c.run} weeks in a row` : `${c.players} players`;
   };
 
   return (
@@ -215,8 +226,8 @@ export default function CityBoard() {
         {status === 'off' ? <EmptyState icon="podium-outline" title="City boards aren’t open yet" body={`When they are, your city’s tennis sessions${allTime ? '' : ' this month'} will show here.`} action={{ label: "Back", onPress: () => goBack() }} /> : null}
         {status === 'error' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load the board" body="Check your connection and try again." action={{ label: "Try again", onPress: retry }} /> : null}
         {stale ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stale}>Offline: this is the board from earlier.</Text> : null}
-        {/* The week's moments: one line each, newest first. */}
-        {moments.length && !per ? (
+        {/* The week's moments: one line each, newest first. On both tabs, so the tab you tap stays under your finger. */}
+        {moments.length ? (
           <View style={styles.moments}>
             {moments.map((m) => (
               <View key={m.key} style={styles.moment}>
@@ -233,18 +244,18 @@ export default function CityBoard() {
         {/* Ready, there is always a table: in a month with none ranked yet, every city at 0 ("214 cities · 0 ranked"). */}
         {status === 'loading' || status === 'ready' ? (<>
         {/* Measured again once the board lands (the news lines above it arrive with it). */}
-        <PinnedHead key={`${status}-${mode}`} offsetY={offsetY} viewTop={viewTop} headTop={headTop} headH={headH}>
+        <PinnedHead key={status} offsetY={offsetY} viewTop={viewTop} headTop={headTop} headH={headH}>
         <View style={styles.tableHead}>
           {/* Every city listed, and how many of them are ranked (the places, and a city page's "of 15", count those only). */}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.headCount}>{status === 'loading' ? ' ' : `${board.length + zeros.length} ${board.length + zeros.length === 1 ? 'city' : 'cities'}${windowW < 350 ? '' : ` · ${board.length} ranked`}`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.headCount}>{status === 'loading' ? ' ' : `${board.length + zeros.length} ${board.length + zeros.length === 1 ? 'city' : 'cities'}${narrow ? '' : ` · ${board.length} ranked`}`}</Text>
           <View style={styles.sorts} accessibilityRole="tablist" accessibilityLabel="Rank cities by">
             {([['total', 'Sessions'], ['per', 'Per player']] as const).map(([value, label]) => {
               const on = mode === value;
               return (
-                <Pressable key={value} accessibilityRole="tab" accessibilityLabel={value === 'per' ? 'Sessions per player' : 'Sessions'} accessibilityState={{ selected: on }} hitSlop={8} onPress={() => setMode(value)} style={styles.sort}>
+                <Press key={value} accessibilityRole="tab" accessibilityLabel={value === 'per' ? 'Sessions per player' : 'Sessions'} accessibilityState={{ selected: on }} hitSlop={8} onPress={() => setMode(value)} style={styles.sort}>
                   <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.sortText, on && styles.sortOn]}>{label}</Text>
-                  <View style={[styles.sortBar, on && styles.sortBarOn]} />
-                </Pressable>
+                  <PickBox style={[styles.sortBar, on && styles.sortBarOn]} />
+                </Press>
               );
             })}
           </View>
@@ -253,8 +264,7 @@ export default function CityBoard() {
         <BoardHead name="City" value={per ? 'Per player' : 'Sessions'} valueSpoken={per ? 'Sessions per player' : 'Sessions'} rankWidth={RANK_W} rankShift={RANK_SHIFT} style={styles.boardHead} />
         </PinnedHead>
 
-        {/* Keyed by the tab: the news lines show on Sessions only, so the list moves, and a browser measures a view again only when its size changes. */}
-        <View key={mode} style={styles.list} onLayout={(e) => { listY.value = e.nativeEvent.layout.y; }}>
+        <PaneFade of={mode} style={styles.list} onLayout={(e) => { listY.value = e.nativeEvent.layout.y; }}>
           {/* Still coming: the rows' own shapes, so nothing jumps when they land. */}
           {status === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => (
             <React.Fragment key={i}>
@@ -270,7 +280,7 @@ export default function CityBoard() {
               </Pressable>
             </React.Fragment>
           ))}
-        </View>
+        </PaneFade>
         {/* Every other city at 0, under the ranked ones. Outside the tab's list: switching tabs leaves them be. */}
         {status === 'ready' && zeros.length ? <ZeroRows rows={zeros} homeId={homeId} needed={unrankedHome?.needed ?? null} clearTop={!board.length || board[board.length - 1].id === mine?.id} onOpen={open} /> : null}
 
@@ -284,7 +294,8 @@ export default function CityBoard() {
               {unrankedHome.name} needs {morePlayersWords(unrankedHome.needed)} to be ranked.
             </Text>
           ) : null}
-          {!homeId ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.unranked}>Pick your town from the search in Edit profile to join a city board.</Text> : null}
+          {/* A town picked already, with no city with a board near it (London), says so: picking it again changes nothing (sweep Dec 29). */}
+          {!homeId ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.unranked}>{currentUser?.cityAt ? 'Your town isn’t near a city with a board yet.' : 'Pick your town from the search in Edit profile to join a city board.'}</Text> : null}
           {(mine || unrankedHome) && PLAIN ? (
             <PlainNote style={{ paddingHorizontal: 0, paddingBottom: spacing.lg }} title={`Help ${mine ? cityLabel(mine) : unrankedHome!.name} climb`} body="Every session a player from here logs counts." action={{ label: 'Invite a hitting partner', onPress: () => router.push('/invite') }} />
           ) : mine || unrankedHome ? (
@@ -304,7 +315,7 @@ export default function CityBoard() {
           it. Scrolling down to it hands over in place; one tap takes you there. */}
       {mine ? (
         <Animated.View pointerEvents="box-none" style={[styles.dock, { height: barInset + DOCK_ROW_TOP }, youStyle]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${cityLabel(mine)}, ${ordinal(mine.rank)}, ${per ? `${valueOf(mine)} sessions per player` : sessionsWords(mine.sessions)}. Show on the board`} onPress={() => scrollToMine(!reduced)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${cityLabel(mine)}, ${ordinal(mine.rank)}, ${per ? `${valueOf(mine)} sessions per player` : sessionsWords(mine.sessions)}. Show on the board`} onPress={() => scrollToMine(!reduced)} style={({ pressed }) => [styles.dockRow, pressed && { opacity: PRESS_DIM }]}>
             <TableRow city={mine} mine podium={false} line={false} value={valueOf(mine)} sub={subOf(mine)} showMove={!per} />
           </Pressable>
         </Animated.View>
@@ -538,5 +549,7 @@ const styleDefinitions = StyleSheet.create({
   fine: { ...typography.small, color: colors.textFaint, lineHeight: 19, textAlign: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl + YOU_H },
   skel: { backgroundColor: colors.surfaceAlt, borderRadius: 6 },
   stale: { ...typography.small, color: colors.textFaint, paddingBottom: spacing.sm },
+  // On a computer, under the table's own columns (Screen's column, less its gutters), not across the whole page.
+  dockRow: { width: '100%', maxWidth: LAYOUT.soloColumn - spacing.lg * 2, alignSelf: 'center' },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: DOCK_PAD, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
@@ -60,7 +61,7 @@ function CourtDetect() {
       return;
     }
     if (key === 'lightUp' && mapVisibility === 'none') {
-      showToast({ title: seenWords('You chose No one on the map', 'You chose No one'), body: 'Change it in Privacy first, then turn this on.', icon: 'information-circle-outline' });
+      showToast({ title: seenWords('You chose No one on the map', 'You chose No one'), body: 'Change it in Privacy center first, then turn this on.', icon: 'information-circle-outline' });
       return;
     }
     setBusy(true);
@@ -125,9 +126,9 @@ function CourtDetect() {
           <View style={{ flex: 1, gap: spacing.xs }}>
             <Text style={styles.howText}>{how.line}</Text>
             {how.settings ? (
-              <Pressable accessibilityRole="link" onPress={() => { void Linking.openSettings().catch(() => undefined); }} hitSlop={8}>
+              <Press accessibilityRole="link" onPress={() => { void Linking.openSettings().catch(() => undefined); }} hitSlop={8}>
                 <Text style={styles.howLink}>Open Settings</Text>
-              </Pressable>
+              </Press>
             ) : null}
           </View>
         </View>

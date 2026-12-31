@@ -1,4 +1,4 @@
-import type { Conversation, Post } from '@/data/types';
+import type { Conversation, HitRequest, Post, User } from '@/data/types';
 import { mapPeopleOn } from '@/features/players/mapPeople';
 import type { Facts } from './whereTo';
 
@@ -9,7 +9,11 @@ import type { Facts } from './whereTo';
  * redraws when anything changes.
  */
 export interface Held extends Facts {
+  currentUser?: User | null;
   posts?: Post[];
+  /** Whose own posts are all here, not only the newest (AppContext). */
+  ownPostsIn?: string;
+  hitRequests?: HitRequest[];
   conversations?: Conversation[];
   followedCourts?: { courtId: string; name?: string; lat: number; lng: number }[] | null;
   courtRings?: { courtId: string; name?: string; lat: number; lng: number }[];

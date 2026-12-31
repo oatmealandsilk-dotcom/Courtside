@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import { router } from 'expo-router';
 
 /*
  * Links in what people write: found the way iMessage and Instagram find them
@@ -8,7 +9,7 @@ import * as WebBrowser from 'expo-web-browser';
  *
  * A bare domain only counts with an ending people really use for websites:
  * "done.so" or "in.it", typed without a space after the full stop, stay
- * words. Written without lookbehind on purpose: older iPhone browsers
+ * words, and so do "hit.My serve" and "at 6.Coach is late" (newSentence). Written without lookbehind on purpose: older iPhone browsers
  * cannot read a pattern that has one, and the whole app would fail to load.
  */
 
@@ -19,8 +20,25 @@ const BARE_TLDS = new Set([
   'video', 'fit', 'fitness', 'coach', 'sport', 'sports', 'events', 'world', 'media', 'studio', 'design', 'nyc', 'london',
   'paris', 'eu', 'uk', 'au', 'ca', 'nz', 'ie', 'de', 'fr', 'es', 'nl', 'ch', 'se', 'dk', 'fi', 'pt', 'pl', 'cz', 'jp',
   'kr', 'cn', 'br', 'mx', 'ar', 'cl', 'za', 'sg', 'hk', 'tw', 'ru', 'ua', 'gr', 'tr', 'il', 'ae', 'sa', 'ph', 'vn', 'th',
-  'id', 'my', 'pk', 'ng', 'ke', 'eg', 'ma', 'ro', 'hu', 'sk', 'si', 'hr', 'rs', 'bg', 'lt', 'lv', 'ee', 'cc', 'ws', 'gl',
+  'id', 'pk', 'ng', 'ke', 'eg', 'ma', 'ro', 'hu', 'sk', 'si', 'hr', 'rs', 'bg', 'lt', 'lv', 'ee', 'cc', 'ws', 'gl',
 ]);
+
+/** Endings nobody starts a sentence with: an address however it is typed ("Playtomic.Com", "247.com"). */
+const NEVER_WORDS = new Set(['com', 'org', 'edu', 'gov', 'io', 'gg', 'xyz', 'biz', 'uk', 'eu', 'cn']);
+
+/**
+ * A full stop with no space after it, then a new sentence: a capital and small letters after the dot ("Great hit.My serve",
+ * "at the club.Live music"), or a word after nothing but figures ("Meet at 6.coach is late"). A stranger's website opened
+ * from those (sweep Dec 29). An address has a small ending, or is in capitals all through ("CourtSide.app", "USTA.TV").
+ */
+function newSentence(host: string): boolean {
+  const dot = host.lastIndexOf('.');
+  const ending = host.slice(dot + 1);
+  return !NEVER_WORDS.has(ending.toLowerCase()) && (/^[A-Z][a-z]/.test(ending) || /^[\d.]+$/.test(host.slice(0, dot)));
+}
+
+/** Malaysia's ending is the word "my": only after another one ("kltennis.com.my"). */
+const MY = /\.(?:com|net|org|edu|gov)\.my$/i;
 
 /** Short-link sites whose ending is one of those left-out words: they are links wherever they appear. */
 const SHORT_HOSTS = new Set(['youtu.be', 'instagr.am', 'amzn.to', 'wa.me', 't.me', 'fb.me', 'm.me', 'on.be']);
@@ -97,7 +115,10 @@ export function findLinks(body: string): FoundLink[] {
       // A bare name, or one starting www.: its ending must be a real website ending ("www.example" is not one), and it must not be part of an email.
       const host = text.split(/[/?#:]/)[0];
       const tld = host.slice(host.lastIndexOf('.') + 1).toLowerCase();
-      if (!BARE_TLDS.has(tld) && !SHORT_HOSTS.has(host.toLowerCase()) && !(/^www\./i.test(host) && /^[a-z]{2,24}$/.test(tld) && host.split('.').length > 2)) continue;
+      const www = /^www\./i.test(host) && /^[a-z]{2,24}$/.test(tld) && host.split('.').length > 2;
+      if (!BARE_TLDS.has(tld) && !MY.test(host) && !SHORT_HOSTS.has(host.toLowerCase()) && !www) continue;
+      // With a page after it ("club.Live/today") it is an address all the same.
+      if (!www && !SHORT_HOSTS.has(host.toLowerCase()) && text[host.length] !== '/' && newSentence(host)) continue;
       if (body[start + raw.length] === '@') continue;
     }
     const url = normalizeUrl(text);
@@ -142,12 +163,24 @@ export function splitLinks(body: string): { text: string; url?: string }[] {
   return parts;
 }
 
+/** Where in the app one of CourtSide's own shared links goes: a post, a player, a thread, a court, a group or a hit. Null for any other link. */
+export function pageInApp(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if (!/^(app|share)\.courtsidebase\.com$/i.test(u.hostname)) return null;
+    const page = u.pathname.replace(/\/+$/, '');
+    return /^\/(post|user|question|court|g|hit-request)\/(?!new$)[^/]+$/.test(page) ? `${page}${u.search}` : null;
+  } catch {
+    return null;
+  }
+}
+
 let lastOpen = { url: '', at: 0 };
 
 /**
  * Opens a link without leaving CourtSide: Safari's own sheet on an iPhone
  * (Chrome's on Android), with Done to come straight back to the chat; a new
- * tab in a browser, so the chat stays where it was.
+ * tab in a browser, so the chat stays where it was. A CourtSide link opens its page in the app itself on a phone.
  */
 export function openLink(url: string) {
   // A quick second tap (a double tap, a bounce) opens it once, not twice: a phone turns the second away, a browser opens two tabs.
@@ -158,5 +191,8 @@ export function openLink(url: string) {
     if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
     return;
   }
+  // CourtSide's own page opens right here: the phone's browser sheet doesn't know who is logged in.
+  const page = pageInApp(url);
+  if (page) { router.push(page as never); return; }
   void WebBrowser.openBrowserAsync(url, { dismissButtonStyle: 'done', enableBarCollapsing: true }).catch(() => undefined);
 }

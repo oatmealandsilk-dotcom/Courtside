@@ -23,6 +23,7 @@ import { trackCorner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { goBack } from '@/lib/goBack';
+import { cutWords } from '@/lib/cutWords';
 
 const entries = <K extends string>(labels: Record<K, string>) => Object.entries(labels) as [K, string][];
 const WHEN: { key: 'weekday' | 'weekend'; label: string }[] = [{ key: 'weekday', label: 'Weekdays' }, { key: 'weekend', label: 'Weekends' }];
@@ -93,14 +94,19 @@ export default function CourtReport() {
     if (on) setBusy(undefined);
   };
 
+  // The form as it stands: changed while a save is on its way, it stays open with that, ready to save, rather than closing
+  // without it (sweep Dec 30).
+  const form = useRef('');
+  form.current = JSON.stringify([lights, nets, surface, busy, never, access, notes.trim()]);
   const save = async () => {
     if (!courtId || !anything || saving) return;
+    const sent = form.current;
     setSaving(true);
     setError('');
     try {
       await actions.saveCourtReview({ courtId, lights, nets, surface, busy: never ? [] : busy, access: adult ? access : undefined, notes: notes.trim() || undefined, fromHit: params.hit || undefined });
       showToast({ title: 'Thanks', body: 'Players looking at this court will see it, without your name.', icon: 'checkmark-circle-outline' });
-      setCloseSignal((n) => n + 1);
+      if (form.current === sent) setCloseSignal((n) => n + 1); else setSaving(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
       setSaving(false);
@@ -177,7 +183,7 @@ export default function CourtReport() {
             </View>
           ) : null}
           <View style={[styles.inset, styles.noteCard]}>
-            <Field bare multiline minHeight={44} accessibilityLabel="Rules or anything else" value={notes} onChangeText={(t) => { touched.current = true; setNotes(t.slice(0, 280)); }} placeholder="Rules or anything else (optional)" />
+            <Field bare multiline minHeight={44} accessibilityLabel="Rules or anything else" value={notes} onChangeText={(t) => { touched.current = true; setNotes(cutWords(t, 280)); }} placeholder="Rules or anything else (optional)" />
           </View>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <View style={styles.footer}>
@@ -247,7 +253,7 @@ export default function CourtReport() {
             <Chips clearable value={access} onChange={touch(setAccess)} options={entries(ACCESS_CHOICE).map(([value, label]) => ({ value, label }))} />
           </Section>
         ) : null}
-        <Field soft value={notes} onChangeText={(t) => { touched.current = true; setNotes(t.slice(0, 280)); }} placeholder="Rules or anything else (optional)" multiline minHeight={56} />
+        <Field soft value={notes} onChangeText={(t) => { touched.current = true; setNotes(cutWords(t, 280)); }} placeholder="Rules or anything else (optional)" multiline minHeight={56} />
         {adult ? <Text style={styles.noteHint}>Shown to everyone as you wrote it, without your name.</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Submit label="Save" onPress={() => { void save(); }} disabled={!anything || !courtId} busy={saving} waiting={courtId ? 'Pick anything above' : 'This place isn’t on the map yet'} />
@@ -301,7 +307,7 @@ const styleDefinitions = StyleSheet.create({
   // COURT_REPORT_V2: the sign-up and Edit profile redraw's inset lists, label-left rows on hairlines.
   v2Body: { gap: spacing.lg, paddingTop: spacing.sm },
   group: { gap: spacing.sm },
-  caps: { paddingHorizontal: spacing.lg },
+  caps: {},
   inset: { ...setupLook.inset },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: spacing.lg, paddingVertical: 4 },
   rowLabel: { ...typography.body, color: colors.textMuted, width: 88 },

@@ -57,7 +57,7 @@ function useAfter(ms: number) {
 }
 
 // ---------------------------------------------------------------------------
-// 1. The map: courts nearby, open hits popping onto them, Sam's hit at 5pm.
+// 1. The map: courts nearby, open hits popping onto them, Sam's hit at 5:00pm.
 // Never a person's face on the map (Apple 5.1.2(i), Oct 27 audit): the map
 // shows strangers only courts and what was posted at them.
 // ---------------------------------------------------------------------------
@@ -97,7 +97,7 @@ function MapMoment() {
       <View style={[styles.youHalo, { left: 140 - 14, top: 244 - 14, backgroundColor: withAlpha(colors.info, 0.16) }]} />
       <View style={[styles.you, { left: 140 - 6, top: 244 - 6 }]} />
       {HITS.map((h) => (
-        <Animated.View key={`${h.x}-${h.y}`} entering={ZoomIn.delay(h.delay).springify().damping(13)} style={[styles.pin, { left: h.x - 4, top: h.y - 40 }]}>
+        <Animated.View key={`${h.x}-${h.y}`} entering={ZoomIn.delay(h.delay).springify().damping(33).stiffness(260).mass(1)} style={[styles.pin, { left: h.x - 4, top: h.y - 40 }]}>
           <View style={styles.hitFlag}><HitGlyph size={18} color={colors.brandInk} rim={colors.brand} /></View>
         </Animated.View>
       ))}
@@ -105,7 +105,7 @@ function MapMoment() {
       <Animated.View entering={FadeInUp.delay(900).duration(450)} style={styles.chip}>
         <Avatar name={PEOPLE.sam.name} seed={PEOPLE.sam.seed} size={34} />
         <View style={styles.chipWords}>
-          <Text style={styles.chipName} numberOfLines={1} maxFontSizeMultiplier={1.2}>Sam <Text style={styles.chipSoft}>· hit at 5pm</Text></Text>
+          <Text style={styles.chipName} numberOfLines={1} maxFontSizeMultiplier={1.2}>Sam <Text style={styles.chipSoft}>· hit at 5:00pm</Text></Text>
           <View style={styles.chipMeta}>
             <View style={styles.openDot} />
             <Text style={styles.chipSoft} numberOfLines={1} maxFontSizeMultiplier={1.2}>Riverside Park courts</Text>
@@ -126,7 +126,7 @@ function SessionMoment() {
   const play = useAfter(260);
   return (
     <View style={stylesStatic.center}>
-      <Animated.View entering={FadeInUp.duration(520).springify().damping(16)}>
+      <Animated.View entering={FadeInUp.duration(520).springify().damping(27).stiffness(180).mass(1)}>
         {/* Held at its start until it counts ('wait'): with false it showed the final numbers for a moment, then snapped to 0. */}
         <SessionCard session={SESSION} width={300} aspect={300 / 372} play={play ? true : 'wait'} people={[]} showSource={false} eyebrow="PRACTICE · TODAY" />
       </Animated.View>
@@ -140,7 +140,7 @@ function SessionMoment() {
 
 const STREAKS = [
   { who: PEOPLE.maya, line: 'Hit 4 times this week', days: 12 },
-  { who: PEOPLE.jonah, line: 'Match play at 6pm', days: 9 },
+  { who: PEOPLE.jonah, line: 'Match play at 6:00pm', days: 9 },
   { who: PEOPLE.ana, line: 'Serve practice', days: 5 },
 ];
 

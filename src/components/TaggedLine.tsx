@@ -1,13 +1,14 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { Post } from '@/data/types';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, font, typography } from '@/theme';
+import { Press } from '@/components/Press';
 
 /**
  * Who is tagged in a post, the way Instagram shows it on a reel: a small
@@ -20,7 +21,7 @@ export function TaggedLine({ post, onMedia = false }: { post: Post; onMedia?: bo
   const { users, blockedIds } = useApp();
   const people = (post.taggedUserIds ?? [])
     .filter((id) => !blockedIds.includes(id))
-    .map((id) => users.find((u) => u.id === id))
+    .map((id) => byId(users).get(id))
     .filter((u): u is NonNullable<typeof u> => Boolean(u));
   if (!people.length) return null;
   const first = (name: string) => name.split(' ')[0];
@@ -34,18 +35,18 @@ export function TaggedLine({ post, onMedia = false }: { post: Post; onMedia?: bo
     else router.push({ pathname: '/likes', params: { id: post.id, set: 'tagged' } });
   };
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       accessibilityLabel={`Tagged: ${people.map((p) => p.name).join(', ')}`}
       hitSlop={6}
       onPress={(e) => { e?.stopPropagation?.(); open(); }}
-      style={({ pressed }) => [styles.row, onMedia && styles.chip, pressed && { opacity: PRESS_DIM }]}
+      style={[styles.row, onMedia && styles.chip]}
     >
       <Ionicons name={onMedia ? 'person' : 'person-outline'} size={12} color={onMedia ? '#fff' : colors.textMuted} />
       <Text style={[styles.text, onMedia && styles.onMedia]} numberOfLines={1}>
         with <Text style={[styles.names, onMedia && styles.onMediaStrong]}>{names}</Text>
       </Text>
-    </Pressable>
+    </Press>
   );
 }
 

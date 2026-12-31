@@ -79,6 +79,8 @@ export function EmojiKeyboard({ height, bottomInset, onPick, onDelete }: {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Delete"
+          // Does nothing itself: a browser loses a quick tap's onPressIn without it (as in Tappable).
+          onPress={() => undefined}
           onPressIn={startDelete}
           onPressOut={stop}
           hitSlop={8}

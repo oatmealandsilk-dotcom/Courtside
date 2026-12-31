@@ -10,7 +10,8 @@ import { duration } from '@/lib/format';
 import { useFeedSwiped } from '@/features/feed/firstSwipe';
 import { isTabPage } from '@/features/navigation/startTab';
 import { useOpenSettled } from '@/features/feed/warmup';
-import { dueHits, keepHitPrefill, markAsked, nextHitEnd, prefillFor, readAsked, shortPlace, trackerFor } from '@/features/hits/followUp';
+import { dueHits, keepHitPrefill, markAsked, nextHitEnd, prefillFor, readAsked, shortPlace, trackerFor, type HitPrefill } from '@/features/hits/followUp';
+import { localDay } from '@/features/practice/stats';
 import { useTourBusy } from '@/features/tour/tourStore';
 import { isShowing as toastShowing, show as showToast, withdraw as withdrawToast } from '@/lib/toast';
 import { useAnyUploading } from '@/lib/uploads';
@@ -20,7 +21,7 @@ import { useApp } from '@/store/AppContext';
  * Pages where someone is writing or posting: the question waits until they are done. Sharing a session
  * too, which opens by itself straight after posting one (Oct 15): the note would sit over its title and Done.
  */
-const BUSY = new Set(['/compose', '/edit-post', '/post-photos', '/ask', '/ask-coach', '/log-session', '/start-session', '/live-session', '/pick-session', '/session-tag', '/pick-location', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/hit-request/new', '/set-court', '/edit-hit', '/hit', '/comments', '/session-stats', '/who-played', '/health-share', '/tennis-sheet', '/share-session', '/new-session', '/watch-nudge', '/shop-item']);
+const BUSY = new Set(['/compose', '/edit-post', '/post-photos', '/group-memory', '/ask', '/ask-coach', '/log-session', '/start-session', '/live-session', '/pick-session', '/session-tag', '/pick-location', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/hit-request/new', '/set-court', '/edit-hit', '/hit', '/comments', '/session-stats', '/who-played', '/health-share', '/tennis-sheet', '/share-session', '/new-session', '/watch-nudge', '/shop-item']);
 /**
  * The inbox and every chat: the note would sit over a chat's header and the inbox's title, mid-conversation. (Still playing? waits the same way.)
  * The clip player too (/reel, a court's reels): its Back and sound buttons sit where the note drops in, so a tap on Back
@@ -48,6 +49,12 @@ const HOLD_MS = 6000;
 const RETRY_MS = 6000;
 /** Put away because a page where you write or post opened: up this long, it was seen (as long as any note with a button stays); less, it comes back after. */
 const SEEN_MS = 5000;
+
+/** "Alder Park · Today, 6:00pm": where (unless the question says it already) and when, so it is clear which hit is meant. */
+function whereWhen(place: string, { day, time }: Pick<HitPrefill, 'day' | 'time'>): string {
+  const when = `${day === localDay(Date.now()) ? 'Today' : 'Yesterday'}${time ? `, ${time}` : ''}`;
+  return place ? `${place} · ${when}` : when;
+}
 
 /**
  * "How was the hit at Alder Park? · Log it": once a hit you posted or joined
@@ -158,13 +165,14 @@ export function HitFollowUp({ enabled }: { enabled: boolean }) {
       toastId.current = showToast({
         // A hit with no court yet (Flexible) has its town as its place, or none.
         title: prefill.who ? `How was the hit with ${prefill.who}?` : place ? `How was the hit at ${place}?` : 'How was the hit?',
-        ...(other ? { look: 'pill' as const, person: { name: other.name, seed: other.avatarSeed, uri: other.avatarUrl } } : {}),
+        look: 'hit',
+        ...(other ? { person: { name: other.name, seed: other.avatarSeed, uri: other.avatarUrl } } : {}),
         // With your tracker's copy it carries what "Tennis detected" would have
         // said (the two arrive together, and this one takes its place): the
         // session's mark and its numbers, yours alone.
         ...(tracked
           ? { glyph: 'session' as const, body: [duration(sessionMinutes(tracked, log)), tracked.maxHr && !cutShort(log, tracked.minutes) ? `${tracked.maxHr} max bpm` : null, pickSource({ type: 'tracker', activity: tracked })].filter(Boolean).join(' · ') }
-          : { icon: 'hit' as const, ...(prefill.who && place ? { body: place } : {}) }),
+          : { icon: 'hit' as const, body: whereWhen(prefill.who ? place : '', prefill) }),
         href: tracked ? `/compose?activity=${tracked.id}&hit=${first.id}` : `/log-session?hit=${first.id}`,
         action: { label: 'Log it', onPress: open },
         holdMs: HOLD_MS,

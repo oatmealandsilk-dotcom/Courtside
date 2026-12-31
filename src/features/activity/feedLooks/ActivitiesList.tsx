@@ -1,18 +1,25 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type ViewToken } from 'react-native';
 import { HoldFace } from '@/components/HoldFace';
+import { PickBox } from '@/components/PickEase';
 import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { SaveMark } from '@/components/SaveMark';
 import { router, useFocusEffect } from 'expo-router';
+import { Press } from '@/components/Press';
 import { openCourt } from '@/features/players/courtLink';
 
 import type { ID, MediaCrop, Post, SessionDetail, SessionWith, User } from '@/data/types';
 import { Avatar, EmptyState } from '@/components/ui';
+import { StillComing } from '@/components/StillComing';
+import { useStillLoading } from '@/lib/useStillLoading';
+import { PICTURE_BUTTON, asSentence } from '@/lib/spoken';
 import { FaceLink } from '@/components/FaceLink';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
+import { PhotoArrows } from '@/components/PhotoCarousel';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
 import { Heart } from '@/components/Heart';
 import { HeldScroller, HoldsSwipe } from '@/components/HoldsSwipe';
@@ -21,6 +28,7 @@ import { PostGap } from '@/features/posts/PostGap';
 import { postGapOn } from '@/features/posts/postGapLook';
 import { agoInWords, compactNumber, duration } from '@/lib/format';
 import { useActions, useApp, useBlockedIds, useSavedPostIds, useUsers } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useScoreLook } from '@/features/inspo/score';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -31,7 +39,8 @@ import { TOP_BAND_HEIGHT, TOP_BAND_TOP } from '@/features/feed/topBand';
 import { ROW_TRAVEL, showRow } from '@/features/feed/topRowScroll';
 import { hasSessionStats, headSource, resultWord, scoreLine, whatWord } from '@/features/activity/format';
 import { postHeadline, postWords } from '@/features/activity/postTitle';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
+import { cardCropLayer, cardShape, clipIn, cropped, inWideBox, wideBoxIn } from '@/lib/crop';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { markSeen } from '@/features/feed/seenPosts';
@@ -70,6 +79,7 @@ import { startPicture } from '@/features/feed/startPicture';
 import type { PaneMotion } from '@/components/ui/PaneScroller';
 import { linkState } from '@/lib/netSpeed';
 import { primeClip } from '@/features/feed/clipPrimer';
+import { CLIPS_TAKE_TURNS } from '@/features/feed/clipRoom';
 import { PRIME_LIMITS } from '@/features/feed/preloadMore';
 import { noteOpeningCached, openingCached } from '@/features/feed/quickStart';
 import { useCardWatch, type CardWatch } from './cardWatch';
@@ -333,19 +343,17 @@ const openLikes = (post: Post) => router.push({ pathname: '/likes', params: { id
 const UNSPOKEN = { 'aria-hidden': true, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
 /** A caption read out with what its tap does, one stop between them: "Great match! Open comments", not "Great match!. Open comments". */
-const openCommentsWords = (words: string) => {
-  const said = words.trim();
-  return /[.!?…]$/.test(said) ? `${said} Open comments` : `${said}. Open comments`;
-};
+const openCommentsWords = (words: string) => `${asSentence(words)} Open comments`;
 
 /* ------------------------------------------------------------------ the picture */
 
 /**
  * A post's several photos, swiped sideways in the picture, as Instagram's; `onPage` hears which one is on show.
- * `turnRef` is handed a way to turn them to one at once, unseen (the full-screen viewer over them closing on another).
+ * `turnRef` is handed a way to turn them to one: at once, unseen (the full-screen viewer over them closing on another), or
+ * gliding there (`glide`: the arrows over them on a computer, PhotoArrows).
  * `initial` is the photo they open on (step 2's preview, back from editing that photo).
  */
-function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; initial?: number;
+function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: TurnRef; initial?: number;
   /**
    * On a phone: what a tap on a photo does, the card's own (GalleryCard's tapPicture), taken by the photo itself. With
    * the tap on the card round the photos instead, an iPhone holds the photos still once the card has the finger, so a
@@ -367,7 +375,9 @@ function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto
   const autoRest = useRef(auto?.onRest);
   autoRest.current = auto?.onRest;
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
+  // An arrow's glide under way: the photos it passes are not the one on show.
+  const gliding = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); if (gliding.current) clearTimeout(gliding.current); }, []);
   // On a phone, a finger on the photos is theirs: without this a swipe to the next photo turned the page to Discussions
   // instead (Dec 28, Robert). HoldsSwipe keeps the sections' and the tabs' swipes off it; this, the page's back swipe
   // (PageSwipeBack). Let go too if the photos leave the list under a finger, so that swipe is never left off.
@@ -377,19 +387,23 @@ function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!box.w) return;
     const i = Math.max(0, Math.min(urls.length - 1, Math.round(e.nativeEvent.contentOffset.x / box.w)));
-    if (i !== atRef.current) { atRef.current = i; onPage(i); setPlaying(null); }
+    if (!gliding.current && i !== atRef.current) { atRef.current = i; onPage(i); setPlaying(null); }
     if (restTimer.current) clearTimeout(restTimer.current);
     restTimer.current = setTimeout(() => autoRest.current?.(atRef.current), PAGE_REST_MS);
   };
   useEffect(() => {
     if (!turnRef) return undefined;
-    turnRef.current = (to: number) => {
+    turnRef.current = (to: number, glide = false) => {
       const i = Math.max(0, Math.min(urls.length - 1, to));
       if (i === atRef.current || !box.w) return;
       atRef.current = i;
-      listRef.current?.scrollToOffset({ offset: i * box.w, animated: false });
+      listRef.current?.scrollToOffset({ offset: i * box.w, animated: glide });
       onPage(i);
-      autoRest.current?.(i);
+      if (!glide) { autoRest.current?.(i); return; }
+      setPlaying(null);
+      if (gliding.current) clearTimeout(gliding.current);
+      // There by now, or put there (a busy browser may never finish the glide): as PhotoCarousel's.
+      gliding.current = setTimeout(() => { gliding.current = null; listRef.current?.scrollToOffset({ offset: i * box.w, animated: false }); }, GLIDE_MS);
     };
     return () => { turnRef.current = null; };
   }, [turnRef, urls.length, box.w, onPage]);
@@ -449,6 +463,10 @@ function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto
 
 /** A carousel's videos playing by themselves: the page whose player is up and that player, and what a tap on a video does. */
 interface AutoSlides { at: number; player: React.ReactNode; onRest: (i: number) => void; onTap: () => void; onAction: (e: AccessibilityActionEvent) => void }
+/** Turns a card's photos to one, at once or gliding there (see Photos). */
+type TurnRef = React.MutableRefObject<((i: number, glide?: boolean) => void) | null>;
+/** An arrow's glide has long finished by now. */
+const GLIDE_MS = 700;
 /** The pages still for this long: at rest. */
 const PAGE_REST_MS = 100;
 const LIKE_ACTION = [{ name: 'activate' }, { name: 'like', label: 'Like' }];
@@ -467,13 +485,13 @@ function Dots({ n, at, inline = false }: { n: number; at: number; inline?: boole
   const from = inline && n > INLINE_DOTS ? Math.max(0, Math.min(n - INLINE_DOTS, at - Math.floor(INLINE_DOTS / 2))) : 0;
   return (
     <View pointerEvents="none" style={inline ? styles.dotsInline : styles.dots} accessible accessibilityLabel={`Photo ${at + 1} of ${n}`}>
-      {Array.from({ length: shown }, (_, i) => <View key={from + i} style={[styles.dot, from + i === at && styles.dotOn]} />)}
+      {Array.from({ length: shown }, (_, i) => <PickBox key={from + i} style={[styles.dot, from + i === at && styles.dotOn]} />)}
     </View>
   );
 }
 
 /** The picture, a clip's first frame (startPicture), or (demo, or none yet) the tinted court card; several photos swipe sideways. */
-function Media({ post, stand, onPage, onTap, turnRef, auto, bare = false, plays = false, onAspect }: { post: Post; stand?: string; /** A carousel's videos playing by themselves. */ auto?: AutoSlides; onPage?: (i: number) => void; /** A tap on one of several photos, on a phone (Photos). */ onTap?: () => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
+function Media({ post, stand, onPage, onTap, turnRef, auto, bare = false, plays = false, onAspect }: { post: Post; stand?: string; /** A carousel's videos playing by themselves. */ auto?: AutoSlides; onPage?: (i: number) => void; /** A tap on one of several photos, on a phone (Photos). */ onTap?: () => void; turnRef?: TurnRef; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
   /** A clip that plays by itself here (useClipsPlay): no play mark, nothing to press. */ plays?: boolean;
   /** A clip's cover in: its own width over height (the clip's shape), for where the reel's picture lines up with it as it moves in. */ onAspect?: (aspect: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -489,7 +507,8 @@ function Media({ post, stand, onPage, onTap, turnRef, auto, bare = false, plays 
   return (
     <View style={styles.media}>
       {/* Moving in (onAspect): kept in memory too, so the reel's bridge (reelHandOver) draws this cover in its first frame. */}
-      {uri ? <ExpoImage source={{ uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} cachePolicy={onAspect ? 'memory-disk' : undefined} onLoad={onAspect ? (e) => { const { width, height } = e.source; if (width > 0 && height > 0) onAspect(width / height); } : undefined} />
+      {/* A clip's, with its author's crop, as it plays. (A photo was cut before it went up: it has none.) */}
+      {uri ? <ExpoImage source={{ uri }} contentFit="cover" style={clip ? cardCropLayer(post) : StyleSheet.absoluteFill} accessible={false} cachePolicy={onAspect ? 'memory-disk' : undefined} onLoad={onAspect ? (e) => { const { width, height } = e.source; if (width > 0 && height > 0) onAspect(width / height); } : undefined} />
         : <MediaPlaceholder fill label={label} seed={post.id} />}
       {/* A clip's small play mark and length, where it waits for a tap; the demo's court card with a length in its label already carries one. */}
       {coverIsVideo ? <View pointerEvents="none" style={styles.pagePlay}><Ionicons name="play" size={26} color={colors.onMedia} /></View> : null}
@@ -516,7 +535,7 @@ function Bloom({ token }: { token: number }) {
     scale.setValue(still ? 1 : 0.5);
     shown.setValue(1);
     Animated.parallel([
-      ...(still ? [] : [Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 60, bounciness: 12 })]),
+      ...(still ? [] : [Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 60, bounciness: 0 })]),
       Animated.sequence([Animated.delay(still ? 400 : 220), Animated.timing(shown, { toValue: 0, duration: 160, useNativeDriver: true })]),
     ]).start();
   }, [token, scale, shown, still]);
@@ -561,7 +580,7 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
     <View style={styles.head}>
       {/* Their real name, on every card (Dec 15, owner: one name everywhere, the @handle on their profile): the card and
           its reel read as one person, and the words on screen are the words a screen reader says. */}
-      <Pressable onPress={toProfile} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" {...courtAction} style={[styles.who, menu && styles.whoScore]}>
+      <Press onPress={toProfile} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" {...courtAction} style={[styles.who, menu && styles.whoScore]}>
         <HoldFace nested onPress={toProfile}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} /></HoldFace>
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
@@ -579,7 +598,7 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{when}{place ? ` · ${place}` : ''}</Text>
           )}
         </View>
-      </Pressable>
+      </Press>
       {follow ? <CardFollow user={author} shown={follow} /> : null}
       {menu ? (
         <Pressable onPress={() => openMenu(post)} hitSlop={{ top: 4, bottom: 4 }} style={({ pressed }) => [styles.headMore, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel="More options">
@@ -683,9 +702,9 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
             <Heart liked={liked} pop={heartPop} size={22} ink={colors.text} />
           </Pressable>
           {likes ? (
-            <Pressable onPress={() => openLikes(post)} hitSlop={COUNT_SLOP} style={[styles.actPart, COUNT_WEB]} accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`}>
+            <Press reach={false} onPress={() => openLikes(post)} hitSlop={COUNT_SLOP} style={[styles.actPart, COUNT_WEB]} accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`}>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text>
-            </Pressable>
+            </Press>
           ) : null}
         </View>
       ) : (
@@ -709,7 +728,7 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
       ) : null}
       {children}
       <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, styles.save, SAVE_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
-        <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.text} />
+        <SaveMark saved={saved} size={20} color={colors.text} />
       </Pressable>
       {menu ? (
         <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel="More options">
@@ -751,9 +770,9 @@ function OwnRow({ post, joined, note, face }: { post: Post; joined: boolean; /**
         {face ? <FaceLink userId={face.id} name={face.name}><Avatar name={face.name} seed={face.avatarSeed} uri={face.avatarUrl} size={36} /></FaceLink> : null}
         {face ? <View style={styles.oWords}>{words}</View> : words}
       </Pressable>
-      <Pressable onPress={() => openMenu(post)} style={styles.oMore} accessibilityRole="button" accessibilityLabel="More options">
+      <Press onPress={() => openMenu(post)} style={styles.oMore} accessibilityRole="button" accessibilityLabel="More options">
         <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
-      </Pressable>
+      </Press>
     </View>
   );
 }
@@ -786,7 +805,8 @@ export const PLAY_SHOWN = POST_VIDEOS_ON ? 50 : 70;
  * link or the phone's start-up moment); with no main card (none on screen yet: the first clip peeking in, or below the
  * screen), once the list has been at rest AHEAD_AFTER_MS, so the first clip reached starts at once too; and only on a
  * quick link (a player made ahead may fetch its whole file while it waits); on a slow or not yet measured link only its
- * opening is fetched into the cache (primeClip, about a second, then freed), as the Feed's reels are.
+ * opening is fetched into the cache (primeClip, about a second, then freed), as the Feed's reels are. In Chrome it is made
+ * on any link, and sooner: there it takes only what the one playing can spare (features/feed/clipRoom).
  */
 const INSTANT = INSTANT_VIDEO === 'on';
 export const PLAY_SETTLE_MS = INSTANT ? 100 : 200;
@@ -798,7 +818,7 @@ const PLAY_REST_SETTLE_MS = 120;
  */
 const PLAY_STILL_MS = 250;
 /** (INSTANT) The card ahead waits until the main card has been playing this long (with none, the list at rest this long). */
-const AHEAD_AFTER_MS = 800;
+const AHEAD_AFTER_MS = CLIPS_TAKE_TURNS ? 300 : 800;
 /** (INSTANT) A coast slower than this (points a second: its last creeping moments) may have a new player made under it. */
 const PLAY_MAKE_SPEED = 150;
 /** (INSTANT) How many rows past those on screen a clip may be and still have its player made ahead. */
@@ -901,7 +921,8 @@ function useCardFailed(postId: string): boolean {
  * in the corner), the author's own level, silent if it was posted without sound; looping, stopping the person's
  * music as it plays (as every clip of ours does: ClipVideo), and if they start their music again over the card, muted
  * and playing on beside it (`yieldsToMusic`), as Instagram does, until they turn its sound back on; as the card frames it
- * (cover, from the middle, no crop: as its cover shows), with the cover over it until its first frame is in.
+ * (cover, from the middle, with its author's crop: as its cover and its own page show), with the cover over it until its
+ * first frame is in.
  * `zooms`: its reel may grow out of it and shrink back into it here (Apple's zoom), so it keeps a view for that.
  */
 const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?: boolean; zooms?: boolean }>(function CardClip({ post, live, ahead = false, zooms = false }, ref) {
@@ -992,7 +1013,8 @@ const CardClip = forwardRef<ClipVideoHandle, { post: Post; live: boolean; ahead?
   useEffect(() => { if (shown && live) play?.shown(post.id); }, [shown, live, play, post.id]);
   if (!post.videoUrl) return null;
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    // The crop's layer (the whole card without one): the clip, the reel's view of it and the cover all sit in it alike.
+    <View pointerEvents="none" style={cardCropLayer(post)}>
       <ClipVideo key={attempt} ref={setRef} uri={post.videoUrl} active={live || underReel} paused={!live} muted={soundOff || !!post.muted || !live} fit="cover" trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} yieldsToMusic startWhenShown={INSTANT} card={POST_VIDEOS_ON} onReady={noteReady} onFirstFrame={() => setFramed(true)} />
       {/* Where the reel grows out of the card: always there while the card has a player (empty, see-through, until Back from
           its reel hands it that reel's player): a view put in as the reel shrinks back stops Apple's shrink (simulator,
@@ -1017,9 +1039,9 @@ function CardSound() {
   const styles = useThemedStyles(styleDefinitions);
   const [soundOff, setSoundOff] = useCardSoundMuted();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={soundOff ? 'Unmute video' : 'Mute video'} hitSlop={10} onPress={() => setSoundOff((v) => !v)} style={styles.cardSound}>
+    <Press accessibilityRole="button" accessibilityLabel={soundOff ? 'Unmute video' : 'Mute video'} hitSlop={10} onPress={() => setSoundOff((v) => !v)} style={styles.cardSound}>
       <Ionicons name={soundOff ? 'volume-mute' : 'volume-high'} size={14} color={colors.onMedia} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -1049,37 +1071,43 @@ function ReelBack({ post, onGone }: { post: Post; onGone: () => void }) {
   }, [covers]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Reanimated.View exiting={REEL_BACK_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <VideoView player={from} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} />
+      <View style={cardCropLayer(post)}><VideoView player={from} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsPictureInPicture={false} /></View>
     </Reanimated.View>
   );
 }
 
 /**
  * Where, on the reel's screen (W x H), the part of the clip a card shows lies: the clip as the reel draws it (filling the
- * screen, or a landscape clip's band across it; the author's crop on top), then the card's window (4:5, or 16:9 for a landscape clip) from its middle,
- * as the card's cover crops it. Apple's zoom lines this up with the card, so the clip grows out of the card with no jump.
+ * screen, or a landscape clip's band across it; the author's crop on top), then the card's window on it (4:5, or 16:9 for a
+ * landscape clip): from the clip's middle, as the card's cover crops it, or, with a crop, where the crop's layer puts it
+ * (cardCropLayer). Apple's zoom lines this up with the card, so the clip grows out of the card with no jump.
  * `aspect`: the clip's width over its height (its cover's, once in; else its orientation's).
  */
 export function reelPictureRect(W: number, H: number, aspect: number, landscape: boolean, crop?: MediaCrop): { x: number; y: number; width: number; height: number } {
-  const a = aspect > 0 ? aspect : landscape ? 16 / 9 : 9 / 16;
-  // The clip's own box (a wide, 1 high), filling the screen ('cover') or across it ('contain', a landscape clip).
-  const k = landscape ? Math.min(W / a, H) : Math.max(W / a, H);
-  let w = a * k;
-  let h = k;
-  let cx = W / 2;
-  let cy = H / 2;
-  // The crop's layer (lib/crop): shifted by x/y of the frame, then scaled about its middle.
-  if (crop && (crop.scale > 1.001 || crop.x || crop.y)) {
-    cx += crop.x * W;
-    cy += crop.y * H;
-    w *= crop.scale;
-    h *= crop.scale;
+  // An upright clip given the wide frame, or a wide one zoomed: the reel shows it in that same 16:9 box (ClipPlayback), the card's own window.
+  if (landscape && inWideBox(aspect, crop)) {
+    const box = wideBoxIn({ w: W, h: H });
+    return { x: box.left, y: box.top, width: box.width, height: box.height };
   }
-  // The card's window from the clip's middle.
-  const card = 1 / (landscape ? WIDE : GALLERY.portrait);
-  const ww = w / h > card ? h * card : w;
-  const hh = w / h > card ? h : w / card;
-  return { x: cx - ww / 2, y: cy - hh / 2, width: ww, height: hh };
+  const a = crop?.aspect || (aspect > 0 ? aspect : landscape ? 16 / 9 : 9 / 16);
+  const card = cardShape(landscape ? 'landscape' : 'portrait');
+  if (crop && cropped(crop)) {
+    // The whole clip as each of the two draws it (clipIn; one whose crop does not say its shape fills its layer from the
+    // middle): how wide, and where its middle is. The zoom is the same in both, so it changes nothing here.
+    const whole = (w: number, h: number) => {
+      const at = clipIn(crop, w / h);
+      return { wide: Math.max(at.width * w, at.height * h * a), x: (at.left + at.width / 2) * w, y: (at.top + at.height / 2) * h };
+    };
+    const reel = whole(W, H);
+    const small = whole(1, 1 / card);
+    const width = reel.wide / small.wide;
+    return { x: reel.x - small.x * width, y: reel.y - small.y * width, width, height: width / card };
+  }
+  // The clip's height, filling the screen ('cover') or across it ('contain', a landscape clip).
+  const k = landscape ? Math.min(W / a, H) : Math.max(W / a, H);
+  const width = k / Math.max(1 / a, 1 / card);
+  const height = width / card;
+  return { x: (W - width) / 2, y: (H - height) / 2, width, height };
 }
 
 /**
@@ -1158,7 +1186,7 @@ function ScoreWho({ post }: { post: Post }) {
   if (!people) return null;
   const lead = people.list[0];
   const several = people.list.length > 1;
-  const face = users.find((u) => u.id === lead.id);
+  const face = byId(users).get(lead.id);
   const nameOf = shownName;
   const names = (side: CourtSide) => side.list.map((w, i) => (
     <Text key={w.id}>
@@ -1172,13 +1200,13 @@ function ScoreWho({ post }: { post: Post }) {
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoWord} {...UNSPOKEN}>{people.word}</Text>
       {/* One person: the whole line is their link. Several: each name opens its own player (a name's own tap wins over
           the line's, on both iPhone and the website), and the face and the space around still open the first. */}
-      <Pressable onPress={() => router.push(`/user/${lead.id}`)} accessible={!several} accessibilityRole={several ? undefined : 'link'} accessibilityLabel={several ? undefined : `${people.word} ${nameOf(lead)}`} accessibilityHint={several ? undefined : 'Opens their profile'} style={styles.scoreWhoTap}>
+      <Press onPress={() => router.push(`/user/${lead.id}`)} accessible={!several} accessibilityRole={several ? undefined : 'link'} accessibilityLabel={several ? undefined : `${people.word} ${nameOf(lead)}`} accessibilityHint={several ? undefined : 'Opens their profile'} style={styles.scoreWhoTap}>
         {/* The face's letters are not read out: the names say who. */}
         <View {...UNSPOKEN}><Avatar name={lead.name || lead.handle} seed={face?.avatarSeed ?? lead.id} uri={face?.avatarUrl} size={20} /></View>
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>
           {several ? names(people) : nameOf(lead)}
         </Text>
-      </Pressable>
+      </Press>
     </>
   );
   if (!other) return <View style={styles.scoreWho}>{first}</View>;
@@ -1232,7 +1260,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   const pendingOpen = useRef<ReturnType<typeof setTimeout> | null>(null);
   const frameRef = useRef<View>(null);
   // The full-screen viewer turns this card's photos with it, so closing on the third puts it back on the third.
-  const turnRef = useRef<((i: number) => void) | null>(null);
+  const turnRef: TurnRef = useRef(null);
   const turnTo = useCallback((i: number) => turnRef.current?.(i), []);
   const likedNow = useRef(liked);
   likedNow.current = liked;
@@ -1335,7 +1363,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     const carry = (): ReelBridge | null => {
       const uri = post.videoUrl;
       if (!uri) return null;
-      const bridge: ReelBridge = { uri, player: null, cover: startPicture(post) ?? null, landscape, crop: post.crop };
+      const bridge: ReelBridge = { uri, player: null, cover: startPicture(post) ?? null, landscape, boxed: landscape && inWideBox(aspect, post.crop), crop: post.crop };
       // (Or one that has just lost its turn, still on the frame it stopped on.)
       if (playNow.current !== 2 && !(POST_VIDEOS_ON && playNow.current === 1)) return bridge;
       // Held on the very frame on show: the reel grows out of it (its bridge shows this player) and carries on from it.
@@ -1401,7 +1429,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, scoreLed && styles.photoScore, frame, computer && !wide && styles.photoCentred, spread && styles.photoSpread, wide === 'tile' && styles.photoTile]}>
       {clip ? (
         <ZoomPress kind="clip" on={zoom} href={reelHref} alignmentRect={align} open={openClipHere}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={StyleSheet.absoluteFill}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${who}'s clip${post.mediaLabel ? `, ${post.mediaLabel}` : ''}`} accessibilityHint="Plays it full screen" style={cropped(post.crop) ? styles.cutPicture : StyleSheet.absoluteFill}>
             <Media post={post} stand={stand} bare={ig} plays={plays} onAspect={zoom ? setAspect : undefined} />
             {play && WEB ? <WebCardClip post={post} live={play === 2} ahead={play === 3} onShown={() => cardPlay?.shown(post.id)} onFailed={() => cardPlay?.failed(post.id)} />
               : play ? <CardClip ref={clipRef} post={post} live={play === 2} ahead={play === 3} zooms={zoom && ZOOM_CAPABLE} /> : reelBack ? <ReelBack post={post} onGone={reelBackGone} /> : null}
@@ -1412,7 +1440,9 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
       {clip ? null : (
         <Pressable
           onPress={tapPicture}
-          accessibilityRole={canOpen ? 'imagebutton' : 'image'}
+          // A picture that can't open is no stop for the website's Tab key: there is nothing for a key to do on it.
+          tabIndex={WEB && !canOpen ? -1 : undefined}
+          accessibilityRole={canOpen ? PICTURE_BUTTON : 'image'}
           accessibilityLabel={`${who}'s photo${post.mediaLabel ? `, ${post.mediaLabel}` : ''}${photos ? `, ${photos} photos` : ''}`}
           accessibilityHint={canOpen ? 'Opens the photo full screen' : undefined}
           accessibilityActions={[{ name: 'like', label: 'Like' }]}
@@ -1424,6 +1454,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
           <Bloom token={bloom} />
         </Pressable>
       )}
+      {photos && !onPictureLayout ? <PhotoArrows index={photoAt} count={photos} onTurn={(i) => turnRef.current?.(i, true)} /> : null}
       {auto && play === 2 && slides[photoAt]?.video ? <CardSound /> : null}
     </View>
   );
@@ -1645,11 +1676,12 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, onRem
   // Back from editing a photo, the preview opens on that photo, its dots and Edit with it.
   const [at, setAt] = useState(() => (many ? Math.max(0, Math.min(many.length - 1, startAt)) : 0));
   const shownAt = many ? Math.min(at, many.length - 1) : 0;
+  const turnRef: TurnRef = useRef(null);
   const noLike: CardLike = { liked: false, likes: 0, onLike: noPreviewTap };
   const picture = media ? (
     <View style={[styles.photo, ig && styles.photoUnderHead, scoreLed && styles.photoScore, pictureSize(column, computer, isWide(post)), computer && styles.photoCentred]}>
       {many ? (
-        <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} initial={shownAt} /></View>
+        <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} initial={shownAt} turnRef={turnRef} /><PhotoArrows index={shownAt} count={many.length} onTurn={(i) => turnRef.current?.(i, true)} /></View>
       ) : (
         // A clip: no play mark (the feed plays it by itself, with none), so Edit has the corner.
         <View pointerEvents="none" style={StyleSheet.absoluteFill}><Media post={post} stand={stand} bare={ig} plays={clip} /></View>
@@ -1745,7 +1777,7 @@ export function StepNumbers({ session, picture }: { session: SessionDetail; pict
 function dayWords(day: string): string {
   const now = new Date();
   if (day === localDay(now)) return 'today';
-  if (day === localDay(new Date(now.getTime() - 86_400_000))) return 'yesterday';
+  if (day === previous(localDay(now))) return 'yesterday';
   const at = new Date(`${day}T12:00:00`);
   if (now.getTime() - at.getTime() < 6 * 86_400_000) return `on ${at.toLocaleDateString(undefined, { weekday: 'long' })}`;
   return `on ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
@@ -1894,9 +1926,9 @@ const WhoPlayed = React.memo(function WhoPlayed({ day, posts, users, me, open, o
             {/* "Show all N": the rest fold open under the first five as the button folds away. */}
             <Fold open={all} duration={WHO_OPEN_MS}>{rest.map(item)}</Fold>
             <Fold open={!all} duration={WHO_OPEN_MS}>
-              <Pressable onPress={() => setAll(true)} accessibilityRole="button" accessibilityLabel={`Show all ${posts.length} sessions`} style={styles.wAll}>
+              <Press onPress={() => setAll(true)} accessibilityRole="button" accessibilityLabel={`Show all ${posts.length} sessions`} style={styles.wAll}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.wAllText}>Show all {posts.length}</Text>
-              </Pressable>
+              </Press>
             </Fold>
           </>
         ) : null}
@@ -1923,7 +1955,7 @@ function playedWords(p: Post, week: string): string {
   const day = p.session?.day ?? localDay(p.createdAt);
   const now = new Date();
   if (day === localDay(now)) return 'Today';
-  if (day === localDay(new Date(now.getTime() - 86_400_000))) return 'Yesterday';
+  if (day === previous(localDay(now))) return 'Yesterday';
   const at = new Date(`${day}T12:00:00`);
   return weekStart(day) === week ? at.toLocaleDateString(undefined, { weekday: 'short' }) : at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
@@ -1974,7 +2006,7 @@ function itemDay(p: Post): string {
   const today = localDay(new Date());
   const day = playedDay(p, today);
   if (day === today) return 'Today';
-  if (day === localDay(new Date(Date.now() - 86_400_000))) return 'Yesterday';
+  if (day === previous(localDay(new Date()))) return 'Yesterday';
   const at = new Date(`${day}T12:00:00`);
   return Date.now() - at.getTime() < 6 * 86_400_000 ? at.toLocaleDateString(undefined, { weekday: 'short' }) : shortDate(day);
 }
@@ -2032,9 +2064,9 @@ const WeekBundle = React.memo(function WeekBundle({ week, gap = false, posts, wh
         </Pressable>
         {/* Your own keep their ••• (they had it as rows of their own). */}
         {mine ? (
-          <Pressable onPress={() => openMenu(p)} style={styles.kMore} accessibilityRole="button" accessibilityLabel="More options">
+          <Press onPress={() => openMenu(p)} style={styles.kMore} accessibilityRole="button" accessibilityLabel="More options">
             <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
-          </Pressable>
+          </Press>
         ) : <View style={styles.kEnd} />}
         {/* The hairline starts at the words (DESIGN.md), as the day rows' do. */}
         <View pointerEvents="none" style={styles.kLine} />
@@ -2072,9 +2104,9 @@ const WeekBundle = React.memo(function WeekBundle({ week, gap = false, posts, wh
           <>
             <Fold open={all} duration={WHO_OPEN_MS}>{rest.map(item)}</Fold>
             <Fold open={!all} duration={WHO_OPEN_MS}>
-              <Pressable onPress={() => onAll(week)} accessibilityRole="button" accessibilityLabel={`Show all ${n} sessions`} style={styles.wAll}>
+              <Press onPress={() => onAll(week)} accessibilityRole="button" accessibilityLabel={`Show all ${n} sessions`} style={styles.wAll}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.wAllText}>Show all {n}</Text>
-              </Pressable>
+              </Press>
             </Fold>
           </>
         ) : null}
@@ -2364,16 +2396,15 @@ export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['na
  */
 function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty, playsOnlyInFront = false, partsWidth: partsAsked }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
-  const app = useApp();
   const scoreFirst = useScoreLook();
-  const { users, currentUserId, followingIds, actions } = app;
+  const { users, currentUser, currentUserId, followingIds, actions, feed, isGuest, guestPostsFailed } = useApp();
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const following = useMemo(() => new Set(followingIds), [followingIds]);
   // A Follow on the cards of people you don't follow (discoverPeople's CARD_FOLLOW, admins first), never on a person's
   // own posts page (their Follow is on their profile, a tap away). Whom you have asked to follow (a private account), and
   // who is blocked either way (the lists leave them out already; never a Follow for them should one slip through).
-  const cardFollow = discoverPeopleFor(!!app.currentUser?.isAdmin).cardFollow && !page;
-  const { followRequests, blockedIds, blockedMeIds } = app;
+  const cardFollow = discoverPeopleFor(!!currentUser?.isAdmin).cardFollow && !page;
+  const { followRequests, blockedIds, blockedMeIds } = useApp();
   const askedIds = useMemo(() => new Set(followRequests.filter((r) => r.fromId === currentUserId).map((r) => r.toId)), [followRequests, currentUserId]);
   const blockedEither = useMemo(() => new Set([...blockedIds, ...blockedMeIds]), [blockedIds, blockedMeIds]);
   // `startAfterPicture` (headingTweaks 4A): the follow block after the first item with a picture, or after the 2nd as
@@ -2416,7 +2447,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const oneBetween = spaced && rollup && !everything;
   const spacedSince = useRef<number | null>(null);
   const alone = useRef(new Set<string>());
-  const { more: feedMore, cursor: feedCursor } = app.feed;
+  const { more: feedMore, cursor: feedCursor } = feed;
   const { rows, head } = useMemo((): { rows: Row[]; head: number } => {
     let weeks: WeekFolds | null = null;
     // The sessions on rows of their own (a "who played" row, your own row) the reader has had on screen, or has passed:
@@ -2649,6 +2680,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         // photo opened goes back; another drops away down the screen.
         homes={urls.map((_, i) => (i === viewer.at || viewer.turnTo ? viewer.home : undefined))}
         onIndex={viewer.turnTo}
+        // A video among them is only its still here: marked, and a tap goes back to it on the card, where it plays.
+        videos={viewer.post.slideVideos ? slidesOf(viewer.post).map((s) => !!s.video) : undefined}
         homeRadius={0}
         caption={caption || undefined}
         who={author ? `${firstName(author)} · ${agoInWords(viewer.post.createdAt)}` : undefined}
@@ -2667,7 +2700,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // the list's length, must not start another run) and a plain "Show older posts" row asks on a tap. The run's count
   // starts over only when the list grew, on that tap, or on a pull. The store saying it has no more is the end.
   // (`paging`: a page's own source of older posts instead, its `load` kept fresh in a ref.)
-  const pagedMore = paging ? paging.more : app.feed.more;
+  const pagedMore = paging ? paging.more : feed.more;
   const pagingRef = useRef(paging);
   pagingRef.current = paging;
   const moreRef = useRef(pagedMore);
@@ -2694,6 +2727,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const askedSessions = useRef(0);
   const askedAt = useRef<number | null>(null);
   const tries = useRef(0);
+  // The end reached again, in the rows of a page still held (`asking`): see onEnd.
+  const endAgain = useRef(false);
   const [landed, setLanded] = useState(0);
   const loadMore = useCallback(() => {
     if (asking.current) return;
@@ -2727,7 +2762,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     if (!landed || askedAt.current === null) return;
     const before = askedAt.current;
     askedAt.current = null;
-    if (rows.length > before) { tries.current = 0; setLoading(false); return; }
+    const again = endAgain.current;
+    endAgain.current = false;
+    if (rows.length > before) { tries.current = 0; setLoading(false); if (again) loadMore(); return; }
     if (!moreRef.current) { setEnded(true); setLoading(false); return; }
     // (5B, the iPhone's Community) Sessions came, all into a drop-down (a week's, or a day's row already there): the
     // list is no longer, so it asks on, but that was no quiet page: the run's count starts over. A week folded into one
@@ -2742,7 +2779,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // A pull or a new page from elsewhere can bring more back.
   useEffect(() => { if (pagedMore) setEnded(false); else if (paging && !asking.current) setEnded(true); }, [pagedMore]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The end of the list reached: the next page, unless a run of quiet pages stopped it (then the row's tap asks). */
-  const onEnd = useCallback(() => { if (!stalledRef.current) loadMore(); }, [loadMore]);
+  const onEnd = useCallback(() => {
+    if (stalledRef.current) return;
+    // Already past the page that is still being let go of: asked once it has, as the list says so once a length.
+    if (asking.current && askedAt.current !== null && lenRef.current > askedAt.current) endAgain.current = true;
+    loadMore();
+  }, [loadMore]);
   /** A pull brought the newest again: the run's count starts over. */
   const reopen = useCallback(() => {
     tries.current = 0; stalledRef.current = false; setStalled(false); setFailed(false);
@@ -3032,7 +3074,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       // has been at rest that long (the first clip reached: peeking in at the foot of the screen, or just below it).
       const playingFor = id ? (shownAt.current.id === id ? Date.now() - shownAt.current.at : -1)
         : !was.id && level === 'rest' ? Date.now() - restAt.current : -1;
-      const aheadDue = playingFor >= AHEAD_AFTER_MS || (!id && !was.id && level === 'rest' && firstDue());
+      // (Where it takes only what the one playing can spare, features/feed/clipRoom: with none playing, at once.)
+      const aheadDue = playingFor >= AHEAD_AFTER_MS || (!id && !was.id && level === 'rest' && firstDue()) || (CLIPS_TAKE_TURNS && !id);
       if (aheadTimer.current) { clearTimeout(aheadTimer.current); aheadTimer.current = null; }
       if (want && !made(want) && !aheadDue && playingFor >= 0 && playingFor < AHEAD_AFTER_MS) {
         aheadTimer.current = setTimeout(() => { aheadTimer.current = null; settlePlay(); }, AHEAD_AFTER_MS - playingFor + 10);
@@ -3049,7 +3092,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         const atTop = firstDue() && rowsRef.current[0]?.key === want;
         const link = linkState();
         // (Two players at most: while the one before is still in sight, this one's opening is only fetched.)
-        if (!(id && kept) && (link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current)))) ahead = want; else primeAhead(want);
+        // (On any link where a clip waiting takes only what the one playing can spare, features/feed/clipRoom.)
+        if (!(id && kept) && (CLIPS_TAKE_TURNS || link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current)))) ahead = want; else primeAhead(want);
       }
       // Flying or under a moving finger: the one already made ahead is kept (never let go mid-scroll for nothing).
       else if (!canMake && wasAhead && wasAhead !== id) ahead = wasAhead;
@@ -3223,13 +3267,17 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
   // (Both kept as they are between unrelated draws, so a list that draws them is not drawn again for nothing.)
   const settled = (ended || stalled) && !loading;
+  const unread = useStillLoading();
   const anyRows = rows.length > 0;
   const quiet = useMemo(() => ((empty ? !anyRows && settled : !fromOthers && settled && !showStart) ? (
     // (Discover's Posts, `everything`, has no bands between its posts: none over its note either, right under its row.)
     <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything && !postGapOn ? styles.emptyUnder : null]}>
-      {empty ? (
+      {unread ? (
+        // The account is still on its way, or couldn't be read: never "No posts yet" about posts nobody has asked for.
+        <StillComing />
+      ) : empty ? (
         <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
-      ) : everything && app.isGuest && app.guestPostsFailed ? (
+      ) : everything && isGuest && guestPostsFailed ? (
         // A visitor whose posts never came (weak signal): said as that, with Discussions' own words, never as an empty community.
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void actions.refresh(); } }} />
       ) : everything ? (
@@ -3248,22 +3296,22 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
+  ) : null), [unread, fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, isGuest, guestPostsFailed, actions]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>
       {loading ? <ActivityIndicator size="small" color={colors.textFaint} accessibilityLabel="Loading older posts" />
         // Not read (a weak signal), worded as the empty list's "Couldn't load posts": what happened, then the way on.
         : failed ? (
-          <Pressable onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" accessibilityLabel="Couldn’t load older posts. Try again" style={styles.older}>
+          <Press onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" accessibilityLabel="Couldn’t load older posts. Try again" style={styles.older}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.olderText}><Text style={styles.olderWhy}>Couldn’t load older posts · </Text>Try again</Text>
-          </Pressable>
+          </Press>
         )
         : !anyRows ? null
         : stalled ? (
-          <Pressable onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" style={styles.older}>
+          <Press onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" style={styles.older}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.olderText}>Show older posts</Text>
-          </Pressable>
+          </Press>
         ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You’re all caught up</Text> : null}
     </View>
   ), [styles, loading, failed, anyRows, stalled, loadMore, ended, fromOthers, empty]);
@@ -3959,6 +4007,8 @@ const styleDefinitions = StyleSheet.create({
   photoTile: { marginTop: 0, marginHorizontal: 0 },
   tileHead: { marginTop: spacing.md },
   media: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  // A cropped clip's picture: what its author cut away reaches past the card, and never shows, also as it grows into its reel.
+  cutPicture: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   cardSound: { position: 'absolute', right: spacing.md, bottom: spacing.md, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
   clipMark: { position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.overlay, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
   clipMarkText: { ...typography.caption, fontSize: 11, color: colors.onMedia, fontVariant: ['tabular-nums'] },

@@ -52,7 +52,9 @@ export default function Payments() {
               return (
                 <Pressable key={r.id} accessibilityRole="link" onPress={() => router.push(`/coach-request/${r.id}`)} style={({ pressed }) => [styles.row, index > 0 && styles.line, pressed && { backgroundColor: colors.surfaceAlt }]}>
                   <View style={styles.words}>
-                    <Text style={styles.title} numberOfLines={1}>{service?.title ?? 'Coaching'} · {who}</Text>
+                    {/* The coach on a line of their own: on one line with what was booked, their name was cut. */}
+                    <Text style={styles.title} numberOfLines={2}>{service?.title ?? 'Coaching'}</Text>
+                    <Text style={styles.meta} numberOfLines={1}>{who}</Text>
                     <Text style={styles.meta}>{formatDate(r.paidAt!)} · {statusLabel(r)}</Text>
                   </View>
                   <Text style={[styles.amount, back && styles.amountBack]}>{back ? `+${money(r.priceCents!)}` : money(r.priceCents!)}</Text>
@@ -69,7 +71,7 @@ export default function Payments() {
 
 const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
-  total: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm, paddingHorizontal: spacing.xs },
+  total: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm },
   group: plainList,
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },

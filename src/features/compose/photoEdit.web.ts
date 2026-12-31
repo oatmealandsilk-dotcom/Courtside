@@ -70,6 +70,9 @@ async function turnAndCut(originalUri: string, turns: number, rect: ((w: number,
   canvas.height = ch;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Failed to create canvas context');
+  // A JPEG has no clear parts: a see-through picture gets white behind it, not black.
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, cw, ch);
   // The window's corner to the canvas's, then the turned picture about its middle.
   ctx.translate(-x + w / 2, -y + h / 2);
   if (quarter) ctx.rotate((quarter * Math.PI) / 2);

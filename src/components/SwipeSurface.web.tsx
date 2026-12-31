@@ -5,6 +5,7 @@ import { SwipeArea, dropPressLooks } from '@/features/navigation/swipePress';
 import { isPageSwipeLocked } from '@/features/navigation/swipeLock';
 import { reduceMotionNow } from '@/lib/useReducedMotion';
 import { noteSwipeLanding } from '@/features/navigation/swipeLanding';
+import type { KeptPage } from '@/features/navigation/keptTabs';
 
 export interface SwipeSurfaceProps {
   children: React.ReactNode;
@@ -54,6 +55,12 @@ export interface SwipeSurfaceProps {
   commitAt?: number;
   /** The phone's only (SwipeSurface.tsx): the preview that way built ahead. A browser builds it as the drag starts. */
   warm?: 1 | -1;
+  /**
+   * The page that way when it is built already, only out of sight (a tab visited before: keptTabs): it slides in itself,
+   * and no copy of it is drawn as the finger sets off. Null: none, so `renderPreview` draws one. Asked once a drag each
+   * way, and told by `letGo` when the drag has let go of it again.
+   */
+  keptBeside?: (direction: 1 | -1) => KeptPage | null;
 }
 
 const SETTLE_MS = 300;
@@ -82,7 +89,7 @@ const EASE = 'cubic-bezier(.22,.61,.36,1)';
  * preview) and when it ends. Routing every pointer move through state meant
  * re-rendering the whole page per frame, which is what made swipes stutter.
  */
-export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress, enabled: requestedEnabled = true, fill = true, renderPreview, delegateRight = false, delegateLeft = false, settledKey, progress, slideRef, onRest, landInPlace = false, gap = 0, commitAt = 0.28 }: SwipeSurfaceProps) {
+export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress, enabled: requestedEnabled = true, fill = true, renderPreview, delegateRight = false, delegateLeft = false, settledKey, progress, slideRef, onRest, landInPlace = false, gap = 0, commitAt = 0.28, keptBeside }: SwipeSurfaceProps) {
   const { isPhone } = useResponsive();
   const enabled = requestedEnabled && isPhone;
   const start = useRef<{ x: number; y: number; lastX: number; time: number; velocity: number; horizontal: boolean; delegateOnly?: boolean; delegateDirection?: string | null } | null>(null);
@@ -96,8 +103,22 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
   const queued = useRef<1 | -1 | null>(null);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [dragging, setDragging] = useState(false);
-  const latest = useRef({ onSwipe, onCommit, onDragTo, onProgress, renderPreview, onRest });
-  latest.current = { onSwipe, onCommit, onDragTo, onProgress, renderPreview, onRest };
+  const latest = useRef({ onSwipe, onCommit, onDragTo, onProgress, renderPreview, onRest, keptBeside });
+  latest.current = { onSwipe, onCommit, onDragTo, onProgress, renderPreview, onRest, keptBeside };
+  // The page that way as it lies built (keptBeside), asked for once as a drag sets off that way. It sits in the page's own
+  // box, just past its edge, so moving the page moves it too: `place` has nothing more to do for it.
+  const beside = useRef<{ way: 1 | -1; page: KeptPage | null } | null>(null);
+  const [kept, setKept] = useState(false);
+  const letGo = (landed = false) => { const page = beside.current?.page; beside.current = null; page?.letGo(landed); };
+  const bringBeside = (way: 1 | -1): boolean => {
+    if (beside.current?.way !== way) {
+      letGo();
+      const page = latest.current.keptBeside?.(way) ?? null;
+      page?.beside(way, gap);
+      beside.current = { way, page };
+    }
+    return !!beside.current.page;
+  };
 
   const place = (offset: number, animate: boolean) => {
     const transition = animate ? `transform ${SETTLE_MS}ms ${EASE}` : 'none';
@@ -111,13 +132,16 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
     }
   };
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => { clearTimeout(timer.current); letGo(); }, []);
   useEffect(() => {
     if (!enabled) {
       clearTimeout(timer.current);
       start.current = null;
       settling.current = false;
       queued.current = null;
+      letGo();
+      setKept(false);
       setDragging(false);
       place(0, false);
       latest.current.onRest?.();
@@ -160,21 +184,32 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
       place(-next * (width + gap), false);
       // The slide was the move: the change of page adds no fade on top (swipeLanding).
       noteSwipeLanding();
-      latest.current.onSwipe(next);
+      // The page itself slid in: it takes its place in the very go the router makes it the page on show, before that is
+      // drawn, so nothing is drawn twice or a frame late.
+      const stop = beside.current?.page?.whenShown(() => {
+        if (!awaiting.current) return;
+        clearTimeout(awaiting.current);
+        awaiting.current = null;
+        release(true);
+      });
       // Hold until the destination has rendered (settledKey changes), with a
       // ceiling so a page that never changes the key still lets go.
-      awaiting.current = setTimeout(() => { awaiting.current = null; release(); }, 700);
+      awaiting.current = setTimeout(() => { awaiting.current = null; stop?.(); release(true); }, 700);
+      latest.current.onSwipe(next);
     }, reduced ? 0 : SETTLE_MS);
   };
-  const release = () => {
+  const release = (landed = false) => {
     settling.current = false;
+    if (beside.current?.page) { place(0, false); letGo(landed); setKept(false); }
+    else requestAnimationFrame(() => place(0, false));
+    beside.current = null;
     setDragging(false);
-    requestAnimationFrame(() => place(0, false));
     latest.current.onRest?.();
   };
   const awaiting = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (landInPlace || !awaiting.current) return;
+    // (A page that slid in itself says so on its own: whenShown.)
+    if (landInPlace || !awaiting.current || beside.current?.page) return;
     clearTimeout(awaiting.current);
     awaiting.current = null;
     release();
@@ -221,7 +256,7 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dragging, direction]);
 
-  const preview = dragging ? renderPreview?.(direction) : null;
+  const preview = dragging && !kept ? renderPreview?.(direction) : null;
   return <div ref={surface} data-swipe-delegate-right={delegateRight ? "true" : undefined} data-swipe-delegate-left={delegateLeft ? "true" : undefined} data-swipe-surface={enabled ? 'true' : undefined}
     style={{ display: 'flex', flexDirection: 'column', flex: fill ? 1 : undefined, minWidth: 0, minHeight: 0,
       position: 'relative', overflow: 'hidden', touchAction: enabled ? 'pan-y' : 'auto', userSelect: enabled ? 'none' : 'auto' }}
@@ -275,10 +310,14 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
       // At a boundary, provide resistance instead of revealing an empty page.
       const available = !latest.current.renderPreview || !!latest.current.renderPreview(next);
       const offset = available ? Math.max(-span, Math.min(span, dx)) : dx * 0.16;
+      // (Before anything is said of the drag: a page brought in may first turn to the section the drag lands on.)
+      const itself = available && bringBeside(next);
+      if (!available) letGo();
       if (available) latest.current.onDragTo?.(next);
       latest.current.onProgress?.(-offset / span);
       if (progress) progress.value = -offset / span;
       setDirection(next);
+      setKept(itself);
       setDragging(true);
       place(offset, false);
     }}

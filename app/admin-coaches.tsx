@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Collapse } from '@/components/ui/Collapse';
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { plainList } from '@/components/plain/settingsCard';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, EmptyState, Field, Screen, SegmentedControl } from '@/components/ui';
 import { remote } from '@/data/remote';
@@ -17,7 +20,7 @@ import { colors, font, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { corner } from '@/theme/look';
 
-type Payments = { stripe: boolean; live: boolean; webhook: boolean; feePercent: number } | 'off' | null;
+type Payments = { stripe: boolean; live: boolean; webhook: boolean; feePercent: number } | 'off' | 'failed' | null;
 
 /**
  * Admin: coach applications, with everything the applicant sent and the two
@@ -33,17 +36,22 @@ export default function AdminCoaches() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
   const [payments, setPayments] = useState<Payments>(null);
 
   const load = useCallback(async () => {
     setError('');
-    try { setApps(await actions.loadAllApplications()); } catch (e) { setApps([]); setError(e instanceof Error ? e.message : 'Could not load applications.'); }
-    try { setPayments(await remote.paymentsAdminStatus()); } catch { setPayments('off'); }
+    try { setApps(await actions.loadAllApplications()); setFailed(false); } catch { setFailed(true); }
+    try { setPayments(await remote.paymentsAdminStatus()); } catch (e) {
+      // 'off' only when the server says so; a call that failed leaves what was known.
+      const off = (e as { off?: boolean }).off === true;
+      setPayments((was) => (off ? 'off' : was ?? 'failed'));
+    }
   }, [actions]);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
 
   if (!currentUser?.isAdmin) {
-    return <Screen title="Coaches" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
+    return <AdminsOnly title="Coaches and payments" />;
   }
 
   const decide = async (app: CoachApplication, approve: boolean) => {
@@ -56,7 +64,7 @@ export default function AdminCoaches() {
       setOpenId(null);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That did not save.');
+      setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
     } finally {
       setBusy(null);
     }
@@ -64,7 +72,7 @@ export default function AdminCoaches() {
   const finishStripe = async () => {
     setBusy('stripe');
     setError('');
-    try { await remote.setupPaymentsWebhook(); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'That did not work.'); } finally { setBusy(null); }
+    try { await remote.setupPaymentsWebhook(); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t work. Try again.'); } finally { setBusy(null); }
   };
   const openResume = async (path: string) => {
     const url = await remote.resumeLink(path);
@@ -75,28 +83,34 @@ export default function AdminCoaches() {
   const decided = (apps ?? []).filter((a) => a.status === 'approved' || a.status === 'rejected');
   const list = tab === 'waiting' ? waiting : decided;
 
+  const known = payments && payments !== 'off' && payments !== 'failed' ? payments : null;
+
   return (
-    <Screen title="Coaches" compactTitle onBack={() => goBack()} onRefresh={load}>
+    <Screen title="Coaches and payments" compactTitle onBack={() => goBack()} onRefresh={load}>
       {/* ------------------------------------------------------- payments */}
       <View style={styles.status}>
-        <Ionicons name={payments && payments !== 'off' && payments.webhook ? 'checkmark-circle' : 'card-outline'} size={20} color={payments && payments !== 'off' && payments.webhook ? colors.success : colors.textMuted} />
+        <Ionicons name={known?.webhook ? 'checkmark-circle' : 'card-outline'} size={20} color={known?.webhook ? colors.success : colors.textMuted} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.statusTitle}>
-            {payments === null ? 'Checking payments…' : payments === 'off' ? 'Payments are off' : payments.webhook ? `Payments are on${payments.live ? '' : ' · test mode'}` : 'Payments need one more step'}
+            {payments === null ? 'Checking payments…' : payments === 'off' ? 'Payments are off' : payments === 'failed' ? 'Couldn’t check payments' : payments.webhook ? `Payments are on${payments.live ? '' : ' · test mode'}` : 'Payments need one more step'}
           </Text>
           <Text style={styles.meta}>
-            {payments === 'off' ? 'Add the Stripe secret key in Supabase to switch them on.'
+            {payments === 'off' ? 'Add Stripe’s secret key in Supabase to turn them on.'
+              : payments === 'failed' ? 'Check your connection and try again.'
               : payments && !payments.webhook ? 'So Stripe can tell CourtSide when a booking is paid, even if the player closes the page.'
               : payments ? `CourtSide keeps ${payments.feePercent}% of each booking.` : ''}
           </Text>
         </View>
-        {payments && payments !== 'off' && !payments.webhook ? <Button label="Finish" onPress={finishStripe} loading={busy === 'stripe'} /> : null}
+        {known && !known.webhook ? <Button label="Finish" onPress={finishStripe} loading={busy === 'stripe'} />
+          : payments === 'failed' ? <Button label="Try again" variant="secondary" onPress={() => { setPayments(null); void load(); }} /> : null}
       </View>
 
       <SegmentedControl slide calm segments={[{ value: 'waiting', label: waiting.length ? `Waiting · ${waiting.length}` : 'Waiting' }, { value: 'decided', label: 'Decided' }]} value={tab} onChange={setTab} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {apps === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : list.length === 0 ? (
-        <EmptyState icon="ribbon-outline" title={tab === 'waiting' ? 'No applications waiting' : 'Nothing decided yet'} body="New applications arrive here." />
+      {failed && !apps ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load applications" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
+      ) : apps === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : list.length === 0 ? (
+        <EmptyState icon="ribbon-outline" title={tab === 'waiting' ? 'No applications waiting' : 'Nothing decided yet'} body={tab === 'waiting' ? 'New applications arrive here.' : 'Applications you approve or decline are kept here.'} />
       ) : (
         <View style={styles.group}>
           {list.map((a, index) => {
@@ -106,11 +120,11 @@ export default function AdminCoaches() {
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => { setOpenId(expanded ? null : a.id); setNote(''); }} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceAlt }]}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.name}>{a.fullName}</Text>
-                    <Text style={styles.meta}>{[a.utr && `UTR ${a.utr}`, a.ntrp && `NTRP ${a.ntrp}`, `${a.yearsCoaching} yrs`].filter(Boolean).join(' · ')} · {relativeTime(a.createdAt)}{a.status === 'approved' ? ' · approved' : a.status === 'rejected' ? ' · declined' : ''}</Text>
+                    <Text style={styles.meta}>{[a.utr && `UTR ${a.utr}`, a.ntrp && `NTRP ${a.ntrp}`, `${a.yearsCoaching} ${a.yearsCoaching === 1 ? 'yr' : 'yrs'}`].filter(Boolean).join(' · ')} · {relativeTime(a.createdAt)}{a.status === 'approved' ? ' · Approved' : a.status === 'rejected' ? ' · Declined' : ''}</Text>
                   </View>
-                  <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textFaint} />
+                  <FoldChevron open={expanded} />
                 </Pressable>
-                {expanded ? (
+                <Collapse open={expanded}>
                   <View style={styles.detail}>
                     <Detail label="Email" value={a.email} />
                     <Detail label="Phone" value={a.phone} />
@@ -135,7 +149,7 @@ export default function AdminCoaches() {
                       </>
                     ) : a.reviewNote ? <Detail label="Your note" value={a.reviewNote} /> : null}
                   </View>
-                ) : null}
+                </Collapse>
               </View>
             );
           })}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -15,7 +15,7 @@ import { useCourtTimeUp } from '@/features/places/courtTime';
 import { usePlayingHere } from '@/features/places/playingHere';
 import { notKnownAdult } from '@/features/players/age';
 import { NOW_ICON, NOW_LABEL, nowStatus, playingLine } from '@/features/players/courtSummary';
-import { getPosition, recentPosition } from '@/lib/geo';
+import { getPosition, isRoughFix, preciseHow, recentPosition } from '@/lib/geo';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -29,12 +29,14 @@ const ACCESS: readonly string[] = ['public', 'members', 'pay', 'private'];
 
 /**
  * Why a Busy or Full answer saved but did not light the court (migration 207: only answers given at the court
- * do): Location off or refused, the phone could not say where it is, or it is somewhere else.
+ * do): Location off or refused, the phone could not say where it is, only roughly, or it is somewhere else.
  */
-type Missed = 'off' | 'lost' | 'far';
+type Missed = 'off' | 'lost' | 'rough' | 'far';
 const MISSED: Record<Missed, string> = {
   off: 'Turn on location at the court to light it up.',
   lost: 'Couldn’t find you, so it didn’t light up.',
+  // They may well be standing on it: "answer from the court" told them nothing they could do (sweep Dec 30).
+  rough: preciseHow(),
   far: 'Answer from the court to light it up.',
 };
 
@@ -103,9 +105,21 @@ export default function CourtNowSheet() {
   const [missed, setMissed] = useState<Missed | null>(null);
   // The server said the answer was given at the court, so it lights it up.
   const [litUp, setLitUp] = useState(false);
+  // Which answer is yours (the lit one may be anybody's): tapped again while it is the lit one, it is taken back
+  // (sweep Dec 29: a wrong tap stood for 90 minutes). `last`: the tile last saved or taken back, so a double tap is one.
+  const [mine, setMine] = useState<CourtNow | null>(null);
+  const [tookBack, setTookBack] = useState(false);
+  const last = useRef<{ status: CourtNow; at: number } | null>(null);
   // How tall the sheet's contents are, so it opens just that tall rather than at 70% with a gap under them (as Open to hit does).
   const [contentH, setContentH] = useState(0);
   useEffect(() => { if (courtId && currentUserId) void actions.loadCourtInfo([courtId]); }, [courtId, currentUserId, actions]);
+  useEffect(() => {
+    if (!courtId || !currentUserId) return undefined;
+    let on = true;
+    // An answer given here meanwhile is the newer one.
+    void actions.myCourtNow(courtId).then((got) => { if (on && !last.current) setMine(got); });
+    return () => { on = false; };
+  }, [courtId, currentUserId, actions]);
   const now = courtId ? courtNow[courtId] : undefined;
   const standing = nowStatus(now);
   // People on the map off (mapPeople): a count, no names, as the map's court card says it.
@@ -130,24 +144,44 @@ export default function CourtNowSheet() {
         'Pick how long you’re here. Friends who follow you back get an alert; the court shows only a count, once 2 or more are here.');
 
   /** Saves the answer, with where you are when known (`at`); `why`: what to say if it does not light the court. */
-  const send = async (status: CourtNow, at: LatLng | undefined, why: Missed) => {
+  const send = async (status: CourtNow, at: (LatLng & { accuracy?: number }) | undefined, why: Missed) => {
     if (!courtId) return;
     setBusy(true);
     const got = await actions.reportCourtNow(courtId, status, at);
     setBusy(false);
     if (typeof got === 'string') { setError(got); return; }
+    last.current = { status, at: Date.now() };
+    setMine(status);
+    setTookBack(false);
     // `unchecked`: the server can't tell yet (migration 207 not in): a plain thanks, never "answer from the court".
-    const miss = canLight && lightsCourt(status) && !got.atCourt && !got.unchecked ? (at ? 'far' : why) : null;
+    const miss = canLight && lightsCourt(status) && !got.atCourt && !got.unchecked ? (at ? (isRoughFix(at) ? 'rough' : 'far') : why) : null;
     setMissed(miss);
     setLitUp(canLight && got.atCourt);
     if (checkInHere) { setThanks(status); return; }
     showToast(miss
-      ? { title: 'Saved', body: MISSED[miss], icon: 'location-outline' }
+      ? { title: 'Saved', body: MISSED[miss], icon: 'location-outline', long: miss === 'rough' }
       : { title: 'Thanks', body: `${NOW_LABEL[status]}, for the next 90 minutes.`, icon: 'checkmark-circle-outline' });
     setCloseSignal((n) => n + 1);
   };
+  /** Yours, lit, tapped again: taken back. The sheet stays, for the right one. */
+  const takeBack = async (status: CourtNow) => {
+    if (!courtId) return;
+    setError('');
+    setBusy(true);
+    const got = await actions.reportCourtNow(courtId, null);
+    setBusy(false);
+    if (typeof got === 'string') { setError(got); return; }
+    last.current = { status, at: Date.now() };
+    setMine(null);
+    setThanks(null);
+    setMissed(null);
+    setLitUp(false);
+    setTookBack(true);
+  };
   const pick = async (status: CourtNow) => {
     if (!courtId || busy) return;
+    if (last.current?.status === status && Date.now() - last.current.at < 900) return;
+    if (!asking && mine === status && standing?.status === status) { await takeBack(status); return; }
     setError('');
     setAsking(null);
     // Free, Wet, Locked, or a teen's answer (or one with no birthday on file): saved as it is, no spot, plain thanks.
@@ -169,21 +203,27 @@ export default function CourtNowSheet() {
     if (allowed !== 'granted' || !locationEnabled) { setBusy(false); setAsking(status); return; }
     // On and allowed: read quietly (never a prompt).
     const fix = await getPosition({ quiet: true, recentMs: 2 * 60_000 });
-    await send(status, fix.ok ? { lat: fix.lat, lng: fix.lng } : undefined, fix.ok ? 'far' : 'lost');
+    await send(status, fix.ok ? { lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy } : undefined, fix.ok ? 'far' : 'lost');
   };
+  // Which ask is up. A browser's own question can be left unanswered, so Just save stays there to tap meanwhile.
+  const asks = useRef(0);
   /** Turn on Location: the phone's own prompt (if it was never asked), then the answer with where you are. */
   const allowAndSend = async () => {
     const status = asking;
     if (!status || busy) return;
+    const mine = asks.current += 1;
     setBusy(true);
     const problem = await actions.setLocationEnabled(true);
-    const at = problem ? null : await recentPosition(60_000);
+    const at = problem || asks.current !== mine ? null : await recentPosition(60_000);
+    // Just save was tapped while the question was up: that answer has gone already.
+    if (asks.current !== mine) return;
     setAsking(null);
     await send(status, at ?? undefined, problem ? 'off' : 'lost');
   };
   const justSave = () => {
     const status = asking;
-    if (!status || busy) return;
+    if (!status) return;
+    asks.current += 1;
     setAsking(null);
     void send(status, undefined, 'off');
   };
@@ -195,15 +235,19 @@ export default function CourtNowSheet() {
     await playingHere.start();
   };
 
+  // Said only while the lit tile is yours.
+  const takesBack = mine && standing?.status === mine ? ' Tap it again to take it back.' : '';
+
   return (
-    <DragSheet fitContent active={focused && !timeUp} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.7} contentHeight={contentH || undefined}
+    <DragSheet fitContent active={focused && !timeUp} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.7} waitForFit contentHeight={contentH || undefined}
       header={<SheetTitle title="How is it right now?" line={standing ? `${name} · ${standing.line}` : name} onClose={() => setCloseSignal((n) => n + 1)} />}>
       <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         <View style={styles.choices} accessibilityRole="radiogroup">
           {CHOICES.map((c) => {
             const on = (asking ?? standing?.status) === c;
+            const yours = on && !asking && mine === c;
             return (
-              <Pressable key={c} accessibilityRole="radio" accessibilityState={{ selected: on, disabled: busy }} accessibilityLabel={NOW_LABEL[c]} disabled={busy || !courtId} onPress={() => { void pick(c); }} style={({ pressed }) => [styles.choice, edged && styles.choiceEdge, on && styles.choiceOn, pressed && { transform: [{ scale: 0.97 }] }]}>
+              <Pressable key={c} accessibilityRole="radio" accessibilityState={{ selected: on, disabled: busy }} accessibilityLabel={NOW_LABEL[c]} accessibilityHint={yours ? 'Your answer. Tap again to take it back.' : undefined} disabled={busy || !courtId} onPress={() => { void pick(c); }} style={({ pressed }) => [styles.choice, edged && styles.choiceEdge, on && styles.choiceOn, pressed && { transform: [{ scale: 0.97 }] }]}>
                 {/* One quiet colour for all five: the shape and the word say which; no status colour reads the same in every theme. */}
                 <Ionicons name={NOW_ICON[c]} size={20} color={on ? colors.bg : colors.textMuted} />
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.choiceText, on && styles.choiceTextOn]}>{NOW_LABEL[c]}</Text>
@@ -219,16 +263,16 @@ export default function CourtNowSheet() {
             </View>
             <View style={styles.askRow}>
               <Button size="sm" label="Turn on Location" loading={busy} onPress={() => { void allowAndSend(); }} style={{ flex: 1 }} />
-              <Button size="sm" variant="secondary" label="Just save" disabled={busy} onPress={justSave} style={{ flex: 1 }} />
+              <Button size="sm" variant="secondary" label="Just save" onPress={justSave} style={{ flex: 1 }} />
             </View>
           </View>
         ) : missed && thanks ? (
           // Saved, but not lit: one quiet line, why and how.
-          <Text style={styles.fineLine}>{`Saved. ${MISSED[missed]}`}</Text>
+          <Text style={styles.fineLine}>{`Saved. ${MISSED[missed]}${takesBack}`}</Text>
         ) : (
           <Text style={thanks ? styles.thanks : styles.fineLine}>
             {/* Busy or Full given at the court: it lights up (migration 207), so it says so. */}
-            {thanks ? `Thanks. ${NOW_LABEL[thanks]} ${lightsCourt(thanks) && litUp ? 'lights up this court' : 'shows'} for 90 minutes, never with your name.` : 'Your answer shows for 90 minutes, never with your name.'}
+            {thanks ? `Thanks. ${NOW_LABEL[thanks]} ${lightsCourt(thanks) && litUp ? 'lights up this court' : 'shows'} for 90 minutes, never with your name.${takesBack}` : tookBack ? 'Your answer is taken back. Tap another any time.' : `Your answer shows for 90 minutes, never with your name.${takesBack}`}
           </Text>
         )}
         {playing ? (
@@ -245,7 +289,7 @@ export default function CourtNowSheet() {
                 <Text style={styles.hereTitle}>I’m playing here</Text>
                 <Text style={styles.hereNote}>{hereNote}</Text>
               </View>
-              {hereWhy || seenBy === 'none' ? null : <Toggle value={here} onChange={(v) => { void flipHere(v); }} accessibilityLabel="I’m playing here" />}
+              {hereWhy || seenBy === 'none' ? null : <Toggle value={here} haptic onChange={(v) => { void flipHere(v); }} accessibilityLabel="I’m playing here" />}
             </View>
           </Section>
         ) : null}

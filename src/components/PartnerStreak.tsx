@@ -54,10 +54,10 @@ export function PartnerStreakLine({ userId, gap = 0, name, left = false }: {
   const p = streaks?.find((s) => s.userId === userId);
   const said = !p ? '' : name ? `${p.weeks}-week streak with ${firstOf(name)}` : LESS_AI_ROUND2 ? `${p.weeks}-week streak with you` : `${p.weeks} ${p.weeks === 1 ? 'week' : 'weeks in a row'} with you`;
   return (
-    <View style={[styles.lineFold, { marginTop: -gap }]}>
+    <View pointerEvents="box-none" style={[styles.lineFold, { marginTop: -gap }]}>
       <Collapse open={!!p} unclip>
         {p ? (
-          <View style={{ paddingTop: gap }}>
+          <View pointerEvents="box-none" style={{ paddingTop: gap }}>
             <View accessible accessibilityLabel={`Partner streak: ${said}`} style={[styles.lineRow, left && styles.lineRowLeft]}>
               <Ionicons name="flame" size={14} color={colors.clay} />
               <Text style={styles.line}>{said}</Text>
@@ -150,7 +150,7 @@ function Flame({ size = 40, celebrate = false }: { size?: number; celebrate?: bo
   const burst = useSharedValue(0);
   useEffect(() => {
     if (!celebrate) return;
-    pop.value = withSequence(withSpring(1.06, { damping: 30, stiffness: 220 }), withSpring(1, { damping: 27, stiffness: 180 }));
+    pop.value = withSequence(withSpring(1.06, { damping: 30, stiffness: 220, mass: 1 }), withSpring(1, { damping: 27, stiffness: 180, mass: 1 }));
     burst.value = withDelay(120, withTiming(1, { duration: 700 }));
   }, [celebrate, pop, burst]);
   const flameStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
@@ -303,7 +303,8 @@ const styleDefinitions = StyleSheet.create({
   flameTile: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim },
   flameTileOn: { backgroundColor: colors.brand },
   spark: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand },
-  rowTitle: { ...font('600'), fontSize: 16, color: colors.text, fontVariant: ['tabular-nums'] },
+  // No equal-width figures here: they widen the hyphen too, and it read "4 - week".
+  rowTitle: { ...font('600'), fontSize: 16, color: colors.text },
   rowFlame: { fontSize: 15 },
   rowSub: { ...typography.small, color: colors.textMuted, marginTop: 2 },
   rowSubOn: { ...font('600'), color: colors.brand },

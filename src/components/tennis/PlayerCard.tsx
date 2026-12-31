@@ -1,6 +1,7 @@
 import { PRESS_SHRINK } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -12,7 +13,7 @@ import type { PlayerProfile, SurfacePreference, User } from '@/data/types';
 import { mixHex } from '@/features/activity/zones';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import {
-  backhandWord, cityOf, daysUntil, factsList, gameSaid, handWord, handsLine, ratingText, shortDate, stripItems, styleWord, surfaceOf, surfaceSlot, surfaceWord,
+  backhandWord, cityOf, daysUntil, factsList, gameSaid, handWord, handsLine, joinedItem, plainLine, ratingText, shortDate, stripItems, styleWord, surfaceOf, surfaceSlot, surfaceWord,
   tournamentName, type StripItem,
 } from '@/features/players/tennisProfile';
 import { usePerWeek } from '@/features/players/usePerWeek';
@@ -29,6 +30,7 @@ import { TENNIS_BAND_SOLID, cleanEdgePick, edgeFadeDark } from '@/features/playe
 import { CleanGreen, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { TextScale } from '@/theme/textScale';
 import { useMyId, useUsers } from '@/store/AppContext';
+import { byFace } from '@/store/byId';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { initials } from '@/lib/format';
 import { PROFILE_POLISH } from '@/features/profile/profilePolish';
@@ -359,7 +361,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     // mid3 "Plain with colour": the same section, but the rating keeps the court's accent, at the banner's weight.
     const accent = between === 'mid3';
     const next = upcoming(user)[0];
-    const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
+    const items = bannerItems(user, next, week);
     const spoken = bannerSaid(user, rated, items);
     // On the old card's fill (OLD_TENNIS_CARD) the same words in that card's own inks, for contrast on the fill. Edge to
     // edge (TENNIS_CARD_EDGE) the section is on the card's own ground, so it takes the card's inks wherever it is.
@@ -367,7 +369,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     const plain: CardLook = inked ? look : { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
     const muted = inked ? look.muted : colors.textMuted;
     return (
-      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: inked ? 'transparent' : colors.border }, pressed && styles.quietPressed]}>
+      <Press accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={[styles.quiet, { borderTopColor: inked ? 'transparent' : colors.border }]}>
         {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg.
             A fade into the page (Dec 18) may reach into the profile's room above (PROFILE_ROOM_ABOVE); the rows below sit
             right under this section, so none below. */}
@@ -381,9 +383,9 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || inked ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: inked ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{'  ·  '}{markWords(mark, 13, muted)}</Text> : null}</Text>
         </View>}
-        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} />
+        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} empty={official ? '' : plainLine(user)} />
         {items.length ? <Strip items={items} look={plain} size={20} filled={inked && look.filled} even={PROFILE_POLISH} quiet /> : null}
-      </SwipePressable>
+      </Press>
     );
   }
 
@@ -392,7 +394,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     // maybe gradient or just something to make it pop more"). BANNER_POP picks how; only where the banner is light.
     const pop = look.plain ? BANNER_POP : 'now';
     const next = upcoming(user)[0];
-    const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
+    const items = bannerItems(user, next, week);
     const spoken = bannerSaid(user, rated, items);
     if (between === 'mid2' || between === 'mid1') {
       // mid2 "Soft card": the card on the page's own colour with a hairline edge, no wash or shadow; every word in the
@@ -414,7 +416,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
             <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: ratingInk }]}>{ratingText(p)}</Text>
             <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: soft ? colors.textMuted : systemInk }]}>{system}{markText}</Text>
           </View>}
-          <GameLine p={p} look={soft ? stripLook : look} word={[styles.small, { color: muted }]} />
+          <GameLine p={p} look={soft ? stripLook : look} word={[styles.small, { color: muted }]} empty={official ? '' : plainLine(user)} />
           {items.length ? <Strip items={items} look={stripLook} size={20} filled={soft ? false : filled} even={PROFILE_POLISH} /> : null}
         </SwipePressable>
       );
@@ -439,7 +441,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
           <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: pop === 'now' || pop === 'A' ? look.figure : look.touch ?? colors.brand }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{'  ·  '}{markWords(mark, 11, look.muted)}</Text> : null}</Text>
         </View>}
-        <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} />
+        <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} empty={official ? '' : plainLine(user)} />
         {items.length ? <Strip items={items} look={look} size={20} filled={filled} caps={look.plain} even={PROFILE_POLISH} /> : null}
       </SwipePressable>
     );
@@ -534,7 +536,7 @@ function SetupCard({ user, draft }: { user: User; draft: SetupDraft }) {
   const face = draft.roomy ? 52 : 44;
   // A photo covers the disc (Avatar's own lookup): then the initials are never drawn.
   const users = useUsers();
-  const photo = !!(user.avatarUrl ?? users.find((u) => u.avatarSeed === user.avatarSeed || u.id === user.avatarSeed)?.avatarUrl);
+  const photo = !!(user.avatarUrl ?? byFace(users).get(user.avatarSeed)?.avatarUrl);
   // How they play, as picked so far. One not picked yet is a faint stand-in, as the name and town are ("Style",
   // "Surface", "Hand", "Backhand": the words over the switches under the card), never a guess (Dec 15, owner).
   const style = styleWord(p);
@@ -642,17 +644,25 @@ function nextItem(t: User['profile']['tournaments'][number]): StripItem {
 }
 
 /** The banner as said aloud: "Alex's tennis profile. NTRP 4.0. All-court player, Hard court. …", how they play only as they picked it. */
+/** The banner's strip: their numbers, their next tournament last. With none at all, the month they joined (joinedItem). */
+function bannerItems(user: User, next: ReturnType<typeof upcoming>[number] | undefined, week: Parameters<typeof stripItems>[2]): StripItem[] {
+  const items = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
+  const joined = items.length ? null : joinedItem(user.joinedAt);
+  return joined ? [joined] : items;
+}
+
 function bannerSaid(user: User, rated: string, items: StripItem[]): string {
-  const game = gameSaid(user.profile);
+  const game = gameSaid(user.profile) || (isOfficial(user.id) ? '' : plainLine(user));
   return `${user.name}'s tennis profile.${rated ? `${rated}.` : ''}${game ? ` ${game}.` : ''} ${items.map((i) => i.spoken).join(', ')}`;
 }
 
 /**
  * How they play on a card's line: their style, then their court's swatch and name ("All-court player · ■ Hard court").
  * Only what they picked (Dec 15, owner: "Start with nothing picked"): either one alone, with no dot beside it, and no
- * line at all, nor its room, when they picked neither.
+ * line at all, nor its room, when they picked neither, but on the banner: `empty` is said there instead (plainLine), and
+ * its room kept even with nothing to say, so every player's banner is the same height (Dec 28).
  */
-function GameLine({ p, look, word, courtStyle, max, line }: {
+function GameLine({ p, look, word, courtStyle, max, line, empty }: {
   p: Pick<PlayerProfile, 'playStyle' | 'preferredSurface'>;
   look: Pick<CardLook, 'filled' | 'ink'>;
   /** The words' type and ink. */
@@ -661,10 +671,11 @@ function GameLine({ p, look, word, courtStyle, max, line }: {
   courtStyle?: StyleProp<TextStyle>;
   max?: number;
   line?: StyleProp<ViewStyle>;
+  empty?: string;
 }) {
   const style = styleWord(p);
   const surface = surfaceOf(p);
-  if (!style && !surface) return null;
+  if (!style && !surface) return empty === undefined ? null : <View style={[styles.inline, line]}><Text maxFontSizeMultiplier={max} numberOfLines={1} style={word}>{empty || ' '}</Text></View>;
   return (
     <View style={[styles.inline, line]}>
       {style ? <Text maxFontSizeMultiplier={max} style={word}>{surface ? `${style} · ` : style}</Text> : null}
@@ -701,12 +712,14 @@ function Strip({ items, look, size, filled, caps = false, even = false, quiet = 
   // Each a whole share of the width, the hairline and its 12 inside it, so the hairlines land on the thirds. Only at
   // ordinary text sizes: larger, a long record ("112–98") needs its own width or it would be cut ("11…").
   const equal = even && !grid && fontScale <= 1.15 && !items.some((i) => i.key === 'next');
+  // A tournament's name gives way, never the numbers beside it: a long one cut the record to "1,0…" and the hours to "12…".
+  const hasName = !grid && items.some((i) => i.key === 'next');
   return (
     <View style={[styles.strip, size < 24 && styles.stripSmall, grid && styles.stripGrid, { borderTopColor: look.lines }, quiet && styles.stripQuiet]}>
       {items.map((item, i) => {
         const divided = !quiet && (grid ? i % 2 === 1 : i > 0);
         return (
-          <View key={item.key} style={[styles.cell, equal && { flexGrow: 0, flexShrink: 0, flexBasis: `${100 / items.length}%` }, grid && styles.cellGrid, grid && i >= 2 && styles.cellLower, divided && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
+          <View key={item.key} style={[styles.cell, hasName && item.key !== 'next' && styles.cellWhole, equal && { flexGrow: 0, flexShrink: 0, flexBasis: `${100 / items.length}%` }, grid && styles.cellGrid, grid && i >= 2 && styles.cellLower, divided && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[item.word ? { ...font('600'), fontSize: size - 4, lineHeight: Math.round(size * 1.15), letterSpacing: -0.2 } : { ...font(quiet ? '500' : '600'), fontSize: size, lineHeight: Math.round(size * 1.15), letterSpacing: -0.055 * size }, styles.tabular, { color: look.figure }]}>
               {item.figure}
               {item.unit ? <Text style={[styles.unit, { fontSize: Math.round(size * 0.62) }]}>{` ${item.unit}`}</Text> : null}
@@ -787,6 +800,8 @@ const styles = StyleSheet.create({
   stripSmall: { marginTop: 14, paddingTop: 12 },
   // Columns share the width by what they hold (a record is wider than a streak), so none is cut short.
   cell: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, gap: 2 },
+  // Beside a tournament's name, which gives way: the number keeps its own width, and a little room before the next.
+  cellWhole: { flexShrink: 0, paddingRight: 12 },
   cellLabel: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   stripGrid: { flexWrap: 'wrap' },
   cellGrid: { flexGrow: 0, flexBasis: '50%', width: '50%' },

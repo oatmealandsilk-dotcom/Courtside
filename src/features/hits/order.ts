@@ -1,9 +1,22 @@
 import type { HitRequest, ID } from '@/data/types';
 import { spotsFor } from './audience';
+import { isoOrder } from '@/lib/isoOrder';
 
 /** Whether this account posted the hit or is in it. */
 export const isMyHit = (hit: Pick<HitRequest, 'authorId' | 'joinedIds'>, me: ID | null): boolean =>
   !!me && (hit.authorId === me || hit.joinedIds.includes(me));
+
+/**
+ * Hits joined from their card just now: they keep their place in the list while you are looking at it (Dec 28: I'm in no
+ * longer opens the chat, so the card must not jump to the top from under the finger that tapped it). Let go once the
+ * page is left; from then on they lead the list with your others.
+ */
+const heldInPlace = new Set<ID>();
+export const holdInPlace = (hitId: ID) => { heldInPlace.add(hitId); };
+export const letGoOfPlace = (hitId: ID) => { heldInPlace.delete(hitId); };
+
+/** Yours, and so at the head of the list. */
+export const leadsList = (hit: HitRequest, me: ID | null): boolean => isMyHit(hit, me) && !heldInPlace.has(hit.id);
 
 /** Whether there is no spot this account could take (counting the people it is not shown, and spots saved for others). */
 export const isHitFull = (hit: HitRequest, me: ID | null): boolean => spotsFor(hit, me) <= 0;
@@ -22,8 +35,8 @@ export function hitListOrder<T>(items: T[], hitOf: (item: T) => HitRequest, me: 
   const full: T[] = [];
   for (const item of items) {
     const hit = hitOf(item);
-    (isMyHit(hit, me) ? mine : isHitFull(hit, me) ? full : open).push(item);
+    (leadsList(hit, me) ? mine : isHitFull(hit, me) && !heldInPlace.has(hit.id) ? full : open).push(item);
   }
-  mine.sort((a, b) => hitOf(a).startsAt.localeCompare(hitOf(b).startsAt));
+  mine.sort((a, b) => isoOrder(hitOf(a).startsAt, hitOf(b).startsAt));
   return [...mine, ...open, ...full];
 }

@@ -9,7 +9,7 @@ import { useApp } from '@/store/AppContext';
  *
  * Before you type, Search shows:
  *  - "Find friends from your contacts" (the iPhone app only, where contacts can be read, as today), then "Invite friends
- *    to CourtSide" with your own link (app.courtsidebase.com/join?ref=handle, never the /invite page): a tap opens the
+ *    to CourtSide" with your own link (share.courtsidebase.com/join?ref=handle, never the /invite page): a tap opens the
  *    phone's share sheet with that link, the way setup's last page does;
  *  - your recent searches, as today;
  *  - "Players you may know": the same people as today's suggestions (src/features/people/suggestions.ts: who may be

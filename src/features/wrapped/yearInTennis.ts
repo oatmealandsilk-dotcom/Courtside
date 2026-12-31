@@ -1,5 +1,5 @@
 import type { HitRequest, ID, Post, PracticeSession, SessionTag, Story } from '@/data/types';
-import { activeDays, localDay } from '@/features/practice/stats';
+import { activeDays, localDay, matchRecord } from '@/features/practice/stats';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -7,8 +7,10 @@ export interface YearInTennis {
   year: number;
   /** Days you logged a session or posted anything. */
   days: number;
+  /** The month with the most sessions on court, as Personal records counts it. */
   busiestMonth?: string;
   hours: number;
+  /** Sessions on court, the ones the hours are from: never the gym. */
   sessions: number;
   clips: number;
   views: number;
@@ -16,6 +18,8 @@ export interface YearInTennis {
   topPost?: Post;
   matchesPlayed: number;
   matchesWon: number;
+  /** A match with no result is played, but neither won nor lost. */
+  matchesLost: number;
   longestStreak: number;
   /** The people you played with most: tagged in your posts, in the same hits, or on the same logged sessions. */
   partners: ID[];
@@ -33,15 +37,16 @@ export function wrappedYear(now = new Date()): number | null {
 }
 
 /** Your year in tennis, worked out from what you logged and posted in it. */
-export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSession[]; posts: Post[]; stories: Story[]; hitRequests: HitRequest[]; sessionTags?: SessionTag[] }): YearInTennis {
+export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSession[]; posts: Post[]; stories: Story[]; hitRequests: HitRequest[]; sessionTags?: SessionTag[] }, now = Date.now()): YearInTennis {
   const inYear = (at: string) => new Date(at).getFullYear() === year;
   const sessions = data.sessions.filter((s) => s.userId === me && s.day.startsWith(`${year}-`));
   const posts = data.posts.filter((p) => p.authorId === me && !p.archived && inYear(p.createdAt));
   const stories = data.stories.filter((s) => s.authorId === me && inYear(s.createdAt));
   const days = [...activeDays(me, sessions, posts, stories)].filter((d) => d.startsWith(`${year}-`)).sort();
 
+  const onCourt = sessions.filter((s) => s.kind !== 'fitness');
   const perMonth = new Array(12).fill(0) as number[];
-  for (const d of days) perMonth[Number(d.slice(5, 7)) - 1] += 1;
+  for (const s of onCourt) perMonth[Number(s.day.slice(5, 7)) - 1] += 1;
   const peak = Math.max(...perMonth);
 
   // The longest run of days in a row with something tennis in it.
@@ -58,6 +63,7 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
 
   // A match you logged and posted is one match: posted scores count only on days with no logged match.
   const loggedMatches = sessions.filter((s) => s.kind === 'match');
+  const record = matchRecord(loggedMatches);
   const loggedDays = new Set(loggedMatches.map((s) => s.day));
   const postedMatches = posts.filter((p) => p.match && !loggedDays.has(localDay(p.createdAt)));
 
@@ -65,7 +71,8 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   const bump = (id: ID) => { if (id !== me) partnerCount.set(id, (partnerCount.get(id) ?? 0) + 1); };
   for (const p of posts) p.taggedUserIds?.forEach(bump);
   for (const h of data.hitRequests) {
-    if (h.cancelled || !inYear(h.startsAt)) continue;
+    // Only a hit that has begun: one still ahead has not been played with anyone.
+    if (h.cancelled || !inYear(h.startsAt) || Date.parse(h.startsAt) > now) continue;
     const people = [h.authorId, ...h.joinedIds];
     if (people.includes(me)) people.forEach(bump);
   }
@@ -83,14 +90,15 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
     year,
     days: days.length,
     busiestMonth: peak > 0 ? MONTHS[perMonth.indexOf(peak)] : undefined,
-    hours: Math.round(sessions.filter((s) => s.kind !== 'fitness').reduce((sum, s) => sum + s.minutes, 0) / 60),
-    sessions: sessions.length,
+    hours: Math.round(onCourt.reduce((sum, s) => sum + s.minutes, 0) / 60),
+    sessions: onCourt.length,
     clips: clips.length,
     views: clips.reduce((sum, p) => sum + (p.views ?? 0), 0),
     likes: posts.reduce((sum, p) => sum + p.likedBy.length, 0),
     topPost: topPost && topPost.likedBy.length > 0 ? topPost : undefined,
     matchesPlayed: loggedMatches.length + postedMatches.length,
-    matchesWon: loggedMatches.filter((s) => s.won).length + postedMatches.filter((p) => p.match?.won).length,
+    matchesWon: record.won + postedMatches.filter((p) => p.match?.won === true).length,
+    matchesLost: record.lost + postedMatches.filter((p) => p.match?.won === false).length,
     longestStreak: longest,
     partners: [...partnerCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id),
   };

@@ -10,6 +10,7 @@ import { DEEPER_GREEN } from './deeperGreen';
 import { ScreenFadeHost, fadeScreen, screenDrawn } from './screenFade';
 import { PHONE_APPEARANCE, onPhoneAppearance, phoneDark } from '@/lib/phoneAppearance';
 import { keysAtOpen, usedBefore } from '@/lib/usedBefore';
+import { openingLogin } from '@/lib/openingReads';
 import { storedLoginId, storedLoginNow } from '@/lib/supabase';
 import { claimedDepth } from '@/features/navigation/gestureClaim';
 import { isPageDragging, isPageScrolling, subscribePageDragging } from '@/features/navigation/swipeLock';
@@ -97,35 +98,39 @@ const CLEAN_DEEPER_GREEN: Partial<Palette> = {
 if (DEEPER_GREEN) Object.assign(cleanColors, CLEAN_DEEPER_GREEN);
 
 /**
- * Australian Open — the blue Plexicushion and its paler surround.
- * Ground is the surround, not the court; the court blue is the accent.
+ * Melbourne — the blue hard court under a clear summer sky.
+ * The page is the sky, almost white; the cards are white; the court's deep blue is kept for what
+ * matters (a pick, a count, a chart, a link). Dec 29 (owner: "polishing it like to the maximum"): the
+ * page, hairlines and grey-blue buttons were all one mid sky, and the old accent (#2E85BF) was too light
+ * for small words (3.1:1 on its own pale fill, 4.0:1 under white). This one reads at 4.5:1 or more on
+ * every ground here.
  */
 const aoColors: Palette = {
-  bg: '#EBF5FC', bgElevated: '#D7E9F4', surface: '#F8FCFF', surfaceAlt: '#C8DEEE',
-  border: '#AECFE5', borderStrong: '#6394BC', text: '#0D2B43', textMuted: '#34566E', textFaint: '#496273',
-  brand: '#2E85BF', brandInk: '#FFFEFE', brandDim: '#CFE4F2', brandBright: '#7ED492', court: '#4179A8', clay: '#B97753',
-  hard: '#2E85C0', grass: '#4E8A57', info: '#3979AF', success: '#2A7F60', warning: '#9C7016', danger: '#B8463F',
+  bg: '#EFF7FD', bgElevated: '#E2EFF8', surface: '#FDFEFF', surfaceAlt: '#D8E7F3',
+  border: '#BFD9EC', borderStrong: '#6C98BC', text: '#0B2740', textMuted: '#3B5A72', textFaint: '#4D667A',
+  brand: '#0B66B0', brandInk: '#FFFEFE', brandDim: '#D3E6F5', brandBright: '#7ED492', court: '#2A6FAA', clay: '#A85C32',
+  hard: '#0B66B1', grass: '#4E8A57', info: '#17689F', success: '#1C7054', warning: '#825C0D', danger: '#B0392F',
   surfaceHard: '#2F6B9A', surfaceClay: '#B0582F', surfaceGrass: '#3D7A44', surfaceOther: '#6B7378',
-  sun: '#A8781A', rose: '#AE4F80',
-  open: '#1A8147',
+  sun: '#94680F', rose: '#A2427A',
+  open: '#15773F',
   overlay: 'rgba(7, 26, 42, 0.58)',
-  link: '#1F64A0', onMedia: '#FFFFFF',
-  bubble: '#D9EAF6',
-  bubbleMine: '#2471A6', onDanger: '#FFFEFF',
+  link: '#175E9C', onMedia: '#FFFFFF',
+  bubble: '#DDEBF6',
+  bubbleMine: '#0B65AF', onDanger: '#FFFEFF',
   // The Melbourne shirt as light as the shirt itself (Oct 6, owner: "AO card could be more light the
   // color of her shirt"): its light court blue, a sky sheen top right, the aqua shirt's aqua bottom left.
   // Cream can't hold on a blue this light, so the lettering is the court's deep navy: small and quiet
   // words 4.7:1 or more on the fill and both corners, the big numbers 5.7:1.
   cardFill: '#6EA8D5', cardGlowTop: '#9CCBEC', cardGlowBottom: '#8FE3DD',
   cardFigure: '#0B2A47', cardInk: '#0E2F4F', cardMuted: '#143858',
-  cardTouch: '#2E85BE',
-  launchLine: '#496274',
+  cardTouch: '#0B66AF',
+  launchLine: '#4D667B',
   checker: '#26292A', checkerAlt: '#323637',
-  avatarTint1: '#D3E3EF', avatarTint2: '#E4DED2', avatarTint3: '#EBD8D4', avatarTint4: '#D5E5DD', avatarTint5: '#DDD9EA', avatarTint6: '#E3E6D3',
+  avatarTint1: '#CFE2F1', avatarTint2: '#EAE3D3', avatarTint3: '#F1DDD8', avatarTint4: '#D2E8E2', avatarTint5: '#E0DCEF', avatarTint6: '#E5EAD3',
   // Silver's coin leans a little cooler here, so it still reads as metal on the blue page.
-  medalGold: '#7D5B0C', medalGoldFill: '#F2E3B8',
-  medalSilver: '#56636F', medalSilverFill: '#DCE4EB',
-  medalBronze: '#8B5030', medalBronzeFill: '#EEDAC4',
+  medalGold: '#7D5B0C', medalGoldFill: '#F5E6BC',
+  medalSilver: '#56636F', medalSilverFill: '#DFE7EE',
+  medalBronze: '#8B5030', medalBronzeFill: '#F1DDC8',
 };
 
 /**
@@ -312,6 +317,19 @@ function readStored(): { court: ThemeName; autoDark: boolean } {
     return { court: DEFAULT_THEME, autoDark: WEB };
   }
 }
+
+/** A phone's saved look: the court and Match phone, what was saved here before this open, and whose login is kept. */
+type SavedLook = [readonly (readonly [string, string | null])[], string[] | null, string | null];
+const readLook = (): Promise<SavedLook> =>
+  Promise.all([AsyncStorage.multiGet([STORAGE_KEY, AUTO_DARK_KEY]), keysAtOpen(), openingLogin() ?? storedLoginId()]);
+/**
+ * Asked for as this file loads (Dec 30), so it is in by the time there are letters to draw with, and the app's first
+ * draw is in your own look: asked for once that draw had started, as before, the whole app waited one more turn for it
+ * under the launch picture. For the first draw only; started again later, it is read afresh.
+ */
+let openingLook: Promise<SavedLook> | null = WEB ? null : readLook();
+let openingLookNow: SavedLook | null = null;
+openingLook?.then((look) => { openingLookNow = look; }, () => undefined);
 
 type ThemeValue = {
   theme: ThemeName;
@@ -587,11 +605,19 @@ function underFinger(): boolean {
   return claimed || isPageDragging() || isPageScrolling() || stamp() - swipeEnded < AFTER_SWIPE_MS;
 }
 
+/** A look picked on sign-up's page, until it lands. */
+let waitingPick: (() => void) | null = null;
+
 /** The phone's change, landed: the page on show turns in one go (under the fading picture). */
 function landPhone(): boolean {
+  const was = live;
+  // A look picked while the fade was on its way (fadeToPick) lands with it, whichever of the two is landing.
+  const pick = waitingPick;
+  waitingPick = null;
+  pick?.();
   const next = shownNow();
-  if (next === live) return false;
-  show(next);
+  if (next !== live) show(next);
+  if (live === was) return false;
   catchUpShown();
   return true;
 }
@@ -604,7 +630,8 @@ const tryAgain = () => {
 const phoneFade = {
   land: landPhone,
   held: underFinger,
-  retry: tryAgain,
+  // A look picked meanwhile never waits on the phone.
+  retry: () => { if (waitingPick) landPhone(); else tryAgain(); },
 };
 
 function followPhone() {
@@ -658,6 +685,44 @@ export function setSignedOut(on: boolean) {
   catchUpShown();
 }
 
+/**
+ * A look picked in another tab of the same browser shows in this one too, as it is saved there: it used to wait for a
+ * reload (sweep Dec 29). Only read here, never saved again, so two tabs can't hand it back and forth. A visitor's page
+ * stays Clean or Night by the device, whatever is saved (see `signedOut`).
+ */
+function installOtherTabs(): () => void {
+  if (!WEB || typeof window === 'undefined') return () => undefined;
+  const onStored = (e: StorageEvent) => {
+    if (e.key !== STORAGE_KEY && e.key !== AUTO_DARK_KEY) return;
+    const stored = readStored();
+    if (stored.court === chosen && stored.autoDark === autoDark) return;
+    chosen = stored.court;
+    if (stored.autoDark !== autoDark) {
+      autoDark = stored.autoDark;
+      autoListeners.forEach((listener) => listener());
+    }
+    lookMayHaveChanged();
+    phoneIsDark = phoneDark();
+    const next = shownNow();
+    if (next === live) return;
+    show(next);
+    catchUpShown();
+  };
+  window.addEventListener('storage', onStored);
+  return () => window.removeEventListener('storage', onStored);
+}
+
+/**
+ * A look picked on a page with no fade of its own (sign-up's "Light or dark?"): the whole screen cross-fades to it, as it
+ * does when the phone turns dark (screenFade; Dec 28, owner: "Switching between these scenes should be smooth").
+ * `pick` makes the change (setTheme, setAutoDark).
+ */
+export function fadeToPick(pick: () => void) {
+  waitingPick = pick;
+  // A tap, not a swipe: nothing to wait for, and a fade called off still lands it.
+  fadeScreen({ land: landPhone, held: () => false, retry: () => { landPhone(); } });
+}
+
 // Kept so existing callers of the old night-mode switch keep working.
 const setNight = (value: boolean) => setTheme(value ? 'night' : DEFAULT_THEME);
 
@@ -683,24 +748,37 @@ export function valueFor(name: ThemeName, scoped = false): ThemeValue {
   return value;
 }
 
+/** A phone's saved look, put in place (nothing is drawn by this). */
+function takeLook([pairs, keysBefore, loginId]: SavedLook) {
+  if (!accountKnown) signedOut = !loginId;
+  const saved = pairs[0]?.[1];
+  if (saved && saved in themes) chosen = saved as ThemeName;
+  autoDark = matchPhoneFrom(pairs[1]?.[1], keysBefore);
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // The live colours are set as the app first draws, not as this file loads: style sheets are
   // written in the default palette, and the colour-to-slot map (slotOf) is built from it.
-  useState(() => {
+  const [known] = useState(() => {
     const stored = readStored();
     chosen = stored.court;
     autoDark = stored.autoDark;
-    // In a browser the saved login can be read now; on a phone it is read with the saved court (below).
+    // In a browser the saved login can be read now; on a phone it is read with the saved court (here when it is
+    // already in, or else below).
     signedOut = Platform.OS === 'web' && !storedLoginNow();
+    const look = picked ? null : openingLookNow;
+    openingLookNow = null;
+    if (look) { openingLook = null; takeLook(look); }
     phoneIsDark = phoneDark();
     live = shownNow();
     noteLive(live);
     Object.assign(colors, themes[live]);
     rootSource.set(live);
-    return live;
+    return !!look;
   });
   useEffect(() => installCatchUp(), []);
   useEffect(() => installFollowPhone(), []);
+  useEffect(() => installOtherTabs(), []);
 
   // A phone has no localStorage, and its own store can only be read back
   // asynchronously — so the app opens on the default and switches to the saved
@@ -710,19 +788,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // (a few milliseconds, at most 0.8 s) for the saved theme, showing the launch
   // picture's cream meanwhile, so the loading screen opens in your own theme
   // instead of snapping to it (Oct 2).
-  const [loaded, setLoaded] = useState(Platform.OS === 'web');
+  // On an ordinary open it is in by now (openingLook), and there is no wait at all (Dec 30).
+  const [loaded, setLoaded] = useState(Platform.OS === 'web' || known);
   const launchIsDark = useLaunchDark(!loaded);
   useEffect(() => {
-    if (Platform.OS === 'web') return undefined;
+    if (Platform.OS === 'web' || known) return undefined;
     let alive = true;
     const giveUp = setTimeout(() => { if (alive) setLoaded(true); }, 800);
-    Promise.all([AsyncStorage.multiGet([STORAGE_KEY, AUTO_DARK_KEY]), keysAtOpen(), storedLoginId()])
-      .then(([pairs, keysBefore, loginId]) => {
+    const asked = openingLook ?? readLook();
+    openingLook = null;
+    asked
+      .then((look) => {
         if (!alive || picked) return;
-        if (!accountKnown) signedOut = !loginId;
-        const saved = pairs[0]?.[1];
-        if (saved && saved in themes) chosen = saved as ThemeName;
-        autoDark = matchPhoneFrom(pairs[1]?.[1], keysBefore);
+        takeLook(look);
         if (autoDark) autoListeners.forEach((listener) => listener());
         lookMayHaveChanged();
         phoneIsDark = phoneDark();
@@ -732,7 +810,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {})
       .finally(() => { if (alive) { clearTimeout(giveUp); setLoaded(true); } });
     return () => { alive = false; clearTimeout(giveUp); };
-  }, []);
+  }, [known]);
 
   return (
     <ThemeSourceContext.Provider value={rootSource}>
@@ -755,6 +833,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 function DrawnWatch() {
   const { theme } = useTheme();
   useLayoutEffect(() => { if (theme === live) screenDrawn(); }, [theme]);
+  // The browser's own strips above and below the page (Safari's clock and address bar) take the page's colour.
+  useLayoutEffect(() => {
+    if (!WEB || typeof document === 'undefined') return;
+    document.documentElement.style.backgroundColor = themes[theme].bg;
+    document.body.style.backgroundColor = themes[theme].bg;
+  }, [theme]);
   return null;
 }
 

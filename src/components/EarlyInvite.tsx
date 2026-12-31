@@ -1,9 +1,9 @@
-import { PRESS_DIM } from '@/theme/press';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Button } from '@/components/ui';
 import { Wash } from '@/components/Wash';
 import { inviteLink, type InviteCourt } from '@/features/invite/referral';
@@ -77,23 +77,23 @@ export function EarlyInvite({ city, court, friends = false, leadRef }: { city: s
       </View>
       {/* The people you already know who are here (owner, Oct 6). A phone app with contacts only; the Find friends page keeps its own rules. */}
       {canReadContacts() ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={CONTACTS_LABEL} hitSlop={8} onPress={() => router.push('/find-contacts')} style={({ pressed }) => [styles.link, PLAIN && styles.plainLink, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel={CONTACTS_LABEL} hitSlop={8} onPress={() => router.push('/find-contacts')} style={[styles.link, PLAIN && styles.plainLink]}>
           <Ionicons name="people-outline" size={15} color={colors.textMuted} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>{CONTACTS_LABEL}</Text>
-        </Pressable>
+        </Press>
       ) : null}
       {friends ? (
         // Teen search (migration 118): by name or @handle, never by town.
-        <Pressable accessibilityRole="link" accessibilityLabel="Find a friend by their @username" hitSlop={8} onPress={() => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } })} style={({ pressed }) => [styles.link, PLAIN && styles.plainLink, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel="Find a friend by their @username" hitSlop={8} onPress={() => router.push({ pathname: '/search', params: { scope: 'players', find: 'friend' } })} style={[styles.link, PLAIN && styles.plainLink]}>
           <Ionicons name="search" size={15} color={colors.textMuted} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Find a friend by @username</Text>
-        </Pressable>
+        </Press>
       ) : (
         <>
-          <Pressable accessibilityRole="link" accessibilityLabel={court ? `Print a poster for ${court.name}` : 'Print a poster'} hitSlop={8} onPress={poster} style={({ pressed }) => [styles.link, PLAIN && styles.plainLink, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="link" accessibilityLabel={court ? `Print a poster for ${court.name}` : 'Print a poster'} hitSlop={8} onPress={poster} style={[styles.link, PLAIN && styles.plainLink]}>
             <Ionicons name="print-outline" size={15} color={colors.textMuted} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>{court ? 'Print a poster for my court' : 'Print a poster'}</Text>
-          </Pressable>
+          </Press>
           {court ? <Text style={PLAIN ? styles.plainFine : styles.fine} numberOfLines={2}>Both open on {court.name} for whoever joins.</Text> : null}
         </>
       )}

@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { goBack, useOnceInFront, useStillInFront } from '@/lib/goBack';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAndroidBack } from '@/lib/androidBack';
 
@@ -14,7 +16,7 @@ import { quietTintFor, quietTints } from '@/components/ui/Avatar';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import type { MapVisibility, User } from '@/data/types';
 import { CONSENT_CHOICES, FIRST_YES, TEEN_NOTICE, onTeenMap, settleWhoSeesYou } from '@/features/players/mapPrivacy';
@@ -133,20 +135,22 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     if (!reduce) scale.value = withSpring(1, POP_SPRING);
     // Up and still: now an overflow is real, not a size caught mid-grow.
     const up = setTimeout(() => { sizes.current.settled = true; checkOverflow(); }, POP_IN.duration + 120);
-    // The focus where it belongs (as ConfirmHost): a keyboard on Not now, so a stray Enter never says yes;
+    // The focus where it belongs (as ConfirmHost): a keyboard on the card itself, with Not now one Tab away, so a stray Enter never says yes;
     // a screen reader on the question.
     const focus = setTimeout(() => {
-      if (Platform.OS === 'web') (notNowRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+      if (Platform.OS === 'web') (boxRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
       else if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current as unknown as Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0], 'focus');
     }, Platform.OS === 'web' ? 0 : 100);
     return () => { clearTimeout(up); clearTimeout(focus); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // (A yes that took its time to save, with another page opened over this by then: that page stays.)
+  const back = useOnceInFront(() => goBack());
   const finish = () => {
     if (done.current) return;
     done.current = true;
     if (fallback.current) clearTimeout(fallback.current);
-    router.back();
+    back();
     settleWhoSeesYou(answer.current);
   };
   const leave = () => {
@@ -193,12 +197,14 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
 
   // Android's Back and a computer's Escape are Not now, as a tap outside is (never while the yes is saving).
   useAndroidBack(() => { leave(); return true; });
+  // With another page opened over the card (a message's banner tapped, Create in the side menu), the keys are that page's.
+  const inFront = useStillInFront();
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     // Heard first of all (the window, on the way in) and stopped there, so neither the sheet this was asked
     // from (I'm playing here's, Show friends') nor the shell's own Escape (a plain step back) closes as well.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || !inFront()) return;
       e.preventDefault();
       e.stopPropagation();
       leave();
@@ -206,7 +212,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     // Tab never walks out into the page beneath: focus that leaves the card comes back to Not now.
     const onFocus = (e: FocusEvent) => {
       const box = boxRef.current as unknown as HTMLElement | null;
-      if (box && e.target instanceof Node && !box.contains(e.target)) (notNowRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+      if (box && inFront() && e.target instanceof Node && !box.contains(e.target)) (notNowRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
     };
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('focusin', onFocus);
@@ -220,13 +226,13 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     : { opacity: shown.value, transform: [{ scale: scale.value }] }));
   const insets = useSafeAreaInsets();
   // In a browser it is announced as a dialog: the question, then the line under it.
-  const webDialog = Platform.OS === 'web' ? { role: 'dialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID, 'aria-describedby': LINE_ID } : {};
+  const webDialog = Platform.OS === 'web' ? { tabIndex: -1 as const, role: 'dialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID, 'aria-describedby': LINE_ID } : {};
 
   return (
     <View style={[styles.layer, SHEET && styles.plainLayer]}>
       <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
       {/* The dialog's own box is a plain view (a browser drops dialog settings from an animated one), raised over the dimmed screen. */}
-      <View ref={boxRef} style={[styles.box, desktop && styles.boxWide, SHEET && styles.plainBox]} accessibilityViewIsModal onAccessibilityEscape={leave} {...webDialog}>
+      <View ref={boxRef} style={[styles.box, desktop && styles.boxWide, SHEET && styles.plainBox, NO_RING]} accessibilityViewIsModal onAccessibilityEscape={leave} {...webDialog}>
         <Animated.View style={[styles.card, PLAIN && (SHEET ? styles.plainSheet : styles.plainDialog), SHEET && { paddingBottom: plainFoot(insets.bottom) }, cardStyle]}>
           {/* Only scrolls if the phone's largest text would push the buttons off the screen; then its bar says so. */}
           <ScrollView
@@ -269,7 +275,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
         </Animated.View>
       </View>
       {/* A tap outside is Not now. Not a button for a screen reader or the Tab key: Not now on the card says it. */}
-      <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
+      <Pressable accessible={false} focusable={false} tabIndex={-1} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
     </View>
   );
 }
@@ -290,6 +296,8 @@ function askTitle(upToHit: boolean): string {
  * for a centred block).
  */
 const EVEN = { lineBreakStrategyIOS: 'push-out', textBreakStrategy: 'balanced' } as const;
+/** The card holds the keyboard's focus as it opens, with no ring of its own: the browser's would frame the whole card. */
+const NO_RING = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as ViewStyle) : null;
 const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as unknown as TextStyle) : null;
 /** A short label over two lines: both about as long. */
 const BALANCE_WEB = Platform.OS === 'web' ? ({ textWrap: 'balance' } as unknown as TextStyle) : null;
@@ -476,7 +484,7 @@ function ManageSheet() {
       waitForFit
       onSettled={() => { sizes.current.settled = true; checkOverflow(); }}
       closeSignal={closeSignal}
-      onDismissed={() => { router.back(); settleWhoSeesYou(settled()); }}
+      onDismissed={() => { goBack(); settleWhoSeesYou(settled()); }}
       // A touch smaller than other sheets' titles, so the question stays on one line on a phone. Under it, the promise
       // that matters most, in one short line (Dec 15, fix 6).
       header={<SheetTitle title={seenWords('Who can see you on the map?', 'Who can see where you play?')} titleSize={21} line="Strangers never see where you are." lines={2} onClose={close} />}
@@ -497,12 +505,12 @@ function ManageSheet() {
             const on = picked === c.value;
             return (
               <Pressable key={c.value} accessibilityRole="radio" accessibilityState={{ selected: on, busy: busy === c.value }} accessibilityLabel={`${c.label}. ${c.line}`} onPress={() => { void save(c.value); }} style={({ pressed }) => [styles.choice, on && styles.choiceOn, pressed && { transform: [{ scale: 0.985 }] }]}>
-                <View style={[styles.tile, on && styles.tileOn]}><Ionicons name={c.value === 'none' ? 'eye-off-outline' : 'swap-horizontal-outline'} size={19} color={on ? colors.bg : colors.textMuted} /></View>
+                <PickBox style={[styles.tile, on && styles.tileOn]}><Ionicons name={c.value === 'none' ? 'eye-off-outline' : 'swap-horizontal-outline'} size={19} color={on ? colors.bg : colors.textMuted} /></PickBox>
                 <View style={styles.words}>
                   <Text style={styles.label}>{c.label}</Text>
                   <Text style={styles.line}>{c.line}</Text>
                 </View>
-                <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                <PickBox style={[styles.radio, on && styles.radioOn]}><PickMark on={on}><View style={styles.radioDot} /></PickMark></PickBox>
               </Pressable>
             );
           })}
@@ -521,7 +529,7 @@ function ManageSheet() {
  * Up to hit's end, said once under the two answers in Settings → Privacy: at 10pm, or 2 hours after a tap from 8pm on
  * (checkInEnds), and Turn off hides you at once.
  */
-const ENDS_BY_ITSELF = 'It ends by itself at 10pm (after 2 hours if you tap from 8pm). Tap Turn off to hide at once.';
+const ENDS_BY_ITSELF = 'It ends by itself at 10:00pm (after 2 hours if you tap from 8:00pm). Tap Turn off to hide at once.';
 
 /** The card's inner side margin: the faces, the words and both buttons share this one left edge. */
 const CARD_PAD = spacing.lg + spacing.xs;
@@ -601,7 +609,7 @@ const styleDefinitions = StyleSheet.create({
   noticeSmall: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   error: { ...typography.small, color: colors.danger },
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingBottom: 0 },
-  plainBox: { maxWidth: '100%' as unknown as number },
+  plainBox: { ...plainSheetBox },
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainDialog: { ...plainDialog },
   plainTitle: { ...plainText.titleLg },

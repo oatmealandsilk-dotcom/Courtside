@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Press } from '@/components/Press';
 import { useSoundMuted } from '@/features/feed/sound';
 import { Animated, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Reanimated, { Easing, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -19,6 +20,7 @@ import { onSpaceBar } from '@/features/feed/keyboard';
 import { allowTurning, stayUpright } from '@/lib/orientation';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
@@ -45,7 +47,7 @@ function clock(seconds: number) {
  * middle, a time line with the time along the bottom, sound, and a corner
  * button for full screen. They fade away on their own. Two taps like it.
  */
-export function PostVideo({ uri, poster, active, preload = false, trimStart, trimEnd, speed, volume, silent = false, onDoubleTap, discInk, onReady, onSize, crop }: {
+export function PostVideo({ uri, poster, active, preload = false, trimStart, trimEnd, speed, volume, silent = false, onDoubleTap, discInk, onReady, onSize, crop, box }: {
   uri: string; poster?: string; active: boolean; preload?: boolean; trimStart?: number; trimEnd?: number; silent?: boolean;
   /** The author's rate (1 is normal) and level (0–1), honoured at playback. */
   speed?: number; volume?: number;
@@ -53,6 +55,8 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
   onReady?: (ready: boolean) => void;
   onSize?: (width: number, height: number) => void;
   crop?: MediaCrop;
+  /** The frame it fills, width over height, for the crop (lib/crop's clipIn). */
+  box?: number;
 }) {
   useTheme();
   const insets = useSafeAreaInsets();
@@ -99,6 +103,7 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
     node.measureInWindow((x, y, w, h) => { setHome(w > 0 && h > 0 ? { x, y, width: w, height: h, radius: 14 } : undefined); setFull(true); });
   };
   const closeFull = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
+  useStandsAside(full, closeFull);
   // Full screen may turn with the phone; the rest of the app stays upright.
   useEffect(() => { if (full) void allowTurning(); else void stayUpright(); }, [full]);
   useEffect(() => {
@@ -240,9 +245,9 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
   // Only the round button itself takes the tap; around it the tap reaches the picture.
   const bigButton = (
     <View style={styles.centre} pointerEvents="box-none">
-      <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={togglePause} hitSlop={16} style={styles.big}>
+      <Press accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={togglePause} hitSlop={16} style={styles.big}>
         <Ionicons name={paused ? 'play' : 'pause'} size={44} color="white" style={styles.bigGlyph} />
-      </Pressable>
+      </Press>
     </View>
   );
   const controls = (
@@ -255,19 +260,20 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
           <View style={{ flex: 1 }} />
           {/* Posted without sound: it stays silent, and there is no button to say otherwise. */}
           {silent ? null : (
-            <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'} hitSlop={10} onPress={() => { setMuted((m) => !m); reveal(); }} style={styles.small}>
+            <Press accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'} hitSlop={10} onPress={() => { setMuted((m) => !m); reveal(); }} style={styles.small}>
               <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={18} color="white" />
-            </Pressable>
+            </Press>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel={full ? 'Leave full screen' : 'Full screen'} hitSlop={10} onPress={() => (full ? closeFull() : openFull())} style={styles.small}>
+          <Press accessibilityRole="button" accessibilityLabel={full ? 'Leave full screen' : 'Full screen'} hitSlop={10} onPress={() => (full ? closeFull() : openFull())} style={styles.small}>
             <Ionicons name={full ? 'contract' : 'expand'} size={18} color="white" />
-          </Pressable>
+          </Press>
         </View>
         <View {...scrub.panHandlers} onLayout={(e) => { trackWidth.current = Math.max(1, e.nativeEvent.layout.width); trackW.value = e.nativeEvent.layout.width; }} style={styles.trackHit}>
-          <View style={styles.track}>
+          {/* Neither takes the touch: a phone measures the finger from the view it lands on, and that is the whole bar. */}
+          <View pointerEvents="none" style={styles.track}>
             <Reanimated.View style={[styles.fill, fillStyle]} />
           </View>
-          <Reanimated.View style={[styles.knob, knobStyle]} />
+          <Reanimated.View pointerEvents="none" style={[styles.knob, knobStyle]} />
         </View>
       </View>
     </Animated.View>
@@ -297,7 +303,7 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
   const idleCursor = desktopWeb && !shown && !paused ? ({ cursor: 'none' } as object) : null;
   return (
     <View ref={rootRef} style={[StyleSheet.absoluteFill, !full && idleCursor]} onPointerMove={desktopWeb ? nudge : undefined} onPointerLeave={desktopWeb ? hoverOut : undefined}>
-      <View style={cropLayer(crop)}>
+      <View style={cropLayer(crop, box)}>
         {/* The page is told only "in" and, when the player is freed, "gone"; a stall mid-play is this player's own spinner. */}
         <ClipVideo ref={player} uri={uri} poster={poster} active={active && !ownCopy} muted={silent || muted || !active || ownCopy} paused={paused} fit="cover" trimStart={trimStart} trimEnd={trimEnd} speed={speed} volume={volume}
           onProgress={onProgress}
@@ -339,9 +345,9 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
           </ZoomableMedia>
           {/* On a computer the close button comes and goes with the controls; a phone keeps it, always a way out. */}
           <Animated.View pointerEvents={desktopWeb && !shown ? 'none' : 'box-none'} style={[styles.close, { top: insets.top + 12 }, desktopWeb ? { opacity: fade } : null]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} style={styles.closeHit}>
+            <Press accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} style={styles.closeHit}>
               <Ionicons name="close" size={22} color="white" />
-            </Pressable>
+            </Press>
           </Animated.View>
         </View>
         </GestureHandlerRootView>

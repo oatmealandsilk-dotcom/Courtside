@@ -1,9 +1,10 @@
 import React, { startTransition, useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Reanimated, { Easing, interpolateColor, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { SectionPager } from '@/components/SectionPager';
 import { Screen } from '@/components/ui';
 import { TOP_FADE_NOW, isFloatVersion, useFloatRow, useTopFadeOn } from '@/features/topBar/topFade';
@@ -25,7 +26,6 @@ import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { webHitArea } from '@/lib/webHitArea';
-import { PRESS_DIM } from '@/theme/press';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { usePostWide } from '@/features/feed/postWide';
 import { simAction } from '@/lib/simDriver';
@@ -164,9 +164,9 @@ function SlimWord({ p, x0, x1, top0, top1, width, w0, w1, wordH, slop, selected,
   });
   return (
     <Reanimated.View style={[{ position: 'absolute', left: 0, top: 0, width, height: OVAL }, place]}>
-      <Pressable accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? label : undefined} aria-selected={WEB_DISCOVER ? selected : undefined} accessibilityState={{ selected }} hitSlop={slop} onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <Press accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? label : undefined} aria-selected={WEB_DISCOVER ? selected : undefined} accessibilityState={{ selected }} hitSlop={slop} onPress={onPress} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         {children}
-      </Pressable>
+      </Press>
     </Reanimated.View>
   );
 }
@@ -228,11 +228,24 @@ const PILL_FILL_FROM = 0.62;
  */
 const FLOAT_SWIPE_SPAN = 240;
 
-function FloatSections({ sections, section, base, progress, onTap, y, shown, want, wordH, widths, styles }: {
+type FloatSectionsProps = {
   sections: readonly Section[]; section: Section; base: SharedValue<number>; progress: SharedValue<number>;
   onTap: (value: Section, docked: boolean) => void; y: SharedValue<number>; shown: SharedValue<number>;
   want: SharedValue<number>; wordH: number; widths: number[]; styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>>;
-}) {
+};
+
+/**
+ * Drawn only once the top and the words are measured, and built then: a place worked out before that was the buttons'
+ * line, so the first time the Feed opened its words lay over the title for two frames before they dropped under it.
+ */
+function FloatSections(props: FloatSectionsProps) {
+  const row = useFloatRow();
+  const { sections, widths } = props;
+  if (!row || !(row.belowY > 0) || widths.length !== sections.length || widths.some((w) => !(w > 0))) return null;
+  return <FloatSectionsPlaced {...props} />;
+}
+
+function FloatSectionsPlaced({ sections, section, base, progress, onTap, y, shown, want, wordH, widths, styles }: FloatSectionsProps) {
   const row = useFloatRow();
   const { width: screenW } = useResponsive();
   const n = sections.length;
@@ -296,8 +309,6 @@ function FloatSections({ sections, section, base, progress, onTap, y, shown, wan
   // Touch: at the page's top each word's whole share of the row (today's); in the pill, its own part of the pill.
   const [docked, setDocked] = useState(false);
   useAnimatedReaction(() => k.value > 0.5, (now, was) => { if (now !== was) runOnJS(setDocked)(now); });
-  // (Not until the top and the words are measured: their places are not known before.)
-  if (!row || !(row.belowY > 0) || widths.length !== n || widths.some((w) => !(w > 0))) return null;
   return (
     <>
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, pillMove]}>
@@ -327,12 +338,15 @@ function FloatWord({ k, mid0, mid1, width, scale1, rowH, slop, selected, label, 
   });
   return (
     <Reanimated.View style={[{ position: 'absolute', left: 0, top: 0, width, height: rowH }, place]}>
-      <Pressable accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? label : undefined} aria-selected={WEB_DISCOVER ? selected : undefined} accessibilityState={{ selected }} hitSlop={{ left: slop, right: slop }} onPress={onPress} style={style}>
+      <Press accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? label : undefined} aria-selected={WEB_DISCOVER ? selected : undefined} accessibilityState={{ selected }} hitSlop={{ left: slop, right: slop }} onPress={onPress} style={style}>
         {children}
-      </Pressable>
+      </Press>
     </Reanimated.View>
   );
 }
+
+/** How long after the Feed is first drawn (the website) its other two sections are built: the fade in from another tab, and a little over. */
+const BESIDE_AFTER_MS = 200;
 
 function Discover({ previewSection }: { previewSection?: string } = {}) {
   useSimTrace(previewSection ? 'DiscoverPreview' : 'Discover');
@@ -506,7 +520,15 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   // page, never a second ranking of every post run in the middle of the thread opening. In a browser a picture of the
   // tab is what slides in under a finger (or the tutorial's slide), built as the finger starts to move: the section it
   // lands on is drawn (Posts as it was last dealt, `picture`), the two out of sight beside it are empty pages.
-  const standIn = (value: Section) => !!previewSection && (WEB_DISCOVER ? value !== section : value === 'posts');
+  // The website's Feed, first opened by a tap: the section on show is drawn with the tap, the two beside it just after, as
+  // background work (all three in one go held the tap up for most of a second on a mid-range phone).
+  const [besideIn, setBesideIn] = useState(!WEB_DISCOVER || !!previewSection);
+  useEffect(() => {
+    if (besideIn) return undefined;
+    const t = setTimeout(() => startTransition(() => setBesideIn(true)), BESIDE_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [besideIn]);
+  const standIn = (value: Section) => (!!previewSection && (WEB_DISCOVER ? value !== section : value === 'posts')) || (!besideIn && value !== section);
   const sectionPanes: Record<Section, React.ReactNode> = {
     posts: standIn('posts') ? <View key="posts" style={styles.standIn} />
       : <DiscoverPosts key="posts" memoryKey="discover:posts" active={section === 'posts'} scrollRef={postsRef} offsetY={postsY} inStrip={postsStrip} onRefresh={refresh} column={cardColumn} paused={!!previewSection || section !== 'posts'} preview={false} picture={!!previewSection} />,
@@ -519,15 +541,15 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       : <WebActivities key="activities" memoryKey="discover:activities" active={section === 'activities'} scrollRef={actsRef} offsetY={actsY} inStrip={actsStrip} onRefresh={refresh} paused={!!previewSection || section !== 'activities'} picture={!!previewSection} />,
   };
   const sectionsRow = (
-      <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
+      <View style={[styles.sectionsColumn, cardColumn ? { maxWidth: cardColumn } : null]}>
         {/* A tab list to a screen reader ("Posts, tab, 1 of 2"). */}
         <View accessibilityRole="tablist" style={[styles.sections, fade ? styles.sectionsFaded : null]} onLayout={(e) => { setRowWidth(e.nativeEvent.layout.width); }}>
           {sections.map((value, i) => (
             // (On the website its word is its label too, as the Feed's top row's words were: what the auto-tester taps; and
             // the browser is told which one is on show, which accessibilityState alone does not reach there.)
-            <Pressable key={value} accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? WORDS[value] : undefined} aria-selected={WEB_DISCOVER ? section === value : undefined} accessibilityState={{ selected: section === value }} onPress={() => tapSection(value)} style={styles.section}>
+            <Press key={value} accessibilityRole="tab" accessibilityLabel={WEB_DISCOVER ? WORDS[value] : undefined} aria-selected={WEB_DISCOVER ? section === value : undefined} accessibilityState={{ selected: section === value }} onPress={() => tapSection(value)} style={styles.section}>
               <SectionWord value={value} index={i} count={sections.length} base={lineBase} progress={lineProgress} style={styles.sectionWord} />
-            </Pressable>
+            </Press>
           ))}
           {tabWidth > 0 && <Reanimated.View pointerEvents="none" style={[styles.sectionUnderline, { width: tabWidth }, underline.style]} />}
         </View>
@@ -537,6 +559,8 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
     <Screen memoryKey="discover" wash scroll={false} scrollsInside padded={false} unconstrained
       // (The website's Feed keeps its own name, the one its side menu and bar give it.)
       title={WEB_DISCOVER ? 'Feed' : 'Discover'}
+      // On a computer the title and the row line up with the cards under them (postWide).
+      column={cardColumn}
       slimTop={topBarSlim}
       fadeTop={fade}
       // (The floating top: only the row's room here, under the title; the row itself is drawn over the frost.)
@@ -554,9 +578,9 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
         // The search alone: the bell and the chats stay on Community, the page the app opens on.
         // A finger's 44 around the 23 glyph (it has no neighbour here to crowd): hitSlop on a phone, padding in a browser
         // (which ignores hitSlop; webHitArea, nothing moves). It dims a little while held, as icons do (theme/press).
-        <Pressable accessibilityRole="link" accessibilityLabel={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={openSearch} hitSlop={11} style={({ pressed }) => [SEARCH_HIT, pressed && { opacity: PRESS_DIM }]}>
+        <Press reach={false} accessibilityRole="link" accessibilityLabel={section === 'discussions' ? 'Search discussions' : 'Search'} onPress={openSearch} hitSlop={11} style={SEARCH_HIT}>
           <Ionicons name="search" size={23} color={colors.text} />
-        </Pressable>
+        </Press>
       }
     >
       {/* Under the header and out of every scroller, so it stays exactly where it is while either section scrolls or the two slide past each other (with the faded top, in the top itself). */}

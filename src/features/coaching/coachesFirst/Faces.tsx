@@ -2,12 +2,11 @@ import React, { useCallback, useEffect } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { SwipePressable } from '@/components/SwipePressable';
+import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import type { Coach, User } from '@/data/types';
 import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { colors, font, spacing, typography } from '@/theme';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { firstOf, oneWord } from './words';
@@ -60,16 +59,16 @@ const Face = React.memo(function Face({ coach, user }: CoachFace) {
   const word = oneWord(coach.specialties);
   const name = user?.name ?? 'Coach';
   return (
-    <SwipePressable
+    <Press
       accessibilityRole="link"
       accessibilityLabel={word ? `${name}, ${word}` : name}
       onPress={() => router.push(`/coach/${coach.id}`)}
-      style={({ pressed }) => [styles.face, pressed && styles.pressed]}
+      style={styles.face}
     >
       <View aria-hidden><Avatar name={name} seed={user?.avatarSeed ?? coach.id} uri={user?.avatarUrl} size={FACE} /></View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{firstOf(user?.name, 'Coach')}</Text>
       {word ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.word} numberOfLines={1}>{word}</Text> : null}
-    </SwipePressable>
+    </Press>
   );
 });
 
@@ -78,7 +77,6 @@ const styleDefinitions = StyleSheet.create({
   row: { paddingTop: spacing.sm, paddingLeft: spacing.lg - SPILL, paddingRight: spacing.sm },
   rowBelow: { paddingTop: 20, paddingLeft: spacing.lg - SPILL, paddingRight: spacing.sm },
   face: { width: WIDE, marginRight: APART - SPILL * 2, alignItems: 'center' },
-  pressed: { opacity: PRESS_DIM },
   name: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, color: colors.text, textAlign: 'center', marginTop: 6, maxWidth: WIDE },
   word: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center', maxWidth: WIDE },
 });

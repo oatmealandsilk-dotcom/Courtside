@@ -41,8 +41,7 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        # npm ci: exactly the packages build 36 was made with, as app-store-build.yml does.
-        run: npm ci
+        run: npm install --legacy-peer-deps
 
       - name: Send the update to every phone
         env:

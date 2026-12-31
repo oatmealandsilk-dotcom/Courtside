@@ -1,21 +1,23 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { goBack } from '@/lib/goBack';
 import { webHitArea } from '@/lib/webHitArea';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Clipboard from 'expo-clipboard';
 
+import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
+import { PaneFade } from '@/components/PickEase';
 import { Avatar } from '@/components/ui';
-import type { AffiliateStats, Invitee } from '@/data/types';
+import type { AffiliateStats, Invitee, ReferralCandidate } from '@/data/types';
 import { AffiliateDashboard } from '@/features/invite/AffiliateDashboard';
 import { inviteLink, shortInviteLink } from '@/features/invite/referral';
 import { FRIENDS_LINE } from '@/features/invite/friendsWords';
 import { notKnownAdult } from '@/features/players/age';
 import * as haptics from '@/lib/haptics';
-import { shareOutside } from '@/lib/shareOutside';
+import { copyLink, shareOutside } from '@/lib/shareOutside';
+import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, buttonShape } from '@/theme';
 import { shownName } from '@/features/people/shownName';
@@ -76,6 +78,8 @@ export default function Invite() {
   const [copied, setCopied] = useState(false);
   const [joined, setJoined] = useState<number | null>(null);
   const [people, setPeople] = useState<Invitee[] | null>(null);
+  // For an affiliate: who joined without a code lately. Not waited for: the card keeps its size either way.
+  const [claimable, setClaimable] = useState<ReferralCandidate[] | null>(null);
   // Both asked for and answered (or failed): only then is the sheet sized to what is in it.
   const [loaded, setLoaded] = useState(false);
   const [contentH, setContentH] = useState(0);
@@ -100,6 +104,13 @@ export default function Invite() {
     ]).then(() => { if (on) setLoaded(true); });
     return () => { on = false; };
   }, [actions, onboarding, userId]);
+  const isAffiliate = !!affiliate;
+  useEffect(() => {
+    if (!isAffiliate) return undefined;
+    let on = true;
+    actions.fetchReferralCandidates().then((list) => { if (on) setClaimable(list); }, () => undefined);
+    return () => { on = false; };
+  }, [actions, isAffiliate, userId]);
   // Never kept waiting: past this the plain page shows (an affiliate's answer after it still brings the dashboard).
   useEffect(() => {
     if (affiliate !== undefined) return undefined;
@@ -113,22 +124,29 @@ export default function Invite() {
   const dismissed = () => {
     const id = goingTo.current;
     if (id) router.replace(`/user/${id}`);
-    else router.back();
+    else goBack('/profile');
   };
   // An affiliate with a short code (migration 157) shares the short link
   // (courtsidebase.com/?ref=blick); everyone else their join link.
   const shortCode = mode === 'affiliate' ? affiliate?.code : undefined;
   const link = shortCode ? shortInviteLink(shortCode) : currentUser ? inviteLink(currentUser.handle) : '';
   const share = async () => {
-    try { if ((await shareOutside('Hit with me on CourtSide', link)) !== null) haptics.commit(); } catch { /* the sheet was closed */ }
+    try {
+      const said = await shareOutside('Hit with me on CourtSide', link);
+      // Closed without sending: nothing happened.
+      if (said === null) return;
+      haptics.commit();
+      // A browser with no share sheet copied it instead: said, or the button seems to do nothing.
+      if (said) showToast({ title: said, icon: 'link-outline' });
+    } catch { /* the sheet was closed */ }
   };
-  const copy = async () => { await Clipboard.setStringAsync(link); haptics.tap(); setCopied(true); clearTimeout(copiedTimer.current); copiedTimer.current = setTimeout(() => setCopied(false), 1600); };
+  const copy = async () => { if (!(await copyLink(link))) { showToast({ title: `Copy this link: ${link}`, icon: 'link-outline' }); return; } haptics.tap(); setCopied(true); clearTimeout(copiedTimer.current); copiedTimer.current = setTimeout(() => setCopied(false), 1600); };
   // An affiliate's code, typed at "Invited by?": their short code when they
   // have one (migration 157), else their @handle (migration 80).
   const code = shortCode ?? currentUser?.handle ?? '';
   const copyCode = async () => {
     if (!code) return;
-    await Clipboard.setStringAsync(code);
+    if (!(await copyLink(code))) { showToast({ title: `Your code is ${code}`, icon: 'link-outline' }); return; }
     haptics.tap();
     setCopiedCode(true);
     clearTimeout(copiedCodeTimer.current);
@@ -141,36 +159,38 @@ export default function Invite() {
   const tools = Platform.OS !== 'web' || !friendsOnly ? (
     <>
       {Platform.OS !== 'web' ? (
-        <Pressable accessibilityRole="link" accessibilityLabel="Find friends from your contacts" onPress={() => router.replace('/find-contacts')} style={({ pressed }) => [styles.poster, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel="Find friends from your contacts" onPress={() => router.replace('/find-contacts')} style={styles.poster}>
           <Ionicons name="people-outline" size={18} color={colors.text} />
           <Text style={styles.posterText}>Find friends from your contacts</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       ) : null}
       {/* Never for a teen (or anyone not known to be an adult): a poster naming where they
           play would put them in front of strangers (the same rule as EarlyInvite's card). */}
       {friendsOnly ? null : (
-        <Pressable accessibilityRole="link" accessibilityLabel="Print a poster for your club" onPress={() => router.replace('/club-poster')} style={({ pressed }) => [styles.poster, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel="Print a poster for your club" onPress={() => router.replace('/club-poster')} style={styles.poster}>
           <Ionicons name="print-outline" size={18} color={colors.text} />
           <Text style={styles.posterText}>Print a poster for your club</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       )}
     </>
   ) : null;
   return (
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={dismissed} peekFraction={0.9} contentHeight={loaded && contentH ? contentH : undefined} header={
       <View style={styles.headerRow}>
-        <Text style={styles.heading}>{mode === 'affiliate' ? 'Affiliate program' : mode === 'deciding' ? ' ' : onboarding ? 'Who do you hit with?' : 'Invite friends'}</Text>
+        <PaneFade of={mode} style={styles.headingFade}><Text style={styles.heading}>{mode === 'affiliate' ? 'Affiliate program' : mode === 'deciding' ? ' ' : onboarding ? 'Who do you hit with?' : 'Invite friends'}</Text></PaneFade>
         {/* hitSlop on a phone, the same room on the website (which ignores hitSlop), drawn where it was. */}
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={webHitArea(11)} onPress={() => setCloseSignal((n) => n + 1)}>
+        <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={webHitArea(11)} onPress={() => setCloseSignal((n) => n + 1)}>
           <Ionicons name="close" size={22} color={colors.textMuted} />
-        </Pressable>
+        </Press>
       </View>
     }>
       {/* Not measured while it is still deciding which page to show: that empty body's height, kept, was what the sheet
           first fitted once all was in, before the page itself was measured, so it dipped and grew again (sweep Dec 15). */}
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => { if (mode === 'deciding') return; const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
+        {/* What the answer brings fades in under the title, never there from one frame to the next. */}
+        <PaneFade of={mode} style={styles.bodyFade}>
         {mode === 'affiliate' && affiliate && currentUser ? (
           <AffiliateDashboard
             stats={affiliate}
@@ -187,6 +207,7 @@ export default function Invite() {
             onCopyCode={copyCode}
             onOpen={open}
             onClaim={() => router.replace('/invite-claim')}
+            claimable={claimable}
             tools={tools}
           />
         ) : mode === 'deciding' ? null : (
@@ -197,13 +218,13 @@ export default function Invite() {
             <Text style={styles.link} numberOfLines={1}>{link.replace('https://', '')}</Text>
           </View>
           <View style={styles.actions}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={share} style={({ pressed }) => [styles.primary, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={share} style={styles.primary}>
               <Ionicons name="paper-plane-outline" size={16} color={colors.bg} />
               <Text style={styles.primaryText}>Share link</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={copy} style={({ pressed }) => [styles.secondary, pressed && { opacity: PRESS_DIM }]}>
+            </Press>
+            <Press accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={copy} style={styles.secondary}>
               <Text style={styles.secondaryText}>{copied ? 'Copied' : 'Copy'}</Text>
-            </Pressable>
+            </Press>
           </View>
           {tools ? <View style={styles.more}>{tools}</View> : null}
           {list.length > 0 ? (
@@ -212,14 +233,14 @@ export default function Invite() {
               {list.map((p) => {
                 const name = shownName(p);
                 return (
-                  <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`${name}. Open profile`} onPress={() => open(p.id)} style={({ pressed }) => [styles.person, pressed && { opacity: PRESS_DIM }]}>
+                  <Press key={p.id} accessibilityRole="link" accessibilityLabel={`${name}. Open profile`} onPress={() => open(p.id)} style={styles.person}>
                     <Avatar name={p.name || p.handle} seed={p.id} uri={p.avatarUrl} size={36} />
                     <View style={styles.personText}>
                       <Text style={styles.personName} numberOfLines={1}>{name}</Text>
                       {/* When they joined (their real name above is the only name, Dec 15: the @handle is on their profile). */}
                       <Text style={styles.personNote} numberOfLines={1}>{joinedOn(p.joinedAt)}</Text>
                     </View>
-                  </Pressable>
+                  </Press>
                 );
               })}
             </View>
@@ -227,12 +248,13 @@ export default function Invite() {
             <Text style={styles.count}>{!loaded ? ' ' : count === 0 ? 'No one has joined through you yet.' : `${count} ${count === 1 ? 'player has' : 'players have'} joined through you.`}</Text>
           )}
           {onboarding ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Later" onPress={() => setCloseSignal((n) => n + 1)} style={({ pressed }) => [styles.later, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Later" onPress={() => setCloseSignal((n) => n + 1)} style={styles.later}>
               <Text style={styles.laterText}>Later</Text>
-            </Pressable>
+            </Press>
           ) : null}
           </>
         )}
+        </PaneFade>
       </ScrollView>
     </DragSheet>
   );
@@ -240,15 +262,18 @@ export default function Invite() {
 
 const styleDefinitions = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  headingFade: { flexShrink: 1 },
   heading: { ...typography.title, color: colors.text },
-  body: { padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.md, paddingBottom: spacing.xl },
+  body: { padding: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl },
+  bodyFade: { gap: spacing.md },
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   linkBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
   link: { ...typography.small, color: colors.text, flex: 1 },
   actions: { flexDirection: 'row', gap: spacing.sm },
   primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
   primaryText: { ...typography.bodyStrong, color: colors.bg },
-  secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  // Wide enough for "Copied", so it never grows as it says so.
+  secondary: { minWidth: 96, height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   more: { gap: 0 },
   poster: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48 },

@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Tappable } from '@/components/Tappable';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useWelcomeNote } from '@/features/welcome/welcomeNote';
 import { blockedDirect, isGroupChat, isMuted, unreadChatCount } from '@/features/messages/groupRules';
 import { unseenCount } from '@/features/activity/found';
@@ -28,7 +29,7 @@ export function UnreadBadge({ count, style }: { count: number; style?: StyleProp
     if (count > last.current && count > 0) {
       scale.value = withSequence(
         withTiming(1.12, { duration: 120, easing: Easing.out(Easing.quad) }),
-        withSpring(1, { damping: 36, stiffness: 320 }),
+        withSpring(1, { damping: 36, stiffness: 320, mass: 1 }),
       );
     }
     last.current = count;
@@ -74,7 +75,7 @@ export function InboxButton({ variant = 'plain', size = 24, ink, style, coaching
   const unread = coaching
     ? conversations.filter((c) => {
       if (isGroupChat(c) || isMuted(c) || !(c.unreadCount > 0 || c.markedUnread) || blockedDirect(c, currentUserId, blockedIds)) return false;
-      const other = users.find((u) => u.id === c.participantIds.find((id) => id !== currentUserId));
+      const other = byId(users).get(c.participantIds.find((id) => id !== currentUserId));
       return !!other && (coach ? !other.isCoach : !!other.isCoach);
     }).length
     : unreadChatCount(conversations, currentUserId, blockedIds);

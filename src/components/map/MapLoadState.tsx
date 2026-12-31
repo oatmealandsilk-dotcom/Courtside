@@ -1,11 +1,11 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useFrameCallback, useReducedMotion as usePhoneReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { Image as PhotoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { MapSoftShot } from '@/components/map/MapSoftShot';
 import { lookFor, mix } from '@/components/map/look';
@@ -273,9 +273,9 @@ export function MapLoadPill({ status, onRetry }: { status: MapLoadStatus; onRetr
   return (
     <Animated.View key={status} entering={FadeIn.duration(180)} exiting={FadeOut.duration(160)} style={styles.pillSpot}>
       {status === 'failed' ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="The map didn’t load. Tap to try again" onPress={onRetry} style={({ pressed }) => [styles.pill, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="button" accessibilityLabel="The map didn’t load. Tap to try again" onPress={onRetry} style={styles.pill}>
           <Text style={styles.pillText}>Map didn’t load · <Text style={styles.pillAgain}>Tap to try again</Text></Text>
-        </Pressable>
+        </Press>
       ) : (
         <View style={[styles.pill, styles.pillRow, still.noTaps]} accessible accessibilityRole="progressbar" accessibilityLabel="Loading map">
           <CourtSpinner size={14} />

@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
 import { HitGlyph } from '@/components/HitGlyph';
+import { PaneFade } from '@/components/PickEase';
 import type { PracticeSession } from '@/data/types';
 import { spokenDuration } from '@/features/activity/format';
 import { compareLine, weekRange, type WeekRecap } from '@/features/recap/recap';
@@ -53,7 +54,7 @@ function matchStat(recap: Pick<WeekRecap, 'won' | 'lost'>): { value: string; lab
  * lockup and courtsidebase.com along its foot, as the session pictures
  * have. Nothing on it but your own numbers.
  */
-export function RecapCard({ recap, label = 'Last week', story = false }: { recap: WeekRecap; label?: string; /** The Instagram picture's tighter card, with the lockup at its foot. */ story?: boolean }) {
+export function RecapCard({ recap, label = 'Last week', streak = recap.streak, story = false }: { recap: WeekRecap; label?: string; /** The streak as it stands now (recapStreakNow), on the page; the picture keeps the week's own. */ streak?: number; /** The Instagram picture's tighter card, with the lockup at its foot. */ story?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const [hours, minutes] = bigLength(recap.minutes);
   const compare = compareLine(recap);
@@ -109,7 +110,7 @@ export function RecapCard({ recap, label = 'Last week', story = false }: { recap
         {/* A streak beside no sessions would read oddly (it counts posts and Instants too): only with a played week. */}
         {recap.sessions ? (
           <View style={[styles.stat, styles.statLine]}>
-            <Text style={styles.statValue}>{recap.streak}</Text>
+            <Text style={styles.statValue}>{streak}</Text>
             <Text style={styles.statLabel}>day streak</Text>
           </View>
         ) : null}
@@ -247,8 +248,9 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
   const line = quiet ? (onOpen ? 'Up for a hit this week?' : extra ?? 'Log one after you play.') : [sessionsText, after].filter(Boolean).join(' · ');
   const spokenAfter = onOpen ? shortCompare(recap, true) ?? otherwise : extra ?? null;
   const spoken = quiet ? `nothing on court. ${line}` : [`${spokenDuration(recap.minutes)} on court`, sessionsText, spokenAfter].filter(Boolean).join(', ');
+  // Last week put away for this one: the box holds still and the new words fade in, rather than the whole card blinking.
   const body = (
-    <>
+    <View style={{ gap: 6 }}>
       <View style={styles.sumTop}>
         <Text style={[styles.sumLabel, { color: look.eyebrow }]} numberOfLines={1}>{label}</Text>
         {onOpen ? <Ionicons name="chevron-forward" size={13} color={look.eyebrow} /> : null}
@@ -276,19 +278,21 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
           </View>
         )}
       </View>
-    </>
+    </View>
   );
   return (
     <View style={[styles.summary, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}>
       {/* Flat, no fade, under the hand-made look (Oct 24, "Do these quadrants": Your sessions' flat summary card). */}
       <CardWash look={look} radius={corner(22)} flat={LESS_AI || LESS_AI_SESSIONS} />
-      {onOpen ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Your week, ${weekRange(recap.week).replace(' – ', ' to ')}: ${spoken}. Open`} onPress={onOpen} style={({ pressed }) => [styles.sumMain, pressed && styles.pressed]}>
-          {body}
-        </Pressable>
-      ) : (
-        <View style={styles.sumMain} accessible accessibilityLabel={`This week: ${spoken}`}>{body}</View>
-      )}
+      <PaneFade of={label}>
+        {onOpen ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Your week, ${weekRange(recap.week).replace(' – ', ' to ')}: ${spoken}. Open`} onPress={onOpen} style={({ pressed }) => [styles.sumMain, pressed && styles.pressed]}>
+            {body}
+          </Pressable>
+        ) : (
+          <View style={styles.sumMain} accessible accessibilityLabel={`This week: ${spoken}`}>{body}</View>
+        )}
+      </PaneFade>
       {onClose ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Hide this week’s recap" hitSlop={6} onPress={onClose} style={({ pressed }) => [styles.sumClose, pressed && styles.pressed]}>
           <Ionicons name="close" size={16} color={look.muted} />

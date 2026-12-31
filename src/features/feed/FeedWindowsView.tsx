@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
 import Animated, { Easing, cancelAnimation, interpolate, interpolateColor, runOnJS, runOnUI, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Image as ExpoImage } from 'expo-image';
@@ -9,6 +9,8 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FeedTopRow } from '@/features/groups/FeedTopRow';
+import { CropFit } from '@/components/CropFit';
+import { Press } from '@/components/Press';
 import { TipBubble } from '@/components/TipBubble';
 import { Avatar } from '@/components/ui';
 import { LevelPill } from '@/components/LevelPill';
@@ -23,7 +25,9 @@ import { barClearTop, phoneBarNow } from '@/features/navigation/phoneBar';
 import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { useTourOpen } from '@/features/tour/tourStore';
 import { learned, useTip } from '@/features/tips/tips';
+import type { MediaCrop } from '@/data/types';
 import { useIsFocused } from '@/lib/useIsFocused';
+import { WIDE_SHAPE } from '@/lib/crop';
 import { compactNumber, relativeTime } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
@@ -60,7 +64,7 @@ import { shownName } from '@/features/people/shownName';
 /** What a card that is not the real feed shows. */
 type Face =
   | { kind: 'shot'; uri: string }
-  | { kind: 'poster'; uri: string; contain: boolean }
+  | { kind: 'poster'; uri: string; contain: boolean; crop?: MediaCrop }
   | { kind: 'text'; author?: string; text: string; postId?: string }
   | { kind: 'name'; empty: boolean };
 
@@ -70,7 +74,7 @@ function faceOf(key: FeedKey, firstSpot: (key: FeedKey) => Spot | null): Face {
   // A still, only while that feed is still on the page it was taken of.
   if (spot?.page && shot && shot.page === spot.page) return { kind: 'shot', uri: shot.uri };
   const s = spot ?? firstSpot(key) ?? undefined;
-  if (s?.poster) return { kind: 'poster', uri: s.poster, contain: s.landscape };
+  if (s?.poster) return { kind: 'poster', uri: s.poster, contain: s.landscape, crop: s.crop };
   if (s?.text) return { kind: 'text', author: s.author, text: s.text, postId: s.postId };
   return { kind: 'name', empty: !s || !s.page };
 }
@@ -843,7 +847,7 @@ export function FeedWindows({ feeds, current, onChoose, onPrepare, blocked, firs
           <Animated.View style={[StyleSheet.absoluteFill, fadeLook]}>
             {opened.still ? <View style={[StyleSheet.absoluteFill, { backgroundColor: deepOf() }]} /> : null}
             {/* First for a screen reader, out of sight above the cards (a tap there goes back too, as anywhere off a card). */}
-            <Pressable
+            <Press
               accessibilityRole="button"
               accessibilityLabel={`Back to ${opened.names[opened.origin] ?? 'the feed'}`}
               onPress={ctl.dismiss}
@@ -937,7 +941,10 @@ function CardFace({ face, name, H }: { face: Face; name: string; H: number }) {
   if (face.kind === 'poster') {
     return (
       <View style={[StyleSheet.absoluteFill, { backgroundColor: face.contain ? '#000000' : colors.bg }]}>
-        <ExpoImage source={{ uri: face.uri }} style={StyleSheet.absoluteFill} contentFit={face.contain ? 'contain' : 'cover'} transition={0} cachePolicy="memory-disk" />
+        {/* A landscape clip that was cut keeps to its wide frame, black around it, as on its page. */}
+        <View style={face.contain && face.crop ? { width: '100%', aspectRatio: WIDE_SHAPE, marginVertical: 'auto', overflow: 'hidden' } : StyleSheet.absoluteFill}>
+          <CropFit crop={face.crop}><ExpoImage source={{ uri: face.uri }} style={StyleSheet.absoluteFill} contentFit={face.contain && !face.crop ? 'contain' : 'cover'} transition={0} cachePolicy="memory-disk" /></CropFit>
+        </View>
       </View>
     );
   }
