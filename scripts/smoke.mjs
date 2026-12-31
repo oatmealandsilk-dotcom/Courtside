@@ -2815,6 +2815,27 @@ const STEPS = [
     expect: [{ text: 'Your hit is changed' }, { text: /(^| )night$/ }, { text: 'No one in yet' }],
     },
     {
+    // Dec 31, owner: "You can also delete a hit when you edit it": Delete asks first, and Cancel leaves the hit and the page.
+    name: 'edit-hit-delete',
+    title: 'Your hit: Delete asks first',
+    async run(page) {
+      await page.reveal({ label: 'Edit this hit' }, 20000);
+      await page.tap({ label: 'Edit this hit' });
+      await page.waitFor({ label: 'Edit your hit' });
+      await sheetSettled(page);
+      await page.reveal({ label: 'Delete this hit' }, 20000);
+      await page.tap({ label: 'Delete this hit' });
+      await page.waitFor({ text: 'Delete this hit?' });
+      await sleep(500); // a tap in the question's first moments is ignored as the second half of a double tap
+      await page.tap({ text: 'Cancel' });
+      await page.gone({ text: 'Delete this hit?' });
+      await page.waitFor({ label: 'Edit your hit' });
+      await page.tap({ label: 'Close' });
+      await page.gone({ label: 'Edit your hit' });
+    },
+    expect: [{ text: /(^| )night$/ }],
+    },
+    {
     // Dec 28, owner: "I have an rrc group I should be able to send a hit to a groupchat": a group whose chat you are not in
     // yet (the demo's JV team) is offered all the same, and the hit goes to its chat.
     name: 'hit-to-group',
@@ -3126,6 +3147,18 @@ const STEPS = [
       if (own === 'p2') throw new Error('"Your post is live" opened another post than the one just made');
     },
     expect: [{ text: 'Hit with Sam on court two' }, { label: 'Go back' }],
+  },
+  {
+    // Dec 31 (owner: "There's a blip of a court before this screen"): the answer to "is there someone to name?" comes
+    // late, as on a slow phone. The court must not show, not even for a moment, before that question.
+    name: 'invited-by-slow',
+    title: 'Setup: no court before "Who invited you?" on a slow connection',
+    async run(page) {
+      await page.goto('/onboarding?as=you&invite=1&invite-wait=2500');
+      const { index: seen } = await page.waitForAny([{ text: 'Pick your court' }, { text: 'Who invited you?' }], 45000);
+      if (seen === 0) throw new Error('the court showed before "Who invited you?"');
+    },
+    expect: [{ text: 'Who invited you?' }, { text: 'No one invited me' }],
   },
   {
     // "Who invited you?" (Dec 22, owner: "a big as screen that says invited by who … super hard to miss who invites
@@ -3587,6 +3620,27 @@ const STEPS = [
       await page.reveal({ text: 'week group streak' });
     },
     expect: [{ text: 'week group streak' }, { text: 'This week' }],
+  },
+  {
+    // Your year in tennis (features/wrapped; Dec 31, owner: "Your year last time could look better"): a photo a month,
+    // all of them together, and Share. ?fullyear=1 gives the demo's player a whole year.
+    name: 'your-year',
+    title: 'Your year in tennis: tapped through to Share',
+    // (`any`: the whole screen is one "Next" button, and the words over it let a tap through to it.)
+    async run(page) {
+      await page.goto('/wrapped?as=you&fullyear=1');
+      await page.waitFor({ text: 'January', any: true }, 45000);
+      // Through the photos it plays by itself.
+      await page.waitFor({ text: { re: '^days on court in' }, any: true }, 30000);
+      await page.tap({ label: 'Next' });
+      await page.waitFor({ text: 'Your most-liked photo', any: true });
+      await page.tap({ label: 'Next' });
+      await page.waitFor({ text: 'Who you played with', any: true });
+      await page.tap({ label: 'Next' });
+      await page.waitFor({ text: 'Share your year' });
+    },
+    expect: [{ text: 'Share your year' }, { text: { re: '^My 20' } }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-year'); true"); },
   },
   {
     // Groups first (Dec 28, owner's pick; features/messages/GroupCards): a group's card opens its chat, two times are
