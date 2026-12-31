@@ -15,8 +15,17 @@ import { useSyncExternalStore } from 'react';
  */
 export const DAY_ONE: boolean = true;
 
+/**
+ * The next hit comes first (Dec 30, owner: "let's give them an experience as well to schedule his next hit … if they somehow
+ * don't join or don't [schedule] a hit, then we will tell them to ask a question or make their first post"). The first page
+ * points at the +, which opens the same Create box and Schedule a hit as ever (owner: "just put it in the + button like we
+ * got"); then who it is with, or a link for a friend who isn't here yet; "Not yet" leads to a question or a first post.
+ * Off, the question "What brings you to CourtSide?" is asked first, as before.
+ */
+export const NEXT_HIT_FIRST: boolean = true;
+
 /** What they came for; 'look' is "Just looking around". Kept on their profile (first_move, migration 292) for the admins' count. */
-export type DayOneAnswer = 'hits' | 'people' | 'talk' | 'memories' | 'look';
+export type DayOneAnswer = 'hits' | 'people' | 'talk' | 'memories' | 'look' | 'ask' | 'post';
 
 const key = (userId: string) => `courtside-day-one:${userId}`;
 
@@ -46,3 +55,8 @@ export function setDayOneComing(on: boolean): void {
 export function useDayOneComing(): boolean {
   return useSyncExternalStore(subscribe, () => coming, () => coming);
 }
+
+/* Whether the first day's page is what comes back once a hit is scheduled: it says so itself, so Schedule a hit doesn't. */
+let says = false;
+export function setFirstDaySays(on: boolean): void { says = on; }
+export const firstDaySays = (): boolean => says;

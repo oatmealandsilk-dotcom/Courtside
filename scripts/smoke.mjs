@@ -3672,30 +3672,46 @@ const STEPS = [
     expect: [ON_COMMUNITY],
   },
   {
-    // Dec 29 (owner: "after the tutorial where it makes them do smth"): "What brings you to CourtSide?" (features/dayOne)
-    // opens by itself once the tutorial is over, and each answer opens its own one thing to do.
+    // Dec 30 (owner: "schedule his next hit … in the + button like we got"): a new account's first page (features/dayOne)
+    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Not yet" offers four
+    // other things to start with.
     name: 'day-one',
-    title: 'What brings you to CourtSide: after the tutorial, all four answers',
+    title: 'First login: the next hit behind the +, who it is with, and Not yet',
     async run(page) {
-      await page.goto('/discuss?as=you&tour=new');
-      await page.waitFor({ label: 'Skip tutorial' }, 45000);
-      await sleep(1100);
-      await page.tap({ label: 'Skip tutorial' });
-      await page.waitFor({ text: 'What brings you to CourtSide?' }, 20000);
-      await page.waitUntil(() => page.call(() => location.pathname === '/day-one'), 15000, 'the question to open');
+      const first = async () => {
+        await page.goto('/discuss?as=you&tour=new');
+        await page.waitFor({ label: 'Skip tutorial' }, 45000);
+        await sleep(1100);
+        await page.tap({ label: 'Skip tutorial' });
+        await page.waitFor({ text: 'Set up your next hit' }, 20000);
+        await page.waitUntil(() => page.call(() => location.pathname === '/day-one'), 15000, 'the first page to open');
+      };
+      await first();
+      await page.tap({ label: 'Not yet' });
+      await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       for (const [answer, there] of [
-        ['Find someone to hit with', /^(Two hits near you|A hit near you|One hit near you|When could you hit\?)$/],
         ['Meet tennis people', /^Players (around|worth)/],
-        ['Get tips and talk tennis', 'Ask my own question'],
         ['Keep my tennis memories', 'Every day you play, kept'],
       ]) {
         await page.tap({ label: answer });
         await page.waitFor({ text: there }, 15000);
         await page.tap({ label: 'Back' });
-        await page.waitFor({ text: 'What brings you to CourtSide?' }, 15000);
+        await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       }
-      await page.tap({ label: 'Just looking around' });
-      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the question to end on the map');
+      await page.tap({ label: 'Back' });
+      await page.waitFor({ text: 'Set up your next hit' }, 15000);
+      await page.tap({ label: 'Create' });
+      await page.tap({ label: 'Schedule a hit' });
+      await page.waitFor({ text: 'Players needed' }, 15000);
+      await page.tap({ text: 'Schedule' });
+      await page.waitFor({ text: 'Who’s it with?' }, 20000);
+      await page.tap({ text: 'Nobody in mind? See who’s near' });
+      await page.waitFor({ text: 'Hits near you' }, 15000);
+      await page.tap({ text: 'Done' });
+      await page.waitFor({ text: /planned$/ }, 15000);
+      await page.tap({ text: 'See my hit' });
+      await page.waitUntil(() => page.call(() => location.pathname.startsWith('/hit-request/')), 15000, 'the hit to open');
+      await page.goto('/discuss?as=you');
     },
     expect: [ON_COMMUNITY],
   },

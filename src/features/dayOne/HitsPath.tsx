@@ -40,22 +40,14 @@ function fits(hit: HitRequest, me: User, author: User | undefined): boolean {
 }
 
 /**
- * "Find someone to hit with". Up to two open hits near them, at their level, each with its own I'm in (HitCard, the app's
- * own card and its own rules), and days to pick if neither suits. With none near: days straight away, each posted as an
- * Anytime hit with the court left open, then a link to send a friend.
- *
- * Someone not known to be an adult is offered only the hits of friends (they follow each other), never a stranger's, though
- * the server would refuse the join anyway; the days they pick are seen only by those same friends (migration 95), and
- * their town is not named on them.
+ * The open hits offered to someone new: near them and at their level, or, not known to be an adult, only their friends'.
+ * `offered` is null while they are looked for; `inHit` is the one just joined.
  */
-export function HitsPath({ onBack, onDone }: PathProps) {
-  const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, currentUserId, users, hitRequests, conversations, blockedIds, blockedMeIds, mutedIds, followingIds, followEdges, feedGroups, seeing, actions } = useApp();
+export function useNearHits() {
+  const { currentUser, currentUserId, users, hitRequests, conversations, blockedIds, blockedMeIds, mutedIds, followingIds, followEdges, feedGroups, seeing } = useApp();
   const loading = useStillLoading();
   const { city, pending } = useMyCity(currentUser);
   const teen = !currentUser || notKnownAdult(currentUser);
-  const town = (currentUser?.location ?? '').split(',')[0].trim();
-
   const found = useMemo(() => {
     if (!currentUser || !currentUserId || loading || pending) return null;
     if (forced('day-one-quiet')) return [];
@@ -78,6 +70,29 @@ export function HitsPath({ onBack, onDone }: PathProps) {
   useEffect(() => { if (!offered && found) setOffered(found); }, [offered, found]);
   const hits = (offered ?? []).flatMap((o) => { const hit = hitRequests.find((h) => h.id === o.id && !h.cancelled); return hit ? [{ hit, miles: o.miles }] : []; });
 
+  // In: once its chat is here too, so a join the server turned down never shows "You're in".
+  const inHit = hits.find(({ hit }) => currentUserId && hit.joinedIds.includes(currentUserId) && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId))?.hit;
+  return { offered, hits, inHit };
+}
+
+/**
+ * "Find someone to hit with". Up to two open hits near them, at their level, each with its own I'm in (HitCard, the app's
+ * own card and its own rules), and days to pick if neither suits. With none near: days straight away, each posted as an
+ * Anytime hit with the court left open, then a link to send a friend.
+ *
+ * Someone not known to be an adult is offered only the hits of friends (they follow each other), never a stranger's, though
+ * the server would refuse the join anyway; the days they pick are seen only by those same friends (migration 95), and
+ * their town is not named on them.
+ */
+export function HitsPath({ onBack, onDone }: PathProps) {
+  const styles = useThemedStyles(styleDefinitions);
+  const { currentUser, actions } = useApp();
+  const { city } = useMyCity(currentUser);
+  const teen = !currentUser || notKnownAdult(currentUser);
+  const town = (currentUser?.location ?? '').split(',')[0].trim();
+
+  const { offered, hits, inHit } = useNearHits();
+
   const [days] = useState(() => daysToPick());
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -85,9 +100,6 @@ export function HitsPath({ onBack, onDone }: PathProps) {
   const [posted, setPosted] = useState<ID[]>([]);
   const going = useRef(false);
   const chosen = days.filter((d) => picked.includes(d.key));
-
-  // In: once its chat is here too, so a join the server turned down never shows "You're in".
-  const inHit = hits.find(({ hit }) => currentUserId && hit.joinedIds.includes(currentUserId) && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId))?.hit;
 
   const post = async () => {
     if (going.current || !currentUser || !city || !chosen.length) return;
@@ -153,17 +165,17 @@ export function HitsPath({ onBack, onDone }: PathProps) {
   );
 }
 
-const weekday = (startsAt: string) => dayMoment(startsAt).toLocaleDateString([], { weekday: 'long' });
+export const weekday = (startsAt: string) => dayMoment(startsAt).toLocaleDateString([], { weekday: 'long' });
 
 /** "today", "tomorrow", "Saturday". */
-function soonDay(startsAt: string): string {
+export function soonDay(startsAt: string): string {
   const day = dayMoment(startsAt).toDateString();
   const now = new Date();
   return day === now.toDateString() ? 'today' : day === new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString() ? 'tomorrow' : weekday(startsAt);
 }
 
 /** Right after I'm in: when and where, and a hello to send with one tap. */
-function JoinedHit({ hit, onDone }: { hit: HitRequest; onDone: PathProps['onDone'] }) {
+export function JoinedHit({ hit, onDone }: { hit: HitRequest; onDone: PathProps['onDone'] }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, actions } = useApp();
   const [sent, setSent] = useState<string | null>(null);
@@ -187,6 +199,8 @@ function JoinedHit({ hit, onDone }: { hit: HitRequest; onDone: PathProps['onDone
       quiet={chat ? { label: 'See the map', onPress: () => onDone() } : undefined}
     >
       <DoneMark />
+      {/* (Its chat can land a moment after the join.) */}
+      {chat ? <>
       <View style={styles.hello}>
         <Avatar name={author?.name ?? ''} seed={author?.avatarSeed ?? hit.authorId} uri={author?.avatarUrl} size={44} />
         <View style={styles.helloWords}>
@@ -197,6 +211,7 @@ function JoinedHit({ hit, onDone }: { hit: HitRequest; onDone: PathProps['onDone
       <View style={styles.pills}>
         {hellos.map((h) => <LinePill key={h} label={h} done={sent === h} disabled={!!sent && sent !== h} onPress={() => say(h)} />)}
       </View>
+      </> : null}
     </DayOnePage>
   );
 }

@@ -191,7 +191,7 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
  * the list itself), or why they didn't. `taken`: who can't be picked again, and why ("Already in"). `line`: what an
  * invite does, over the button.
  */
-export type InviteSend = { send: () => Promise<string>; taken: Map<ID, string>; line?: string };
+export type InviteSend = { send: () => Promise<string>; taken: Map<ID, string>; line?: string; /** Sends the hit's link outside the app, for someone who isn't on CourtSide. */ link?: () => void };
 
 /** The whole list, over the sheet. What you tick counts at once; the button only closes it (or, with `asks`, sends them). */
 export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, first, today, only, asks }: Picks & { asks?: InviteSend; visible: boolean; /** Opened from the search box: the keyboard comes up with it. */ focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
@@ -337,6 +337,16 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
         ) : null}
         {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
         {nothing && restComing ? <StillComing /> : nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
+        {asks?.link ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Not on CourtSide yet? Send them a link to this hit" onPress={asks.link} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
+            <View style={styles.linkDisc}><Ionicons name="paper-plane-outline" size={20} color={colors.text} /></View>
+            <View style={styles.words}>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.name}>{term ? 'Don’t see them?' : 'Not on CourtSide yet?'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>Text them a link to this hit</Text>
+            </View>
+            <View style={[styles.pill, styles.pillQuiet]}><Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, styles.pillTextQuiet]}>Send link</Text></View>
+          </Pressable>
+        ) : null}
       </ScrollView>
       {asks ? (
         <>
@@ -392,6 +402,7 @@ const styleDefinitions = StyleSheet.create({
   faceNameOn: { ...font('600'), color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingVertical: spacing.sm },
   words: { flex: 1, minWidth: 0, gap: 1 },
+  linkDisc: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   name: { ...font('600'), fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.text },
   line: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted },
   lineUp: { color: colors.open, ...font('500') },
