@@ -23,13 +23,15 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   surfaceType?: 'textureView' | 'surfaceView';
   /** The phone's first-frame signal (a clip card's cover); a browser's card has a player of its own (WebCardClip.web). */
   onFirstFrame?: () => void;
+  /** The browser would not start it with its sound (no tap it counts yet): it plays silent instead, and this hears so. Without this it stays stopped. */
+  onSoundRefused?: () => void;
   /** The iPhone's silent card playing on beside the person's own music; a browser's video never stops other sound. */
   yieldsToMusic?: boolean;
   /** The iPhone's card made ahead starting once its first frame is in; a browser plays as soon as it can anyway. */
   startWhenShown?: boolean;
   /** The iPhone's clip card; a browser's has a player of its own (WebCardClip.web). */
   card?: boolean;
-}>(function ClipVideo({ uri, poster, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, held = false }, ref) {
+}>(function ClipVideo({ uri, poster, active: wanted = true, muted = true, paused = false, fit = 'cover', trimStart = 0, trimEnd, speed, volume, onProgress, onReady, onSize, onGone, onSoundRefused, held = false }, ref) {
   // Plays only on the screen you are looking at, as on a phone: a page pushed
   // over this one, or a tab slid away, holds it until you come back. The
   // comments stage is the exception: its clip plays on above the sheet.
@@ -64,13 +66,22 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
     const { trimStart: from, trimEnd: to } = trimRef.current;
     if (video.currentTime < from - 0.05 || (to !== undefined && video.currentTime >= to)) video.currentTime = from;
   };
+  const latestRefused = useRef(onSoundRefused);
+  latestRefused.current = onSoundRefused;
+  const refused = (e: unknown) => {
+    const video = el.current;
+    if (!video || video.muted || !latestRefused.current || (e as { name?: string } | null)?.name !== 'NotAllowedError') return;
+    video.muted = true;
+    latestRefused.current();
+    video.play().catch(() => undefined);
+  };
   useEffect(() => {
     const video = el.current;
     if (!video) return;
     // While the page is away (another tab, or on a phone the app switcher and
     // the like) it waits and starts once the page is back; a clip stopped
     // meanwhile is not started again then.
-    if (active && !paused) { toKeptStart(video); if (pageAway()) holdUntilBack(video); else video.play().catch(() => undefined); } else { forgetHeld(video); video.pause(); }
+    if (active && !paused) { toKeptStart(video); if (pageAway()) holdUntilBack(video); else video.play().catch(refused); } else { forgetHeld(video); video.pause(); }
   }, [active, paused]); // eslint-disable-line react-hooks/exhaustive-deps
   const latest = useRef({ onProgress, onReady, onSize, onGone });
   latest.current = { onProgress, onReady, onSize, onGone };
