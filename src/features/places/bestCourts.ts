@@ -13,7 +13,7 @@ import type { LatLng } from '@/features/players/positions';
  * gives the number of courts, that is the number here. Leave out a place whose number or spot can't be confirmed.
  */
 const BEST: Record<string, string> = {
-  'Los Angeles, CA': 'Cheviot Hills Tennis Center|34.0439|-118.4067|14;Griffith Park Riverside Courts|34.1168|-118.2701|12;Balboa Tennis Center|34.1733|-118.5021|16;Vermont Canyon Courts|34.1215|-118.2934|12;La Cienega Tennis Center|34.0620|-118.3768|16;Poinsettia Park|34.0882|-118.3490|8;Burbank Tennis Center|34.1922|-118.3208|12;Westwood Park|34.0543|-118.4465|8;Echo Park|34.0688|-118.2605|6;Los Angeles Tennis Club|34.0826|-118.3302|16',
+  'Los Angeles, CA': 'Cheviot Hills Tennis Center|34.0439|-118.4067|14;Griffith Park Riverside Courts|34.1168|-118.2701|12;La Cienega Tennis Center|34.0620|-118.3768|16;Balboa Tennis Center|34.1733|-118.5021|16;Vermont Canyon Courts|34.1215|-118.2934|12;Poinsettia Park|34.0882|-118.3490|8;Burbank Tennis Center|34.1922|-118.3208|12;Westwood Park|34.0543|-118.4465|8;Echo Park|34.0688|-118.2605|6;Los Angeles Tennis Club|34.0826|-118.3302|16',
   'San Diego, CA': 'Balboa Tennis Club|32.7396|-117.1408|25;Barnes Tennis Center|32.7540|-117.2350|23;Peninsula Tennis Club|32.7551|-117.2395|12;Lake Murray Tennis Club|32.7901|-117.0494|10;San Diego Tennis & Racquet Club|32.7764|-117.1999|24;Aztec Tennis Center|32.7742|-117.0806|12;La Jolla Beach & Tennis Club|32.8525|-117.2590|13',
   'San Francisco, CA': 'Goldman Tennis Center|37.7701|-122.4589|16;Mission Dolores Park|37.7611|-122.4269|6;Alice Marble Courts|37.8015|-122.4201|4;John McLaren Park|37.7191|-122.4130|6;City College of San Francisco|37.7263|-122.4470|8;San Francisco State University|37.7256|-122.4834|14;Berkeley Tennis Club|37.8592|-122.2435|20;California Tennis Club|37.7860|-122.4376|10',
   'Palo Alto, CA': 'Rinconada Park|37.4445|-122.1414|9;Cuesta Park|37.3714|-122.0825|12;Mitchell Park|37.4196|-122.1168|6;Rengstorff Park|37.3989|-122.0967|8;Cupertino Sports Center|37.3236|-122.0427|18;Sunnyvale Tennis Center|37.3659|-122.0377|13;Stanford Taube Tennis Center|37.4305|-122.1623|17',
@@ -37,7 +37,7 @@ const BEST: Record<string, string> = {
   'Nashville, TN': 'Centennial Sportsplex|36.1512|-86.8095|16;Hadley Park|36.1669|-86.8237|10;Richland Park|36.1516|-86.8432|4;Lipscomb University|36.1023|-86.8000|8;Belle Meade|36.0932|-86.8584|10',
   'Atlanta, GA': 'Bitsy Grant Tennis Center|33.8139|-84.4061|23;Piedmont Park|33.7875|-84.3739|12;Chastain Park Tennis Center|33.8730|-84.3952|9;Blackburn Tennis Center|33.8970|-84.3272|18;Sandy Springs Tennis Center|33.9384|-84.3715|24;DeKalb Tennis Center|33.8071|-84.3051|17;Washington Park|33.7580|-84.4243|8;Cherokee Town & Country Club|33.8455|-84.3896|16;Druid Hills Golf Club|33.7754|-84.3326|11',
   'Charlotte, NC': 'Freedom Park|35.1950|-80.8410|10;Park Road Park|35.1474|-80.8488|12;Olde Providence Racquet Club|35.1233|-80.7920|36;Jeff Adams Tennis Center|35.1722|-80.9033|13;Halton-Wagner Tennis Complex|35.3073|-80.7374|12;Charlotte Country Club|35.2309|-80.7939|14;Myers Park Country Club|35.1761|-80.8285|13',
-  'Raleigh, NC': 'Raleigh Racquet Club|35.8585|-78.6125|30;Millbrook Exchange Park|35.8727|-78.6211|23;Cary Tennis Park|35.8045|-78.8628|32;Optimist Park|35.8596|-78.6436|8;Biltmore Hills Park|35.7472|-78.6272|8;Lions Park|35.7962|-78.6143|8;North Hills Club|35.8474|-78.6500|22;Seven Oaks Swim & Racquet Club|35.8923|-78.6809|20;Carolina Country Club|35.8171|-78.6540|12;NC State University|35.7834|-78.6735|12',
+  'Raleigh, NC': 'Raleigh Racquet Club|35.8585|-78.6125|30;Millbrook Exchange Park|35.8727|-78.6211|23;Optimist Park|35.8596|-78.6436|8;Cary Tennis Park|35.8045|-78.8628|32;Biltmore Hills Park|35.7472|-78.6272|8;Lions Park|35.7962|-78.6143|8;North Hills Club|35.8474|-78.6500|22;Seven Oaks Swim & Racquet Club|35.8923|-78.6809|20;Carolina Country Club|35.8171|-78.6540|12;NC State University|35.7834|-78.6735|12',
   'Miami, FL': 'Flamingo Park Tennis Center|25.7828|-80.1368|17;Crandon Park Tennis Center|25.7097|-80.1602|27;Salvadore Park Tennis Center|25.7474|-80.2779|13;North Shore Tennis Center|25.8579|-80.1230|12;Morningside Park|25.8265|-80.1814|9;Tropical Park|25.7290|-80.3253|12;Biltmore Tennis Center|25.7407|-80.2770|10;Moore Park|25.8105|-80.2085|12;Royal Palm Tennis Club|25.6803|-80.3101|21',
   'Orlando, FL': 'USTA National Campus|28.4004|-81.2810|100;Orlando Tennis Centre|28.5683|-81.4108|17;Fort Gatlin Tennis|28.5076|-81.3540|10;Azalea Lane Tennis Center|28.5882|-81.3593|16;Sanlando Park|28.6776|-81.3969|27;Red Bug Lake Park|28.6486|-81.2887|17',
   'Tampa, FL': 'HCC Tennis Center|27.9777|-82.5078|35;Sandra Freedman Tennis Complex|27.9335|-82.4554|8;Calvin Dickson Tennis Complex|27.9326|-82.5114|8;Riverfront Park|27.9529|-82.4681|6;University of South Florida|28.0620|-82.4075|10;Harbour Island Athletic Club|27.9369|-82.4515|15',
@@ -108,7 +108,7 @@ const BEST: Record<string, string> = {
 export interface BestCourt { id: string; name: string; lat: number; lng: number; count: number }
 
 /** A town this near a city's middle is that city; further out it is a town of its own. */
-const SAME_CITY_MILES = 5;
+const SAME_CITY_MILES = 4;
 /** Round a town of its own, the listed places this near are still its places. */
 const NEAR_TOWN_MILES = 6;
 
@@ -117,10 +117,20 @@ const read = (city: string): BestCourt[] => (BEST[city] ?? '').split(';').filter
   return { id: `best:${name}`, name, lat: Number(lat), lng: Number(lng), count: Number(count) };
 });
 
-/** The listed places for a town: a city's own list, best first, or whichever of any city's are near it, the higher on its city's list the earlier. */
+/** By its name, a club: nobody can say from the map alone whether a town plays there. */
+const CLUB = /\b(club|gymkhana)\b/i;
+/** Often a town's biggest, yet not where most of it plays: country clubs, schools, hotels and homes. Not "Indian School Park". */
+const FEW_PLAY = /^(?!.*\bpark\b).*\b(country|golf|yacht|school|college|university|apartments?|condominiums?|condos?|hotel|resort|estates|hoa)\b/i;
+/** How much a place counts for in a town no one picked for: its courts, a third of them for a club, a sixth where few play. */
+export const drawOf = (p: { name: string; count: number }) => p.count / (FEW_PLAY.test(p.name) ? 6 : CLUB.test(p.name) ? 3 : 1);
+
+/**
+ * The listed places for a town: a city's own list, best first, or whichever of any city's are near it, the higher on its
+ * city's list the earlier; its clubs there are weighed with the town's own courts (drawOf), not put first.
+ */
 export function bestCourts(at: LatLng): BestCourt[] {
   const near = PLACES.map((p) => ({ p, miles: milesBetween(at, p) })).sort((a, b) => a.miles - b.miles);
   if (near[0].miles <= SAME_CITY_MILES) return read(near[0].p.name);
   const seen = new Set<string>();
-  return near.filter((n) => n.miles < 40).flatMap((n) => read(n.p.name).map((c, rank) => ({ c, rank }))).filter(({ c }) => !seen.has(c.id) && seen.add(c.id) && milesBetween(at, c) <= NEAR_TOWN_MILES).sort((a, b) => a.rank - b.rank || b.c.count - a.c.count).map(({ c }) => c);
+  return near.filter((n) => n.miles < 40).flatMap((n) => read(n.p.name).map((c, rank) => ({ c, rank }))).filter(({ c }) => !seen.has(c.id) && seen.add(c.id) && milesBetween(at, c) <= NEAR_TOWN_MILES && drawOf(c) === c.count).sort((a, b) => a.rank - b.rank || b.c.count - a.c.count).map(({ c }) => c);
 }

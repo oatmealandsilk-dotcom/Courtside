@@ -7,7 +7,7 @@ import { TownFlight } from '@/components/map/TownFlight';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { townLook } from '@/components/map/look';
 import type { TownPad } from '@/components/map/townFlight';
-import { bestCourts } from '@/features/places/bestCourts';
+import { bestCourts, drawOf } from '@/features/places/bestCourts';
 import { courtRows, fetchCourts, isClosedCourt } from '@/features/players/courts';
 import { milesBetween } from '@/features/players/geo';
 import { wideOn, type LatLng } from '@/features/players/positions';
@@ -37,13 +37,11 @@ const POINT = 360 / (512 * 2 ** TOWN_ZOOM);
 const WIDEST_ZOOM = 9;
 /** A place of the courts database this near a listed one is the same place. */
 const SAME_PLACE_MILES = 0.3;
-/** Often a town's biggest, yet not where most of it plays: country clubs, schools, hotels and homes go after the parks and tennis clubs. */
-const FEW_PLAY = /\b(country|golf|yacht|school|college|university|academy|apartments?|condominiums?|condos?|hotel|resort|estates|villas?|hoa)\b/i;
 
 /**
  * The places to play round the town, its few best marked `top` (`most` at most) and in the order the page lists them: the
  * best known first (bestCourts), the map open wide enough for them (`zoom`), then the town's biggest that
- * are on the map (FEW_PLAY after the rest), none further up or down than `reach` points. Places are null while they are on their way.
+ * are on the map (clubs and schools counting for less, drawOf), none further up or down than `reach` points. Places are null while they are on their way.
  */
 export function useTownPlaces(at: LatLng | null, most: number, reach: number): { places: TownPlace[] | null; failed: boolean; zoom: number } {
   const [got, setGot] = useState<{ key: string; all: Omit<TownPlace, 'top'>[] | null } | null>(null);
@@ -70,7 +68,7 @@ export function useTownPlaces(at: LatLng | null, most: number, reach: number): {
     if (!now || !at || !best || (!now.all && !best.length)) return null;
     const others = (now.all ?? []).filter((p) => !best.some((c) => milesBetween(c, p) <= SAME_PLACE_MILES));
     const onMap = others.filter((p) => p.name && Math.abs(p.lng - at.lng) < LISTED_X * POINT && Math.abs(p.lat - at.lat) < reach * POINT * Math.cos((at.lat * Math.PI) / 180))
-      .sort((a, b) => Number(FEW_PLAY.test(a.name)) - Number(FEW_PLAY.test(b.name)) || b.count - a.count);
+      .sort((a, b) => drawOf(b) - drawOf(a));
     const all = [...best, ...others];
     const listed = [...best, ...onMap];
     const tops = listed.slice(0, most);
