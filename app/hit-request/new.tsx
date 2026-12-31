@@ -31,6 +31,7 @@ import { Fold, useFoldTogether } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { HitCourt, useCourtRoom } from '@/components/hits/HitCourt';
+import { otherClockLine } from '@/features/hits/courtClock';
 import { Cells, CourtClock, GameTabs, JoinInstead, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HitNameField } from '@/components/hits/HitNameField';
@@ -845,7 +846,7 @@ export default function NewHit() {
       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={1} slideOpen coverHeader
         header={<Court1 title={title} place={place} me={currentUser} asked={scheduled ? pickedUsers.filter((u) => invited.current?.includes(u.id)) : pickedUsers} spots={spots} onSpots={pickSpots}
           onSpot={() => { haptics.untap(); Keyboard.dismiss(); setInvitePage(true); }} small={!!openLine && !scheduled} up={scheduled} locked={saving} onClose={askClose}
-          more={(showJoin ? 84 : 0) + (savedLine ? 28 : 0) + (fine1 ? 22 : 0) + (past || error ? 34 : 0) + (repeats ? 72 : 0) + (groupsAsked ? 64 : 0)} />}>
+          more={(showJoin ? 84 : 0) + (savedLine ? 28 : 0) + (fine1 ? 22 : 0) + (otherClockLine(start.toISOString(), place) ? 20 : 0) + (past || error ? 34 : 0) + (repeats ? 72 : 0) + (groupsAsked ? 64 : 0)} />}>
         <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
           {scroller(filled ? (
             <>

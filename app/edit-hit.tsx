@@ -6,6 +6,7 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
 import { useToday } from '@/components/tennis/month/useDays';
 import { HitCourt, useCourtRoom } from '@/components/hits/HitCourt';
+import { otherClockLine } from '@/features/hits/courtClock';
 import { Cells, CourtClock, GameTabs, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitNameField } from '@/components/hits/HitNameField';
 import type { DayItem } from '@/components/hits/DayStrip';
@@ -319,7 +320,7 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
   };
   const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
   // Under the button: one line always, up to three. The court has the room that is left.
-  const room = useCourtRoom(LINES + (error || past ? 34 : 0) + (opensNow ? 24 : 0) + (hit.repeats ? 44 : 0), !!openLine);
+  const room = useCourtRoom(LINES + (error || past ? 34 : 0) + (opensNow ? 24 : 0) + (otherClockLine(start.toISOString(), place) ? 20 : 0) + (hit.repeats ? 44 : 0), !!openLine);
   // Never someone blocked either way, as in HitSeats: their spot reads as taken, without a face or a name.
   const inHit = (live ?? hit).joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id)).flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const levelWords = mineRange ? levelText(mineRange, scale).replace('–', ' to ') : '';
