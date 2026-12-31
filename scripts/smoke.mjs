@@ -3604,6 +3604,25 @@ const STEPS = [
     expect: [{ text: 'Photos and clips' }, { text: 'Next hit' }],
   },
   {
+    // Your group's week (Dec 30, owner: "weekly recap with the group"; features/groupWeek): its card in the Feed's
+    // Activities opens it, a tap goes on to the next part, and it ends on the card with the next hit under it.
+    name: 'group-week',
+    title: 'Your group’s week: from the Feed’s card to the one you share',
+    async run(page) {
+      await page.goto('/discuss?as=you&week=1');
+      await page.tap({ label: 'Feed' });
+      await page.tap({ label: 'Activities' });
+      await page.waitFor({ label: { re: 'week is ready' } }, 45000);
+      await page.tap({ label: { re: 'week is ready' } });
+      await page.waitFor({ label: { re: 'Tuesday. Next$' } }, 20000);
+      await page.tap({ label: { re: 'Tuesday. Next$' } });
+      // The rest plays by itself.
+      await page.waitFor({ text: 'Share this week' }, 45000);
+    },
+    expect: [{ text: 'Wakefield crew' }, { label: 'Share this week' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-week'); true"); },
+  },
+  {
     // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like
     // memories"; features/practiceGroup/GroupNumber): your hours out and back in, then a memory whole screen, and back.
     name: 'group-number',
@@ -3650,6 +3669,50 @@ const STEPS = [
     },
     expect: [{ label: 'Profile' }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
+  },
+  {
+    // The welcome to Groups (features/groupsWelcome; Dec 30, owner: "instead of the app it's gonna be first like welcome to
+    // the groups feature"), shown with ?groups=welcome: it opens in the app's place, two people are added to a new group,
+    // days picked and promised, and the group's own page is the end of it.
+    name: 'groups-welcome',
+    title: 'Welcome to Groups: two people, your days, the promise, your group',
+    async run(page) {
+      await page.goto('/discuss?as=you&groups=welcome');
+      await page.waitUntil(() => page.call(() => location.pathname === '/groups-welcome'), 45000, 'the welcome to Groups in place of the app');
+      await page.waitFor({ label: 'Start my group' }, 20000); // the eight weeks play first
+      await page.tap({ label: 'Start my group' });
+      await page.tap({ label: 'Start a new group' });
+      await page.waitFor({ text: 'Add two people' });
+      await page.reveal({ label: 'Add Sam Ortiz' });
+      await page.tap({ label: 'Add Sam Ortiz' });
+      await page.reveal({ label: 'Add Marcus Lee' });
+      await page.tap({ label: 'Add Marcus Lee' });
+      await page.tap({ label: 'Next' });
+      await page.waitFor({ text: 'Which days will you play?' }, 15000);
+      await page.tap({ label: { re: '^Tuesday' } });
+      await page.tap({ label: { re: '^Saturday' } });
+      await page.tap({ label: 'Next' });
+      await page.hold({ label: 'Hold to promise 2 days' }, 2500);
+      await page.waitFor({ text: 'Promised' }, 10000);
+      await page.waitFor({ text: 'Your group’s first week' }, 15000);
+    },
+    expect: [{ text: 'Your group’s first week' }, { label: 'Set up the first hit' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-groups-welcome'); true"); },
+  },
+  {
+    // The same with nobody to add: never a lock (owner: "Push hard, but let them in").
+    name: 'groups-welcome-alone',
+    title: 'Welcome to Groups with nobody to add: into the app',
+    async run(page) {
+      await page.goto('/discuss?as=you&groups=welcome');
+      await page.waitUntil(() => page.call(() => location.pathname === '/groups-welcome'), 45000, 'the welcome to Groups in place of the app');
+      await page.waitFor({ label: 'I don’t have anyone yet' }, 20000);
+      await page.tap({ label: 'I don’t have anyone yet' });
+      await page.tap({ label: 'Not now, open CourtSide' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
+    },
+    expect: [{ label: 'Profile' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-groups-welcome'); true"); },
   },
   {
     // The new player tutorial (src/components/TourOverlay): its three tips by their buttons, back one, and at the end

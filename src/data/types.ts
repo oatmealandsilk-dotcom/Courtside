@@ -797,6 +797,12 @@ export interface PracticeGroup {
   rows: PracticeGroupRow[];
 }
 
+/** Which days someone in a practice group has said they will play (migration 306), 1 for Monday to 7 for Sunday. Null: not said. */
+export interface PracticePlanRow { id: ID; now: number[] | null; next: number[] | null }
+
+/** A group's plans, read for the week of `week` (its Monday) and the one after. */
+export interface PracticePlans { groupId: ID; week: string; /** You first. */ rows: PracticePlanRow[] }
+
 /**
  * Your practice group's number (migration 272): the hours its people have played between them, in weeks. One total
  * for each week, only of the people who said yes.
