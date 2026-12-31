@@ -67,21 +67,47 @@ def part(name):
         ok = False; say(f'CRASH before {name}', why()); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(25); cmd('mapvis v=none', 2)
 time.sleep(30); cmd('mapvis v=none', 2); shot('start'); say('opened', '\n'.join(log()[-15:]), ['start'])
 
+marks = lambda: [l for l in log() if '[year]' in l or '[tap]' in l]
+def watch(tag, secs, lags):
+    """A picture of each part, a moment after the page says it has begun."""
+    got = {}; k = len(marks()); end = time.time() + secs
+    while time.time() < end and len(got) < len(lags):
+        new = marks()[k:]
+        for l in new:
+            k += 1; w = l.split('[year] ')[-1].split(' ')[0]
+            if '[year]' in l and w in lags and w not in got:
+                time.sleep(lags[w]); shot(tag + w); got[w] = tag + w
+        time.sleep(0.1)
+    return got
+def check(name, good, msg, names=()):
+    global ok
+    ok &= good; say(f"{name} {'RIGHT' if good else 'WRONG'}", msg, names)
 part('plays by itself')
 cmd('go to=/discuss', 3)
-cmd('fwatch ms=13000', 0); cmd('go to=/wrapped', 0.2); names = burst('a', 4, 1.6); time.sleep(6); say('the days land', frames('a'), names)
-cmd('fwatch ms=14000', 0); names = burst('b', 4, 2.6); time.sleep(3); say('photo, months, streak, matches', frames('b'), names)
-time.sleep(3); names = burst('c', 4, 2.0); say('people and the end', '', names)
+k = len(marks()); cmd('fwatch ms=26000', 0); cmd('go to=/wrapped', 0)
+got = watch('p', 60, {'days': 0.3, 'best': 1.8, 'months': 1.8, 'streak': 1.7, 'matches': 1.7, 'people': 2.6, 'end': 3})
+time.sleep(5)
+check('plays by itself, 1', all(w in got for w in ['days', 'best', 'months']), '\n'.join(marks()[k:]) + '\n' + frames('p'), [got[w] for w in ['days', 'best'] if w in got])
+say('plays by itself, 2', '', [got[w] for w in ['months', 'streak'] if w in got])
+check('plays by itself, 3', all(w in got for w in ['streak', 'matches', 'people', 'end']), '', [got[w] for w in ['matches', 'people', 'end'] if w in got])
 part('taps')
-flow('end reached, watch again', see('Share your year', 40000) + tap('Watch again') + see('.*days playing.*', 20000))
-flow('tapped through', tap('Next') + see('Your most-liked photo') + tap('Next') + see('.*hours on court.*') + tap('Next') + see('.*days in a row.*') + tap('Next') + see('.*in matches.*') + tap('Next') + see('Who you played with most') + tap('Next') + see('Share your year'))
-flow('share', tap('Share your year') + '- extendedWaitUntil:\n    visible: ".*(Save Image|Copy|Messages|Options).*"\n    timeout: 25000\n')
-time.sleep(2); shot('share'); say('share sheet', '', ['share'])
-part('dark')
-sh('xcrun', 'simctl', 'terminate', U, 'co.courtside.app'); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(20); cmd('mapvis v=none', 2)
-cmd('theme name=night', 1); cmd('go to=/wrapped', 5); names = burst('k', 1); time.sleep(28); say('dark', '', names + burst('l', 1))
+# By place, and without waiting for the picture to stand still: here it never does.
+at = lambda x, y: f'- tapOn:\n    point: "{x}%,{y}%"\n    waitToSettleTimeoutMs: 50\n    retryTapIfNoChange: false\n'
+def taps(name, steps):
+    k = len(marks()); open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n' + steps)
+    r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=420); time.sleep(2)
+    return marks()[k:], (r.stdout + r.stderr)[-1200:]
+m, o = taps('again', '- tapOn:\n    text: "Watch again"\n    waitToSettleTimeoutMs: 50\n    retryTapIfNoChange: false\n' + at(75, 60) * 4)
+check('watch again, then taps on', any('[year] days' in l for l in m) and sum('[tap] 1' in l for l in m) >= 3, '\n'.join(m) + '\n' + o)
+time.sleep(25)
+m, o = taps('back', '- tapOn:\n    text: "Watch again"\n    waitToSettleTimeoutMs: 50\n    retryTapIfNoChange: false\n' + at(75, 60) * 2 + at(8, 60))
+check('a tap on the left goes back', any('[tap] -1' in l for l in m), '\n'.join(m) + '\n' + o)
+time.sleep(30)
+m, o = taps('hold', '- tapOn:\n    text: "Watch again"\n    waitToSettleTimeoutMs: 50\n    retryTapIfNoChange: false\n- longPressOn:\n    point: "75%,60%"\n')
+check('a hold waits', any('held=true' in l for l in m) and any('held=false' in l for l in m[1:]) and not any('[tap]' in l for l in m), '\n'.join(m) + '\n' + o)
+time.sleep(30)
+m, o = taps('share', '- tapOn:\n    text: "Share your year"\n    retryTapIfNoChange: false\n'); time.sleep(8); shot('share'); say('share sheet', o, ['share'])
 part('the end')
-crash = sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list').stdout
-alive = 'co.courtside.app' in crash; ok &= alive
-say(f"finished {'RIGHT' if ok else 'WRONG'}", f'app still running: {alive}\n' + '\n'.join(log()[-30:]))
+alive = not app_dead(); ok &= alive
+say(f"finished {'RIGHT' if ok else 'WRONG'}", f'app still running: {alive}\n' + '\n'.join(log()[-15:]))
 raise SystemExit(0 if ok else 1)
