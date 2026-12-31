@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, StyleSheet, useWindowDimensions, type ViewStyle } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Keyboard, Platform, StyleSheet, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { Gesture, GestureDetector, State } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -11,6 +11,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 const RUN = { duration: 420, easing: Easing.bezier(0.2, 0.8, 0.2, 1) };
 /** Let go past this share of the width, or flicked this fast (points a second), and the page goes back. */
 const COMMIT_AT = 0.35;
+/** How far a finger goes before the drag is the page's (as PageSwipeBack). */
+const SLOP = 12;
 const FLICK = 450;
 
 type Way = { /** The page's own way back, for a swipe; none and the page stays put. */ onBack: (back: (() => void) | undefined) => void; /** The page is still arriving, so its words come with it rather than after it. */ arriving: () => boolean };
@@ -62,25 +64,51 @@ export function SlideOver({ open, x, children }: { open: boolean; x: SharedValue
     // A step back inside the page, and not off it: it comes back into place.
     setTimeout(() => { if (isOpen.current) x.value = withTiming(0, RUN); }, 60);
   }, [x]);
+  // Taken by hand and measured from where the finger went down, as PageSwipeBack does: with Gesture Handler's own offsets a
+  // swipe that began on a photo did not go back on a simulated iPhone (Dec 31). On a view that stays still, so the page
+  // moving under the finger changes nothing it reads.
+  const sx = useSharedValue(0);
+  const sy = useSharedValue(0);
   const pan = useMemo(() => {
     const hush = () => Keyboard.dismiss();
-    return Gesture.Pan().enabled(Platform.OS === 'ios').activeOffsetX(12).failOffsetX(-10).failOffsetY([-14, 14])
-      .onStart(() => { 'worklet'; if (can.value) runOnJS(hush)(); })
-      .onUpdate((e) => { 'worklet'; if (can.value) x.value = Math.min(1, Math.max(0, e.translationX / width)); })
+    return Gesture.Pan().enabled(Platform.OS === 'ios').manualActivation(true)
+      .onTouchesDown((e, state) => {
+        'worklet';
+        if (e.state === State.ACTIVE) return;
+        if (e.numberOfTouches > 1) { state.fail(); return; }
+        const t = e.changedTouches[0];
+        if (!t) return;
+        sx.value = t.absoluteX;
+        sy.value = t.absoluteY;
+      })
+      .onTouchesMove((e, state) => {
+        'worklet';
+        if (e.state === State.ACTIVE) return;
+        const t = e.allTouches[0];
+        if (!t) return;
+        const dx = t.absoluteX - sx.value;
+        const dy = Math.abs(t.absoluteY - sy.value);
+        if (dx > SLOP && dx > dy * 1.4) { if (can.value) state.activate(); else state.fail(); }
+        else if (dy > SLOP || dx < -SLOP) state.fail();
+      })
+      .onStart(() => { 'worklet'; runOnJS(hush)(); })
+      .onUpdate((e) => { 'worklet'; x.value = Math.min(1, Math.max(0, (e.absoluteX - sx.value) / width)); })
       .onEnd((e, ok) => {
         'worklet';
-        if (!can.value) return;
-        if (ok && (e.translationX > width * COMMIT_AT || (e.velocityX > FLICK && e.translationX > 30))) runOnJS(goBack)();
+        const went = e.absoluteX - sx.value;
+        if (ok && (went > width * COMMIT_AT || (e.velocityX > FLICK && went > 30))) runOnJS(goBack)();
         else x.value = withTiming(0, RUN);
       });
-  }, [can, goBack, width, x]);
+  }, [can, goBack, sx, sy, width, x]);
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * width }] }));
   if (!here) return null;
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View collapsable={false} pointerEvents={open ? 'auto' : 'none'} accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.page, moved]}>
-        <Slide.Provider value={way}>{open ? children : last.current}</Slide.Provider>
-      </Animated.View>
+      <View collapsable={false} pointerEvents={open ? 'auto' : 'none'} accessibilityViewIsModal style={StyleSheet.absoluteFill}>
+        <Animated.View style={[StyleSheet.absoluteFill, styles.page, moved]}>
+          <Slide.Provider value={way}>{open ? children : last.current}</Slide.Provider>
+        </Animated.View>
+      </View>
     </GestureDetector>
   );
 }
