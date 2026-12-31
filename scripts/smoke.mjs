@@ -3526,6 +3526,23 @@ const STEPS = [
     expect: [{ text: 'Photos and clips' }, { text: 'Next hit' }],
   },
   {
+    // Your group's week (Dec 30, owner: "weekly recap with the group"; features/groupWeek): its card in the Feed's
+    // Activities opens it, a tap goes on to the next part, and it ends on the card with the next hit under it.
+    name: 'group-week',
+    title: 'Your group’s week: from the Feed’s card to the one you share',
+    async run(page) {
+      await page.goto('/practice-group?as=you');
+      await page.waitFor({ label: 'Watch last week' }, 45000);
+      await page.reveal({ label: 'Watch last week' });
+      await page.tap({ label: 'Watch last week' });
+      await page.waitFor({ label: { re: 'Tuesday. Next$' } }, 20000);
+      await page.tap({ label: { re: 'Tuesday. Next$' } });
+      // The rest plays by itself.
+      await page.waitFor({ text: 'Share this week' }, 45000);
+    },
+    expect: [{ text: 'Wakefield crew' }, { label: 'Share this week' }],
+  },
+  {
     // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like
     // memories"; features/practiceGroup/GroupNumber): your hours out and back in, then a memory whole screen, and back.
     name: 'group-number',

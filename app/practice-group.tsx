@@ -147,6 +147,13 @@ function Week({ practice, group, pickFirst }: { practice: PracticeGroup; group: 
         </View>
       </View>
 
+      {practice.lastWeekOpen ? null : (
+        <Pressable accessibilityRole="link" accessibilityLabel="Watch last week" onPress={() => router.push('/group-week')} style={({ pressed }) => [styles.sectionRow, pressed && styles.dim]}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Last week, day by day</Text>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </Pressable>
+      )}
+
       <WeekBoard groupId={group.id} />
       {pickFirst ? null : daysBlock}
       <GroupRecords hours={hours} groupId={group.id} streak={practice.streak} />
