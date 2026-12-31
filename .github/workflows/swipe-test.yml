@@ -1,0 +1,50 @@
+# Temporary (Dec 30): tries the next bigger update in a simulated iPhone. Demo data only. Taken out again right after.
+name: Photo swipe test
+on:
+  push:
+    branches: [claude/project-thread-knb1tx]
+    paths: ['.github/swipe-test/**', '.github/workflows/swipe-test.yml']
+permissions:
+  contents: read
+  checks: write
+concurrency:
+  group: bigger-update-test
+  cancel-in-progress: true
+jobs:
+  swipe:
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-26] }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WHICH: bigger-${{ matrix.mac }}
+      EXPO_PUBLIC_SIM_DRIVER: '1'
+      EXPO_PUBLIC_SIM_SIGNED_IN: '1'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build the demo app with this code
+        run: |
+          python3 .github/swipe-test/patch.py
+          npm ci --no-audit --no-fund 2>&1 | tail -3
+          mkdir -p out built
+          npx expo prebuild -p ios > out/prebuild.log 2>&1 || { tail -40 out/prebuild.log; exit 1; }
+          ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1 || { grep "error:" out/xcodebuild.log | head -20; exit 1; }
+          cp -R dd/Build/Products/Release-iphonesimulator/*.app built/
+      - name: Maestro, which does the swipes
+        run: |
+          curl -fsSL -o /tmp/maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
+          unzip -q /tmp/maestro.zip -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
+      - name: Swipe
+        timeout-minutes: 60
+        run: python3 .github/swipe-test/run.py
