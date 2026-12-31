@@ -2249,6 +2249,20 @@ const STEPS = [
     expect: [{ text: 'Edit profile' }, { text: '@you', any: FLOAT_TOP }],
   },
   {
+    // Share CourtSide (Dec 31, owner: "there should be an easy way to share the app itself"): one tap from Profile.
+    name: 'share-app',
+    title: 'Profile: Share CourtSide, your code and link',
+    async run(page) {
+      await page.tap({ label: /^Share CourtSide/ });
+      await page.waitFor({ label: /^Your code\./ });
+      await page.waitFor({ label: 'Send your link' });
+      await page.waitFor({ label: 'Copy your link' });
+      await page.tap({ label: 'Close' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/profile'), 10000, 'Profile again once it is closed');
+    },
+    expect: [{ text: 'Edit profile' }, { text: 'Share profile' }],
+  },
+  {
     // Activity on a profile (owner, Dec 28: "All three, with a switch"): a list, a calendar and photos first, from the
     // switch beside the month (src/components/profile/ActivityPane.tsx). Ends on the list, back on Posts, for the next step.
     name: 'profile-activity',

@@ -46,7 +46,8 @@ export function InvitedOnIphone({ handle, onWebsite }: { handle: string; onWebsi
 
 const styleDefinitions = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
-  fill: { flexGrow: 1 },
+  // An iPad's browser gets this too: a phone's width, in the middle.
+  fill: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },
   photo: { width: '100%', flexGrow: 1, minHeight: 220 },
   words: { padding: spacing.xl, paddingBottom: spacing.lg },
   title: { ...typography.title, color: colors.text },

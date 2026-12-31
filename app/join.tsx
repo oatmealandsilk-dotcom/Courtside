@@ -38,7 +38,7 @@ export default function Join() {
         const there = await takeInviteCourt();
         if (there) router.replace(courtHref(there)); else router.replace('/');
       }
-      else if (ref && isAppleMobileBrowser()) setAsk(true);
+      else if (isAppleMobileBrowser() && /^[a-z0-9_]{2,24}$/.test(handleFromText(String(ref ?? '')))) setAsk(true);
       else router.replace({ pathname: '/sign-in', params: { mode: 'create' } });
     })();
     return () => { live = false; };
