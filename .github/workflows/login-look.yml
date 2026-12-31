@@ -18,6 +18,7 @@ jobs:
         include:
           - { mac: macos-26, what: clip, ref: a44048f43fb62fd9432790b02421b4736417bf03, phone: iPhone 17 Pro, in: '1', tag: asis- }
           - { mac: macos-26, what: clip, ref: a44048f43fb62fd9432790b02421b4736417bf03, phone: iPhone 17 Pro, in: '1', tag: own- }
+          - { mac: macos-26, what: clip, ref: a44048f43fb62fd9432790b02421b4736417bf03, phone: iPhone 17 Pro, in: '1', tag: letgo- }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 150
     env:

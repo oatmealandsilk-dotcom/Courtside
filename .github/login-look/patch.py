@@ -69,3 +69,6 @@ assert b != u[i:j]; u = u[:i] + b + u[j:]; m = re.findall(r"id: '(u-[a-z]+)'", u
 
 if os.environ.get('TAG', '').startswith('own'):
     ed('app/messages/[id].tsx', "<PageSwipeBack onBack={() => goBack('/messages')} standDown={stand}>", "<PageSwipeBack own onBack={() => goBack('/messages')} standDown={stand}>")
+if os.environ.get('TAG', '').startswith('letgo'):
+    import subprocess
+    subprocess.run(['git', 'apply', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'letgo.patch')], check=True)
