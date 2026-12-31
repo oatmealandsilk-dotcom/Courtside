@@ -15,21 +15,21 @@ const BALL = 26;
 const ENDS = { UTR: [1, 16], NTRP: [1, 7] } as const;
 
 /** A level: the number, what it is in words, and a ball lying where it falls on its scale. Someone else's says how it is to yours (`beside`), a ring where you are. */
-export function LevelLine({ profile, level, beside }: { profile: PlayerProfile; level: NonNullable<ReturnType<typeof levelWords>>; beside?: PlayerProfile }) {
+export function LevelLine({ profile, level, beside, mine: mineOwn = false }: { mine?: boolean; profile: PlayerProfile; level: NonNullable<ReturnType<typeof levelWords>>; beside?: PlayerProfile }) {
   const styles = useThemedStyles(styleDefinitions);
   const system = profile.skillSystem === 'ITF' ? null : profile.skillSystem === 'UTR' ? 'UTR' : 'NTRP';
   const ends = system ? ENDS[system] : null;
   const place = (rating: number) => (ends ? Math.min(1, Math.max(0, (rating - ends[0]) / (ends[1] - ends[0]))) : 0);
   const at = place(profile.rating);
   // Yours only on the same scale, and only a number that shows: one waiting for its check has none.
-  const mine = ends && beside && beside.skillSystem === profile.skillSystem && beside.rating > 0 && !ratingHidden(beside) ? beside.rating : null;
+  const mine = ends && beside && beside.skillSystem === profile.skillSystem && beside.rating > 0 && !beside.ratingClaim && !ratingHidden(beside) ? beside.rating : null;
   const gap = mine === null ? 0 : Math.round((profile.rating - mine) * 10) / 10;
   const versus = mine === null ? '' : !gap ? 'Same level as you' : `${Math.abs(gap).toFixed(1)} ${gap > 0 ? 'above' : 'below'} you`;
   const line = [system ? ratingBand(system, profile.rating) : level.scale, level.mark, versus].filter(Boolean).join(' · ');
   // Too close to the ball to be seen beside it: the words alone say it.
   const ring = mine !== null && Math.abs(place(mine) - at) > 0.07 ? place(mine) : null;
   return (
-    <View accessible accessibilityLabel={`${beside ? '' : 'Your '}${level.name}: ${level.figure}, ${level.scale}. ${line}`}>
+    <View accessible accessibilityLabel={`${mineOwn ? 'Your ' : ''}${level.name}: ${[level.figure, ends ? level.scale : '', line].filter(Boolean).join('. ')}`}>
       <View style={styles.row}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.figure}>{level.figure}</Text>
         <View style={styles.grow}>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OfficialCheck } from '@/components/OfficialCheck';
@@ -28,6 +28,8 @@ import { CourtScreen } from './CourtScreen';
 import { GameBand } from './GameBand';
 import { LevelLine } from './LevelLine';
 
+/** A browser never shrinks a long name to fit, so there it takes a second line. */
+const WEB = Platform.OS === 'web';
 /** How much of their court shows, under the clock. */
 const TALL = 308;
 const FACE = 84;
@@ -75,10 +77,10 @@ export function TheirCourt({ user }: { user: User }) {
           <View accessible accessibilityRole="header" accessibilityLabel={[user.name, from].join(', ')} style={[styles.who, { top: inset + 72 }]}>
             <View style={styles.face}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={face} /></View>
             <View style={styles.nameLine}>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} adjustsFontSizeToFit style={styles.name}>{user.name}</Text>
-              <OfficialCheck userId={user.id} size={17} />
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={WEB ? 2 : 1} adjustsFontSizeToFit={!WEB} style={styles.name}>{user.name}</Text>
+              <OfficialCheck userId={user.id} size={17} onMedia />
             </View>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.from}>{from}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={2} style={styles.from}>{from}</Text>
           </View>
         </View>
       )}
@@ -108,8 +110,8 @@ const styleDefinitions = StyleSheet.create({
   // A white edge, as on a photo anywhere: it parts the face from the court in every theme.
   face: { padding: 3, borderRadius: 99, backgroundColor: '#FFFFFF' },
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, maxWidth: '100%' },
-  name: { ...font('600'), fontSize: 26, lineHeight: 32, letterSpacing: -0.6, color: '#FFFFFF', flexShrink: 1, ...SHADE },
-  from: { fontSize: 14, lineHeight: 19, color: '#FFFFFF', ...SHADE },
+  name: { ...font('600'), fontSize: 26, lineHeight: 32, letterSpacing: -0.6, textAlign: 'center', color: '#FFFFFF', flexShrink: 1, ...SHADE },
+  from: { fontSize: 14, lineHeight: 19, textAlign: 'center', color: '#FFFFFF', ...SHADE },
   button: { marginTop: spacing.sm, marginBottom: spacing.sm },
   numbers: { marginTop: spacing.sm },
   game: { ...typography.body, lineHeight: 22, color: colors.textMuted, marginTop: 2 },
