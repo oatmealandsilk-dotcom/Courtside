@@ -34,6 +34,8 @@ export interface SetupKept {
   foundVia: FoundVia | null;
   /** They picked it (or cleared it) themselves, rather than it being guessed from how they came. */
   foundTouched: boolean;
+  /** What was typed at "Which friend?" (none kept by a page from before Dec 30). */
+  friendText?: string;
 }
 
 const tab = (): Storage | null => {
