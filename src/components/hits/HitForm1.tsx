@@ -77,7 +77,7 @@ export function Line({ name, says, title, after, hint, big = false, state, toget
   const tone = useFormInk();
   // The narrowest phones: "Tomorrow, 12:30pm" stays on one line.
   const small = useWindowDimensions().width < 360;
-  // A coach's longer sheets bring what opened into view; Schedule a hit holds its court still.
+  // Only on the coaches' sheets: Schedule a hit holds its court still and moves its own page.
   const box = useShowOpened(open && tone.green, LINE_MS);
   return (
     <View ref={box} collapsable={false} onLayout={onLayout}>
@@ -109,6 +109,7 @@ export function Options<T extends string>({ label, options, value, onChange, onD
   label: string; options: { value: T; words: string; /** Said by a screen reader in place of the words. */ a11y?: string }[]; value: T; onChange: (v: T) => void; onDone: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const tone = useFormInk();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.rowPanel}>
       {options.map((o) => {
@@ -117,11 +118,50 @@ export function Options<T extends string>({ label, options, value, onChange, onD
           <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.a11y ?? o.words}
             onPress={() => { if (!on) onChange(o.value); onDone(); }} style={({ pressed }) => [styles.option, pressed && styles.dim]}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.optionText, on && styles.optionOn]}>{o.words}</Text>
-            {on ? <Ionicons name="checkmark" size={20} color={colors.text} /> : null}
+            {on ? <Ionicons name="checkmark" size={20} color={tone.fill} /> : null}
           </Pressable>
         );
       })}
     </View>
+  );
+}
+
+/**
+ * One plain line under the headline (the coaches' forms): what it is in bold, its answer in grey at the end. A tap unfolds what
+ * it holds; with nothing to unfold, its answer is the control itself.
+ */
+export function Row({ label, value, control, state = 'rest', together, bare, onToggle, onLayout, children }: {
+  label: string; value?: string; control?: React.ReactNode;
+  state?: LineState; together?: FoldTogether; /** What it holds brings its own space under it. */ bare?: boolean; onToggle?: () => void; onLayout?: (e: LayoutChangeEvent) => void; children?: React.ReactNode;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  const open = state === 'open';
+  const box = useShowOpened(open, LINE_MS);
+  const words = <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowLabel}>{label}</Text>;
+  if (!onToggle) return <View onLayout={onLayout} style={[styles.rowWrap, styles.row]}>{words}{control}</View>;
+  return (
+    <View ref={box} collapsable={false} onLayout={onLayout} style={styles.rowWrap}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${label}: ${value ?? ''}`} accessibilityHint={open ? 'Folds it away' : 'Opens the choices'}
+        onPress={onToggle} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
+        {words}
+        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={open ? 1 : 2} style={styles.rowValue}>{value}</Text>
+      </Pressable>
+      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+        <View style={!bare && styles.rowPanel}>{children}</View>
+      </Collapse>
+    </View>
+  );
+}
+
+/** A Row whose answers are a few words: they unfold under it, and picking one folds them back. */
+export function PickRow<T extends string>({ label, options, value, onChange, onToggle, ...line }: {
+  label: string; options: { value: T; words: string; a11y?: string }[]; value: T; onChange: (v: T) => void;
+  state: LineState; together?: FoldTogether; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void;
+}) {
+  return (
+    <Row label={label} value={options.find((o) => o.value === value)?.words ?? 'Choose'} bare onToggle={onToggle} {...line}>
+      <Options label={label} options={options} value={value} onChange={onChange} onDone={onToggle} />
+    </Row>
   );
 }
 
@@ -329,6 +369,11 @@ const styleDefinitions = StyleSheet.create({
   cellLabel: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
   cellValue: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.3 },
   wordsText: { ...typography.body, fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.textMuted, flexShrink: 1 },
+  // A coach's form: a line of its own for each answer (Row).
+  rowWrap: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.lg, minHeight: 54 },
+  rowLabel: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text, flexShrink: 0 },
+  rowValue: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted, flexShrink: 1, textAlign: 'right' },
   rowPanel: { paddingBottom: spacing.md },
   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   optionText: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted },

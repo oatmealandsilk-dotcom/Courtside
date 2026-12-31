@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SheetFrame } from '@/components/hits/SheetFrame';
-import { Row } from '@/components/hits/FormRows';
+import { Row } from '@/components/hits/HitForm1';
 import { InkButton, TextAction } from '@/components/plain/Plain';
 import { Press } from '@/components/Press';
 import { glowInks } from '@/components/tennis/CourtGlow';
