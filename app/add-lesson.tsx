@@ -3,7 +3,8 @@ import { Keyboard, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
 import { DayStrip } from '@/components/hits/DayStrip';
-import { Line, PickRow, Row, type LineState } from '@/components/hits/HitForm1';
+import { PickRow, Row } from '@/components/hits/FormRows';
+import { Line, type LineState } from '@/components/hits/HitForm1';
 import { SheetFrame } from '@/components/hits/SheetFrame';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel } from '@/components/hits/WhenWheel';
 import { Fine, Submit } from '@/components/sheet/SheetForm';

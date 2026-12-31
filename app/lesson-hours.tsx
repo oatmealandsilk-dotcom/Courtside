@@ -3,7 +3,8 @@ import { Keyboard, Pressable, StyleSheet, Text, View, type TextInput } from 'rea
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
-import { Line, PickRow, Row, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { PickRow, Row } from '@/components/hits/FormRows';
+import { Line, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { SheetFrame } from '@/components/hits/SheetFrame';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel } from '@/components/hits/WhenWheel';
 import { TextAction } from '@/components/plain/Plain';

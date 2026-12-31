@@ -4,7 +4,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
-import { Line, PickRow, Row, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { PickRow, Row } from '@/components/hits/FormRows';
+import { Line, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitUp } from '@/components/hits/HitUp';
 import { SheetFrame } from '@/components/hits/SheetFrame';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel } from '@/components/hits/WhenWheel';
@@ -229,7 +230,7 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
         </>
       )}
       over={up ? <HitUp title="Practice is scheduled." said={soon() ? 'Your team can answer now. The first one is too soon for a phone alert, so tell them yourself too.' : 'Your team can answer now. They get a phone alert before each one.'}
-        me={null} invited={users.filter((u) => u.id !== currentUser?.id && group.members.some((m) => m.id === u.id))} waits when={whenTitle} where={place?.name ?? ''} onDone={close} /> : null}>
+        faces invited={users.filter((u) => u.id !== currentUser?.id && group.members.some((m) => m.id === u.id))} waits when={whenTitle} where={place?.name ?? ''} onDone={close} /> : null}>
       <Line name="When" big {...line('when')} title={whenTitle}>
         <View style={styles.days} accessibilityLabel="Days of the week">
           {WEEKDAYS.map((w, i) => {

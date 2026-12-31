@@ -46,11 +46,13 @@ export function useCourtNear(to: number) {
  * court is `over`; one asked on a plain page is `page`. Each comes in from the right, and going back they come from
  * the left (owner, Dec 28, of three shown: "Sideways is better"; before, plain pages slid up and down). A `page` covers the court even when `over` is given too; the other stays drawn until it is out of sight.
  */
-export function CourtStage({ surface, surfaces, over, page, at, wait }: {
+export function CourtStage({ surface, surfaces, over, page, at, wait, returned = false }: {
   /** Whether a question before the first may still turn up: the court is not shown until that is known. */
   wait: boolean;
   /** Which question this is, in order: a higher one is on, a lower one is back. Below 0: asked before the first. */
   at: number;
+  /** The question before the first was gone back to, rather than turning up late: it comes from the left. */
+  returned?: boolean;
   surface: SurfacePreference;
   /** Drawn ready, so picking another fades straight to it. */
   surfaces: SurfacePreference[];
@@ -87,7 +89,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
   const [width, setWidth] = useState(0);
   const lastAt = useRef(at);
   const way = useRef<1 | -1>(1);
-  if (lastAt.current !== at) { way.current = at < 0 || at > lastAt.current ? 1 : -1; lastAt.current = at; }
+  if (lastAt.current !== at) { way.current = (at < 0 && !returned) || at > lastAt.current ? 1 : -1; lastAt.current = at; }
   /** The side the page is on while it is not over the court: 1 the right, -1 the left. */
   const side = useSharedValue(1);
 
