@@ -228,7 +228,7 @@ async function sheetSettled(page) {
     return same >= 2;
   }, TIMEOUT, 'the sheet to stop changing size');
 }
-/** Taps one of Schedule a hit's lines (When, Where, Game…) once the sheet has settled (sheetSettled). */
+/** Taps one of Schedule a hit's lines (When, Where, Level…) once the sheet has settled (sheetSettled). */
 async function tapLine(page, spec) {
   await sheetSettled(page);
   await page.tap(spec);
@@ -2731,8 +2731,6 @@ const STEPS = [
       await sheetSettled(page);
       await page.reveal({ label: 'Repeat: Never' }, 20000);
       await page.gone({ text: /^After each hit, the next one goes up/ });
-      await page.reveal({ label: /^Game: / }, 20000);
-      await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
       await tapLine(page, { label: /^Where: / });
@@ -2801,9 +2799,9 @@ const STEPS = [
       await page.waitFor({ label: 'Edit your hit' });
       await page.waitFor({ text: 'Nothing changed yet' });
       // A name (Dec 28): added to here, it leads the card.
+      await tapLine(page, { label: /^Name and note: / });
       await page.tap({ label: 'Name of the hit' });
       await page.type(' night');
-      await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.tap({ text: 'Save changes' });
       await page.gone({ label: 'Edit your hit' });
@@ -2853,9 +2851,13 @@ const STEPS = [
       await openHitSheet(page);
       await page.waitFor({ text: /^Schedule$/ });
       await sheetSettled(page);
-      // The faces sit under Repeat and Note, below the button on a small screen.
-      await page.reveal({ label: /^Invite Mira Okafor, / }, 20000);
+      // The open spot across the net (Dec 30, "The court is the form") opens the whole list; picked, she stands on it.
+      await page.tap({ label: 'Open spot. Invite a player' });
+      await page.waitFor({ text: 'People you play with' });
       await page.tap({ label: /^Invite Mira Okafor, / });
+      await page.tap({ text: 'Done · 1 added' });
+      await page.gone({ text: 'Done · 1 added' });
+      await page.waitFor({ label: 'Mira Okafor, will be invited' });
       await page.waitFor({ text: 'Schedule and invite 1' });
       // Only your group can join (Dec 28), then back to anyone. Mira is in the group, so she stays invited.
       await tapLine(page, { label: /^Who can join: Anyone/ });
@@ -2867,8 +2869,7 @@ const STEPS = [
       await page.gone({ text: 'Everyone sees it. Only Wakefield crew can join.' });
       await sheetSettled(page);
       await page.waitFor({ text: 'Schedule and invite 1' });
-      await page.reveal({ label: 'See everyone you can invite' }, 20000);
-      await page.tap({ label: 'See everyone you can invite' });
+      await page.tap({ label: 'Mira Okafor, will be invited' });
       await page.waitFor({ text: 'People you play with' });
       await page.tap({ label: /^Invite everyone in JV team, / });
       await page.waitFor({ text: 'Done · 3 added' });

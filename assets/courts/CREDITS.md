@@ -12,3 +12,6 @@ free for commercial use, no permission needed. Cropped, with light color changes
 
 `days/` holds the part of each of these four that the Tennis profile's court shows (Dec 30): cut from the pictures above, the grass
 one turned half way round (a tree stands over its other half), and the middle line broken where a date stands on it. Nothing else is changed.
+
+`stage/` holds the part of the first three that Schedule a hit and Edit your hit stand on (Dec 30): cut so one court fills it with
+its net in the middle. The two small players on the hard court are painted out, as yours and the open spots stand there.
