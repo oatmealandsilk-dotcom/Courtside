@@ -13,7 +13,7 @@ import { corner } from '@/theme/look';
 /**
  * The one thing Profile asks of you, under your name and buttons (Dec 31, owner, of the two green boxes over a new
  * player's own face: "This needs a rework too"). One at a time: what is asked, one line on why, the button that does it,
- * and Skip, which brings the next. No green box: the page's own surface and a hairline, green only on small things.
+ * and, only where it is given, a quiet way to put it off (Dec 31, owner: not "so easiey"). No green box: the page's own surface and a hairline, green only on small things.
  *
  * `head` is a small line over it (the first week's steps), `side` what stands at its right (three seats, or an icon).
  * `id` names the ask: a new one fades in where the last one was.

@@ -272,15 +272,15 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    : levelPill;
  // One ask at a time: a rating that was turned down first (it is news), then the first week's step, the first move, the
  // rating's link, what setup left (it has no Skip, so it never holds up the others), and last "Connect your watch" (Oct 24; Not now brings it back in two days, Oct 28).
- // A step skipped in the first week is not asked again as the first move. While a note is still being read, nothing.
+ // The first week's steps can't be skipped, only put behind the others once tried; put away before Dec 31, they stay away. While a note is still being read, nothing.
  const adult = !notKnownAdult(user);
  const skippedWords = [skipped.includes('permissions') && 'camera and photos', skipped.includes('body') && 'fitness and goals', skipped.includes('calendar') && 'your next tournament'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
  const asking = firstWeek.deciding || firstWeek.showing || rating.reading || !!rating.asks || skipped.length > 0 || (!hasMoved && !firstWeek.inWeek);
  const ask = firstWeek.deciding || rating.reading ? null
-   : rating.asks === 'declined' ? <RatingProofCard asks="declined" onClose={rating.close} />
+   : rating.asks === 'declined' ? <RatingProofCard asks="declined" onOpen={rating.open} onClose={rating.close} />
    : firstWeek.showing ? firstWeek.card
    : !hasMoved && !firstWeek.inWeek ? <AskCard id="first-move" title="Make your first move" line={adult ? 'Add your friends, or post your first clip.' : 'Bring your hitting partners, or post your first clip.'} icon="videocam-outline" button="Start" onPress={() => router.push({ pathname: '/first-move', params: { from: 'profile' } })} />
-   : rating.asks ? <RatingProofCard asks={rating.asks} onClose={rating.close} />
+   : rating.asks ? <RatingProofCard asks={rating.asks} onOpen={rating.open} onClose={rating.close} />
    : skipped.length ? <AskCard id="setup" title="Finish setting up" line={`${skippedWords}, about a minute.`} icon="person-circle-outline" button="Finish" onPress={() => router.push({ pathname: '/onboarding', params: { step: String(SETUP_STEP_INDEX[skipped[0]]), from: 'profile' } })} />
    : <ConnectCard />;
  const page = (selected: string, live: boolean) => {
