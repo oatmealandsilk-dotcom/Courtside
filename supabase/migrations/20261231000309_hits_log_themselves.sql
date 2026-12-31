@@ -89,10 +89,14 @@ begin
     new.hit_id := null;
     new.hit_auto := false;
     -- Logged by hand (an older app's own clock, say) soon after someone else's word logged the same hit: theirs is the one
-    -- that stays, as that hit's. Never one they said yes to, changed, posted or tagged somebody in.
+    -- that stays, as that hit's. Never one they said yes to, changed, posted or tagged somebody in. A watch's must have been
+    -- during the hit; one with no time of its own counts for two hours after it (later, it is more likely another session).
     if new.user_id = auth.uid() and new.kind in ('practice', 'match', 'drills') and not new.auto_logged and new.from_session_id is null then
       select s.id, s.hit_id into old_one, its_hit from public.practice_sessions s join public.hit_requests h on h.id = s.hit_id
-       where s.user_id = new.user_id and s.hit_auto and s.day = new.day and now() < private.hit_until(h.starts_at) + interval '12 hours'
+       where s.user_id = new.user_id and s.hit_auto and s.day = new.day
+         and case when new.activity_id is null then now() < private.hit_until(h.starts_at) + interval '2 hours'
+           else exists (select 1 from public.detected_activities d where d.id = new.activity_id and d.user_id = new.user_id
+             and d.started_at < private.hit_until(h.starts_at) and d.ended_at > private.hit_from(h.starts_at) - interval '30 minutes') end
          and (s.activity_id is null or s.activity_id = new.activity_id)
          and public.session_unposted(s.id, s.user_id) and not exists (select 1 from public.session_tags t where t.session_id = s.id)
        order by s.created_at desc limit 1;

@@ -69,7 +69,7 @@ export function HitClock({ enabled }: { enabled: boolean }) {
       if (!play) { if (live.startedBy) actions.endLiveSession(); return; }
       // Finished by someone else (your session of it is in your log), or its starter threw it away.
       // (Finished without you in it: your time stays on your own clock, for you to log.)
-      if (state !== 'finished' && ((play.finished && play.sessionId) || (live.startedBy && !play.clock))) { actions.endLiveSession(); return; }
+      if (state !== 'finished' && ((play.finished && play.sessionId) || (live.startedBy && (!play.clock || notMine(play))))) { actions.endLiveSession(); return; }
       if (clockGoing(play) && state !== 'finished') actions.tieLiveSession({ hitId: live.hitId, plannedMinutes: play.clock?.minutes, startedBy: live.startedBy });
       return;
     }
@@ -99,10 +99,14 @@ export function HitClock({ enabled }: { enabled: boolean }) {
       stopping.current = true;
       try {
         // Asked first: someone may have added time, or finished it, since this phone last looked.
-        await actions.loadHitPlays();
-        const now = playsRef.current[hitId];
+        const now = ((await actions.loadHitPlays()) ?? playsRef.current)[hitId];
         const length = now?.clock ? now.clock.minutes : minutes;
-        if (now?.finished || length !== minutes) return;
+        if (now?.finished) {
+          // Finished without you in it: your own time stops at its length and waits for you to log it.
+          if (!now.sessionId && !(live.startedBy && notMine(now))) actions.finishLiveSession(new Date(ends).toISOString());
+          return;
+        }
+        if (length !== minutes) return;
         if (live.startedBy) {
           // Someone else's clock says nothing about you: it stops here, and you are asked.
           if (me) await markAsked(me, [leftClock(hitId), hitId]);

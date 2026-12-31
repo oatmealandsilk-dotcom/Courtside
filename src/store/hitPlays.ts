@@ -32,7 +32,8 @@ export type PlaySaid = { ok: true; sessionId?: ID } | { ok: false; why: HitPlayR
 
 export interface HitPlaysActions {
   /** Asks the server afresh, and brings in any session it logged for you. */
-  loadHitPlays: () => Promise<void>;
+  /** Handed back too, as the state on screen is a moment behind. Null: it couldn't be asked. */
+  loadHitPlays: () => Promise<Record<ID, HitPlay> | null>;
   /** "Yes, we played", Finish hit, the clock's Finish: for you and everyone in it but `absent`. */
   playHit: (hitId: ID, input?: { minutes?: number; absent?: ID[] }) => Promise<PlaySaid>;
   /** "No, it didn't happen", "I wasn't there": for you alone. */
@@ -83,21 +84,21 @@ export function useHitPlays<S extends HitPlaysState & Reads>(
 
   const loadHitPlays = useCallback(async () => {
     const me = stateRef.current.currentUserId;
-    if (!me) return;
+    if (!me) return null;
     if (!live(me)) { 
-      if (stateRef.current.hitPlaysOn !== null) return;
+      if (stateRef.current.hitPlaysOn !== null) return stateRef.current.hitPlays;
       const told = demoToldHit(localDay(new Date()));
       setState((prev) => ({ ...prev, hitPlaysOn: true, ...(told ? { hitPlays: { [told.play.hitId]: told.play }, sessions: [told.session, ...prev.sessions] } : {}) }));
-      return;
+      return told ? { [told.play.hitId]: told.play } : {};
     }
     const from = turn.current;
     const got = await remote.fetchMyHitPlays().catch(() => null);
-    if (!got || stateRef.current.currentUserId !== me || turn.current !== from) return;
-    if (got === 'off') { setState((prev) => ({ ...prev, hitPlaysOn: false })); return; }
+    if (!got || stateRef.current.currentUserId !== me || turn.current !== from) return null;
+    if (got === 'off') { setState((prev) => ({ ...prev, hitPlaysOn: false })); return null; }
     const here = new Set(stateRef.current.sessions.map((s) => s.id));
     const missing = got.map((p) => p.sessionId).filter((id): id is ID => !!id && !here.has(id));
     const fresh = missing.length ? await remote.fetchSessionsByIds(missing).catch(() => null) : [];
-    if (stateRef.current.currentUserId !== me || turn.current !== from) return;
+    if (stateRef.current.currentUserId !== me || turn.current !== from) return null;
     const hitPlays = Object.fromEntries(got.map((p) => [p.hitId, p]));
     // One logged on someone's word that has since gone (your own log of it took its place, or it was taken out elsewhere).
     const kept = new Set(got.map((p) => p.sessionId));
@@ -106,6 +107,7 @@ export function useHitPlays<S extends HitPlaysState & Reads>(
       setState((prev) => ({ ...prev, hitPlays, hitPlaysOn: true, ...(fresh?.length || gone.length ? { sessions: [...(fresh ?? []).filter((f) => !prev.sessions.some((s) => s.id === f.id)), ...prev.sessions.filter((s) => !gone.includes(s.id))] } : {}) }));
     }
     if (fresh?.length) loggedRef.current();
+    return hitPlays;
   }, [stateRef, setState, live]);
 
   /** The demo's own server: the same rules, for you alone (nobody else's phone is there to hear). */
