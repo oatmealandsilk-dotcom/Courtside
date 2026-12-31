@@ -3531,16 +3531,18 @@ const STEPS = [
     name: 'group-week',
     title: 'Your group’s week: from the Feed’s card to the one you share',
     async run(page) {
-      await page.goto('/practice-group?as=you');
-      await page.waitFor({ label: 'Watch last week' }, 45000);
-      await page.reveal({ label: 'Watch last week' });
-      await page.tap({ label: 'Watch last week' });
+      await page.goto('/discuss?as=you&week=1');
+      await page.tap({ label: 'Feed' });
+      await page.tap({ label: 'Activities' });
+      await page.waitFor({ label: { re: 'week is ready' } }, 45000);
+      await page.tap({ label: { re: 'week is ready' } });
       await page.waitFor({ label: { re: 'Tuesday. Next$' } }, 20000);
       await page.tap({ label: { re: 'Tuesday. Next$' } });
       // The rest plays by itself.
       await page.waitFor({ text: 'Share this week' }, 45000);
     },
     expect: [{ text: 'Wakefield crew' }, { label: 'Share this week' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-week'); true"); },
   },
   {
     // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like

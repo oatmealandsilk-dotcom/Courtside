@@ -7,22 +7,25 @@ import { BALLS_BY_THE_NET, COURT_FROM_ABOVE, MORNING_COURT } from './feed';
 import { CURRENT_USER_ID } from './users';
 
 /*
- * The demo group's last week (features/groupWeek): a few photos on three of its days. Drawn courts, unless the demo is
- * opened with ?week=photos while it is being filmed: then the files the one filming hands out under /demo-week.
- * Never with a server.
+ * The demo group's last week (features/groupWeek): a few photos on three of its days, drawn courts. ?week=1 in the demo's
+ * address also puts its card at the top of the Feed for that visit, whatever day it is; ?week=photos, for filming it, takes
+ * the pictures from /demo-week, which the one filming hands out. Never with a server.
  */
 const KEPT = 'courtside-demo-week';
-function filmed(): boolean {
-  if (isSupabaseConfigured || Platform.OS !== 'web') return false;
+function asked(): string | null {
+  if (isSupabaseConfigured || Platform.OS !== 'web') return null;
   try {
-    if (new URLSearchParams(window.location.search).get('week') === 'photos') window.sessionStorage.setItem(KEPT, '1');
-    return window.sessionStorage.getItem(KEPT) === '1';
-  } catch { return false; }
+    const now = new URLSearchParams(window.location.search).get('week');
+    if (now === '1' || now === 'photos') window.sessionStorage.setItem(KEPT, now);
+    return window.sessionStorage.getItem(KEPT);
+  } catch { return null; }
 }
-filmed();
+// While the address still says it (signing in moves to another page).
+asked();
+export const demoWeekCard = () => !!asked();
 
 export function demoWeekPosts(): Post[] {
-  const real = filmed();
+  const real = asked() === 'photos';
   const at = (day: number, hour: number, minute: number) => { const d = weekStart(); d.setDate(d.getDate() - 7 + day); d.setHours(hour, minute, 0, 0); return d.toISOString(); };
   const file = (name: string) => `${window.location.origin}/demo-week/${name}.jpg`;
   const post = (n: number, authorId: string, when: string, body: string, files: string[], drawn: string[]): Post => {

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image as ExpoImage } from 'expo-image';
 
+import { demoWeekCard } from '@/data/mock/groupWeek';
 import type { FeedGroup, PracticeGroup } from '@/data/types';
 import { dayOfWeek } from '@/features/commit/week';
 import { hoursWords } from '@/features/practiceGroup/hours';
@@ -20,8 +21,7 @@ import { useGroupWeek, useMyGroup } from './useGroupWeek';
 /** Tuesday (the week is closed by then) to Thursday: after that it is old news, and the group's page still has it. */
 const FROM = 1;
 const TO = 3;
-/** The demo shows it on any day. */
-const inTime = () => !isSupabaseConfigured || (dayOfWeek() >= FROM && dayOfWeek() <= TO);
+const inTime = () => (isSupabaseConfigured ? dayOfWeek() >= FROM && dayOfWeek() <= TO : demoWeekCard());
 
 /** "Wakefield crew's week is ready", at the top of the Feed's Activities until you have opened it. */
 export function GroupWeekCard({ shown = true, inset = true }: { /** The section is on show: nothing is read before. */ shown?: boolean; /** Off where the list already keeps its rows off the edges. */ inset?: boolean }) {
