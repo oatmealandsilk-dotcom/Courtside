@@ -133,7 +133,8 @@ export function HitCourt({ title, place, me, asked, unnamed = 0, saved = 0, spot
           const words = tight ? (extra ? `+${extra}` : undefined) : user ? `${user.name.split(' ')[0]}${extra ? ` +${extra}` : ''}` : kept ? 'Saved' : after === 0 && onSpot && !up ? 'Invite' : undefined;
           return <Spot key={i} at={at} size={size} user={user} taken={taken} words={words} over={tight} say={say} onPress={onSpot} off={off} plus={!!onSpot && !up} />;
         })}
-        {up ? <Ball from={places[0]} to={others[0]} size={size} /> : (
+        {/* The smallest phones have no room between you for a ball to cross. */}
+        {up ? (tight ? null : <Ball from={places[0]} to={others[0]} size={size} />) : (
           <View style={[styles.count, { top: net - 59 }]}>
             <Step label="One more player" icon="add" off={spots >= MAX_SPOTS} locked={off} onPress={() => onSpots(spots + 1)} />
             <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${spots} ${spots === 1 ? 'player' : 'players'} needed`} style={styles.countWords}>
