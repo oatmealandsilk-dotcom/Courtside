@@ -240,16 +240,22 @@ async function tapLine(page, spec) {
  */
 async function revealCities(page) {
   const CITIES = /^Cities( this month| in [A-Z][a-z]+)?$/;
-  if (PHONE_COMMUNITY) {
+  const scrollToIt = async () => {
     await page.waitUntil(() => page.call((source) => {
+      // At the end without it: passed on the way down (the list takes what is far off the screen away), so from the top again.
       const re = new RegExp(source);
       const drawn = [...document.querySelectorAll('div, span, h1, h2, h3')].some((e) => e.childElementCount === 0 && re.test((e.textContent || '').trim()) && e.getBoundingClientRect().height > 0);
       if (drawn) return true;
       let scroller = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
       while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 20 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
-      if (scroller) scroller.scrollTop += Math.round(innerHeight * 0.7);
+      if (scroller) scroller.scrollTop = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 ? 0 : scroller.scrollTop + Math.round(innerHeight * 0.7);
       return false;
     }, CITIES.source), 20000, 'the city board, Community scrolled down to it');
+  };
+  // Seen, then gone again before it could be brought into view (a slow machine still drawing the last step down, Dec 31): looked for once more.
+  if (PHONE_COMMUNITY) {
+    await scrollToIt();
+    try { await page.reveal({ text: CITIES }, 5000); return; } catch { await scrollToIt(); }
   }
   await page.reveal({ text: CITIES }, 20000);
 }
