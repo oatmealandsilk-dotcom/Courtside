@@ -49,7 +49,7 @@ import { campaignThisVisit } from '@/features/guest/campaignLabel';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import type { InviteCodeResult, MyInviter } from '@/data/remote';
 import * as haptics from '@/lib/haptics';
-import { looksEmpty } from '@/lib/looksEmpty';
+import { NAME_NOT_EMAIL, badName, hasEmail } from '@/lib/shownName';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -540,10 +540,10 @@ function OnboardingSteps() {
       whoKept.current = kept.who;
       if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
       // Never past the name with none given: it is the one question here that has to be answered.
-      const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), looksEmpty(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
+      const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), badName(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
       setBeat((now) => now || at);
       setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
-      if (!looksEmpty(kept.name)) { named.current = true; setName(kept.name); }
+      if (!badName(kept.name)) { named.current = true; setName(kept.name); }
       if (kept.location.trim()) {
         changeTown(kept.location, kept.cityAt);
         setCardTown(kept.location);
@@ -692,7 +692,7 @@ function OnboardingSteps() {
     leaving.current = true;
     haptics.commit();
     if (currentUser && (name.trim() !== currentUser.name || location.trim() !== currentUser.location)) {
-      actions.updateIdentity({ name: looksEmpty(name) ? currentUser.name : name.trim(), bio: currentUser.bio, location: location.trim(), cityAt: !location.trim() ? null : cityAt ?? (location.trim() === currentUser.location ? currentUser.cityAt ?? null : null) });
+      actions.updateIdentity({ name: badName(name) ? currentUser.name : name.trim(), bio: currentUser.bio, location: location.trim(), cityAt: !location.trim() ? null : cityAt ?? (location.trim() === currentUser.location ? currentUser.cityAt ?? null : null) });
     }
     if (editing) {
       // Changing answers later: keep when you first joined, leave the setup reminders alone, and go back.
@@ -819,10 +819,10 @@ function OnboardingSteps() {
   useEffect(() => { if (setUpAlready) { forgetSetupKept(); replaceWithStart(); } }, [setUpAlready]);
 
   const last = position === order.length - 1;
-  const canContinue = step === 0 ? (ratingOnly ? ratingValid && proofHolds : !looksEmpty(name) && ratingValid && proofHolds && yearValid && !claiming) : true;
+  const canContinue = step === 0 ? (ratingOnly ? ratingValid && proofHolds : !badName(name) && ratingValid && proofHolds && yearValid && !claiming) : true;
   // Everything else is in and only the rating is still empty: Continue stays greyed, but a tap
   // on it opens "Not sure?" (the levels in plain words) rather than doing nothing.
-  const ratingMissing = step === 0 && !canContinue && !ratingText.trim() && (ratingOnly || (!looksEmpty(name) && !claiming));
+  const ratingMissing = step === 0 && !canContinue && !ratingText.trim() && (ratingOnly || (!badName(name) && !claiming));
   const askLevel = () => { haptics.tap(); setLevelsOpen(true); };
 
   // One quiet row of chips under a hairline, marked optional; one tap picks, a second tap clears.
@@ -905,6 +905,7 @@ function OnboardingSteps() {
             <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
           </View>
         </View>
+        {hasEmail(name) ? <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={[styles.note, { paddingBottom: spacing.sm }]}>{NAME_NOT_EMAIL}</Text> : null}
         <View style={styles.v2Hairline} />
         <LocationField row value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
       </View>
@@ -1104,7 +1105,7 @@ function OnboardingSteps() {
     // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
     const first = name.trim().split(/\s+/)[0] ?? '';
     const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.` : '';
-    const nameLead = teen ? 'Your friends find you by it.' : 'It’s how other players know you.';
+    const nameLead = hasEmail(name) ? NAME_NOT_EMAIL : teen ? 'Your friends find you by it.' : 'It’s how other players know you.';
     const words = [
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: nameLead },
@@ -1240,7 +1241,7 @@ function OnboardingSteps() {
             lead={nameLead}
             value={name}
             onChange={setName}
-            ready={!looksEmpty(name) && !claiming}
+            ready={!badName(name) && !claiming}
             busy={claiming}
             rolledFor={nameRolled.current.startsWith(`${courtPicked} `) ? nameRolled.current.slice(courtPicked.length + 1) : ''}
             check={nameCheck}
@@ -1306,7 +1307,7 @@ function OnboardingSteps() {
           {!v2 && step === 0 ? (
             <>
               {ratingOnly ? null : <>
-              <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
+              <Field label="Name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} hint={hasEmail(name) ? NAME_NOT_EMAIL : undefined} />
               {/* The box carries its own "Location" label; a second heading over it said the same thing twice. */}
               <LocationField value={location} onChange={(next, at) => { setLocation(next); setCityAt(at); }} />
               {currentUser?.ageGroup === 'teen' ? (
