@@ -10,13 +10,15 @@ import { HoldFace } from '@/components/HoldFace';
 import { LevelPill } from '@/components/LevelPill';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { PaneFade } from '@/components/PickEase';
+import { InkButton } from '@/components/plain/Plain';
 import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
 import { DayHeading } from '@/features/hits/DayHeading';
 import { byDay } from '@/features/hits/byDay';
 import { freeWords, timesAhead } from '@/features/hits/freeTimes';
-import { FIRST_FILTER, WHEN_WORDS, useHitFilter, withinWords } from '@/features/hits/hitFilter';
+import { FIRST_FILTER, WHEN_WORDS, useHitFilter, withinWords, type FilterWhen } from '@/features/hits/hitFilter';
 import type { ListedHit } from '@/features/hits/listed';
+import { notKnownAdult } from '@/features/players/age';
 import { useFoundHits, useFoundPlayers, type FoundPlayer } from '@/features/hits/useFindHit';
 import { confirmUnfollow } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
@@ -32,6 +34,8 @@ type Show = 'hits' | 'players';
 
 /** How many players show before "Show all". */
 const PLAYERS_SHOWN = 20;
+/** The day picked, in "No hits tomorrow within 15 miles yet". */
+const NONE_WHEN: Record<FilterWhen, string> = { any: '', today: 'today ', tomorrow: 'tomorrow ', weekend: 'this weekend ' };
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /**
@@ -104,22 +108,40 @@ export default function FindHit() {
   const placeless = !from && !loading;
   const noTown = <EmptyState icon="location-outline" title="Where do you play?" body="Add your town to see hits and players near you." action={{ label: 'Add your town', onPress: () => router.push('/edit-profile') }} />;
 
+  // "When are you free?" (Dec 31, owner: "is that easy to find if it's your first time on app"): at the top, with its own
+  // button, until it is filled in; then one quiet line in the same spot. With no hits near it is the empty list's own button
+  // instead, and with no town yet that comes first, so there is only ever one thing asked.
+  const openTimes = () => router.push('/free-times');
+  const schedule = () => router.push('/hit-request/new');
+  const askTimes = freeTimesReady && !freeTimes;
+  const askInstead = askTimes && show === 'hits' && !hits.length && !placeless;
+  const freeLine = currentUser && notKnownAdult(currentUser) ? 'Tap your times once and friends see when you’re up to hit.' : 'Tap your times once and hear when a hit fits.';
+  const freeCard = freeTimes ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Your free times, ${freeWords(freeTimes)}. Change`} onPress={openTimes} style={({ pressed }) => [styles.freeSet, pressed && { opacity: PRESS_DIM }]}>
+      <Ionicons name="time-outline" size={16} color={colors.textMuted} />
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, styles.freeSetWords]} numberOfLines={2}>{`You’re free: ${freeWords(freeTimes)}`}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherShow}>Change</Text>
+    </Pressable>
+  ) : askTimes && !askInstead && !placeless ? (
+    <View style={styles.free}>
+      <View style={styles.freeWords}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.freeTitle}>When are you free?</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{freeLine}</Text>
+      </View>
+      <InkButton label="Set my times" onPress={openTimes} />
+    </View>
+  ) : null;
+
   const hitsPane = (
     <>
       {hits.length ? hitRows(near) : placeless ? noTown : (
-        <EmptyState icon="tennisball-outline" title={`No hits ${withinWords(filter.miles)} yet`}
-          body={filtered ? 'Try more miles or another day, or schedule one yourself.' : 'Schedule one and players near you can join.'}
-          action={{ label: 'Schedule a hit', onPress: () => router.push('/hit-request/new') }} />
+        <>
+          <EmptyState icon="tennisball-outline" title={`No hits ${NONE_WHEN[filter.when]}${withinWords(filter.miles)} yet`}
+            body={askInstead ? freeLine : filtered ? 'Try more miles or another day, or schedule one yourself.' : 'Schedule one and players near you can join.'}
+            action={askInstead ? { label: 'Set when I’m free', onPress: openTimes } : { label: 'Schedule a hit', onPress: schedule }} />
+          {askInstead ? <Pressable accessibilityRole="button" onPress={schedule} style={({ pressed }) => [styles.instead, pressed && { opacity: PRESS_DIM }]}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherShow}>Schedule a hit</Text></Pressable> : null}
+        </>
       )}
-      {freeTimesReady ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={freeTimes ? `Your free times, ${freeWords(freeTimes)}. Change` : 'Set the times you are free'} onPress={() => router.push('/free-times')} style={({ pressed }) => [styles.free, pressed && { opacity: PRESS_DIM }]}>
-          <View style={styles.playerWords}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.freeTitle}>{freeTimes ? 'Your free times' : hits.length ? 'None of these work?' : 'Hear when one comes up'}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{freeTimes ? freeWords(freeTimes) : 'Say when you’re free and hear when one fits.'}</Text>
-          </View>
-          <View style={styles.small}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.smallText}>{freeTimes ? 'Change' : 'Set times'}</Text></View>
-        </Pressable>
-      ) : null}
       {further.length ? (
         <View>
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: furtherOpen }} accessibilityLabel={`${plural(further.length, 'more hit')} farther than ${filter.miles} miles, ${furtherOpen ? 'hide' : 'show'}`} onPress={() => setFurtherOpen((o) => !o)} style={({ pressed }) => [styles.further, pressed && { opacity: PRESS_DIM }]}>
@@ -155,10 +177,13 @@ export default function FindHit() {
         </Pressable>
       </View>
       {loading ? <View style={styles.loading}><CourtSpinner size={28} /></View> : (
+        <>
+        {freeCard}
         <PaneFade of={show}>
           {countLine ? <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, styles.count]}>{countLine}</Text> : null}
           {show === 'hits' ? hitsPane : playersPane}
         </PaneFade>
+        </>
       )}
     </Screen>
   );
@@ -175,7 +200,11 @@ const styleDefinitions = StyleSheet.create({
   hit: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
   dayHead: { paddingTop: spacing.lg },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  free: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.lg, padding: spacing.lg, borderRadius: corner(16), backgroundColor: colors.surface },
+  free: { gap: spacing.md, marginTop: spacing.lg, padding: spacing.lg, borderRadius: corner(16), backgroundColor: colors.surface },
+  freeWords: { gap: 4 },
+  freeSet: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, marginTop: spacing.sm },
+  freeSetWords: { flex: 1, minWidth: 0 },
+  instead: { minHeight: 44, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg, marginTop: -spacing.lg },
   freeTitle: { ...typography.bodyStrong, color: colors.text },
   further: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: spacing.sm },
   furtherShow: { ...typography.smallStrong, color: colors.text },

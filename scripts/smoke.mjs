@@ -3046,15 +3046,14 @@ const STEPS = [
       await page.tap({ text: 'Players' });
       await page.waitFor({ text: /^\d+ players/ });
       await page.tap({ text: 'Hits' });
-      await page.reveal({ label: 'Set the times you are free' });
-      await page.tap({ label: 'Set the times you are free' });
-      await page.waitFor({ text: 'When are you free?' });
+      await page.tap({ text: 'Set my times' });
+      await page.waitFor({ text: 'Tap the times that usually work.' });
       await sheetSettled(page);
       await page.tap({ label: 'Weekends' });
       await page.tap({ text: 'Save 6 times' });
       await page.gone({ text: 'When are you free?' });
     },
-    expect: [{ text: 'Your free times' }, { text: 'Weekends' }],
+    expect: [{ text: 'You’re free: Weekends' }],
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Community' }); },
   },
   {

@@ -34,6 +34,8 @@ import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/a
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
 import { CAROUSEL_MAX } from '@/features/compose/carousel';
+import { hasEmail, shownName, standInName, withoutEmail } from '@/lib/shownName';
+export { standInName };
 import { readinessOf, sessionTagNamesLive, sessionToSend, setSessionTagNamesLive, trustedSession } from './sessionTagGate';
 import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
@@ -368,7 +370,7 @@ function profileToSend(profile: Partial<PlayerProfile>, withRating = true): Part
 const toUser = (row: ProfileRow, followers: number, following: number): User => ({
   id: row.id,
   handle: row.handle,
-  name: row.name,
+  name: shownName(row.name, row.handle),
   bio: row.bio ?? '',
   location: row.location ?? '',
   cityAt: row.city_lat != null && row.city_lng != null ? { lat: row.city_lat, lng: row.city_lng } : undefined,
@@ -466,7 +468,7 @@ function sessionEntries(data: unknown): { postId: ID; entry: SessionWith }[] {
     const e = r?.entry;
     if (typeof r?.post_id !== 'string' || !UUID_RE.test(r.post_id) || !e || typeof e.id !== 'string' || !UUID_RE.test(e.id)) return [];
     if (e.role !== 'opponent' && e.role !== 'partner') return [];
-    return [{ postId: r.post_id, entry: { id: e.id, handle: typeof e.handle === 'string' ? e.handle : '', name: typeof e.name === 'string' ? e.name : '', role: e.role } }];
+    return [{ postId: r.post_id, entry: { id: e.id, handle: typeof e.handle === 'string' ? e.handle : '', name: typeof e.name === 'string' ? shownName(e.name, typeof e.handle === 'string' ? e.handle : '') : '', role: e.role } }];
   });
 }
 
@@ -743,7 +745,9 @@ const toSession = (r: SessionRow): PracticeSession => {
   // with its tiebreak points put back on (migration 158; absent before it runs).
   const sets = canScore(r.kind) ? withTiebreaks(validSets(r.sets), r.set_tiebreaks) : undefined;
   return {
-    id: r.id, userId: r.user_id, day: r.day, minutes: r.minutes, kind: r.kind, won: r.won ?? undefined, opponent: r.opponent ?? undefined, note: r.note ?? undefined,
+    id: r.id, userId: r.user_id, day: r.day, minutes: r.minutes, kind: r.kind, won: r.won ?? undefined, opponent: r.opponent ? withoutEmail(r.opponent) : undefined,
+    // A note on a copy of someone else's session was made by the server from their name; your own is left as you wrote it.
+    note: r.note && r.from_session_id ? withoutEmail(r.note) : r.note ?? undefined,
     activityId: r.activity_id ?? undefined, fromSessionId: r.from_session_id ?? undefined, ...(sets ? { sets } : {}),
     // Logged for you by the server (migration 185; absent before it runs).
     ...(r.auto_logged ? { autoLogged: true } : {}),
@@ -2194,15 +2198,6 @@ async function coachPayments<T>(mode: string, body: Record<string, unknown> = {}
 }
 
 /* --------------------------------------------------------------- writes */
-
-/**
- * The name the sign-up step gives an account it was told no name for: the
- * handle, underscores as spaces, each word capitalised (Postgres's initcap,
- * handle_new_user in migration 34).
- */
-export function standInName(handle: string): string {
-  return handle.replace(/_/g, ' ').toLowerCase().replace(/(^|[^a-z0-9])([a-z])/g, (_m, before: string, letter: string) => before + letter.toUpperCase());
-}
 
 const fail = (what: string) => (error: unknown) => {
   // Words the database refuses (migration 117): said once, in plain words, wherever they were written.
@@ -3677,7 +3672,7 @@ export const remote = {
       const was = r.approved_rating == null ? NaN : Number(r.approved_rating);
       return [{
         userId: r.user_id,
-        name: typeof r.name === 'string' ? r.name : '',
+        name: typeof r.name === 'string' ? shownName(r.name, typeof r.handle === 'string' ? r.handle : '') : '',
         handle: typeof r.handle === 'string' ? r.handle : '',
         system: asSystem(r.system),
         rating,
@@ -3768,7 +3763,8 @@ export const remote = {
   async myInviter(): Promise<MyInviter | null> {
     const { data, error } = await need().rpc('my_inviter');
     if (error || !data) return null;
-    return data as MyInviter;
+    const r = data as MyInviter;
+    return r.name ? { ...r, name: shownName(r.name, r.handle) } : r;
   },
 
   /** "Who invited you?": the player a code or link would credit, matched as the claim matches it; saves nothing. */
@@ -3776,7 +3772,7 @@ export const remote = {
     const { data, error } = await need().rpc('invite_code_preview', { p_code: code });
     if (error) return missingFunction(error) ? null : { error: 'offline' };
     const r = (data ?? { error: 'not-found' }) as { ok?: boolean; id?: ID; handle?: string; name?: string; avatar_url?: string; error?: string };
-    if (r.ok && r.id && r.handle) return { ok: true, id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined };
+    if (r.ok && r.id && r.handle) return { ok: true, id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined };
     return { error: r.error === 'self' || r.error === 'closed' ? r.error : 'not-found' };
   },
 
@@ -3785,7 +3781,7 @@ export const remote = {
     const { data, error } = await need().rpc('invite_code_search', { p_q: q });
     if (error) return missingFunction(error) ? null : [];
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
   },
 
   /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. Rejects when it could not be asked. */
@@ -3794,7 +3790,7 @@ export const remote = {
     if (error && !missingFunction(error)) throw error;
     if (error || data === null) return null;
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; joined_at: string; status?: ReferralCandidate['status'] }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, joinedAt: r.joined_at, status: r.status || undefined }));
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, joinedAt: r.joined_at, status: r.status || undefined }));
   },
 
   /** "I brought them": asks that person whether it's true (migration 263). */
@@ -3823,7 +3819,7 @@ export const remote = {
     const { data, error } = await need().rpc('admin_referral_claims');
     if (error) throw new Error(missingFunction(error) ? 'Run migration 263 first.' : error.message);
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; claims: number; accepted: number; declined: number; pending: number; flagged_at?: string; said_no?: string[] }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, claims: r.claims, accepted: r.accepted, declined: r.declined, pending: r.pending, flaggedAt: r.flagged_at || undefined, saidNo: r.said_no ?? [] }));
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, claims: r.claims, accepted: r.accepted, declined: r.declined, pending: r.pending, flaggedAt: r.flagged_at || undefined, saidNo: r.said_no ?? [] }));
   },
 
   /** "Invited by?" at setup: the inviter's @handle, claimed as an invite link would be (once, never changed). */
@@ -3855,7 +3851,7 @@ export const remote = {
     if (error || !data) return null;
     const result = data as { matches?: ContactMatch[]; error?: string };
     if (result.error === 'limit') return 'limit';
-    return result.matches ?? null;
+    return result.matches?.map((m) => (m.name ? { ...m, name: shownName(m.name, m.handle) } : m)) ?? null;
   },
   /** The phone number linked to this account and confirmed by text, in +digits form, or null. */
   async myPhone(): Promise<string | null> {
@@ -3880,7 +3876,7 @@ export const remote = {
   async fetchMyInvitees(): Promise<Invitee[] | null> {
     const { data, error } = await need().rpc('my_invitees');
     if (error || !Array.isArray(data)) return null;
-    return data as Invitee[];
+    return (data as Invitee[]).map((r) => (r.name ? { ...r, name: shownName(r.name, r.handle) } : r));
   },
   /**
    * My own numbers as an affiliate (migration 147): earned, paid, owed, counted,
@@ -4022,7 +4018,7 @@ export const remote = {
   async fetchInviteSummary(): Promise<InviteSummaryRow[]> {
     const { data, error } = await need().rpc('admin_invite_summary');
     if (error) throw new Error(missingFunction(error) ? 'The Invites page needs migration 71 in Supabase.' : error.message);
-    return ((data ?? []) as (InviteSummaryRow & { link?: unknown })[]).map((r) => ({ ...r, link: readLinkDownloads(r.link) }));
+    return ((data ?? []) as (InviteSummaryRow & { link?: unknown })[]).map((r) => ({ ...r, name: shownName(r.name, r.handle), link: readLinkDownloads(r.link) }));
   },
   /** Admin: what each website link brought in the last `days` days and all time (migration 161). */
   async fetchLinkStats(days: number): Promise<LinkStatRow[]> {
@@ -4082,7 +4078,7 @@ export const remote = {
   async fetchInvitees(referrer: ID): Promise<InviteeRow[]> {
     const { data, error } = await need().rpc('admin_invitees', { referrer });
     if (error) throw new Error(missingFunction(error) ? 'The Invites page needs migration 71 in Supabase.' : error.message);
-    return (data ?? []) as InviteeRow[];
+    return ((data ?? []) as InviteeRow[]).map((r) => ({ ...r, name: shownName(r.name, r.handle) }));
   },
   /**
    * Admin: one payout for an affiliate's players (at their rate) and downloads from their link (50¢
@@ -5275,7 +5271,7 @@ export const remote = {
     return {
       invites: (raw.invites ?? []).map((r) => ({
         groupId: r.groupId, name: r.name, description: r.description ?? undefined, ask: !!r.ask, look: lookFrom(r),
-        memberCount: Number(r.members) || 0, inviterId: r.invitedBy, inviterName: r.inviterName ?? undefined, createdAt: r.createdAt,
+        memberCount: Number(r.members) || 0, inviterId: r.invitedBy, inviterName: r.inviterName ? shownName(r.inviterName, null) : undefined, createdAt: r.createdAt,
       })),
       sent: raw.sent ?? {},
       live: true,
@@ -7676,7 +7672,7 @@ export const auth = {
     // sign-in) goes on the profile while it still holds that stand-in, before the app loads
     // it, so the reviewer and everyone else start with their real name (App Review 4.0, Oct 5).
     const metaName = typeof data.user?.user_metadata?.name === 'string' ? data.user.user_metadata.name.trim() : '';
-    const appleName = cutWords(name || metaName, 60);
+    const appleName = cutWords([name, metaName].find((n) => n && !hasEmail(n)) ?? '', 60);
     // The name put on the profile just now, if any: the app's sign-in listener began loading the
     // account before it got there, so the app puts it on screen itself (see AppContext).
     let applied: string | null = null;
@@ -7684,7 +7680,7 @@ export const auth = {
       try {
         const { data: row } = await client.from('profiles').select('name, handle').eq('id', data.user.id).maybeSingle();
         const p = row as { name?: string; handle?: string } | null;
-        if (p?.handle && p.name && (p.name === standInName(p.handle) || p.name === p.handle) && p.name !== appleName) {
+        if (p?.handle && p.name && (p.name === standInName(p.handle) || p.name === p.handle || hasEmail(p.name)) && p.name !== appleName) {
           const { error: nameError } = await client.from('profiles').update({ name: appleName }).eq('id', data.user.id).eq('name', p.name);
           if (!nameError) applied = appleName;
         }

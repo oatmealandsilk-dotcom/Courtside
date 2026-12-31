@@ -1892,7 +1892,7 @@ function Compose() {
       <ScrollView style={styles.choiceScroll} contentContainerStyle={styles.choiceList} bounces={false} showsVerticalScrollIndicator={false}>
       {/* Find a hit (Dec 30, owner: "it needs to be in the + where u go to schedule a hit"): the hits and players near you, as a list with a filter. */}
       {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Press accessibilityRole="button" accessibilityLabel="Find a hit" onPress={() => router.replace('/find-hit')} style={styles.choiceOption}>
-        {choiceTile(<Ionicons name="search" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Find a hit', 'Hits and players near you.')}
+        {choiceTile(<Ionicons name="search" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Find a hit', 'Near you, or say when you’re free.')}
       </Press></Reanimated.View>}
       {/* Schedule a hit (Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or
           schedule a hit"): the same sheet Community opens. Not from a group: its page has its own "Set up a hit". */}
