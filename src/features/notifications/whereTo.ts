@@ -410,6 +410,8 @@ export function whereRow(row: Row, f: Facts, now: number = Date.now()): Place {
   const who: LookFor = { ...(row.actorId ? { by: [row.actorId] } : row.actorName ? { byName: row.actorName } : {}), said: row.preview, when };
   const person = row.actorId ?? (row.actorName ? named(row.actorName, f.users)[0] : undefined);
   const me: LookFor = { ...(f.currentUserId ? { by: [f.currentUserId] } : {}), said: row.preview, exact: true };
+  // A private lesson, booked or cancelled (migration 290): the lesson itself, for its player and its coach alike.
+  if (on === 'lesson') return { href: `/lesson?id=${q(id)}` };
   switch (row.kind) {
     // ---------------------------------------- comments, replies and likes
     case 'comment':

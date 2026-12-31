@@ -143,7 +143,7 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
     <Press ref={cardRef} accessible accessibilityRole="link" onPress={() => router.push(`/hit-request/${hit.id}`)} style={[styles.card, fill && styles.cardFill, flat && styles.cardFlat]}>
       <View style={styles.when}>
         {underDay ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>{hitDay(hit.startsAt)}</Text>}
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}<Text style={styles.half}>{` ${half}`}</Text></Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}{half ? <Text style={styles.half}>{` ${half}`}</Text> : null}</Text>
         {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>your time</Text> : null}
         <View style={styles.poster}>
           <FaceLink userId={author?.id} name={author?.name}><Avatar grey name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={POSTER} /></FaceLink>
@@ -221,8 +221,8 @@ const styleDefinitions = StyleSheet.create({
   cardFlat: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, paddingHorizontal: 0, paddingVertical: 18 },
   // `fill`: the slot's full height, the foot held to the bottom.
   cardFill: { flex: 1 },
-  // Wide enough for "12:30pm", so every card's words start on the same line down the list.
-  when: { minWidth: 82, alignItems: 'flex-start' },
+  // Wide enough for "12:30pm" and "Anytime", so every card's words start on the same line down the list.
+  when: { minWidth: 84, alignItems: 'flex-start' },
   day: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
   time: { ...font('700'), fontSize: 22, lineHeight: 26, letterSpacing: -1, color: colors.text },
   half: { ...font('500'), fontSize: 13, letterSpacing: -0.1, color: colors.textMuted },

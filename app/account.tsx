@@ -166,6 +166,9 @@ export default function AccountCentre() {
   // On an iPhone, deleting an account made with Apple asks Apple to confirm once more (so CourtSide leaves the Apple ID too).
   const appleConfirm = Platform.OS === 'ios' && (info?.providers.includes('apple') ?? false);
 
+  // Your lessons are read only where they show, so they are asked for here, to be in the file by the time it is wanted.
+  const { loadLessons } = actions;
+  useEffect(() => { void loadLessons(); }, [loadLessons]);
   const download = async () => {
     const data = JSON.stringify(actions.exportData(), null, 2);
     if (Platform.OS === 'web') {
