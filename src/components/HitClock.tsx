@@ -6,7 +6,7 @@ import { isBusy } from '@/components/HitFollowUp';
 import type { HitPlay, HitRequest, ID } from '@/data/types';
 import { liveState, plannedEnd } from '@/features/activity/liveSession';
 import { liveCovers, markAsked, readAsked } from '@/features/hits/followUp';
-import { clockFor, clockGoing, clockOpen, goodHit, inHit, leftClock, toldLogged } from '@/features/hits/plays';
+import { clockFor, clockGoing, clockOpen, goodHit, hitOnNow, hitSheet, inHit, leftClock, notMine, toldLogged } from '@/features/hits/plays';
 import { useOpenSettled } from '@/features/feed/warmup';
 import { useTourBusy } from '@/features/tour/tourStore';
 import { isShowing as toastShowing, show as showToast } from '@/lib/toast';
@@ -26,7 +26,7 @@ const NEWS_MS = 48 * 3_600_000;
  * Draws nothing itself, the same on a phone and in a browser.
  */
 export function HitClock({ enabled }: { enabled: boolean }) {
-  const { currentUserId: me, hitRequests, myPastHits, hitPlays, hitPlaysOn, liveSession, liveSessionRead, users, actions } = useApp();
+  const { currentUserId: me, hitRequests, myPastHits, hitPlays, hitPlaysOn, liveSession, liveSessionRead, sessions, users, actions } = useApp();
   const pathname = usePathname();
   const touring = useTourBusy();
   const settled = useOpenSettled();
@@ -53,6 +53,11 @@ export function HitClock({ enabled }: { enabled: boolean }) {
     return () => clearInterval(t);
   }, [enabled, me, on, hitPlaysOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // One logged on someone's word, and your log changed: looked at again, in case yours took its place.
+  const count = sessions.length;
+  const auto = sessions.some((s) => s.hitAuto);
+  useEffect(() => { if (enabled && auto) void actions.loadHitPlays(); }, [count, auto]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // This phone's clock and the hit's, one and the same.
   const live = liveSession && liveSession.userId === me ? liveSession : null;
   const state = live ? liveState(live) : null;
@@ -61,23 +66,23 @@ export function HitClock({ enabled }: { enabled: boolean }) {
     if (!enabled || !me || !hitPlaysOn || !liveSessionRead || !marks) return;
     if (live?.hitId) {
       const play: HitPlay | undefined = hitPlays[live.hitId];
-      if (!play) return;
+      if (!play) { if (live.startedBy) actions.endLiveSession(); return; }
       // Finished by someone else (your session of it is in your log), or its starter threw it away.
-      if (state !== 'finished' && (play.finished || (live.startedBy && !play.clock))) { actions.endLiveSession(); return; }
+      // (Finished without you in it: your time stays on your own clock, for you to log.)
+      if (state !== 'finished' && ((play.finished && play.sessionId) || (live.startedBy && !play.clock))) { actions.endLiveSession(); return; }
       if (clockGoing(play) && state !== 'finished') actions.tieLiveSession({ hitId: live.hitId, plannedMinutes: play.clock?.minutes, startedBy: live.startedBy });
       return;
     }
-    const mine = hits.filter((h) => inHit(h, me) && clockOpen(h) && !hitPlays[h.id]?.finished);
     if (live && state !== 'finished') {
-      const h = mine.find((x) => liveCovers(x, live, me));
-      if (!h || tying.current === h.id) return;
+      const h = live.notHit ? undefined : hitOnNow(hits, hitPlays, me);
+      if (!h || !liveCovers(h, live, me) || tying.current === h.id) return;
       tying.current = h.id;
       // (Its length stays as it was: none, unless the hit's own clock has one.)
       void actions.startHitClock(h.id, null);
       return;
     }
     if (live) return;
-    const h = mine.find((x) => clockGoing(hitPlays[x.id]) && !marks.has(leftClock(x.id)));
+    const h = hits.find((x) => inHit(x, me) && clockGoing(hitPlays[x.id]) && !notMine(hitPlays[x.id]) && !marks.has(leftClock(x.id)));
     if (h) void readAsked(me).then((now) => { if (!now?.has(leftClock(h.id))) void actions.startLiveSession(clockFor(h, hitPlays[h.id].clock!, me)); });
   }); // Every pass: each of these is a no-op once done.
 
@@ -89,21 +94,39 @@ export function HitClock({ enabled }: { enabled: boolean }) {
     if (!enabled || ends === null || !live?.hitId || !hitPlaysOn) return undefined;
     const hitId = live.hitId;
     const minutes = live.plannedMinutes!;
-    const t = setTimeout(() => {
+    const stop = async () => {
       if (stopping.current) return;
       stopping.current = true;
-      actions.finishLiveSession();
-      void actions.playHit(hitId, { minutes }).then((said) => {
+      try {
+        // Asked first: someone may have added time, or finished it, since this phone last looked.
+        await actions.loadHitPlays();
+        const now = playsRef.current[hitId];
+        const length = now?.clock ? now.clock.minutes : minutes;
+        if (now?.finished || length !== minutes) return;
+        if (live.startedBy) {
+          // Someone else's clock says nothing about you: it stops here, and you are asked.
+          if (me) await markAsked(me, [leftClock(hitId), hitId]);
+          actions.endLiveSession();
+          if (clearRef.current || pathRef.current === '/live-session') (pathRef.current === '/live-session' ? router.replace : router.push)(hitSheet(hitId, 'ask'));
+          else showToast({ title: 'That’s time', body: 'Did you play? Tap to log it.', icon: 'hit', look: 'hit', href: hitSheet(hitId, 'ask'), action: { label: 'Log it', onPress: () => router.push(hitSheet(hitId, 'ask')) } });
+          return;
+        }
+        actions.finishLiveSession(new Date(ends).toISOString());
+        const said = await actions.playHit(hitId, { minutes });
         // (Not saved: the clock is stopped at its length, and "Log it" on its bar tries again.)
-        if (said.ok && me) void markAsked(me, [toldLogged(hitId)]).then(() => {
+        if (said.ok && me) {
+          await markAsked(me, [toldLogged(hitId)]);
           if (pathRef.current === '/live-session') router.replace(goodHit(hitId));
           else if (clearRef.current) router.push(goodHit(hitId));
           else showToast({ title: 'That’s time. Good hit', body: 'Your hit is logged.', icon: 'hit', look: 'hit', href: goodHit(hitId), action: { label: 'See it', onPress: () => router.push(goodHit(hitId)) } });
-        });
-      }).finally(() => { stopping.current = false; });
-    }, Math.max(0, Math.min(ends - Date.now(), 2_147_000_000)));
+        }
+      } finally { stopping.current = false; }
+    };
+    const t = setTimeout(() => { void stop(); }, Math.max(0, Math.min(ends - Date.now(), 2_147_000_000)));
     return () => clearTimeout(t);
   }, [enabled, ends, live?.hitId, hitPlaysOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const playsRef = useRef(hitPlays);
+  playsRef.current = hitPlays;
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
   const clearRef = useRef(clear);

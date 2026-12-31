@@ -17,7 +17,7 @@ import { StartButton, type StartPhase } from '@/components/session/StartButton';
 import { formBody } from '@/components/sheet/SheetForm';
 import type { CourtAccess, LiveSession, TaggedCourt } from '@/data/types';
 import { LIVE_KINDS, checkInPlan, liveState, seenLine } from '@/features/activity/liveSession';
-import { clockOpen, hitSheet, inHit } from '@/features/hits/plays';
+import { hitOnNow, hitSheet } from '@/features/hits/plays';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { openPlacePicker } from '@/features/places/picker';
 import { recentPlaces, warmRecentPlaces } from '@/features/places/recents';
@@ -102,7 +102,7 @@ export default function StartSessionRoute() {
   // Opened cold (an address, a reload), the session already going, or finished and not logged, is read from the phone first.
   if (!ready || (currentUserId && !liveSessionRead)) return null;
   // A hit of yours is on, or about to be (Dec 31): its own clock, one for everyone in it. Never when one is going or waiting to be logged.
-  const on = hitPlaysOn && !liveSession ? hitRequests.find((h) => inHit(h, currentUserId) && clockOpen(h) && !hitPlays[h.id]?.finished) : undefined;
+  const on = hitPlaysOn && !liveSession && params.other !== '1' ? hitOnNow(hitRequests, hitPlays, currentUserId) : undefined;
   if (on) return <Redirect href={hitSheet(on.id, 'start')} />;
   return <StartSession />;
 }
@@ -119,7 +119,7 @@ function StartSession() {
   // Once the sheet is gone: the live page, when Start was tapped; else back where it opened.
   const next = useRef<'live' | null>(null);
   // A court's page sends its court (and who may play there); a place with no court on the map, just its name.
-  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; access?: string; place?: string }>();
+  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; access?: string; place?: string; other?: string }>();
   const [fromPage] = useState<{ court: TaggedCourt | null; place: string; access?: CourtAccess } | null>(() => {
     const lat = Number(params.lat);
     const lng = Number(params.lng);
@@ -213,7 +213,7 @@ function StartSession() {
   const start = async () => {
     next.current = 'live';
     try {
-      const s = await actions.startLiveSession({ kind, court, place: court ? undefined : shown?.place, access });
+      const s = await actions.startLiveSession({ kind, court, place: court ? undefined : shown?.place, access, ...(params.other === '1' ? { notHit: true } : {}) });
       if (s) return true;
     } catch {
       // The clock goes in before the check-in: a check-in that threw has still started the session (its page offers the check-in again).

@@ -160,7 +160,11 @@ function Start({ hit, me }: { hit: HitRequest; me: ID }) {
           <Section title="How long are you playing?">
             <Chips soft fill options={LENGTHS} value={length} onChange={(v) => { if (v) setLength(v); }} label="How long are you playing?" />
           </Section>
-          <Submit label="Start the clock" busyLabel="Starting…" busy={busy} onPress={() => { void start(leave); }} />
+          <View style={styles.foot}>
+            <Submit label="Start the clock" busyLabel="Starting…" busy={busy} onPress={() => { void start(leave); }} />
+            {/* Practicing on your own before it, say: its own clock, nothing to do with the hit. */}
+            <Quiet label="Not this hit? Start something else" onPress={() => leave('/start-session?other=1')} />
+          </View>
         </>
       )}
     </Sheet>

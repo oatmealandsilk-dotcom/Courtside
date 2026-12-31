@@ -22,8 +22,8 @@
 --
 -- What changes, by name: new columns practice_sessions.hit_id and .hit_auto; new tables hit_plays and hit_clocks, which
 -- nobody reads or writes except through the functions; new functions hit_played, hit_not_played, start_hit_clock,
--- set_hit_clock, drop_hit_clock, my_hit_plays; guard_session_court lets the server add a hit's court; invite_second_day and
--- first_day_stats leave hit_auto sessions out; respond_session_tag uses the session you have of the same hit. No saved row is touched.
+-- set_hit_clock, drop_hit_clock, my_hit_plays; guard_session_court lets the server add a hit's court; invite_first_action,
+-- invite_second_day and first_day_stats leave hit_auto sessions out; respond_session_tag uses the session you have of the same hit. No saved row is touched.
 
 begin;
 set local lock_timeout = '5s';
@@ -36,7 +36,8 @@ begin
      or to_regprocedure('public.tennis_allowed(uuid, text)') is null or to_regprocedure('public.activity_day(uuid, timestamptz, integer)') is null
      or to_regprocedure('public.send_push(uuid, text, text, text)') is null or to_regprocedure('public.guard_session_court()') is null
      or to_regprocedure('public.respond_session_tag(uuid, boolean, boolean)') is null or to_regprocedure('public.known_adult(uuid)') is null
-     or to_regprocedure('public.invite_second_day(uuid, timestamptz)') is null or to_regprocedure('public.first_day_stats()') is null
+     or to_regprocedure('public.invite_second_day(uuid, timestamptz)') is null or to_regprocedure('public.invite_first_action(uuid, uuid)') is null
+     or to_regprocedure('private.mute_hides(uuid, uuid)') is null or to_regprocedure('public.session_unposted(uuid, uuid)') is null or to_regprocedure('public.tell_practice_group()') is null or to_regprocedure('public.first_day_stats()') is null
      or not exists (select 1 from pg_attribute where attrelid = 'public.practice_sessions'::regclass and attname = 'auto_logged' and not attisdropped) then
     raise exception 'Migration 309 stopped before changing anything: something it needs is missing. Run the steps up to 292 first.';
   end if;
@@ -78,12 +79,31 @@ revoke all on public.hit_clocks from public, anon, authenticated;
 
 -- The two columns are the server's alone. (Its name comes before guard_session_court, so it goes first.)
 create or replace function private.guard_hit_session() returns trigger
-language plpgsql set search_path = public as $$
+language plpgsql security definer set search_path = public as $$
+declare
+  old_one uuid;
+  its_hit uuid;
 begin
   if coalesce(current_setting('courtside.hit_play', true), '') = 'on' then return new; end if;
   if tg_op = 'INSERT' then
     new.hit_id := null;
     new.hit_auto := false;
+    -- Logged by hand (an older app's own clock, say) soon after someone else's word logged the same hit: theirs is the one
+    -- that stays, as that hit's. Never one they said yes to, changed, posted or tagged somebody in.
+    if new.user_id = auth.uid() and new.kind in ('practice', 'match', 'drills') and not new.auto_logged and new.from_session_id is null then
+      select s.id, s.hit_id into old_one, its_hit from public.practice_sessions s join public.hit_requests h on h.id = s.hit_id
+       where s.user_id = new.user_id and s.hit_auto and s.day = new.day and now() < private.hit_until(h.starts_at) + interval '12 hours'
+         and (s.activity_id is null or s.activity_id = new.activity_id)
+         and public.session_unposted(s.id, s.user_id) and not exists (select 1 from public.session_tags t where t.session_id = s.id)
+       order by s.created_at desc limit 1;
+      if old_one is not null then
+        perform set_config('courtside.replacing_auto', '1', true);
+        delete from public.practice_sessions where id = old_one;
+        perform set_config('courtside.replacing_auto', '', true);
+        new.hit_id := its_hit;
+        update public.hit_plays set said = 'yes', said_by = null, at = now() where hit_id = its_hit and user_id = new.user_id;
+      end if;
+    end if;
     return new;
   end if;
   -- (Emptied when the hit itself is deleted.)
@@ -150,6 +170,12 @@ language sql stable security definer set search_path = public as $$
               then private.hit_shown_to_you(hit) else private.join_shown_to_you(hit, who) end;
 $$;
 
+-- The same from the other side: whether this person may see you in it. Both ways, or nobody is logged on the other's word.
+create or replace function private.hit_mate_back(hit uuid, who uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.hit_requests h where h.id = hit and not private.mute_hides(who, auth.uid())
+    and (h.author_id in (auth.uid(), who) or public.known_adult(auth.uid()) or public.follow_each_other(auth.uid(), who)));
+$$;
 create or replace function private.first_name(who uuid) returns text
 language sql stable security definer set search_path = public as $$
   select left(coalesce(nullif(split_part(btrim(name), ' ', 1), ''), handle), 60) from public.profiles where id = who;
@@ -214,7 +240,7 @@ language sql stable security definer set search_path = public as $$
   select jsonb_strip_nulls(jsonb_build_object(
     'hit', h.id,
     'said', p.said,
-    'by', case when p.said = 'logged' then p.said_by end,
+    'by', case when p.said = 'logged' and private.hit_mate(h.id, p.said_by) then p.said_by end,
     'session', (select s.id from public.practice_sessions s where s.user_id = me and s.hit_id = h.id),
     'finished', exists (select 1 from public.hit_plays y where y.hit_id = h.id and y.said = 'yes'),
     'clock', case when c.hit_id is not null then jsonb_build_object('at', c.started_at, 'minutes', c.minutes, 'ended', c.ended_at,
@@ -236,7 +262,6 @@ declare
   t1 timestamptz;
   d date;
   m int := least(greatest(coalesce(mins, 90), 5), 600);
-  first_word boolean;
   just_two boolean;
   told uuid[] := '{}';
   who record;
@@ -261,16 +286,15 @@ begin
   -- With one other person, the log says who: they can see each other in it, so their names are no news to either.
   just_two := (select count(distinct user_id) from public.hit_joins where hit_id = hit and user_id <> h.author_id) = 1;
   my_name := private.first_name(me);
-  first_word := not exists (select 1 from public.hit_plays where hit_id = hit and said = 'yes');
   -- Everyone in the same order, so two hits with the same people never wait for each other.
   for who in
     select x.id from (select h.author_id as id union select j.user_id from public.hit_joins j where j.hit_id = hit) x order by x.id
   loop
     if who.id = me then
-      perform private.log_hit_for(h, me, true, m, d, t0, t1, case when just_two then (select private.first_name(x.id) from (select h.author_id as id union select j.user_id from public.hit_joins j where j.hit_id = hit) x where private.hit_mate(hit, x.id)) end);
+      perform private.log_hit_for(h, me, true, m, d, t0, t1, case when just_two then (select private.first_name(x.id) from (select h.author_id as id union select j.user_id from public.hit_joins j where j.hit_id = hit) x where private.hit_mate(hit, x.id) limit 1) end);
       insert into public.hit_plays (hit_id, user_id, said) values (hit, me, 'yes')
         on conflict (hit_id, user_id) do update set said = 'yes', said_by = null, at = now();
-    elsif first_word and private.hit_mate(hit, who.id) and not exists (select 1 from public.hit_plays where hit_id = hit and user_id = who.id) then
+    elsif private.hit_mate(hit, who.id) and private.hit_mate_back(hit, who.id) and not exists (select 1 from public.hit_plays where hit_id = hit and user_id = who.id) then
       if who.id = any (coalesce(absent, '{}')) then
         insert into public.hit_plays (hit_id, user_id, said, said_by) values (hit, who.id, 'out', me);
       else
@@ -289,9 +313,7 @@ begin
 
   for who in select unnest(told) as id loop
     -- chr(8217) is the curly apostrophe, written so it survives any copy and paste.
-    perform public.send_push(who.id, 'Your hit is logged', 
-      -- Named only to those who can see them in the hit (join_shown_to_you's rule, from the other side).
-      case when h.author_id in (me, who.id) or public.known_adult(me) or public.follow_each_other(me, who.id) then my_name else 'Someone in it' end || ' said you played. Tap to see it, or to take it off if you weren' || chr(8217) || 't there.', '/hit-request/' || hit);
+    perform public.send_push(who.id, 'Your hit is logged', my_name || ' said you played. Tap to see it, or to take it off if you weren' || chr(8217) || 't there.', '/hit-request/' || hit);
   end loop;
   return private.hit_play_row(h, me) || jsonb_build_object('others', cardinality(told));
 end $$;
@@ -308,6 +330,11 @@ begin
   if h.id is null or not private.in_hit(hit, me) then raise exception 'not_in_hit'; end if;
   -- Only what someone else's word put there. One they said yes to, or changed, is theirs to delete.
   delete from public.practice_sessions where user_id = me and hit_id = hit and hit_auto;
+  -- Someone's word was tied to a session of theirs that was there already (their watch's, one logged by hand): it stays, but
+  -- it isn't this hit.
+  if not exists (select 1 from public.hit_plays where hit_id = hit and user_id = me and said = 'yes') then
+    update public.practice_sessions set hit_id = null where user_id = me and hit_id = hit;
+  end if;
   if not exists (select 1 from public.practice_sessions where user_id = me and hit_id = hit) then
     insert into public.hit_plays (hit_id, user_id, said) values (hit, me, 'no')
       on conflict (hit_id, user_id) do update set said = 'no', said_by = null, at = now();
@@ -370,7 +397,7 @@ language sql stable security definer set search_path = public as $$
      and (exists (select 1 from public.hit_plays p where p.hit_id = h.id) or exists (select 1 from public.hit_clocks c where c.hit_id = h.id));
 $$;
 
-revoke all on function private.in_hit(uuid, uuid), private.first_name(uuid), private.hit_from(timestamptz), private.hit_until(timestamptz), private.hit_mate(uuid, uuid),
+revoke all on function private.in_hit(uuid, uuid), private.first_name(uuid), private.hit_from(timestamptz), private.hit_until(timestamptz), private.hit_mate(uuid, uuid), private.hit_mate_back(uuid, uuid),
   private.log_hit_for(public.hit_requests, uuid, boolean, int, date, timestamptz, timestamptz, text), private.hit_play_row(public.hit_requests, uuid)
   from public, anon, authenticated;
 revoke all on function public.hit_played(uuid, int, date, uuid[]), public.hit_not_played(uuid), public.start_hit_clock(uuid, int),
@@ -382,6 +409,7 @@ grant execute on function public.hit_played(uuid, int, date, uuid[]), public.hit
 do $$
 declare
   edits constant text[][] := array[
+    ['public.invite_first_action(uuid, uuid)', 'from public.practice_sessions where user_id = u and not auto_logged', 'from public.practice_sessions where user_id = u and not auto_logged and not hit_auto'],
     ['public.invite_second_day(uuid, timestamptz)', 'from public.practice_sessions where user_id = u and not auto_logged', 'from public.practice_sessions where user_id = u and not auto_logged and not hit_auto'],
     ['public.first_day_stats()', 'where s.user_id = pe.id and not s.auto_logged and s.created_at < pe.until', 'where s.user_id = pe.id and not s.auto_logged and not s.hit_auto and s.created_at < pe.until'],
     -- Saying yes to a tag on a hit you have already: that session is yours of it, never a second one.
@@ -404,6 +432,11 @@ begin
     execute replace(def, edits[i][2], edits[i][3]);
   end loop;
 end $$;
+
+-- Your practice group hears you are done for the week from your own logs, never from someone else's word.
+drop trigger if exists tell_practice_group on public.practice_sessions;
+create trigger tell_practice_group after insert on public.practice_sessions
+  for each row when (not new.hit_auto) execute function public.tell_practice_group();
 
 commit;
 notify pgrst, 'reload schema';

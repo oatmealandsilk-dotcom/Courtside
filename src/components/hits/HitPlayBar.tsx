@@ -58,7 +58,7 @@ export function HitPlayBar({ hit }: { hit: HitRequest }) {
     <View style={styles.box}>
       <Submit short label="Finish hit" busy={busy} busyLabel="Finishing…" onPress={() => { void finish(); }} />
       {running && onClock ? <Quiet label="See the clock" onPress={() => router.push('/live-session')} />
-        : clockOpen(hit) ? <Quiet label={running ? 'Join the clock' : 'Start the clock instead'} onPress={() => { if (running) void actions.startHitClock(hit.id, null).then((s) => { if (s.ok) router.push('/live-session'); }); else router.push(hitSheet(hit.id, 'start')); }} /> : null}
+        : clockOpen(hit) && (running || !play?.clock) ? <Quiet label={running ? 'Join the clock' : 'Start the clock instead'} onPress={() => { if (running) void actions.startHitClock(hit.id, null).then((s) => { if (s.ok) router.push('/live-session'); }); else router.push(hitSheet(hit.id, 'start')); }} /> : null}
     </View>
   );
 }

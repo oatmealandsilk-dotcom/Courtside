@@ -1850,6 +1850,8 @@ export interface LiveSession {
   hitId?: ID;
   /** How long you said you'd play: the clock stops by itself then. None: until Finish. */
   plannedMinutes?: number;
+  /** Started as "Something else" while a hit was on: never tied to it. */
+  notHit?: boolean;
   /** Who started the hit's clock, when it wasn't you. */
   startedBy?: ID;
 }

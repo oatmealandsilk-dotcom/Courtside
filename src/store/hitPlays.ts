@@ -70,11 +70,13 @@ export function useHitPlays<S extends HitPlaysState & Reads>(
   /** One hit's news in place, with your session of it brought in (or taken out) to match. */
   const place = useCallback(async (me: ID, play: HitPlay) => {
     const had = stateRef.current.hitPlays[play.hitId]?.sessionId;
-    const got = play.sessionId ? await remote.fetchSessionsByIds([play.sessionId]).catch(() => null) : [];
+    // Both the one it was and the one it is: a session that stays in your log but is no longer this hit comes back so.
+    const ids = [...new Set([play.sessionId, had].filter((id): id is ID => !!id))];
+    const got = await remote.fetchSessionsByIds(ids).catch(() => null);
     if (stateRef.current.currentUserId !== me) return;
     setState((prev) => ({
       ...prev, hitPlays: { ...prev.hitPlays, [play.hitId]: play },
-      sessions: [...(got ?? []), ...prev.sessions.filter((s) => !(got ?? []).some((g) => g.id === s.id) && !(s.id === had && !play.sessionId))],
+      sessions: got ? [...got, ...prev.sessions.filter((s) => !ids.includes(s.id))] : prev.sessions,
     }));
     loggedRef.current();
   }, [stateRef, setState]);
@@ -97,8 +99,11 @@ export function useHitPlays<S extends HitPlaysState & Reads>(
     const fresh = missing.length ? await remote.fetchSessionsByIds(missing).catch(() => null) : [];
     if (stateRef.current.currentUserId !== me || turn.current !== from) return;
     const hitPlays = Object.fromEntries(got.map((p) => [p.hitId, p]));
-    if (fresh?.length || JSON.stringify(hitPlays) !== JSON.stringify(stateRef.current.hitPlays) || !stateRef.current.hitPlaysOn) {
-      setState((prev) => ({ ...prev, hitPlays, hitPlaysOn: true, ...(fresh?.length ? { sessions: [...fresh.filter((f) => !prev.sessions.some((s) => s.id === f.id)), ...prev.sessions] } : {}) }));
+    // One logged on someone's word that has since gone (your own log of it took its place, or it was taken out elsewhere).
+    const kept = new Set(got.map((p) => p.sessionId));
+    const gone = stateRef.current.sessions.filter((s) => s.hitAuto && s.hitId && !kept.has(s.id) && got.some((p) => p.hitId === s.hitId)).map((s) => s.id);
+    if (fresh?.length || gone.length || JSON.stringify(hitPlays) !== JSON.stringify(stateRef.current.hitPlays) || !stateRef.current.hitPlaysOn) {
+      setState((prev) => ({ ...prev, hitPlays, hitPlaysOn: true, ...(fresh?.length || gone.length ? { sessions: [...(fresh ?? []).filter((f) => !prev.sessions.some((s) => s.id === f.id)), ...prev.sessions.filter((s) => !gone.includes(s.id))] } : {}) }));
     }
     if (fresh?.length) loggedRef.current();
   }, [stateRef, setState, live]);

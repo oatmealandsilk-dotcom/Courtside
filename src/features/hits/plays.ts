@@ -33,8 +33,14 @@ export const inHit = (h: HitRequest, me: ID | null): boolean => !!me && !h.cance
 export const hitBegun = (h: Pick<HitRequest, 'startsAt'>, now = Date.now()) => earliestStart(h.startsAt) <= now;
 /** The clock can be started: from half an hour before to three hours after the start, or all day for Anytime. */
 export const clockOpen = (h: Pick<HitRequest, 'startsAt'>, now = Date.now()) => now >= earliestStart(h.startsAt) - EARLY && now <= Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3 * HOUR);
-/** A clock that is going: not stopped, and nobody said the hit is finished. */
-export const clockGoing = (p: HitPlay | undefined): boolean => !!p?.clock && !p.clock.endedAt && !p.finished;
+/** A clock that is going: not stopped, its length not up, and nobody said the hit is finished. */
+export const clockGoing = (p: HitPlay | undefined, now = Date.now()): boolean => !!p?.clock && !p.clock.endedAt && !p.finished
+  && (!p.clock.minutes || now < Date.parse(p.clock.startedAt) + p.clock.minutes * 60_000);
+/** You said it didn't happen, or someone said you didn't come: its clock is not yours. */
+export const notMine = (p: HitPlay | undefined) => p?.said === 'no' || p?.said === 'out';
+/** The hit a session started now would be: on at a set time (never Anytime, which is all day), not finished, and yours. */
+export const hitOnNow = (hits: HitRequest[], plays: Record<ID, HitPlay>, me: ID | null, now = Date.now()) =>
+  hits.find((h) => inHit(h, me) && !isAnytime(h.startsAt) && clockOpen(h, now) && !plays[h.id]?.finished && !notMine(plays[h.id]));
 
 /** What a hit's own page offers someone in it, now. */
 export type HitStep = 'start' | 'finish' | 'done' | null;
@@ -48,9 +54,12 @@ export function hitStep(h: HitRequest, play: HitPlay | undefined, me: ID | null,
 
 /** How long to say it was when no clock ran: since it was set to start, to the five minutes, when that makes sense for tennis; else the usual hour and a half. */
 export function guessMinutes(h: Pick<HitRequest, 'startsAt'>, play: HitPlay | undefined, now = Date.now()): number {
-  const from = clockGoing(play) ? Date.parse(play!.clock!.startedAt) : isAnytime(h.startsAt) ? NaN : Date.parse(h.startsAt);
+  const clock = play?.clock && !play.finished && !play.clock.endedAt ? play.clock : undefined;
+  const from = clock ? Date.parse(clock.startedAt) : isAnytime(h.startsAt) ? NaN : Date.parse(h.startsAt);
   const since = Math.round((now - from) / 60_000);
-  if (clockGoing(play)) return Math.max(5, Math.min(play!.clock!.minutes ?? 600, since));
+  // (One with no limit left running since long ago says nothing about how long you played.)
+  if (clock && (clock.minutes || since <= 300)) return Math.max(5, Math.min(clock.minutes ?? 600, since));
+  if (clock) return HIT_MINUTES;
   return since >= 20 && since <= 180 ? Math.round(since / 5) * 5 : HIT_MINUTES;
 }
 

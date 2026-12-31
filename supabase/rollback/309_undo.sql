@@ -4,6 +4,7 @@ begin;
 do $$
 declare
   edits constant text[][] := array[
+    ['public.invite_first_action(uuid, uuid)', ' and not auto_logged and not hit_auto', ' and not auto_logged'],
     ['public.invite_second_day(uuid, timestamptz)', ' and not auto_logged and not hit_auto', ' and not auto_logged'],
     ['public.first_day_stats()', ' and not s.auto_logged and not s.hit_auto', ' and not s.auto_logged'],
     ['public.respond_session_tag(uuid, boolean, boolean)', '
@@ -19,6 +20,9 @@ begin
   end loop;
 end $$;
 drop trigger if exists hit_session_gone on public.practice_sessions;
+drop trigger if exists tell_practice_group on public.practice_sessions;
+create trigger tell_practice_group after insert on public.practice_sessions
+  for each row execute function public.tell_practice_group();
 drop trigger if exists guard_hit_session on public.practice_sessions;
 create or replace function public.guard_session_court()
 returns trigger language plpgsql set search_path = public as $$
@@ -34,7 +38,7 @@ revoke all on function public.guard_session_court() from public, anon, authentic
 drop function if exists public.hit_played(uuid, int, date, uuid[]), public.hit_not_played(uuid), public.start_hit_clock(uuid, int),
   public.set_hit_clock(uuid, int), public.drop_hit_clock(uuid), public.my_hit_plays();
 drop function if exists private.log_hit_for(public.hit_requests, uuid, boolean, int, date, timestamptz, timestamptz, text), private.first_name(uuid),
-  private.hit_play_row(public.hit_requests, uuid), private.hit_mate(uuid, uuid), private.in_hit(uuid, uuid), private.hit_from(timestamptz), private.hit_until(timestamptz),
+  private.hit_play_row(public.hit_requests, uuid), private.hit_mate(uuid, uuid), private.hit_mate_back(uuid, uuid), private.in_hit(uuid, uuid), private.hit_from(timestamptz), private.hit_until(timestamptz),
   private.guard_hit_session(), private.hit_session_gone();
 drop table if exists public.hit_clocks, public.hit_plays;
 alter table public.practice_sessions drop column if exists hit_auto, drop column if exists hit_id;
