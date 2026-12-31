@@ -6,10 +6,9 @@ import { StatusBar } from 'expo-status-bar';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { plainFoot } from '@/components/plain/Plain';
-import type { SidewaysSwipe } from '@/components/PageSwipeBack';
 import { EDGE } from '@/components/setup/StepSwipe';
 import { AskProgress, ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
-import { useCourtNear, useOnCourt } from '@/features/onboarding/ask/CourtStage';
+import { useCourtNear } from '@/features/onboarding/ask/CourtStage';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import type { SurfacePreference } from '@/data/types';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -26,7 +25,7 @@ const DRAG = 44;
  * or with a sideways swipe. Each surface has a place of its own. The words stand on the near end of the court, where the
  * picture is one plain colour, so the place above them is left alone.
  */
-export function CourtPick({ count, title, lead, options, value, onChange, onContinue, onBack, swipe }: {
+export function CourtPick({ count, title, lead, options, value, onChange, onContinue, onBack }: {
   count: SetupCount | null;
   title: string;
   lead: string;
@@ -36,8 +35,6 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
   onContinue: () => void;
   /** The chevron at the top left, as on the pages after it; none with nothing to go back to. */
   onBack?: () => void;
-  /** An iPhone's sideways swipes come from the page around this one (StepSwipe), which has the finger. */
-  swipe: React.RefObject<SidewaysSwipe | null>;
 }) {
   const space = useGateSpace();
   const still = useReducedMotion();
@@ -52,23 +49,23 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
     // An iPhone: a swipe to the right with no court before this one is the way back, as on the pages after it.
     else if (by < 0 && Platform.OS === 'ios') onBack?.();
   };
-  // An iPhone: from the screen's left edge it is the way back, whichever court is up.
-  // Not while a page, or the wait before the first one, covers the court: the picture would change unseen.
-  const front = useOnCourt();
-  swipe.current = (by, from) => {
-    if (!front) return;
-    if (by < 0 && from < EDGE && onBack) onBack();
-    else go.current(by);
-  };
+  // An iPhone: from the screen's left edge it is the way back, whichever court is up. (Where the finger went down is kept
+  // here: the responder's own x0 is where it was once taken.)
+  const from = useRef(0);
+  const back = useRef(onBack);
+  back.current = onBack;
   const drag = useRef(PanResponder.create({
+    onStartShouldSetPanResponderCapture: (e) => { from.current = e.nativeEvent.pageX; return false; },
     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
     onPanResponderRelease: (_e, g) => {
-      if (Math.abs(g.dx) > DRAG) go.current(g.dx < 0 ? 1 : -1);
+      if (Math.abs(g.dx) <= DRAG) return;
+      if (g.dx > 0 && Platform.OS === 'ios' && from.current < EDGE && back.current) back.current();
+      else go.current(g.dx < 0 ? 1 : -1);
     },
   })).current;
 
   return (
-    <View style={styles.root} {...(Platform.OS === 'ios' ? null : drag.panHandlers)}>
+    <View style={styles.root} {...drag.panHandlers}>
       {/* The phone's own clock and battery, light over the sky. */}
       <StatusBar style="light" animated />
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>

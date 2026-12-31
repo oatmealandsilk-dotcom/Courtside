@@ -23,8 +23,6 @@ export async function openTownMap(box: HTMLElement, setup: TownFlightSetup, on: 
     style: STYLE,
     interactive: false,
     attributionControl: false,
-    // The ground drawn ahead of the flight is kept until the flight has passed it (townFlight's `ahead`).
-    maxTileCacheSize: 160,
     // A phone's third pixel is not worth a third of the flight's frames.
     pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
   });

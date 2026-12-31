@@ -8,7 +8,7 @@ import type { TownFlightProps } from '@/components/map/TownFlight';
 const TRIES = 3;
 
 /** The browser's: the map engine on the page itself. See townFlight. */
-export function TownFlight({ setup, at, near, courts, look, pad, picker, onReady }: TownFlightProps) {
+export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlightProps) {
   const box = useRef<View>(null);
   const [api, setApi] = useState<TownFlightApi | null>(null);
   const [turn, setTurn] = useState(0);
@@ -30,8 +30,6 @@ export function TownFlight({ setup, at, near, courts, look, pad, picker, onReady
   useEffect(() => { api?.go(at); }, [api, at]);
   // Sent again for each town: two spots close together can share one list, and a new flight clears it.
   useEffect(() => { if (courts) api?.courts(courts); }, [api, courts, at]);
-  useEffect(() => { if (near) api?.near(near); }, [api, near]);
-  useEffect(() => { api?.look(look); }, [api, look, at]); // eslint-disable-line react-hooks/exhaustive-deps -- a new flight drops the place looked at
   useEffect(() => { picker.current = api ? (x, y, got) => got(api.pick(x, y)) : null; return () => { picker.current = null; }; }, [api, picker]);
   return <View ref={box} style={StyleSheet.absoluteFill} />;
 }

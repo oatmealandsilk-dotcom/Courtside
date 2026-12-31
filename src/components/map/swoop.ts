@@ -62,10 +62,6 @@ export interface SwoopAsk extends SwoopShape {
    * what is on screen and the move is already under way, so waiting for the rest held the camera still a moment (v4).
    */
   now?: boolean;
-  /** The streets on the way are in already (townFlight's `ahead`): not asked for again as it sets off. */
-  fed?: boolean;
-  /** What the page covers of the map from here on: the move ends in the middle of what is left. */
-  room?: { top: number; bottom: number; left: number; right: number };
 }
 
 /** Runs a swoop on a map: `SWOOP_FN(map, ask, done)`; `done(true)` once it has arrived, `done(false)` if it was stopped part way. */
@@ -110,7 +106,7 @@ return function(map,o,done){
   var over=false,started=false,D=o.ms,t0=0,waitT=0,seen={};
   // Its streets asked for now; on a map just made, as soon as its list of streets has come (or as it starts, at the latest).
   function warmSoon(e){if(e&&e.sourceDataType!=='metadata')return;if(over||warm(map,o,seen))map.off('sourcedata',warmSoon)}
-  if(!o.still&&!less()&&!o.fed&&!warm(map,o,seen))map.on('sourcedata',warmSoon);
+  if(!o.still&&!less()&&!warm(map,o,seen))map.on('sourcedata',warmSoon);
   function end(arrived){if(over)return;over=true;clearTimeout(waitT);map.off('load',begin);map.off('sourcedata',warmSoon);hook(map,null);map.off('moveend',onEnd);
     // Stopped part way: once the map has come to rest (a finger let go), it lies flat and north up again.
     if(started&&!arrived){var flat=function(){try{if(map.isMoving()){map.once('moveend',flat);return}if(Math.abs(map.getPitch())>0.5||Math.abs(map.getBearing())>0.5)map.easeTo({pitch:0,bearing:0,duration:300})}catch(e){}};setTimeout(flat,0)}
@@ -119,7 +115,7 @@ return function(map,o,done){
   function begin(){
     if(over||started)return;started=true;clearTimeout(waitT);map.off('load',begin);
     if(o.still||less()||!(D>0)){map.jumpTo({center:[o.lng,o.lat],zoom:o.zoom,pitch:0,bearing:0});end(true);return}
-    if(!o.fed)warm(map,o,seen);
+    warm(map,o,seen);
     var ease=bez(o.ease[0],o.ease[1],o.ease[2],o.ease[3]);
     // The tilt and the turn, and the takeoff's pull back, laid over the flyTo's own path on the same clock.
     hook(map,function(c){
@@ -130,7 +126,7 @@ return function(map,o,done){
       var tr=window.__csSwoopTrace;if(tr&&tr.push)tr.push([Math.round(now()-t0),Math.round((r.zoom!=null?r.zoom:c.zoom)*1000)/1000,Math.round(r.pitch*10)/10,Math.round(r.bearing*10)/10]);
       return r});
     t0=now();
-    var way={center:[o.lng,o.lat],zoom:o.zoom,pitch:0,bearing:0,duration:D,easing:ease,essential:true};if(o.room)way.padding=o.room;map.flyTo(way);
+    map.flyTo({center:[o.lng,o.lat],zoom:o.zoom,pitch:0,bearing:0,duration:D,easing:ease,essential:true});
     // Listened for after the flyTo has begun: a move it stopped says it ended, and that is not this one.
     map.on('moveend',onEnd)}
   // A map just opened starts once it has drawn where it is (its first full drawing, 'load'), or after o.wait at most: a

@@ -104,6 +104,14 @@ if (!TP_LOOK || TP_LOOK === 'A' || TP_LOOK === 'C') {
   console.error(`smoke: TENNIS_PROFILE_LOOK in src/features/players/makeover/tennisProfileLook.ts is ${TP_LOOK ?? 'unreadable'} (the steps know 'today' and 'B')`);
   process.exit(2);
 }
+// Your own court (COURT_PAGE in src/features/players/court/courtLook.ts; owner, Dec 30: "Days land on your court"): in
+// place of both of those while it is 'everyone'.
+const COURT_PAGE = /COURT_PAGE: 'everyone' \| 'off' = '(everyone|off)'/.exec(fs.readFileSync(path.join(ROOT, 'src/features/players/court/courtLook.ts'), 'utf8'))?.[1];
+if (!COURT_PAGE) {
+  console.error('smoke: cannot read COURT_PAGE in src/features/players/court/courtLook.ts');
+  process.exit(2);
+}
+const COURT = MONTH && COURT_PAGE === 'everyone';
 const PLAY = MONTH && TP_LOOK === 'B';
 // Clips on posts show their first frame and play by themselves (POST_VIDEOS in src/features/feed/postVideos.ts; Dec 14,
 // owner: "Videos on post should not display thumbnail they should display first frame and immediately play"): the step
@@ -1073,6 +1081,12 @@ const profilePageColour = (page) => page.call(() => {
 /** From the profile to Your sessions, the way a player goes: the Tennis profile's card, then See all. */
 const toYourSessions = async (page) => {
   await page.tap({ label: /tennis profile\./ });
+  if (COURT) {
+    await page.reveal({ label: 'All your days' });
+    await page.tap({ label: 'All your days' });
+    await page.tap({ label: 'Your sessions' });
+    return;
+  }
   if (PLAY) {
     await page.reveal({ label: 'See all your sessions' });
     await page.tap({ label: 'See all your sessions' });
@@ -2254,7 +2268,69 @@ const STEPS = [
     },
     expect: [{ text: 'Edit profile' }],
   },
-  ...(PLAY ? [{
+  ...(COURT ? [{
+    // Dec 30 (owner: B, "Days land on your court"): the last four weeks on your own court, a ball for each day played.
+    name: 'tennis-court',
+    title: 'Tennis profile: your own court',
+    async run(page) {
+      await page.tap({ label: /tennis profile\./ });
+    },
+    expect: [{ text: /^\d+ days on court$/ }, { label: /^Today, / }, { label: 'Edit your tennis profile' }],
+    // Under the day's rows: with three of them (just after midnight, yesterday is the day shown) it starts below the tab bar.
+    after: async (page) => {
+      await page.reveal({ label: 'Log a session' });
+      await page.eval(`document.querySelectorAll('div').forEach((el) => { if (el.scrollTop > 0 && el.querySelector('[aria-label="Edit your tennis profile"], [aria-label^="Today, "]')) el.scrollTop = 0; }); true`);
+    },
+  },
+  {
+    name: 'tennis-court-day',
+    title: 'Tennis profile: tap a day on the court',
+    async run(page) {
+      // A day's part only ever changes what is under the court, never the court.
+      const at = () => page.eval(`Math.round([...document.querySelectorAll('[aria-label^="Today, "]')].pop().getBoundingClientRect().top * 10)`);
+      const before = await at();
+      await page.tap({ label: / A tag to answer$/ });
+      await page.waitFor({ label: /^Accept .+ tag$/ });
+      const after = await at();
+      if (before !== after) throw new Error(`the court moved by ${(after - before) / 10} points when a day was tapped`);
+    },
+    expect: [{ label: /^Decline .+ tag$/ }],
+    after: async (page) => {
+      // A day with nothing on it says so, and Log a session opens the log sheet already on that day.
+      const day = await page.eval(`[...document.querySelectorAll('[aria-label$=". Nothing logged"]')].find((el) => el.checkVisibility()).getAttribute('aria-label').split('. ')[0]`);
+      await page.tap({ label: `${day}. Nothing logged` });
+      await page.tap({ label: `Log a session on ${day}` });
+      const short = new Date(`${day.split(', ')[1]}, ${new Date().getFullYear()}`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toLowerCase();
+      await page.waitFor({ label: new RegExp(` ${short}, `) });
+      await page.tap({ label: 'Close' });
+      await page.waitFor({ label: 'Edit your tennis profile' });
+      // Goals has a page of its own, and the way back.
+      await page.reveal({ label: 'See all your goals' });
+      await page.tap({ label: 'See all your goals' });
+      await page.waitFor({ text: 'In progress' });
+      await page.tap({ label: 'Go back' });
+      await page.gone({ text: 'In progress' });
+    },
+  },
+  {
+    name: 'tennis-all-days',
+    title: 'All your days, from the court',
+    async run(page) {
+      await page.reveal({ label: 'All your days' });
+      await page.tap({ label: 'All your days' });
+      await page.waitFor({ label: 'Your sessions' });
+      await page.tap({ label: / A tag to answer$/ });
+    },
+    expect: [{ text: 'All your days' }, { label: /^Accept .+ tag$/ }],
+    after: async (page) => {
+      await page.tap({ label: / A tag to answer$/ });
+      await page.gone({ label: /^Accept .+ tag$/ });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Edit your tennis profile' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ text: 'Edit profile' });
+    },
+  }] : PLAY ? [{
     // Dec 16 (owner: "Your play is best"): this week first, on its soft wash, in a sentence and a bar a day.
     name: 'tennis-play',
     title: 'Tennis profile: your play',
@@ -3082,14 +3158,10 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: /Where do you play\?$|^Your town$/ });
-      await sleep(600);
-      // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
-      await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
-      await page.waitFor({ label: 'Town' });
-      await sleep(400);
-      await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' });
-      await page.waitFor({ text: /places to play nearby/ }, 15000);
+      await page.waitFor({ text: /Where do you play\?$/ });
+      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
+      // Its courts are counted under the question.
+      await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
       await sleep(600);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your level?' });
