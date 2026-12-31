@@ -2343,7 +2343,7 @@ const STEPS = [
     title: 'Settings',
     async run(page) {
       // The ☰ button opens a small menu (Groups, Theme, Settings) since the Tennis profile redesign.
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Settings' });
     },
     expect: [{ label: 'Account center' }, { label: 'Privacy center' }],
@@ -2382,7 +2382,7 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: /^Theme, / });
       await page.waitForStill({ label: 'Night theme' });
       if (await page.call(() => !!document.querySelector('[aria-label="Paris theme"]'))) throw new Error('the website offers a city court (want Clean and Night only)');
@@ -3458,7 +3458,7 @@ const STEPS = [
       await openSignedIn(page, '/sign-in');
       await page.tap({ label: 'Profile' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Shop' });
       await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
       await page.tap({ label: 'Hoodie, Green, $67' });

@@ -44,6 +44,8 @@ import { townAt } from '@/features/places/search';
 import { homeFor, homeIsStandIn, nearCityWords, placeFor, type LatLng } from '@/features/players/positions';
 import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { highlightParts, matchCourts, matchPeople, matchPosts, matchThreads, parseQuery, snippet, strongPerson, townOf, type CourtHit, type PersonHit, type ThreadHit } from '@/features/search/match';
+import { AppPageRows } from '@/features/search/AppPageRows';
+import { useAppPages } from '@/features/search/appPages';
 import { readRecents, withRecent, withoutRecent, writeRecents, type Recent } from '@/features/search/recents';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
@@ -334,6 +336,9 @@ export default function Search() {
   const sections = order.filter((s) => counts[s] > 0);
   const total = tab === 'all' ? sections.reduce((n, s) => n + counts[s], 0) : tab === 'people' ? people.length : counts[tab];
 
+  // CourtSide's own pages ("username", "dark mode"): on All, under any people it found, else first.
+  const pages = useAppPages(q.mode === 'all' ? q.raw : '');
+
   // Posts the app has not loaded yet: asked for 300ms after typing stops. While that is out and
   // nothing here matches, a small spinner, for a second and a half at most, instead of "No results".
   const [pending, setPending] = useState<string | null>(null);
@@ -348,12 +353,13 @@ export default function Search() {
   }, [q.raw, q.mode, q.text, actions]);
   const searching = pending === q.raw && (tab === 'all' || tab === 'posts' || tab === 'threads' || (tab === 'courts' && !!lost));
 
+  const heard = total + (tab === 'all' ? pages.length : 0);
   // A screen reader hears how many came up once typing settles; the bold is for eyes only.
   useEffect(() => {
     if (!q.text) return;
-    const t = setTimeout(() => AccessibilityInfo.announceForAccessibility(total ? `${total} result${total === 1 ? '' : 's'}` : 'No results'), 600);
+    const t = setTimeout(() => AccessibilityInfo.announceForAccessibility(heard ? `${heard} result${heard === 1 ? '' : 's'}` : 'No results'), 600);
     return () => clearTimeout(t);
-  }, [q.text, total]);
+  }, [q.text, heard]);
 
   /* ------------------------------ Scroll and keyboard ------------------------------ */
   const scrollRef = useRef<ScrollView>(null);
@@ -697,15 +703,18 @@ export default function Search() {
     </ScrollView>
   );
 
+  const pagesBlock = pages.length ? <>{head('In the app')}<AppPageRows inset={false} pages={pages} onOpen={(page) => saveTerm(page.label)} /></> : null;
   const allTab = () => (
     <ScrollView ref={scrollRef} {...scrolling} contentContainerStyle={bottom}>
-      {!q.text ? null : !sections.length ? none('all') : sections.map((s, i) => (
+      {pagesBlock && !peopleOnAll.length ? pagesBlock : null}
+      {!q.text || (!sections.length && pagesBlock) ? null : !sections.length ? none('all') : sections.map((s, i) => (
         <View key={s}>
-          {i > 0 ? rule : null}
+          {i > 0 || (pagesBlock && !peopleOnAll.length) ? rule : null}
           {s === 'people' ? (
             <>
               {head('People', people.length > Math.min(counts.people, ON_ALL.people) ? () => setTab('people') : undefined)}
               {peopleOnAll.slice(0, ON_ALL.people).map((hit, k) => personRow(hit, k === 0))}
+              {pagesBlock ? <>{rule}{pagesBlock}</> : null}
             </>
           ) : s === 'posts' ? (
             <>
