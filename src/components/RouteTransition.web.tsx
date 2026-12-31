@@ -9,9 +9,9 @@ import { takeSwipeLanding } from '@/features/navigation/swipeLanding';
 /** The four tab roots. Moving between them is a swipe, so they only fade. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Splash → sign-in → setup → home: a fade in and out, never a slide (setup's pages fade into one another on the phone too). */
-const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/photo', '/look', '/auto-log', '/first-move', '/day-one', '/three', '/need-group', '/groups-welcome']);
+const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/username', '/photo', '/look', '/auto-log', '/first-move', '/day-one', '/three', '/need-group', '/groups-welcome']);
 /** Sign-up's pages (ASK_PAGES): the page stays where it is from one to the next, and only its words change. */
-const COURT = new Set(ASK_PAGES ? ['/birthday', '/onboarding', '/photo', '/look', '/auto-log', '/first-move'] : []);
+const COURT = new Set(ASK_PAGES ? ['/birthday', '/onboarding', '/username', '/photo', '/look', '/auto-log', '/first-move'] : []);
 // "Let your watch log it" before a session (features/activity/sessionNudge) fades as setup's own watch page does.
 AUTH.add('/watch-nudge');
 /**
@@ -43,6 +43,7 @@ SHEETS.add('/hit-note');
 SHEETS.add('/tennis-sheet');
 // Invite, Flyby's list of who is at the park and "Ask for a review" are sheets over the page too.
 SHEETS.add('/invite');
+SHEETS.add('/share-app');
 SHEETS.add('/flyby');
 SHEETS.add('/review-request');
 

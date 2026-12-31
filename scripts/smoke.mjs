@@ -294,6 +294,8 @@ const OPTS = {
 
 /** The phone the browser pretends to be: a touch screen, so the app lays itself out as it does on a phone. */
 const PHONE_AGENT = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36';
+/** The phone the steps run on, said in full; a step that says it is another one puts this back. */
+const PHONE_BROWSER = { userAgent: PHONE_AGENT, platform: 'Linux armv8l', userAgentMetadata: { mobile: true, platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8', brands: [{ brand: 'Chromium', version: '129' }, { brand: 'Google Chrome', version: '129' }] } };
 
 /**
  * Console errors known to be harmless. Each is a pattern on the message text;
@@ -829,7 +831,7 @@ class Page {
     await this.send('Emulation.setTimezoneOverride', { timezoneId: OPTS.timezone });
     await this.send('Emulation.setDeviceMetricsOverride', { width: OPTS.width, height: OPTS.height, deviceScaleFactor: 2, mobile: true });
     await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await this.send('Emulation.setUserAgentOverride', { userAgent: PHONE_AGENT, platform: 'Linux armv8l', userAgentMetadata: { mobile: true, platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8', brands: [{ brand: 'Chromium', version: '129' }, { brand: 'Google Chrome', version: '129' }] } });
+    await this.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
     await this.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_HELPERS });
     // A light screen, whatever this machine's own setting: a fresh browser is a new player, whose app
     // follows the screen's light or dark mode (Match phone, on for new players since Oct 25), and the
@@ -1379,6 +1381,26 @@ const STEPS = [
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
+  },
+  {
+    // A friend's invite link in an iPhone's browser (Dec 31): the iPhone app, and the name to type there.
+    name: 'invited-on-iphone',
+    title: 'An invite link on an iPhone: the app, or the website',
+    async run(page) {
+      await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
+      try {
+        await page.goto('/join?ref=miraplays');
+        await page.waitFor({ text: 'Get CourtSide to play with @miraplays' }, 45000);
+        await page.waitFor({ label: 'Get the iPhone app' });
+        await page.waitFor({ label: 'Copy miraplays' });
+        await page.tap({ label: 'Use the website instead' });
+        await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'the website’s sign-up');
+      } finally {
+        await page.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
+        await page.eval("['courtside-ref', 'courtside-ref-court', 'courtside-campaign'].forEach((k) => localStorage.removeItem(k)); true");
+      }
+    },
+    expect: [{ text: 'Create your account' }],
   },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).
@@ -2247,6 +2269,20 @@ const STEPS = [
       await page.tap({ label: 'Profile' });
     },
     expect: [{ text: 'Edit profile' }, { text: '@you', any: FLOAT_TOP }],
+  },
+  {
+    // Share CourtSide (Dec 31, owner: "there should be an easy way to share the app itself"): one tap from Profile.
+    name: 'share-app',
+    title: 'Profile: Share CourtSide, your code and link',
+    async run(page) {
+      await page.tap({ label: /^Share CourtSide/ });
+      await page.waitFor({ label: /^Your code\./ });
+      await page.waitFor({ label: 'Send your link' });
+      await page.waitFor({ label: 'Copy your link' });
+      await page.tap({ label: 'Close' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/profile'), 10000, 'Profile again once it is closed');
+    },
+    expect: [{ text: 'Edit profile' }, { text: 'Share profile' }],
   },
   {
     // Activity on a profile (owner, Dec 28: "All three, with a switch"): a list, a calendar and photos first, from the
@@ -3340,6 +3376,27 @@ const STEPS = [
     expect: [{ text: 'How did you find CourtSide?' }, { text: 'Optional' }, { label: 'Instagram' }, { label: 'A friend' }, { label: 'App Store' }, { text: 'Finish' }],
     // Finish with whatever is picked (or nothing): setup closes and the app opens.
     after: async (page) => { await page.tap({ text: 'Finish' }); await page.gone({ text: 'How did you find CourtSide?' }); },
+  },
+  {
+    // Setup's username page (Dec 31, owner: "Why don't we have an option to change username", "Somewhere in the setup"):
+    // the one they have is filled in, one that is someone's is refused, and a free one is saved on the way on.
+    name: 'setup-username',
+    title: 'Setup: pick your username',
+    async run(page) {
+      await page.goto('/username?as=you');
+      await page.waitFor({ text: 'Pick your username' }, 45000);
+      await page.waitFor({ text: 'You can change it later in Edit profile.' });
+      await page.tap({ label: 'Username' });
+      await page.eval("document.querySelector('input').select()");
+      await page.type('devbackhand');
+      await page.waitFor({ text: '@devbackhand is taken. Try another.' });
+      await page.waitFor({ text: /^Keep @/ });
+      await page.eval("document.querySelector('input').select()");
+      await page.type('Court.Fan 7');
+      await page.waitFor({ text: '@courtfan7 is free. You can change it again in 30 days.' });
+    },
+    expect: [{ text: 'Pick your username' }, { text: 'Continue' }],
+    after: async (page) => { await page.tap({ text: 'Continue' }); await page.gone({ text: 'Pick your username' }); },
   },
   {
     // City boards (migration 196; owner, Oct 28: "New rank city sessions is good"), admins first
