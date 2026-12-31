@@ -342,8 +342,14 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
          </Pressable>
        </React.Fragment>)}
      </View>
-     <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} full size="sm" style={tallButton}/></View><View style={{ flex: 1 }}><Button label="Share" variant="secondary" onPress={share} full size="sm" style={tallButton}/></View></View>
+     <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" onPress={() => router.push('/edit-profile')} full size="sm" style={tallButton}/></View><View style={{ flex: 1 }}><Button label="Share profile" variant="secondary" onPress={share} full size="sm" style={tallButton}/></View></View>
    </View>
+   {/* The app itself, one tap from here (Dec 31, owner: "there should be an easy way to share the app itself"). */}
+   <Pressable accessibilityRole="link" accessibilityLabel="Share CourtSide. Your code and link" onPress={() => router.push('/share-app')} style={({ pressed }) => [styles.shareApp, pressed && styles.linkPressed]}>
+     <Ionicons name="qr-code-outline" size={20} color={colors.text}/>
+     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Share CourtSide</Text>
+     <Ionicons name="chevron-forward" size={16} color={colors.textFaint}/>
+   </Pressable>
    {/* Your tennis, as the player card's banner: the whole of it opens the Tennis profile, your tennis hub. */}
    <PlayerCard user={user} variant="banner" quiet={quiet} between={between} wash={tennisWash} edge={tennisEdge} onPress={() => router.push('/profile-details')} />
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
@@ -605,7 +611,7 @@ function ProfileSkeleton({ name, avatarUrl, seed }: { name?: string; avatarUrl?:
        </View>
      </View>
      <View style={styles.followRow}><Blank w={64} /><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.followDot}>·</Text><Blank w={64} /></View>
-     <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" disabled onPress={() => undefined} full size="sm" style={tallButton}/></View><View style={{ flex: 1 }}><Button label="Share" variant="secondary" disabled onPress={() => undefined} full size="sm" style={tallButton}/></View></View>
+     <View style={styles.buttons}><View style={{ flex: 1 }}><Button label="Edit profile" variant="secondary" disabled onPress={() => undefined} full size="sm" style={tallButton}/></View><View style={{ flex: 1 }}><Button label="Share profile" variant="secondary" disabled onPress={() => undefined} full size="sm" style={tallButton}/></View></View>
    </View>
    {/* The Tennis profile banner's shape: its heading, the rating, the line under it and three numbers. */}
    {quiet ? <>
@@ -670,6 +676,7 @@ const styleDefinitions = StyleSheet.create({
  // Edge to edge (TENNIS_CARD_EDGE): the blank card's rhythm, the page's margin, nothing clipped (its ground reaches the screen's edges).
  bannerBlankEdge:{paddingVertical:16,gap:10},
  quietLinks:{borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border},
+ shareApp:{flexDirection:'row',alignItems:'center',gap:14,minHeight:48,paddingHorizontal:4,marginTop:-12,marginBottom:8},
  quietRow:{flexDirection:'row',alignItems:'center',gap:14,minHeight:52,paddingVertical:11,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
  quietRowPressed:{opacity:0.6},
  nameRowQuiet:{gap:8},

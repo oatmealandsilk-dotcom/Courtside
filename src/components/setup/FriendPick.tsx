@@ -16,8 +16,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 
 const UNCHECKED = 'Couldn’t check that username. Check your signal and try again.';
 
-/** Finish stopped on a name typed with nobody added. */
-export const NOBODY_ADDED = 'Tap Add next to your friend, or tap Finish again to go on without.';
+/** The note for a name typed with nobody added, as the page's button was tapped (said below, with the button's own word). */
+export const NOBODY_ADDED = 'nobody-added';
 
 /**
  * "Which friend?", under "How did you find CourtSide?" once "A friend" is tapped (Dec 30, owner: "If you click a friend on
@@ -27,7 +27,7 @@ export const NOBODY_ADDED = 'Tap Add next to your friend, or tap Finish again to
  * there"), and only a tap picks them. Nothing is saved here: Finish saves the one picked, by the same claim as
  * "Who invited you?".
  */
-export function FriendPick({ inputRef, text, onText, picked, onPick, note, hint, busy, search, preview, onSubmit }: {
+export function FriendPick({ inputRef, text, onText, picked, onPick, note, button, hint, busy, search, preview, onSubmit }: {
   inputRef?: React.RefObject<TextInput | null>;
   text: string;
   onText: (next: string) => void;
@@ -35,6 +35,8 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, hint,
   onPick: (friend: InviteMatch | null) => void;
   /** Why Finish stopped here. */
   note?: string;
+  /** The word on the page's button: Finish, or Continue with more of setup to come. */
+  button: string;
   /** Said while there is nothing else to say. */
   hint: string;
   busy: boolean;
@@ -95,7 +97,9 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, hint,
     </Animated.View>
   );
 
-  const wrong = missed && note === NOBODY_ADDED ? `${missed === UNCHECKED ? 'Couldn’t check that username.' : 'No one with that username.'} Tap Finish again to go on without.` : note ?? missed;
+  const wrong = note !== NOBODY_ADDED ? note ?? missed
+    : missed ? `${missed === UNCHECKED ? 'Couldn’t check that username.' : 'No one with that username.'} Tap ${button} again to go on without.`
+      : `Tap Add next to your friend, or tap ${button} again to go on without.`;
   return (
     <View style={styles.box}>
       <AskInput
