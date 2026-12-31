@@ -2357,7 +2357,12 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: /tennis profile\./ });
     },
-    expect: [{ text: /^\d+ days on court$/ }, { label: /^Today, / }, { label: 'Log a session' }, { label: 'Edit your tennis profile' }],
+    expect: [{ text: /^\d+ days on court$/ }, { label: /^Today, / }, { label: 'Edit your tennis profile' }],
+    // Under the day's rows: with three of them (just after midnight, yesterday is the day shown) it starts below the tab bar.
+    after: async (page) => {
+      await page.reveal({ label: 'Log a session' });
+      await page.eval(`document.querySelectorAll('div').forEach((el) => { if (el.scrollTop > 0 && el.querySelector('[aria-label="Edit your tennis profile"], [aria-label^="Today, "]')) el.scrollTop = 0; }); true`);
+    },
   },
   {
     name: 'tennis-court-day',

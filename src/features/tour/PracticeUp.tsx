@@ -23,8 +23,8 @@ export const PRACTICE_LANDS_MS = 780;
 export function PracticeUp({ hole, width, open }: { /** The lit window round your own face. */ hole: { x: number; y: number; w: number; h: number }; width: number; open: boolean }) {
   const { currentUser } = useApp();
   const from = { x: hole.x + hole.w / 2, y: hole.y + Math.min(hole.w, hole.h) / 2 };
-  // Clear of the town's name over it and the tip's card under it.
-  const to = { x: width * 0.52, y: Math.max(150, hole.y * 0.6) };
+  // Clear of the town's name and who is there over it, and the tip's card under it.
+  const to = { x: width * 0.6, y: Math.max(150, Math.min(hole.y * 0.7, hole.y - 184)) };
   /** 0 up, 1 on the map. */
   const down = useSharedValue(0);
   const lit = useSharedValue(0);
