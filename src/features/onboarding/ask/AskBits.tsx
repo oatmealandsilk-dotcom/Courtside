@@ -10,12 +10,10 @@ import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 /** The one box a page asks for: what is typed in large type on a line, no frame round it. The page's question is its label. */
-export function AskInput({ inputRef, wrong = false, left, right, onFocus, onBlur, ...rest }: TextInputProps & {
+export function AskInput({ inputRef, wrong = false, right, onFocus, onBlur, ...rest }: TextInputProps & {
   inputRef?: React.RefObject<TextInput | null>;
   /** What is typed can't be used: the line turns red. */
   wrong?: boolean;
-  /** Before what is typed (a username's @). */
-  left?: React.ReactNode;
   /** At the end of the line (a small wheel, a mark). */
   right?: React.ReactNode;
 }) {
@@ -25,7 +23,6 @@ export function AskInput({ inputRef, wrong = false, left, right, onFocus, onBlur
   const box = useRef<View>(null);
   return (
     <View ref={box} collapsable={false} style={[styles.line, on && styles.lineOn, wrong && styles.lineWrong]}>
-      {left}
       <TextInput
         ref={inputRef}
         placeholderTextColor={colors.textFaint}

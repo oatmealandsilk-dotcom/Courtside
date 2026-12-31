@@ -6,7 +6,6 @@ import { DAY_ONE } from '@/features/dayOne/dayOne';
 import { TERMS_VERSION } from '@/lib/legal';
 import { useApp } from '@/store/AppContext';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
-import { useAsksUsername } from '@/features/onboarding/asksUsername';
 import { threeAsks } from '@/features/three/three';
 
 /*
@@ -19,7 +18,7 @@ import { threeAsks } from '@/features/three/three';
  * only when its own rule says it will open (the same rules the pages use to
  * open or step past themselves).
  */
-export type SetupPage = 'birthday' | 'agree' | 'court' | 'about' | 'town' | 'level' | 'game' | 'username' | 'photo' | 'look' | 'auto-log' | 'first-move' | 'three';
+export type SetupPage = 'birthday' | 'agree' | 'court' | 'about' | 'town' | 'level' | 'game' | 'photo' | 'look' | 'auto-log' | 'first-move' | 'three';
 
 /** The pages shown so far in this run of setup (cleared when the app restarts). */
 const passed = new Set<SetupPage>();
@@ -31,11 +30,10 @@ export interface SetupCount { index: number; total: number }
  * opened outside the first run (the birthday from Settings, new terms for a
  * set-up account, the profile's "finish setting up"): then no count shows.
  */
-export function useSetupCount(page: SetupPage, inSetup: boolean, seen = true): SetupCount | null {
+export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | null {
   const { currentUser, currentUserId, termsVersion, onboardingComplete, posts, questions, answers } = useApp();
   const auto = useAutoLog();
-  const asksUsername = useAsksUsername();
-  useEffect(() => { if (inSetup && seen) passed.add(page); }, [page, inSetup, seen]);
+  useEffect(() => { if (inSetup) passed.add(page); }, [page, inSetup]);
   // About you and Your game are setup whenever they open as it; the pages around them
   // count only on the way into the app (the gates while About you is still ahead, the
   // last two once it has been passed).
@@ -54,8 +52,6 @@ export function useSetupCount(page: SetupPage, inSetup: boolean, seen = true): S
   // One question a page: your court, your name, your town on the map, your level, how you hit it.
   if (ASK_PAGES) pages.push('court', 'about', 'town', 'level', 'game');
   else pages.push('about', 'game');
-  // Your username (Dec 31): only for someone it was made up for, on the way to the photo.
-  if (here('username') || (afterSetup && asksUsername && !(['photo', 'look', 'auto-log', 'first-move'] as const).some(here))) pages.push('username');
   // The photo page (Dec 22): opens only for someone with no photo yet, on the way to the pages after it.
   if (here('photo') || (afterSetup && !currentUser?.avatarUrl && !passed.has('auto-log') && !passed.has('first-move') && page !== 'auto-log' && page !== 'first-move')) pages.push('photo');
   // Pick your look (Dec 23): after the photo, for everyone on the way to the pages after it.

@@ -69,7 +69,7 @@ export function threeAsks(user: Pick<User, 'joinedAt'> | null | undefined): bool
 }
 
 const OPEN_PAGES = new Set([
-  '/', '/three', '/sign-in', '/birthday', '/agree', '/onboarding', '/username', '/photo', '/look', '/auto-log', '/first-move', '/crew-start',
+  '/', '/three', '/sign-in', '/birthday', '/agree', '/onboarding', '/photo', '/look', '/auto-log', '/first-move', '/crew-start',
   '/settings', '/account', '/accounts', '/privacy-center', '/blocked', '/help', '/about', '/guidelines', '/privacy', '/terms', '/theme',
 ]);
 
