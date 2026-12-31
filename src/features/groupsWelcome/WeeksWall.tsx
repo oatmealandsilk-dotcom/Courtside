@@ -26,7 +26,7 @@ const STAR = { week: 5, day: 5 };
 const FIRST = 0.5;
 const BOUNCE = 0.24;
 const REST = FIRST + 7 * BOUNCE + 0.3;
-const weekAt = (w: number) => (w === 0 ? 0 : REST + 0.1 + (w < 2 ? 0 : 0.42 + (w - 2) * 0.17));
+const weekAt = (w: number) => { 'worklet'; return w === 0 ? 0 : REST + 0.1 + (w < 2 ? 0 : 0.42 + (w - 2) * 0.17); };
 const GROW = 4.5;
 const END = GROW + 0.7;
 

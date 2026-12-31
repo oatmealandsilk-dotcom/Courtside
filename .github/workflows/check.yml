@@ -57,6 +57,12 @@ jobs:
       - name: Kept copy check
         run: npm run kept-copy-check
 
+      # Animations on a phone (scripts/phone-motion-check.mjs): one calling a
+      # function the phone's drawing thread cannot run closes the whole app,
+      # and only there; the website plays it fine. A few seconds, no phone.
+      - name: Phone motion check
+        run: npm run phone-motion-check
+
   # The auto-tester (scripts/smoke.mjs): builds the web app in demo mode (no
   # database), opens it in Chrome at a phone's width and clicks through the
   # main screens: sign-in, each tab, a post and its comments, a chat,
