@@ -1890,7 +1890,7 @@ function Compose() {
     <Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
       <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
       <ScrollView style={styles.choiceScroll} contentContainerStyle={styles.choiceList} bounces={false} showsVerticalScrollIndicator={false}>
-      {/* Find a hit (Dec 30, owner: "it needs to be in the + where u go to schedule a hit"): the hits and players near you, as a list with a filter. */}
+      {/* Find a hit (Dec 30, owner: "it needs to be in the + where u go to schedule a hit"): join a hit near you, or say when you’re free. */}
       {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Press accessibilityRole="button" accessibilityLabel="Find a hit" onPress={() => router.replace('/find-hit')} style={styles.choiceOption}>
         {choiceTile(<Ionicons name="search" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Find a hit', 'Near you, or say when you’re free.')}
       </Press></Reanimated.View>}

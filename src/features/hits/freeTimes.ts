@@ -18,6 +18,21 @@ export const slotOf = (day: number, part: number): number => day * 3 + part;
 export const WEEKDAY_EVENINGS = [0, 1, 2, 3, 4].map((d) => slotOf(d, 2));
 export const WEEKENDS = [5, 6].flatMap((d) => [0, 1, 2].map((p) => slotOf(d, p)));
 
+const over = (days: number[], part: number) => days.map((d) => slotOf(d, part));
+const WEEK = [0, 1, 2, 3, 4];
+const ENDS = [5, 6];
+/** The big taps on "When do you like to play?": between them they are the whole week, so what one can't say is an exact time. */
+export const USUAL = [
+  { label: 'Weekday mornings', slots: over(WEEK, 0) },
+  { label: 'Weekday afternoons', slots: over(WEEK, 1) },
+  { label: 'Weekday evenings', slots: WEEKDAY_EVENINGS },
+  { label: 'Weekend mornings', slots: over(ENDS, 0) },
+  { label: 'Weekend afternoons', slots: over(ENDS, 1) },
+  { label: 'Weekend evenings', slots: over(ENDS, 2) },
+] as const;
+/** Whether the big taps can say all of it: every week, and each of them all in or all out. */
+export const isUsual = (slots: readonly number[]): boolean => USUAL.every((u) => { const n = u.slots.filter((s) => slots.includes(s)).length; return n === 0 || n === u.slots.length; });
+
 /** Monday 0 to Sunday 6, where the phone is. */
 export const dayOfWeek = (d: Date): number => (d.getDay() + 6) % 7;
 
@@ -69,6 +84,10 @@ export function freeWords(times: FreeTimes): string {
   const tail = times.everyWeek ? '' : ' this week';
   if (same(WEEKDAY_EVENINGS)) return `Weekday evenings${tail}`;
   if (same(WEEKENDS)) return times.everyWeek ? 'Weekends' : 'This weekend';
+  const usual = times.everyWeek && isUsual(slots) ? USUAL.filter((u) => slots.includes(u.slots[0])).map((u) => u.label) : [];
+  if (usual.length === USUAL.length) return 'Any time';
+  if (usual.length === 1) return usual[0];
+  if (usual.length === 2) return `${usual[0]} and ${usual[1].toLowerCase()}`;
   if (slots.length <= 3) return slots.map((s) => `${DAYS[Math.floor(s / 3)].slice(0, 3)} ${PARTS[s % 3].label.toLowerCase()}`).join(', ');
   return `${slots.length} times ${times.everyWeek ? 'a week' : 'this week'}`;
 }

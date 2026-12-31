@@ -26,7 +26,7 @@ const ASK: [RegExp, string][] = [
   [/^\/(messages|share)(\/|$)/, 'message players'],
   [/^\/notifications$/, 'see your notifications'],
   [/^\/search$/, 'search players and threads'],
-  [/^\/(map|flyby|open-to-hit|find-hit|hit-filter|free-times|hit-note|map-visibility|court-now|court-report)$/, 'see courts and open hits'],
+  [/^\/(map|flyby|open-to-hit|find-hit|hits-near|players-near|hit-filter|free-times|hit-note|map-visibility|court-now|court-report)$/, 'see courts and open hits'],
   [/^\/(likes|who-played|follows)$/, 'see who liked and played'],
   // Find players (Dec 17, discoverPeople's FIND_PLAYERS_PAGE), and its plain list of a court's players or friends.
   [/^\/people$/, 'find players to follow'],
