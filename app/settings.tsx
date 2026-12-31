@@ -323,10 +323,11 @@ export default function Settings() {
 
 
   // What the search box finds: this page's own rows first, as they are (a switch still switches), then the app's other pages.
-  const ownFound = finding ? sections.map((s) => ({ ...s, note: undefined, rows: s.rows.filter((r) => r.open !== false && answers(looking, `${r.label} ${r.detail ?? ''} ${s.title}`)) })).filter((s) => s.rows.length) : [];
+  // (Location's detail says how turning it on is going, so it is matched on fixed words: the row must not go as it is tapped.)
+  const ownFound = finding ? sections.map((s) => ({ ...s, note: undefined, rows: s.rows.filter((r) => r.open !== false && answers(looking, `${r.label} ${r.label === 'Location' ? 'courts near me' : r.detail ?? ''} ${s.title}`)) })).filter((s) => s.rows.length) : [];
   const shownLabels = new Set(ownFound.flatMap((s) => s.rows.map((r) => r.label)));
   const found = finding ? pagesFound.filter((p) => p.key !== 'settings' && !shownLabels.has(p.label)) : [];
-  const logOutFound = finding && answers(looking, 'log out logout sign out signout');
+  const logOutFound = finding && answers(looking, 'log out logout logging sign out signout signing account phone device');
 
   return (
     <Screen title="Settings" compactTitle onBack={() => goBack()}>
