@@ -66,6 +66,17 @@ const WHEEL_TIMES = Array.from({ length: (LAST_MIN - FIRST_MIN) / STEP_MIN + 1 }
 const atMinutes = (dayStart: Date, mins: number) => { const d = new Date(dayStart); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d; };
 /** Whether a start today at `mins` is still far enough ahead to offer (look 1's wheel). */
 const aheadTodayAt = (mins: number) => { const d = new Date(); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d.getTime() >= Date.now() + LEAD_MS; };
+/**
+ * The soonest start today: LEAD_MS from now, on the next five minutes (Dec 28, owner: "You can schedule as soon youd like
+ * within 10 min"). On quarter hours alone the first one could be 24 minutes off. Null when it is a quarter hour itself
+ * (the wheel has it already) or outside the wheel's hours.
+ */
+const soonestToday = () => {
+  const d = new Date(Date.now() + LEAD_MS);
+  if (d.getDate() !== new Date().getDate()) return null;
+  const m = Math.ceil((d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60) / 5) * 5;
+  return m % STEP_MIN === 0 || m < FIRST_MIN || m > LAST_MIN ? null : m;
+};
 /** A time of day put on the wheel: to its 15 minutes, between 6am and 10pm. */
 const onWheel = (mins: number) => Math.min(LAST_MIN, Math.max(FIRST_MIN, Math.round(mins / STEP_MIN) * STEP_MIN));
 /** How far ahead the sheet's first guess at a time is: the next evening at least this far off (look 1). */
@@ -133,7 +144,9 @@ export default function NewHit() {
     return { day: ahead, mins: m, anytime: false };
   });
   // Look 1: today is on the day wheel while one of its times is still ahead.
-  const todayOpen1 = WHEEL_TIMES.some(aheadTodayAt);
+  const todayOpen1 = WHEEL_TIMES.some(aheadTodayAt); // (10pm is a quarter hour, so the soonest start never outlasts these.)
+  // The soonest start, as the sheet opened: an extra row on today's time wheel, there to pick until it has gone by.
+  const [soonest] = useState(soonestToday);
   const todayHas = look === '1' ? todayOpen1 : todayOpen;
   const [day, setDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
   // Look 1: the start as minutes after midnight, on the wheel's 15 minutes (the first guess replaces it as the sheet fills in).
@@ -603,17 +616,21 @@ export default function NewHit() {
         a11y: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
       };
     });
-    const timeItems: WheelItem[] = WHEEL_TIMES.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }));
-    const firstToday = Math.max(0, WHEEL_TIMES.findIndex(aheadTodayAt));
+    const todayTimes = soonest === null ? WHEEL_TIMES : [...WHEEL_TIMES, soonest].sort((a, b) => a - b);
+    const times1 = day === 0 ? todayTimes : WHEEL_TIMES;
+    const timeItems: WheelItem[] = times1.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }));
+    const firstToday = Math.max(0, todayTimes.findIndex((m) => (m === soonest ? atMinutes(now, m) > now : aheadTodayAt(m))));
     const timeMin = day === 0 ? firstToday : 0;
     const onDay = (k: number) => {
       const d = k + dayOffset;
       setGuessWhen(false);
       setDay(d);
       // Today: a time already gone by moves on to the first one still ahead.
-      if (d === 0 && mins < WHEEL_TIMES[firstToday]) setMins(WHEEL_TIMES[firstToday]);
+      if (d === 0 && mins < todayTimes[firstToday]) setMins(todayTimes[firstToday]);
+      // Another day has only the quarter hours: the soonest start goes to the nearest of them.
+      else if (d !== 0 && !WHEEL_TIMES.includes(mins)) setMins(onWheel(mins));
     };
-    const onTime = (i: number) => { setGuessWhen(false); setMins(WHEEL_TIMES[Math.max(timeMin, i)]); };
+    const onTime = (i: number) => { setGuessWhen(false); setMins(times1[Math.min(times1.length - 1, Math.max(timeMin, i))]); };
     const ahead = daysAhead(start, now);
     const dayWord1 = ahead === 0 ? 'Today' : ahead === 1 ? 'Tomorrow' : ahead < 7 ? start.toLocaleDateString([], { weekday: 'long' }) : start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
     const whenTitle = anytime ? `${dayWord1}, anytime` : `${dayWord1} at ${clockWords(start)}`;
@@ -700,7 +717,7 @@ export default function NewHit() {
             <>
               <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} done onLayout={placed('when')}
                 icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />} title={whenTitle} sub={whenSub} nudged={nudged === 'when'}>
-                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, WHEEL_TIMES.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
+                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
               </Line>
               <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} rule={ruleAbove('where', 'when')} onLayout={placed('where')}
                 icon={whereIcon} title={whereTitle} sub={place ? metaOf(place, false) : farLine} muted={!place} nudged={nudged === 'where'}>
