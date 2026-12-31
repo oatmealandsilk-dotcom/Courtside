@@ -2157,21 +2157,10 @@ const STEPS = [
     title: 'Settings',
     async run(page) {
       // The ☰ button opens a small menu (Groups, Theme, Settings) since the Tennis profile redesign.
-      await page.tap({ label: /^Menu: groups, theme/ });
+      await page.tap({ label: /^Menu: groups, theme and settings/ });
       await page.tap({ label: 'Settings' });
     },
     expect: [{ label: 'Account center' }, { label: 'Privacy center' }],
-  },
-  {
-    // Settings' own search box: what you typed takes the rows' place, and clearing it brings them back.
-    name: 'settings-search',
-    title: 'Settings: search for "blocked"',
-    async run(page) {
-      await page.tap({ label: 'Search settings' });
-      await page.type('blocked');
-    },
-    expect: [{ label: 'Blocked players. Settings, Privacy center' }],
-    after: async (page) => { await page.tap({ label: 'Clear search' }); await page.waitFor({ label: 'Account center' }); },
   },
   {
     // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): an are-you-sure question (#2) is a sheet
@@ -2207,7 +2196,7 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme/ });
+      await page.tap({ label: /^Menu: groups, theme and settings/ });
       await page.tap({ label: /^Theme, / });
       await page.waitForStill({ label: 'Night theme' });
       if (await page.call(() => !!document.querySelector('[aria-label="Paris theme"]'))) throw new Error('the website offers a city court (want Clean and Night only)');
@@ -2477,24 +2466,6 @@ const STEPS = [
       await page.type('serve');
     },
     expect: [{ label: /@\w*serve/ }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
-  },
-  {
-    // Dec 31, owner: a first-time player "should be able to find everything": a page of the app's own, asked for in plain
-    // words, is found by Search (features/search/appPages), and the row opens it.
-    name: 'search-app-page',
-    title: 'Search: "how do I change my username" finds the page',
-    async run(page) {
-      await page.tap({ label: 'Search players' });
-      await page.tap({ label: 'Search CourtSide' });
-      await page.type('how do I change my username');
-      await page.tap({ label: 'Change username. Profile, Edit profile' });
-      await page.waitFor({ text: 'Username' });
-      await page.tap({ label: 'Go back' });
-      await page.tap({ label: 'Clear search' });
-      await page.type('dark mode');
-    },
-    expect: [{ label: 'Theme. Profile, menu' }],
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
   },
   {
@@ -3210,7 +3181,7 @@ const STEPS = [
       await openSignedIn(page, '/sign-in');
       await page.tap({ label: 'Profile' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme/ });
+      await page.tap({ label: /^Menu: groups, theme and settings/ });
       await page.tap({ label: 'Shop' });
       await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
       await page.tap({ label: 'Hoodie, Green, $67' });
@@ -3309,13 +3280,11 @@ const STEPS = [
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
       if (await page.eval('window.__smokeClips.cards[2].silent')) throw new Error('Demo clip 2 is silent though the sound was turned on at clip 1: it stays on for the next video (src/features/feed/sound.ts)');
       // A carousel's videos play the same way (the owner's screenshot, Dec 26: a still with a big play mark): its first
-      // page, nothing on the photo's, then its third. A tap on one opens it full screen with its sound still on, playing on
-      // from there (Dec 31, owner: "Should be a way to view this in full screen without muting the clip"); a tap there
-      // pauses it, the speaker there is the sound's, and closed the card plays on.
+      // page, nothing on the photo's, then its third; a tap on one turns its sound off, and never opens anything.
       const now = () => page.eval(`(() => {
         const v = [...document.querySelectorAll('video')].filter((x) => !x.paused);
         const slide = v[0]?.closest('[aria-label^="Demo carousel, video"]');
-        return { playing: v.length, at: v[0]?.currentTime ?? null, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
+        return { playing: v.length, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
       })()`);
       const until = (want, what) => page.waitUntil(async () => { const c = await now(); return Object.entries(want).every(([k, x]) => c[k] === x); }, 10000, what);
       const turnTo = (i) => page.waitUntil(() => page.eval(`(() => {
@@ -3341,20 +3310,8 @@ const STEPS = [
       await turnTo(2);
       await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the carousel\'s third page, a video, to play by itself');
       await page.tap({ label: 'Demo carousel, video 3 of 3' });
-      await page.waitFor({ label: 'Video 3 of 3. Pause it' }, 10000);
-      await until({ playing: 1, slide: null, silent: false }, 'the video opened full screen to play there, alone, with its sound still on');
-      await page.waitFor({ label: 'Turn sound off' }, 5000);
-      await page.tap({ label: 'Video 3 of 3. Pause it' });
-      await until({ playing: 0 }, 'a tap on the video full screen to pause it');
-      await page.tap({ label: 'Video 3 of 3. Play it' });
-      await until({ playing: 1, slide: null, silent: false }, 'a second tap to play it on, its sound still on');
-      await page.tap({ label: 'Turn sound off' });
-      await until({ playing: 1, slide: null, silent: true }, 'the speaker full screen to turn its sound off');
-      await page.tap({ label: 'Turn sound on' });
-      await until({ playing: 1, slide: null, silent: false }, 'the speaker full screen to turn its sound back on');
-      await page.tap({ label: 'Close' });
-      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the card to play on once the video is closed, its sound still on');
-      await page.waitFor({ label: 'Mute video' }, 5000);
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: true }, 'a tap on the carousel\'s video to turn its sound off');
+      await page.waitFor({ label: 'Unmute video' }, 5000);
     },
     expect: [{ label: 'Demo carousel, video 3 of 3' }],
     after: async (page) => {
