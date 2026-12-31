@@ -22,6 +22,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { Wash } from '@/components/Wash';
+import { PageTint, useTintScroll } from '@/components/PageTint';
+import { PAGE_TINT } from '@/theme/look';
 import { PAGE_WASH, PageWashContext, type PageWashFrame } from './pageWash';
 import { useBarInset, useLiveBarSpace } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
@@ -569,6 +571,7 @@ const ScreenBody = React.memo(function ScreenBody({
   const scrollY = useSharedValue(0);
   // A browser pays for every frame of this on the main thread, so there the wash simply stays put.
   const washStyle = useAnimatedStyle(() => (Platform.OS === 'web' ? {} : { transform: [{ translateY: -Math.max(0, scrollY.value - strip) }] }));
+  const tintLayer = useTintScroll(PAGE_TINT && wash, strip);
   const list = useAnimatedRef<Reanimated.ScrollView>();
   // A finger is down; the line has been crossed; the fetch is running; a
   // move back past the strip is under way.
@@ -1005,7 +1008,7 @@ const ScreenBody = React.memo(function ScreenBody({
 
   return (
     <KeyboardScrollContext.Provider value={scroll ? reveal : null}>
-    <PageWashContext.Provider value={wash && scroll && Platform.OS === 'web' ? washFrame : null}>
+    <PageWashContext.Provider value={wash && scroll && Platform.OS === 'web' && !PAGE_TINT ? washFrame : null}>
     <SlimTopContext.Provider value={slimCtx}>
     <TopFadeContext.Provider value={fade ? fadeH : 0}>
     <FloatTopContext.Provider value={floatCtx}>
@@ -1017,7 +1020,8 @@ const ScreenBody = React.memo(function ScreenBody({
       enabled={Platform.OS === 'ios' && !scroll && !scrollsInside}
       onLayout={(e) => { avoiderFrame.current = e.nativeEvent.layout; }}
     >
-      {wash ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, washStyle]}><Wash height={PAGE_WASH.height} strength={PAGE_WASH.strength} /></Reanimated.View> : null}
+      {wash && PAGE_TINT ? <View ref={tintLayer} pointerEvents="none" style={StyleSheet.absoluteFill}><Reanimated.View style={[StyleSheet.absoluteFill, washStyle]}><PageTint /></Reanimated.View></View> : null}
+      {wash && !PAGE_TINT ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, washStyle]}><Wash height={PAGE_WASH.height} strength={PAGE_WASH.strength} /></Reanimated.View> : null}
       {themeFade ? <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <PageCopy key={layer.key} op={layer.op} theme={layer.theme} washStyle={wash ? washStyle : null} />)} /> : null}
       {slim || fade ? null : headerWrapper ? headerWrapper(header) : header}
       {scroll ? (
@@ -1131,7 +1135,7 @@ const PageCopy = React.memo(function PageCopy({ op, theme, washStyle }: { op: Sh
     <FadeCopy op={op} style={[StyleSheet.absoluteFill, { backgroundColor: bg }]} testID="theme-fade-bg">
       {washStyle ? (
         <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, washStyle]}>
-          <Wash theme={theme} fade={bg} height={PAGE_WASH.height} strength={PAGE_WASH.strength} />
+          {PAGE_TINT ? <PageTint theme={theme} /> : <Wash theme={theme} fade={bg} height={PAGE_WASH.height} strength={PAGE_WASH.strength} />}
         </Reanimated.View>
       ) : null}
     </FadeCopy>

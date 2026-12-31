@@ -1,4 +1,5 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { PAGE_TINT } from '@/theme/look';
 import { GroupWeekCard } from '@/features/groupWeek/GroupWeekCard';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type ViewToken } from 'react-native';
 import { HoldFace } from '@/components/HoldFace';
@@ -3897,10 +3898,10 @@ const styleDefinitions = StyleSheet.create({
   leadClip: { overflow: 'hidden' },
   leadLift: { marginTop: -GALLERY.band },
   // A row of the page's own between the gallery's items (useGalleryInPage): the band above it, in the page's margins.
-  slot: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, backgroundColor: colors.bg },
+  slot: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, backgroundColor: PAGE_TINT ? 'transparent' : colors.bg },
 
   // A card: the column's full width, a band of the page's second ground above it, one left edge for all words.
-  card: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, paddingTop: GALLERY.padTop, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, overflow: 'hidden' },
+  card: { borderTopWidth: ROW_BAND, borderTopColor: colors.surfaceAlt, paddingTop: GALLERY.padTop, paddingHorizontal: spacing.lg, backgroundColor: PAGE_TINT ? 'transparent' : colors.bg, overflow: 'hidden' },
   cardFlush: { borderTopWidth: 0, paddingTop: GALLERY.padTop },
   // The improved New post page's preview (GalleryCardPreview's `writing`): its words above, its picture below.
   cardWriting: { overflow: 'visible' },

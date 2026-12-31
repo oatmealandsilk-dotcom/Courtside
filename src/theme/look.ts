@@ -23,6 +23,13 @@ export const WASH: WashLook = 'faint';
 /** How much of each court's wash is drawn: 1 is today's. */
 export const WASH_SCALE = ({ now: 1, soft: 0.5, faint: 0.25, none: 0 } as const)[WASH as WashLook];
 
+/**
+ * PAGE_TINT (Dec 31, owner, of YouTube's You page: "YouTube's gradient level is pretty solid", then the same page scrolled):
+ * the page's own glow (Screen) as one pale tint from the top left corner, gone by a little past half way down, that scrolls
+ * away with the page and leaves it plain (components/PageTint). false is the faint WASH above, which stays put in a browser.
+ */
+export const PAGE_TINT: boolean = true;
+
 const SCALES = {
   //          small   mid    card   sheet  chip   input
   less: { xs: 6, sm: 10, card: 12, sheet: 20, chip: 10, input: 10 },

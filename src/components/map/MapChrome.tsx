@@ -1,5 +1,7 @@
 import { Press } from '@/components/Press';
 import { inputCorner } from '@/theme/look';
+import { tintedGround } from '@/components/PageTint';
+import { PAGE_TINT } from '@/theme/look';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
@@ -2140,6 +2142,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   const ground = themes[theme].bg;
+  const topGround = PAGE_TINT ? tintedGround(ground, theme) : ground;
   const edge = labelEdge(ground);
   // A teen sees only friends who follow each other with them (migration 78),
   // so for anyone not known to be an adult an empty map says nothing about
@@ -2252,7 +2255,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
           owner: "Polish this screen to look better"). Under the words, and gone with them as the card grows into the full map. */}
       {fade ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, labelsOut]}>
-          <ShadeGradient colors={[ground, clearOf(ground)]} style={[styles.mapEdge, styles.mapEdgeTop]} />
+          <ShadeGradient colors={[topGround, clearOf(topGround)]} style={[styles.mapEdge, styles.mapEdgeTop]} />
           <ShadeGradient colors={[clearOf(ground), ground]} style={[styles.mapEdge, styles.mapEdgeFoot]} />
         </Animated.View>
       ) : null}
