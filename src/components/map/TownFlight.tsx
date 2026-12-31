@@ -54,7 +54,7 @@ ${ENGINE_JS}
   useEffect(() => { if (up) tell(`api.go(${json(at)})`); }, [up, at]);
   useEffect(() => { if (up && courts) tell(`api.courts(${json(courts)})`); }, [up, courts, at]);
   useEffect(() => { if (up && near) tell(`api.near(${json(near)})`); }, [up, near]);
-  useEffect(() => { if (up) tell(`api.look(${look})`); }, [up, look]);
+  useEffect(() => { if (up) tell(`api.look(${look})`); }, [up, look, at]); // eslint-disable-line react-hooks/exhaustive-deps -- a new flight drops the place looked at
   useEffect(() => {
     picker.current = up ? (x, y, got) => { asked.current = got; tell(`post({type:'pick',i:api.pick(${x},${y})})`); } : null;
     return () => { picker.current = null; };

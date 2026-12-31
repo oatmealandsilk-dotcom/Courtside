@@ -67,7 +67,7 @@ function look(l){for(var id in l){if(!map.getLayer(id))continue;var r=l[id];
 // Where a spot falls at a zoom, in points (the map's own flat projection, 512-point tiles).
 function flat(p,z){var w=512*Math.pow(2,z),s=Math.sin(p.lat*Math.PI/180);return{x:(p.lng+180)/360*w,y:(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*w}}
 // Spots that would touch are one, under the first of them; their courts add up.
-function apart(all,z,gap,most){var out=[];all.forEach(function(c,i){var q=flat(c,z),j,k;for(j=0;j<out.length;j++){k=out[j];var dx=k.x-q.x,dy=k.y-q.y;if(dx*dx+dy*dy<gap*gap){k.n+=c.count||0;return}}
+function apart(all,z,gap,most){var out=[];all.forEach(function(c,i){var q=flat(c,z),j,k;for(j=0;j<out.length;j++){k=out[j];var dx=k.x-q.x,dy=k.y-q.y;if(dx*dx+dy*dy<gap*gap&&!(k.top&&c.top)){k.n+=c.count||0;return}}
   if(out.length<most)out.push({i:i,x:q.x,y:q.y,lat:c.lat,lng:c.lng,name:c.name||'',n:c.count||0,top:!!c.top,k:c.k})});return out}
 function shapes(a,more){return{type:'FeatureCollection',features:a.map(function(d,i){return{type:'Feature',id:i+1,properties:more(d,i),geometry:{type:'Point',coordinates:[d.lng,d.lat]}}})}}
 // Each spot comes in on its own moment ('d', 0 to 1), by the map's own feature state: nothing is laid out again.
@@ -146,7 +146,7 @@ var been=null,trip=null,sent={};
 function by(a,b){return !!a&&!!b&&Math.abs(a.lat-b.lat)<0.15&&Math.abs(a.lng-b.lng)<0.18}
 // All of it asked for at once, in the map's own addresses: the stops then find it on the phone.
 function fetchWay(p){try{var st=map.getStyle();Object.keys(st.sources).forEach(function(id){var src=map.getSource(id);if(!src||src.type!=='vector'||!src.tiles||!src.tiles.length)return;
-  for(var z=o.zoom;z>Math.ceil(o.wide.zoom);z--){var n=Math.pow(2,z),q=flat(p,z),w=map.getContainer().clientWidth/2,h=map.getContainer().clientHeight/2,x,y;
+  for(var z=Math.floor(o.zoom);z>Math.ceil(o.wide.zoom);z--){var n=Math.pow(2,z),q=flat(p,z),w=map.getContainer().clientWidth/2,h=map.getContainer().clientHeight/2,x,y;
     for(x=Math.floor((q.x-w)/512);x<=Math.floor((q.x+w)/512);x++)for(y=Math.floor((q.y-h)/512);y<=Math.floor((q.y+h)/512);y++){if(y<0||y>=n)continue;
       var u=src.tiles[0].replace('{z}',z).replace('{x}',(x+n)%n).replace('{y}',y);if(sent[u])continue;sent[u]=1;fetch(u,{mode:'cors',credentials:'omit'}).catch(function(){})}}})}catch(e){}}
 function ahead(p,then){

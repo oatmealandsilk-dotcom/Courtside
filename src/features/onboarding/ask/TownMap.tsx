@@ -34,7 +34,7 @@ const LISTED_X = 150;
 const POINT = 360 / (512 * 2 ** TOWN_ZOOM);
 
 /** The map never opens wider than this on a town: past it the streets say nothing. */
-const WIDEST_ZOOM = 9.3;
+const WIDEST_ZOOM = 9;
 /** A place of the courts database this near a listed one is the same place. */
 const SAME_PLACE_MILES = 0.3;
 
@@ -56,11 +56,18 @@ export function useTownPlaces(at: LatLng | null, most: number, reach: number): {
     return () => { on = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = got && got.key === key ? got : null;
-  const best = useMemo(() => (at ? bestCourts(at) : null), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Degrees a point of the map must cover for a place to be on it.
+  const needs = (c: LatLng) => (at ? Math.max(Math.abs(c.lng - at.lng) / LISTED_X, Math.abs(c.lat - at.lat) / Math.cos((at.lat * Math.PI) / 180) / reach) : 0);
+  const best = useMemo(() => {
+    if (!at) return null;
+    // Those the map can open wide enough for lead: a row should have its court on the map.
+    const all = bestCourts(at);
+    const fits = (c: LatLng) => needs(c) <= 360 / (512 * 2 ** WIDEST_ZOOM);
+    return [...all.filter(fits), ...all.filter((c) => !fits(c))];
+  }, [key, reach]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoom = useMemo(() => {
     if (!at || !best?.length) return TOWN_ZOOM;
-    // Degrees a point of the map must cover for the first few to be on it.
-    const need = Math.max(...best.slice(0, most).map((c) => Math.max(Math.abs(c.lng - at.lng) / LISTED_X, Math.abs(c.lat - at.lat) / Math.cos((at.lat * Math.PI) / 180) / reach)));
+    const need = Math.max(...best.slice(0, most).map(needs));
     return need > 0 ? Math.max(WIDEST_ZOOM, Math.min(TOWN_ZOOM, Math.log2(360 / (512 * need)))) : TOWN_ZOOM;
   }, [key, best, most, reach]); // eslint-disable-line react-hooks/exhaustive-deps
   const places = useMemo(() => {

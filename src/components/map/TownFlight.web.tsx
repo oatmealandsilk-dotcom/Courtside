@@ -31,7 +31,7 @@ export function TownFlight({ setup, at, near, courts, look, pad, picker, onReady
   // Sent again for each town: two spots close together can share one list, and a new flight clears it.
   useEffect(() => { if (courts) api?.courts(courts); }, [api, courts, at]);
   useEffect(() => { if (near) api?.near(near); }, [api, near]);
-  useEffect(() => { api?.look(look); }, [api, look]);
+  useEffect(() => { api?.look(look); }, [api, look, at]); // eslint-disable-line react-hooks/exhaustive-deps -- a new flight drops the place looked at
   useEffect(() => { picker.current = api ? (x, y, got) => got(api.pick(x, y)) : null; return () => { picker.current = null; }; }, [api, picker]);
   return <View ref={box} style={StyleSheet.absoluteFill} />;
 }
