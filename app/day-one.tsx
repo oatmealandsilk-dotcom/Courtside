@@ -16,6 +16,7 @@ import { SlideOver, SlideUnder } from '@/features/dayOne/SlideOver';
 import { START_HREF, goToStart } from '@/features/navigation/startTab';
 import { forced } from '@/features/noBoxes/demoForce';
 import * as haptics from '@/lib/haptics';
+import { show as showToast } from '@/lib/toast';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -86,6 +87,7 @@ function NextHitFirst({ me }: { me: ID }) {
   // What was already there when the + was tapped: whatever is new once this page is back is what they did.
   const before = useRef<Set<ID> | null>(null);
   const covered = useRef(false);
+  const picked = useRef<ID[]>([]);
   const own = () => [...hitRequests, ...questions, ...posts].filter((x) => x.authorId === me).map((x) => x.id);
   useEffect(() => {
     if (!before.current) return;
@@ -96,6 +98,11 @@ function NextHitFirst({ me }: { me: ID }) {
     if (hit) {
       before.current = null;
       setMineId(hit.id);
+      // Fewer than were picked (the server leaves out anyone you can't invite): said, so nobody waits for them.
+      const asked = picked.current.length;
+      const took = picked.current.filter((id) => hit.invitedIds?.includes(id)).length;
+      if (took < asked) showToast({ title: took ? `${took} of ${asked} were invited` : asked === 1 ? 'They can’t be invited right now' : 'The people you picked can’t be invited', icon: 'alert-circle-outline' });
+      picked.current = [];
       setStage(hit.invitedIds?.length ? 'planned' : 'who');
     } else if (own().some((id) => !had.has(id))) {
       // A post or a question instead: their first day has its thing done.
@@ -108,8 +115,9 @@ function NextHitFirst({ me }: { me: ID }) {
     actions.noteDayOne('hits');
     setTouched(true);
     before.current = new Set(own());
+    picked.current = ask ?? [];
     covered.current = false;
-    router.push(ask?.length ? { pathname: '/hit-request/new', params: { ask: ask.join(','), audience: 'save_spot' } } : straight ? '/hit-request/new' : '/compose');
+    router.push(ask?.length ? { pathname: '/hit-request/new', params: { ask: ask.join(','), audience: 'save_spot' } } : straight ? '/hit-request/new' : { pathname: '/compose', params: { first: 'hit' } });
   };
   const go = (to: typeof stage) => { before.current = null; setTouched(true); setStage(to); };
   if (joinedFirst) return <JoinedHit hit={joinedFirst} onDone={done} />;
@@ -121,7 +129,7 @@ function NextHitFirst({ me }: { me: ID }) {
       <SlideUnder x={first} away={second}>
         <NextHitScene
           stage={postedFirst ? 'planned' : hit && (stage === 'who' || stage === 'planned' || stage === 'near') ? (stage === 'near' ? 'who' : stage) : 'plus'} hit={hit} linked={linked} covered={!focused} away={second}
-          onPlus={plus} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')}
+          onPlus={plus} onAdding={() => setTouched(true)} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')}
           onSent={(by) => { if (by === 'link') setLinked(true); go('planned'); }} onNobody={() => go('near')} onLater={() => go('planned')}
           onMore={() => { if (hit) setMineId(hit.id); go('who'); }} onDone={done}
         />
@@ -130,7 +138,7 @@ function NextHitFirst({ me }: { me: ID }) {
         {stage === 'near' ? <NearPage mine={mine} onBack={() => go(mine ? 'who' : 'plus')} onDone={done} onNext={() => go(mine ? 'planned' : 'none')} /> : (
           <SlideUnder x={next} away={!!path}>
             <Tiles
-              step="no-hit" title="No hit yet? Start here" lead="Pick one. Your next hit can wait." tiles={NO_HIT} onBack={path ? undefined : () => go('plus')}
+              step="no-hit" title="No hit yet? Start here" lead="Tap one to start. Your next hit can wait." tiles={NO_HIT} onBack={path ? undefined : () => go('plus')}
               onPick={(key) => {
                 before.current = null;
                 actions.noteDayOne(key);

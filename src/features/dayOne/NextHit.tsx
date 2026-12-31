@@ -58,6 +58,8 @@ const TURNS = 3;
 /** The panel's own round top, and how much of the page it may take. */
 const PANEL_CORNER = 24;
 const PANEL_MOST = 0.68;
+/** The list closes first: on an iPhone a page opened over one still closing can go down with it (as notifications/goTo waits). */
+const LIST_GONE_MS = 340;
 const NO_ONE: Map<ID, string> = new Map();
 
 /** Players near them, for the court and the rows under it: the ones the app would offer anyway (usePeoplePicks), never a coach, a stranger to someone not known to be an adult, or anyone far off. */
@@ -86,7 +88,7 @@ function useAcross(teen: boolean) {
  * box) schedules the hit; whoever is asked lands across the net; then it is set. Only the panel's words change. On a
  * computer, where there is no tab bar, the + is a button that opens Schedule a hit itself.
  */
-export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onNear, onNotYet, onSent, onNobody, onLater, onMore, onDone }: {
+export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onAdding, onNear, onNotYet, onSent, onNobody, onLater, onMore, onDone }: {
   stage: Stage;
   /** Their hit, once it is up. */
   hit?: HitRequest;
@@ -98,6 +100,8 @@ export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onNear
   linked: boolean;
   /** `ask`: who it is for, picked first in the empty end of the court. */
   onPlus: (straight: boolean, ask?: ID[]) => void;
+  /** The list of who to add has opened: nothing takes this page's place under it. */
+  onAdding: () => void;
   /** Open hits to join, when there are some. */
   onNear: () => void;
   onNotYet: () => void;
@@ -117,7 +121,7 @@ export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onNear
   // The empty end, tapped: who to add. Then the time and the court, with them on it.
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<ID[]>([]);
-  const add = () => { haptics.tap(); setAdded([]); setAdding(true); };
+  const add = () => { haptics.tap(); onAdding(); setAdded([]); setAdding(true); };
   const nearIds = useMemo(() => (near ?? []).flatMap((n) => (n.user ? [n.user.id] : [])), [near]);
   // How tall each stage's words are: the panel stands that far up, and moves from one to the next.
   const [tall, setTall] = useState<Partial<Record<Stage, number>>>({});
@@ -167,7 +171,7 @@ export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onNear
       </View>
       <InvitePlayersPage
         visible={adding} focus={false} onClose={() => setAdding(false)} picked={added} onPicked={setAdded} first={nearIds} today={false}
-        asks={{ taken: NO_ONE, groups: !teen, act: 'Pick a time', firstTitle: teen ? 'Your friends' : 'Near you', send: async () => { setAdding(false); onPlus(true, added); return ''; } }}
+        asks={{ taken: NO_ONE, groups: !teen, act: 'Pick a time', firstTitle: teen ? 'Your friends' : 'Near you', send: async () => { setAdding(false); await new Promise((r) => { setTimeout(r, LIST_GONE_MS); }); onPlus(true, added); return ''; } }}
       />
     </View>
   );
@@ -179,9 +183,10 @@ function PlusWords({ teen, near, close, lit, covered, onPlus, onNear, onNotYet }
   const space = useGateSpace();
   const insets = useSafeAreaInsets();
   const { hits } = useNearHits();
-  // Where to tap comes last, so it is what is left in mind (owner, Dec 31: "I like this screen but it's a bit confusing").
-  const how = `Add ${teen ? 'a friend' : 'someone'} on the court, or tap +.`;
-  const lead = !isPhone ? `Add ${teen ? 'a friend' : 'someone'} on the court, or pick a time first.` : teen || close < 2 ? how : `${close} players near you are around your level.\n${how}`;
+  // One thing to do, said plainly (owner, Dec 31: "There should always be a clear objective and a clear button to click").
+  // The empty end of the court says its own ("Add someone").
+  const how = isPhone ? 'Tap + to set it up.' : 'Pick a time to set it up.';
+  const lead = teen || close < 2 ? how : `${close} players near you are around your level.\n${how}`;
   return (
     <View style={{ paddingBottom: isPhone ? newBarFoot(insets.bottom || 12) : plainFoot(space.footer - spacing.md) }}>
       <View style={styles.words}>
