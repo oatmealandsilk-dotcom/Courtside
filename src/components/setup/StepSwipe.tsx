@@ -6,7 +6,7 @@ import { useNavigation } from 'expo-router';
 import { PageSwipeBack } from '@/components/PageSwipeBack';
 
 /** Where a page has sideways drags of its own (the courts, the map), only one from this close to the left edge goes back. */
-export const EDGE = 40;
+const EDGE = 40;
 
 /**
  * An iPhone's swipe back on a page with steps of its own (sign-up; Dec 31, owner: "I swiped backwards to the right and it
@@ -14,25 +14,23 @@ export const EDGE = 40;
  * step, a swipe does nothing. The phone's own swipe closes the whole page, so useStaysPut turns it off beside this.
  * Android has its Back (useAndroidBack), and a browser its own (useBrowserBack).
  */
-export function StepSwipe({ onBack, edgeOnly = false, off = false, ground, children }: {
+export function StepSwipe({ onBack, edgeOnly = false, ground, children }: {
   onBack?: () => void;
   edgeOnly?: boolean;
-  /** The page goes back by itself (the courts, CourtPick): both after the same finger, an iPhone let neither have it. */
-  off?: boolean;
   /** Shows at the left as the page leans with the finger; the page's own colour when left out. */
   ground?: string;
   children: React.ReactNode;
 }) {
   if (Platform.OS !== 'ios') return <>{children}</>;
-  return <Swipe onBack={onBack} edgeOnly={edgeOnly} off={off} ground={ground}>{children}</Swipe>;
+  return <Swipe onBack={onBack} edgeOnly={edgeOnly} ground={ground}>{children}</Swipe>;
 }
 
-function Swipe({ onBack, edgeOnly, off, ground, children }: { onBack?: () => void; edgeOnly: boolean; off: boolean; ground?: string; children: React.ReactNode }) {
+function Swipe({ onBack, edgeOnly, ground, children }: { onBack?: () => void; edgeOnly: boolean; ground?: string; children: React.ReactNode }) {
   const nowhere = useSharedValue(!onBack);
   useEffect(() => { nowhere.value = !onBack; }, [nowhere, !onBack]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <View style={[styles.fill, ground ? { backgroundColor: ground } : null]}>
-      <PageSwipeBack own enabled={!off} edge={0} within={edgeOnly ? EDGE : undefined} standDown={nowhere} onBack={() => onBack?.()}>{children}</PageSwipeBack>
+      <PageSwipeBack own edge={0} within={edgeOnly ? EDGE : undefined} standDown={nowhere} onBack={() => onBack?.()}>{children}</PageSwipeBack>
     </View>
   );
 }

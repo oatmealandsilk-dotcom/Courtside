@@ -48,8 +48,6 @@ interface PageSwipeBackProps {
   edge?: number;
   /** Only a drag that starts this close to the left edge is taken (sign-up's courts and map, which are dragged too). */
   within?: number;
-  /** False: no drag is taken at all, so the page's own (a PanResponder's) never has to share the finger. */
-  enabled?: boolean;
 }
 
 /**
@@ -77,9 +75,9 @@ interface PageSwipeBackProps {
  * The keyboard goes down as the drag starts. Android keeps its own
  * back gesture: nothing changes there either.
  */
-export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE, within, enabled }: PageSwipeBackProps) {
+export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE, within }: PageSwipeBackProps) {
   if (!OLD_IOS && !(own && Platform.OS === 'ios')) return <>{children}</>;
-  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge} within={within} enabled={enabled}>{children}</DragBack>;
+  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge} within={within}>{children}</DragBack>;
 }
 
 /**
@@ -91,7 +89,7 @@ export const pageSwipeStrip = OLD_IOS
   ? { onTouchStart: () => lockPageSwipe(true), onTouchEnd: () => lockPageSwipe(false), onTouchCancel: () => lockPageSwipe(false) }
   : {};
 
-function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, within = ANYWHERE, enabled = true }: PageSwipeBackProps) {
+function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, within = ANYWHERE }: PageSwipeBackProps) {
   const navigation = useNavigation();
   const x = useSharedValue(0);
   const width = useSharedValue(Dimensions.get('window').width);
@@ -139,7 +137,6 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
       }, 600));
     };
     return Gesture.Pan()
-      .enabled(enabled)
       .manualActivation(true)
       .onTouchesDown((e, state) => {
         'worklet';
@@ -190,7 +187,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
         x.value = withTiming(0, { duration: commit ? 320 : 240, easing: Easing.bezier(0.2, 0.8, 0.25, 1) });
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
+  }, []);
 
   // At rest (and on the first render) the page is in place: a stale settled value can only ever put it back there.
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
