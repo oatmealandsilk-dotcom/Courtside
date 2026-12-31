@@ -27,6 +27,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { SCALES } from '@/features/players/ratingScales';
 import { colors, font, inkOn, lift, pageIsDark, spacing, withAlpha } from '@/theme';
 import { TENNIS_BAND_SOLID, cleanEdgePick, edgeFadeDark } from '@/features/players/makeover/tennisProfileLook';
+import { CourtGlow } from '@/components/tennis/CourtGlow';
 import { CleanGreen, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { TextScale } from '@/theme/textScale';
 import { useMyId, useUsers } from '@/store/AppContext';
@@ -118,14 +119,16 @@ export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
   const washed = !TENNIS_BAND_SOLID;
   // Solid on Melbourne, Paris and London: their tint, not the near-white surface (TINTED_BANDS).
   const fill = !washed && TINTED_BANDS.has(theme) && !dark && look.tint ? mixHex(colors.surface, colors.brandDim, BAND_TINT) : look.fill;
+  // Clean and Night (Dec 30, owner: the card "could be blended a bit better"): the glow on the page itself, with a soft
+  // top and bottom and no colour laid under it. Melbourne, Paris, London and New York keep their solid bands, whose
+  // colours the owner picked (Dec 19).
+  if (pick === 'cleanD' || theme === 'night') return <CourtGlow bleed={bleed} />;
   return (
     <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, top: -top, bottom: -bottom, backgroundColor: fill }]}>
-      {/* 'cleanD' keeps its glow even solid: the glow is the look (CLEAN_EDGE_LOOK, Dec 20). */}
-      {pick === 'cleanD' ? <CourtGlow /> : null}
       {/* 'cleanE' the Tennis profile page's own soft band (WashBand), so the card and the page it opens match (Dec 22). */}
       {pick === 'cleanE' ? <WashBand bleed={0} /> : null}
       {/* Not solid: 'cleanA' and 'cleanC' are their fill alone; 'cleanB' its deep green under one sweep of light. */}
-      {!washed || pick === 'cleanD' || pick === 'cleanE' || pick === 'cleanF' ? null : pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
+      {!washed || pick === 'cleanE' || pick === 'cleanF' ? null : pick === 'cleanB' ? <LightSweep ink={themes.clean.brandInk} /> : pick === 'cleanA' || pick === 'cleanC' ? null : green ? <CleanGreen /> : <CardWash look={look} radius={0} edge={false} />}
       {washed && (pop === 'A' || pop === 'D') ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
       <PageFade at="top" height={top + fade.top} />
       <PageFade at="bottom" height={bottom + fade.bottom} />
@@ -139,24 +142,21 @@ const oval = (cx: number, cy: number, rx: number, ry: number) => (Platform.OS ==
   : { cx, cy, rx, ry });
 
 /**
- * Clean's 'cleanD' band (CLEAN_EDGE_LOOK, Dec 20): the "Welcome back" mockup's glow on the white page, clay low on the
- * left and Clean's own green high on the right, each feathered to nothing, over the band's white. Clean's colours only.
- */
-/**
- * The Court glow on its own (Dec 22): the Profile tab's Tennis profile band as the Tennis profile page's This week wears
- * it, so the card and the page it opens look the same. Clean's light page only (null elsewhere); lay it first, absolute.
+ * The Court glow from corner to corner, for something that ends where it does: the sign-up's live card, and the
+ * "Who invited you?" screen (CourtGlowBand). Clay low on the left, Clean's green high on the right. A section of a page
+ * takes CourtGlow, whose top and bottom are soft. Clean's light page only (null elsewhere); lay it first, absolute.
  */
 export function CourtGlowBand({ bleed, below = 0 }: { bleed: number; below?: number }) {
   const { theme } = useTheme();
   if (theme !== 'clean' || pageIsDark() || cleanEdgePick() !== 'cleanD') return null;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { left: -bleed, right: -bleed, bottom: -below, backgroundColor: themes.clean.bg }]}>
-      <CourtGlow />
+      <CornerGlow />
     </View>
   );
 }
 
-function CourtGlow() {
+function CornerGlow() {
   const p = themes.clean;
   const id = React.useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
@@ -560,7 +560,7 @@ function SetupCard({ user, draft }: { user: User; draft: SetupDraft }) {
           Profile tab's Tennis profile it previews does, not the soft mint veil from the top corner, which the owner
           ruled out that day ("All gradients like this should never exist"). The card clips it to its corners. Other
           courts keep their own pale-accent wash. */}
-      {cleanGlow ? <CourtGlow /> : pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} /> : null}
+      {cleanGlow ? <CornerGlow /> : pop === 'A' || pop === 'D' ? <LinearGradient pointerEvents="none" colors={[look.tint ?? colors.brandDim, colors.surface]} locations={[0, 0.75]} start={{ x: 0, y: 0 }} end={{ x: 0.9, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: corner(16) }]} /> : null}
       <View style={styles.setupTop}>
         {/* The disc and its initials change apart: a new disc colour grows in over the old; new initials swap on the same disc. */}
         <View>
