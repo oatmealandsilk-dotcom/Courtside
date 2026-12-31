@@ -6,6 +6,7 @@
  * or a Supabase query and the UI does not change.
  */
 
+import { shownName } from '@/lib/shownName';
 import { achievements } from './mock/achievements';
 import { SIM_NO_ONE_OPEN } from './mock/simTown';
 import { coaches, coachingRequests, coachResults, coachReviews } from './mock/coaching';
@@ -1284,7 +1285,8 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
   if (supabase) {
     const { data, error } = await supabase.rpc('share_preview', { p_kind: kind, p_id: id });
     if (error || !data || typeof data !== 'object') return null;
-    return data as SharePreview;
+    const got = data as SharePreview;
+    return got.author?.name ? { ...got, author: { ...got.author, name: shownName(got.author.name, got.author.handle) } } : got;
   }
   const locked: SharePreview = { kind, open: false };
   const shareable = (userId: ID) => { const u = users.find((x) => x.id === userId); return !!u && !u.isPrivate && !u.suspended && u.ageGroup === 'adult'; };
@@ -1376,7 +1378,7 @@ export async function fetchPeekHits(near?: { lat: number; lng: number } | null, 
       return [{
         id, startsAt, format, spotsLeft: num(r.spots_left) ?? 0, levelMin: num(r.level_min), levelMax: num(r.level_max), skillSystem: system,
         court: { id: text(r.court_id), name: text(r.court_name) || 'A court', area: text(r.area) },
-        km: num(r.km), hostFirst: text(r.host_first) || '',
+        km: num(r.km), hostFirst: shownName(text(r.host_first) || '', null),
       }];
     });
   }
@@ -1419,7 +1421,7 @@ export async function fetchShareReferrer(handle: string): Promise<SharePerson | 
     const { data, error } = await supabase.rpc('share_preview', { p_kind: 'referrer', p_id: clean });
     if (error || !data || typeof data !== 'object') return null;
     const got = data as { open?: boolean; author?: SharePerson };
-    return got.open && got.author ? got.author : null;
+    return got.open && got.author ? { ...got.author, name: shownName(got.author.name, got.author.handle) } : null;
   }
   const u = users.find((x) => x.handle.toLowerCase() === clean);
   if (!u || u.isPrivate || u.suspended || u.ageGroup !== 'adult') return null;

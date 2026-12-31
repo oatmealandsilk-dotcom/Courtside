@@ -102,10 +102,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
   // (Read as a finger goes down. Given to the gesture itself, a page just arrived at still had the last page's.)
   const off = useSharedValue(!enabled);
   useEffect(() => { off.value = !enabled; }, [off, enabled]);
-  /**
-   * This finger is not the page's: the system's own edge, past `within`, a list's. It is only left alone, never failed: on a
-   * simulated iPhone the swipe after a failed one did nothing.
-   */
+  /** Not this page's to take: the system's own edge, or past `within`. */
   const notOurs = useSharedValue(false);
   const leaving = useSharedValue(false);
   const locked = useSharedValue(isPageSwipeLocked());
@@ -146,33 +143,33 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
     };
     return Gesture.Pan()
       .manualActivation(true)
-      .onTouchesDown((e) => {
+      .onTouchesDown((e, state) => {
         'worklet';
         if (e.state === State.ACTIVE) return;
         // A second finger before the page has the drag: not a back swipe.
-        if (e.numberOfTouches > 1) { notOurs.value = true; return; }
+        if (off.value || e.numberOfTouches > 1) { state.fail(); return; }
         const t = e.changedTouches[0];
         if (!t) return;
         sx.value = t.absoluteX;
         sy.value = t.absoluteY;
-        notOurs.value = off.value || t.absoluteX < edge || t.absoluteX > reach.value;
+        notOurs.value = t.absoluteX < edge || t.absoluteX > reach.value;
       })
       .onTouchesMove((e, state) => {
         'worklet';
-        if (e.state === State.ACTIVE || notOurs.value) return;
+        if (e.state === State.ACTIVE) return;
         const t = e.allTouches[0];
         if (!t) return;
         const dx = t.absoluteX - sx.value;
         const dy = t.absoluteY - sy.value;
         if (dx > SLOP && dx > Math.abs(dy) * 1.4) {
-          if (leaving.value || locked.value) notOurs.value = true;
+          if (notOurs.value || leaving.value || locked.value) state.fail();
           else if (stand.value) {
             // A row is slid open (or the hold menu is up): not a way back, but it does shut the open row, as iOS does.
-            notOurs.value = true;
+            state.fail();
             runOnJS(stoodDown)();
           } else state.activate();
         } else if (Math.abs(dy) > SLOP || dx < -SLOP) {
-          notOurs.value = true;
+          state.fail();
         }
       })
       .onStart(() => {

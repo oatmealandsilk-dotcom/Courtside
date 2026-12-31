@@ -1,3 +1,4 @@
+import { NAME_NOT_EMAIL, badName, hasEmail } from '@/lib/shownName';
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -168,7 +169,7 @@ export default function EditProfile() {
     || (showRating && (ratingOk ? ratingChanged : ratingText.trim() !== shownRating.text))
     || proofNew
   );
-  const saveOff = !name.trim() || (showRating && !ratingEmpty && !ratingOk) || (showRating && !proofHolds) || !changed;
+  const saveOff = badName(name) || (showRating && !ratingEmpty && !ratingOk) || (showRating && !proofHolds) || !changed;
 
   if (EDIT_PROFILE_V2) {
     return (
@@ -208,6 +209,7 @@ export default function EditProfile() {
                   <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
                 </View>
               </View>
+              {hasEmail(name) ? <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={[styles.level, styles.ratingBad, { paddingBottom: spacing.sm }]}>{NAME_NOT_EMAIL}</Text> : null}
               <View style={styles.hairline} />
               {/* The username has its own page: it has rules (once a month) and a live check. */}
               <Pressable accessibilityRole="button" accessibilityLabel={`Username, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
@@ -276,7 +278,7 @@ export default function EditProfile() {
             setAvatarUrl(uri);
             if (currentUser) actions.updateIdentity({ avatarUrl: uri });
           }} />
-          <Field label="Name" value={name} onChangeText={setName} />
+          <Field label="Name" value={name} onChangeText={setName} hint={hasEmail(name) ? NAME_NOT_EMAIL : undefined} />
           {/* The username has its own page: it has rules (once a month) and a live check. */}
           <View style={styles.wrap}>
             <Text style={styles.label}>Username</Text>
@@ -307,7 +309,7 @@ export default function EditProfile() {
           ) : null}
           <Field label="Bio" value={bio} onChangeText={setBio} multiline />
           <LocationField value={location} onChange={(next, at) => { setLocation(next); setCityAt(at); }} />
-          <Button label="Save changes" disabled={!name.trim() || (!ratingEmpty && !ratingOk) || !proofHolds} loading={checking} onPress={saveAll} />
+          <Button label="Save changes" disabled={badName(name) || (!ratingEmpty && !ratingOk) || !proofHolds} loading={checking} onPress={saveAll} />
         </View>
       )}
     </Screen>

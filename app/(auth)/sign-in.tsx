@@ -1,3 +1,4 @@
+import { NAME_NOT_EMAIL, badName, hasEmail } from '@/lib/shownName';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { BirthDateField } from '@/components/BirthDateField';
@@ -237,7 +238,7 @@ export default function SignIn() {
   // 'words': CourtSide refuses words in it (migration 117); said here, so a new account is never quietly given another handle.
   const handleFits = /^[a-z0-9_]{3,20}$/.test(cleanHandle) && handleStatus !== 'invalid' && handleStatus !== 'words';
   const ready = isSupabaseConfigured
-    ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (name.trim().length > 0 && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
+    ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (!badName(name) && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
     : demoHandle.trim().length > 0;
 
   // What a new account still needs, said on the grey button itself once something has been typed, in the form's own
@@ -253,6 +254,7 @@ export default function SignIn() {
   const anyTyped = !!name || handleTyped || !birthBlank || over13 || !!email || !!password || agreed;
   const missing = !isSupabaseConfigured || mode !== 'sign-up' || ageBlocked || !anyTyped ? undefined
     : !name.trim() ? 'Add your name'
+    : hasEmail(name) ? 'Use your name, not your email'
     : !handleFits || handleGone ? 'Pick a username'
     : !birthBlank && !birthDate ? 'Finish your birthday'
     : birthBlank && !over13 ? 'Tick 13 or older to continue'
@@ -854,7 +856,7 @@ export default function SignIn() {
                       )}
               {secondHalf ? (
                 <Animated.View key="new" entering={BOXES_IN} exiting={BOXES_OUT} style={styles.form}>
-                  <Field soft edged value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" autoComplete={fill('name')} />
+                  <Field soft edged value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" autoComplete={fill('name')} hint={hasEmail(name) ? NAME_NOT_EMAIL : undefined} />
                   <Field
                     soft
                     edged
