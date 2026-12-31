@@ -5,11 +5,11 @@ import { isLocalMedia, remote, uploadMedia } from '@/data/remote';
 import { demoDiscoverGroups, demoGroups } from '@/data/mock/groups';
 import { demoGroupInvites } from '@/data/mock/groupInvites';
 import { demoNewPlayer } from '@/data/api';
-import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Post, PracticeGroup, TeamPractice } from '@/data/types';
+import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Post, PracticeGroup, PracticePlans, TeamPractice } from '@/data/types';
 import { inGroupFeed } from '@/features/groups/groupFeed';
 import { plainLook, sameLook } from '@/features/groups/look';
 import { weekKey } from '@/features/commit/week';
-import { demoGroupHours, demoPickDays, demoPracticeGroup, demoSetGroupHours } from '@/features/practiceGroup/demo';
+import { demoGroupHours, demoPickDays, demoPlans, demoSetPlan, demoPracticeGroup, demoSetGroupHours } from '@/features/practiceGroup/demo';
 import { popUp } from '@/features/notifications/whereTo';
 import { useTeamPractices, type TeamPracticesActions } from '@/store/teamPractices';
 import { holds, plain } from '@/features/search/words';
@@ -77,9 +77,11 @@ export interface FeedGroupsState {
   groupHours: GroupHours | null | 'off' | undefined;
   /** Practices in your groups (migration 289, store/teamPractices): undefined until read, 'off' on a database without them. */
   teamPractices: TeamPractice[] | 'off' | undefined;
+  /** Who plays which days, in the group last asked about (migration 306). Undefined until read; 'off' without it. */
+  practicePlans: PracticePlans | 'off' | undefined;
 }
 
-export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined, groupHours: undefined, teamPractices: undefined };
+export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined, groupHours: undefined, practicePlans: undefined, teamPractices: undefined };
 
 /** How Join or Not now on an invite went: what happened, or the server's word and its sentence. */
 export type InviteAnswerResult = { ok: true; outcome: GroupInviteAnswer } | { ok: false; word: string; error: string };
@@ -167,6 +169,12 @@ export interface FeedGroupsActions extends TeamPracticesActions {
    * is for this week or starts next Monday. Throws a plain sentence when it cannot.
    */
   setPracticeDays: (id: ID, days: number) => Promise<'now' | 'next'>;
+  /** Reads who in this group plays which days; false when it could not be read (what was there stays). */
+  loadPracticePlans: (id: ID) => Promise<boolean>;
+  /** Whether you have ever picked your days: 'off' on a database without them, null when it could not be asked. */
+  everPlanned: () => Promise<boolean | 'off' | null>;
+  /** setPracticeDays, naming the days (1 for Monday to 7). In the middle of a week that counts for you, it is next week's. */
+  setPracticePlan: (id: ID, days: number[]) => Promise<'now' | 'next'>;
 }
 
 /** The server's word, as a sentence for the person who tapped. */
@@ -817,9 +825,44 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     return when;
   }, [live, loadPracticeGroup]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const loadPracticePlans = useCallback(async (id: ID): Promise<boolean> => {
+    const you = me();
+    if (!you) return false;
+    const week = weekKey();
+    if (!live(you)) { setState((prev) => ({ ...prev, practicePlans: { groupId: id, week, rows: demoPlans(you, id) } })); return true; }
+    try {
+      const got = await remote.practicePlans(id, week);
+      if (stateRef.current.currentUserId !== you) return false;
+      setState((prev) => ({ ...prev, practicePlans: got === 'off' ? 'off' : { groupId: id, week, rows: got.rows } }));
+      return true;
+    } catch { return false; }
+  }, [stateRef, setState, live]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const everPlanned = useCallback(async (): Promise<boolean | 'off' | null> => {
+    const you = me();
+    if (!you) return null;
+    if (!live(you)) return false;
+    try { const got = await remote.practicePlans(null, weekKey()); return got === 'off' ? 'off' : got.planned; } catch { return null; }
+  }, [live]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setPracticePlan = useCallback(async (id: ID, days: number[]): Promise<'now' | 'next'> => {
+    const you = me();
+    if (!you) throw new Error('Log in to pick your days.');
+    let when: 'now' | 'next';
+    if (!live(you)) when = demoSetPlan(id, days);
+    else {
+      try { when = await remote.setPracticePlan(id, weekKey(), days); } catch (e) {
+        throw new Error(e instanceof Error && e.message === 'not_member' ? 'You’re not in this group anymore.' : groupSentence(e instanceof Error ? e.message : ''));
+      }
+    }
+    haptics.commit();
+    await Promise.all([loadPracticeGroup(), loadPracticePlans(id)]);
+    return when;
+  }, [live, loadPracticeGroup, loadPracticePlans]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const teamPractices = useTeamPractices(stateRef, setState, live);
   return useMemo(
-    () => ({ ...teamPractices, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
-    [teamPractices, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
+    () => ({ ...teamPractices, loadPracticePlans, everPlanned, setPracticePlan, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
+    [teamPractices, loadPracticePlans, everPlanned, setPracticePlan, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
   );
 }
