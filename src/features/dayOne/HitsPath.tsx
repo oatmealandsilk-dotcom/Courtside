@@ -54,7 +54,7 @@ export function useNearHits() {
     const friends = new Set(followEdges.filter((e) => e.followingId === currentUserId && followingIds.includes(e.followerId)).map((e) => e.followerId));
     return openHits(hitRequests, { blockedIds: [...blockedIds, ...blockedMeIds], mutedIds })
       // One kept to a group (made on the website) is left out: which group isn't known here.
-      .filter((h) => !h.groupOnly && h.authorId !== currentUserId && !h.joinedIds.includes(currentUserId) && spotsFor(h, currentUserId) > 0 && Date.parse(h.startsAt) > Date.now()
+      .filter((h) => !h.forGroup && h.authorId !== currentUserId && !h.joinedIds.includes(currentUserId) && spotsFor(h, currentUserId) > 0 && Date.parse(h.startsAt) > Date.now()
         && canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing })
         && fits(h, currentUser, usersById.get(h.authorId)) && (!teen || friends.has(h.authorId)))
       .flatMap((h) => {

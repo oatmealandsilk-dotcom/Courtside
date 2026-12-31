@@ -1,5 +1,6 @@
 import type { HitRequest } from '@/data/types';
 import type { LatLng } from '@/features/players/positions';
+import { cutWords } from '@/lib/cutWords';
 
 /*
  * "Flexible": a hit with no court picked yet (Oct 25, the owner: "an option to
@@ -38,7 +39,7 @@ export const isFlexibleHit = (hit: Pick<HitRequest, 'place'>): boolean => isFlex
  */
 export function nearWord(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
-  const word = raw.split(',')[0].replace(/[^\p{L}\s.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+  const word = cutWords(raw.split(',')[0].replace(/[^\p{L}\s.'-]/gu, '').replace(/\s+/g, ' ').trim(), 40).trim();
   return word || undefined;
 }
 

@@ -4,6 +4,12 @@ import { plain, wordStartIndex } from '@/features/search/words';
 /** OpenStreetMap leaves most public courts unnamed; the list calls those "Public courts". */
 export const labelOf = (c: Court) => (c.name === 'Tennis courts' ? 'Public courts' : c.name);
 
+/** The words typed for a court's name, without the marks between them: "A.E. Finley", "a. e. finley" and "a e finley" are all a, e, finley. Only marks typed: as they are. */
+export function nameWords(typed: string): string[] {
+  const words = plain(typed).split(/[^\p{L}\p{N}'-]+/u).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  return words.length ? words : plain(typed).split(' ').filter(Boolean);
+}
+
 /**
  * How well a court's name answers what was typed, the way Search reads it:
  * every word typed must start a word of the name ("pu" finds Pullen Park,

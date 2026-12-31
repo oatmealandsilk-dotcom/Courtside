@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Toggle } from '@/components/ui';
@@ -8,11 +9,12 @@ import type { HitAudience, ID, User } from '@/data/types';
 import { chatLockNote, named } from '@/features/messages/groups';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { useModalSheetBottom } from '@/lib/modalSheet';
-import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
+import { AUDIENCES, EVERYONE_FRIENDS_LINE, INVITE_FIRST_FRIENDS_LINE } from './audience';
 
 /*
  * "Who sees it" on the hit form (migration 76): one quiet row in the sheet's
@@ -26,10 +28,10 @@ import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
 
 export const HIT_INVITE_MAX = 20;
 
-/** An answer's name, as the row and the menu say it. For a teen (`forFriends`), "Everyone" is their followers, and says so (the stored answer stays 'everyone'). */
-export const nameOf = (v: HitAudience, forFriends = false) => (forFriends && v === 'everyone' ? 'Followers' : AUDIENCES.find((o) => o.value === v)!.title);
-/** `forFriends`: the poster is not known to be an adult, so "Everyone" reaches only their followers and says so. */
-const lineOf = (v: HitAudience, forFriends: boolean) => (forFriends && v === 'everyone' ? EVERYONE_FRIENDS_LINE : AUDIENCES.find((o) => o.value === v)!.line);
+/** An answer's name, as the row and the menu say it. For a teen (`forFriends`), "Everyone" is the friends who follow them back, and says so (the stored answer stays 'everyone'). */
+export const nameOf = (v: HitAudience, forFriends = false) => (forFriends && v === 'everyone' ? 'Friends' : AUDIENCES.find((o) => o.value === v)!.title);
+/** `forFriends`: the poster is not known to be an adult, so "Everyone" reaches only the friends who follow them back and says so. */
+const lineOf = (v: HitAudience, forFriends: boolean) => (forFriends && v === 'everyone' ? EVERYONE_FRIENDS_LINE : forFriends && v === 'invite_first' ? INVITE_FIRST_FRIENDS_LINE : AUDIENCES.find((o) => o.value === v)!.line);
 
 /**
  * The small menu the row opens: the phone's own bottom sheet, a small title
@@ -39,8 +41,8 @@ export function AudienceMenu({ visible, onClose, value, onChange, forFriends = f
   const styles = useThemedStyles(styleDefinitions);
   const bottom = useModalSheetBottom(visible, spacing.xxl);
   return (
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" sheetStyle={[styles.menu, { paddingBottom: bottom }]}>
-      <View style={styles.grabber} />
+    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" pullWhole sheetStyle={[styles.menu, { paddingBottom: bottom }]}>
+      <SheetGrabber style={styles.grabber} />
       <Text style={styles.menuTitle}>Who sees it</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Who sees it first">
         {AUDIENCES.map((o, i) => {
@@ -85,7 +87,7 @@ export function InviteRow({ picked, onPicked, first }: { picked: ID[]; onPicked:
     const rank = (u: User) => { const i = first.indexOf(u.id); if (i >= 0) return i - 1000; const r = recent.indexOf(u.id); return r < 0 ? 9999 : r; };
     const ids = Array.from(new Set([...first, ...followingIds]));
     return ids
-      .map((fid) => users.find((u) => u.id === fid))
+      .map((fid) => byId(users).get(fid))
       .filter((u): u is User => !!u && u.id !== currentUserId && !blockedIds.includes(u.id))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   }, [users, followingIds, blockedIds, conversations, currentUserId, first]);
@@ -111,9 +113,9 @@ export function InviteRow({ picked, onPicked, first }: { picked: ID[]; onPicked:
             <Pressable key={u.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`Invite ${u.name}${locked ? '. Can’t message yet' : ''}`}
               onPress={() => { void toggle(u); }} style={({ pressed }) => [styles.face, pressed && styles.pressed]}>
               <View>
-                <View style={[styles.ring, on && styles.ringOn]}>
+                <PickBox style={[styles.ring, on && styles.ringOn]}>
                   <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={48} style={locked ? { opacity: 0.45 } : undefined} />
-                </View>
+                </PickBox>
                 {on ? <View style={styles.tick}><Ionicons name="checkmark" size={12} color={colors.brandInk} /></View> : null}
                 {locked ? <View style={styles.lock}><Ionicons name="lock-closed" size={10} color={colors.textMuted} /></View> : null}
               </View>
@@ -134,13 +136,13 @@ export function GroupsCard({ on, onChange, count }: { on: boolean; onChange: (on
   return (
     <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel="My groups" accessibilityHint={line}
       onPress={() => { (on ? haptics.untap : haptics.tap)(); onChange(!on); }} style={({ pressed }) => [styles.group, styles.option, pressed && styles.pressed]}>
-      <View style={[styles.optionIcon, on && styles.optionIconOn]}><Ionicons name="people-circle-outline" size={19} color={on ? colors.brand : colors.textMuted} /></View>
+      <PickBox style={[styles.optionIcon, on && styles.optionIconOn]}><Ionicons name="people-circle-outline" size={19} color={on ? colors.brand : colors.textMuted} /></PickBox>
       <View style={styles.optionBody}>
         <View style={styles.words}>
           <Text style={styles.title}>My groups</Text>
           <Text style={styles.line}>{line}</Text>
         </View>
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Toggle value={on} onChange={onChange} />
         </View>
       </View>

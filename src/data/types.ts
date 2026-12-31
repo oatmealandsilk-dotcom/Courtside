@@ -1428,6 +1428,8 @@ export interface Conversation {
   /** A group chat, which may have a name; without one it is called by its members. */
   isGroup?: boolean;
   title?: string;
+  /** The group (its page, /g/<id>) this is the chat of (migration 273). Missing on any other chat. */
+  feedGroupId?: ID;
   /** Who started the group. */
   createdBy?: ID;
   /** A group's admins: they can remove people and make others admins (migration 54). Missing on a database without it. */
@@ -2104,6 +2106,8 @@ export interface HitRequest {
   format: 'singles' | 'doubles' | 'hit';
   /** How many people the poster is looking for. */
   spots: number;
+  /** What the poster calls it ("Open doubles", "Point play"; migration 281): it leads the card, its time beside it. Left out: the time leads. */
+  title?: string;
   note?: string;
   /** The group chat the joiners land in, once someone has joined. */
   conversationId?: ID;
@@ -2133,13 +2137,21 @@ export interface HitRequest {
   savedFor?: number;
   /** Spots were saved on it once and no longer are. Only once per hit (save_hit_spots), so it takes no more invites. */
   savedBefore?: boolean;
-  /** Only the people in one group can join it (migration 280; made on the website). Which group is not known here. */
-  groupOnly?: boolean;
   /** The people in the poster's groups (Groups, migration 67) see it too. */
   includeGroups?: boolean;
   /** Who was invited. The poster has the whole list; an invited player only themselves. */
   invitedIds?: ID[];
+  /** It comes round every 1, 7 or 14 days (migration 277): once it has been played, the server posts the next. Left out: just once. */
+  repeats?: 1 | 7 | 14;
+  /** Everyone sees it, only this group can join it (migration 280). Left out: anyone can. */
+  forGroup?: HitGroup;
 }
+
+/**
+ * The group a hit is for, as far as you may know it: a group kept out of Find groups has no id or name here for someone
+ * outside it. `member`: whether you are in it; left out when that could not be read.
+ */
+export interface HitGroup { id?: ID; name?: string; look?: GroupLook; member?: boolean; requested?: boolean }
 
 /** Who sees a hit first: 'everyone' is the same as leaving it out. */
 export type HitAudience = 'everyone' | 'save_spot' | 'invite_first' | 'invite_only';
