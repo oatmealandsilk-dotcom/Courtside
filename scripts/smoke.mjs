@@ -3753,17 +3753,17 @@ const STEPS = [
   },
   {
     // Dec 30 (owner: "schedule his next hit … in the + button like we got"): a new account's first page (features/dayOne)
-    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Skip for now" offers
+    // opens by itself once the tutorial is over. Pick a day schedules a hit, then asks who it is with; "Skip for now" offers
     // other things to start with.
     name: 'day-one',
-    title: 'First login: the next hit behind the +, who it is with, and Skip for now',
+    title: 'First login: plan the first hit, who it is with, and Skip for now',
     async run(page) {
       const first = async () => {
         await page.goto('/discuss?as=you&tour=new');
         await page.waitFor({ label: 'Skip tutorial' }, 45000);
         await sleep(1100);
         await page.tap({ label: 'Skip tutorial' });
-        await page.waitFor({ text: 'Who’s your next hit with?' }, 20000);
+        await page.waitFor({ text: 'Plan your first hit' }, 20000);
         await page.waitUntil(() => page.call(() => location.pathname === '/day-one'), 15000, 'the first page to open');
       };
       await first();
@@ -3778,7 +3778,7 @@ const STEPS = [
         await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       }
       await page.tap({ label: 'Back' });
-      await page.waitFor({ text: 'Who’s your next hit with?' }, 15000);
+      await page.waitFor({ text: 'Plan your first hit' }, 15000);
       await page.tap({ label: 'Create' });
       await page.tap({ label: 'Schedule a hit' });
       await page.waitFor({ text: 'Just hitting' }, 15000);

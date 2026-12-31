@@ -73,7 +73,7 @@ const coming = (hits: HitRequest[], mine: (h: HitRequest) => boolean) => hits.fi
 const ALREADY = isSupabaseConfigured || forced('day-one-in');
 
 /**
- * The next hit first (NEXT_HIT_FIRST): the +, then who it is with, then it is planned; or "No hit yet?" with four other
+ * The next hit first (NEXT_HIT_FIRST): a day, then who it is with, then it is planned; or "No hit yet?" with four other
  * things to start with. Someone who came by a friend's hit link is in that hit already, and is only shown it.
  */
 function NextHitFirst({ me }: { me: ID }) {
@@ -116,12 +116,12 @@ function NextHitFirst({ me }: { me: ID }) {
     } else setStage('none');
   }, [focused, hitRequests, questions, posts]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const plus = (straight: boolean, ask?: ID[]) => {
+  const plus = (ask?: ID[]) => {
     actions.noteDayOne('hits');
     setTouched(true);
     before.current = new Set(own());
     covered.current = false;
-    router.push(ask?.length ? { pathname: '/hit-request/new', params: { ask: ask.join(','), audience: 'save_spot' } } : straight ? '/hit-request/new' : { pathname: '/compose', params: { first: 'hit' } });
+    router.push(ask?.length ? { pathname: '/hit-request/new', params: { ask: ask.join(','), audience: 'save_spot' } } : '/hit-request/new');
   };
   const go = (to: typeof stage) => { before.current = null; setTouched(true); setStage(to); };
   if (joinedFirst) return <JoinedHit hit={joinedFirst} onDone={done} />;
@@ -133,7 +133,7 @@ function NextHitFirst({ me }: { me: ID }) {
       <SlideUnder x={first} away={second}>
         <NextHitScene
           stage={postedFirst ? 'planned' : hit && (stage === 'who' || stage === 'planned' || stage === 'near') ? (stage === 'near' ? 'who' : stage) : 'plus'} hit={hit} linked={linked} covered={!focused} away={second}
-          onPlus={plus} onAdding={() => setTouched(true)} onNear={() => { actions.noteDayOne('hits'); go('near'); }} onNotYet={() => go('none')}
+          onPlus={plus} onAdding={() => setTouched(true)} onNotYet={() => go('none')}
           onSent={(by) => { if (by === 'link') setLinked(true); go('planned'); }} onNobody={() => go('near')} onLater={() => go('planned')}
           onMore={() => { if (hit) setMineId(hit.id); go('who'); }} onDone={done}
         />

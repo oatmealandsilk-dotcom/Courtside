@@ -35,7 +35,7 @@ const MOVE = Easing.inOut(Easing.cubic);
  * end stands empty, waiting for whoever your next hit is with. They fly there when asked, the ball is served to them, and
  * the rally starts once they are in. `foot`: where the panel over the court's near end begins.
  */
-export function CourtScene({ surface, width, top, foot, me, near, across, isIn, paused, onOpen, onAdd }: {
+export function CourtScene({ surface, width, top, foot, me, near, across, isIn, paused, onAdd }: {
   surface: SurfacePreference;
   width: number;
   top: number;
@@ -46,8 +46,6 @@ export function CourtScene({ surface, width, top, foot, me, near, across, isIn, 
   across: Across | null;
   isIn: boolean;
   paused: boolean;
-  /** The other end stands empty: the + may ask to be tapped. */
-  onOpen: () => void;
   /** The empty end, tapped: add someone. */
   onAdd?: () => void;
 }) {
@@ -127,7 +125,7 @@ export function CourtScene({ surface, width, top, foot, me, near, across, isIn, 
       setLanded(false);
       // After you: the ball is there to be served once you have landed.
       seen.value = withDelay(920, withTiming(1, { duration: 160 }));
-      const open = () => { toured.current = true; setGuest(null); setEmpty(true); setMine(home); rest(home, 24); onOpen(); };
+      const open = () => { toured.current = true; setGuest(null); setEmpty(true); setMine(home); rest(home, 24); };
       if (toured.current) { open(); }
       else if (near === null) { later(500, () => rest(home, 12)); }
       else if (!near.length) { later(900, open); }
