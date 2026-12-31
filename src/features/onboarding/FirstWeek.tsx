@@ -1,13 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Press } from '@/components/Press';
-import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { DrawnTick } from '@/components/session/DrawnTick';
+import { Avatar } from '@/components/ui';
+import type { User } from '@/data/types';
 import { notKnownAdult } from '@/features/players/age';
 import { liveCheckIn } from '@/features/players/checkIn';
 import * as haptics from '@/lib/haptics';
@@ -15,30 +14,32 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
+import { TextScale } from '@/theme/textScale';
+import { AskCard } from '@/features/profile/AskCard';
 
 /**
  * "Your first week" (Oct 20 sweep, R7: "'Finish setting up' covers only
  * camera, goals and calendar. A short list (follow 3, Open to hit, first
  * session, first post) gives day 2 a reason, with no streak pressure").
  *
- * A short list at the top of Profile for a player's first seven days, each
- * row one tap from doing it:
+ * One step at a time under your name on Profile, for a player's first seven
+ * days (Dec 31, owner: "This needs a rework too"; it was a green list over
+ * your own face, with what was done crossed out). In order:
  *   - Follow 3 players: opens People you may know (setup's own page), which
  *     keeps every suggestion rule (a teen is only ever offered the people
  *     who follow them, an adult never a teen stranger). A teen, or anyone
- *     not known to be an adult, reads "Follow 3 friends".
+ *     not known to be an adult, reads "Follow 3 friends". Three seats fill
+ *     with the faces of the people you follow.
  *   - Turn on Open to hit: its own sheet. Adults only: a teen's ring is a
  *     place on the map, and teens are kept off strangers' maps, so the list
  *     never nudges them towards it.
- *   - Log your first session: the log sheet.
+ *   - Log your first session: the log sheet. Tennis a watch brought in
+ *     counts, so someone with one is never asked.
  *   - Post a clip or ask a question: the composer.
- * A row ticks itself once it is done, wherever it was done; the first time
- * this card sees it done, the tick draws itself in with a little pop and a
- * light buzz (the small reward), and the count goes up. No streaks, no
- * countdown, nothing lost for leaving it: the close button puts it away for
- * good, and it goes by itself after the first week. Once every row is done
- * it says so, until closed. Kept per account on this device.
+ * What is done is never shown again: its mark fills, with a light buzz, and
+ * the next step is there. Skip passes a step over for good. No streaks, no
+ * countdown; it goes by itself after the first week. Once every step is done
+ * it says so, once. Kept per account on this device.
  */
 
 type Step = 'follow' | 'open' | 'session' | 'post';
@@ -49,7 +50,7 @@ const WEEK_MS = 7 * 86_400_000;
 const FOLLOWS = 3;
 
 const key = (id: string) => `courtside-first-week:${id}`;
-interface Kept { closed?: boolean; ticked?: Step[]; opened?: boolean }
+interface Kept { closed?: boolean; ticked?: Step[]; opened?: boolean; /** Passed over with Skip. */ skipped?: Step[] }
 /** What this device has already read or written, so Profile opened again knows at once (no wait, nothing swapped in). */
 const known = new Map<string, Kept>();
 async function read(id: string): Promise<Kept> {
@@ -64,12 +65,12 @@ async function write(id: string, next: Kept): Promise<void> {
 }
 
 /**
- * Whether the list is up for this account (Profile hides its "Make your first move" card meanwhile: the list's first row is that page).
- * `deciding`: in the first week, while this device's note on the list is still being read; Profile shows
- * neither card then, so the first-move card never flashes up for a moment before the list replaces it (R7 review).
+ * The step to show on Profile, if any. `inWeek`: it is their first week, so "Make your first move" is never asked beside
+ * it or after it (the first step opens that same page). `deciding`: this device's note on the steps is still being read;
+ * Profile asks nothing then, so no other card flashes up for a moment before this one (R7 review).
  */
-export function useFirstWeek(): { showing: boolean; deciding: boolean; card: React.ReactNode } {
-  const { currentUser, currentUserId, followingIds, followRequests, sessions, yourPosts: posts, questions, onboardingComplete, lastSeen } = useApp();
+export function useFirstWeek(): { showing: boolean; deciding: boolean; inWeek: boolean; card: React.ReactNode } {
+  const { currentUser, currentUserId, followingIds, followRequests, sessions, yourPosts: posts, questions, onboardingComplete, users, lastSeen } = useApp();
   const [kept, setKept] = useState<Kept | null>(() => (currentUserId ? known.get(currentUserId) ?? null : null));
   useEffect(() => {
     setKept(currentUserId ? known.get(currentUserId) ?? null : null);
@@ -83,6 +84,11 @@ export function useFirstWeek(): { showing: boolean; deciding: boolean; card: Rea
   const joined = currentUser?.joinedAt ? Date.parse(currentUser.joinedAt) : NaN;
   const firstWeek = Number.isFinite(joined) && Date.now() - joined < WEEK_MS;
   const follows = !currentUserId ? 0 : followingIds.length + followRequests.filter((r) => r.fromId === currentUserId).length;
+  // The first three you follow (or have asked to), for the seats.
+  const people = useMemo(() => {
+    const ids = [...followingIds, ...followRequests.filter((r) => r.fromId === currentUserId).map((r) => r.toId)].slice(0, FOLLOWS);
+    return ids.map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
+  }, [followingIds, followRequests, currentUserId, users]);
   // A check-in from the map is Open to hit too, though it is not kept on the profile.
   const openNow = !!currentUser?.openToHitUntil || !!liveCheckIn(lastSeen, currentUserId);
   const done = useMemo(() => {
@@ -113,98 +119,87 @@ export function useFirstWeek(): { showing: boolean; deciding: boolean; card: Rea
     void write(currentUserId, next);
   }, [kept, done, currentUserId, openNow]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const showing = !!currentUser && onboardingComplete && firstWeek && !!kept && !kept.closed;
-  const deciding = !!currentUser && onboardingComplete && firstWeek && !kept;
-  if (!showing || !currentUserId) return { showing: false, deciding, card: null };
-  const close = () => { haptics.untap(); const next = { ...kept, closed: true }; setKept(next); void write(currentUserId, next); };
+  const inWeek = !!currentUser && onboardingComplete && firstWeek;
+  const deciding = inWeek && !kept;
+  const none = { showing: false, deciding, inWeek, card: null };
+  if (!inWeek || !kept || kept.closed || !currentUserId) return none;
+  const count = steps.filter((s) => done[s]).length;
+  const all = count === steps.length;
+  const step = steps.find((s) => !done[s] && !kept.skipped?.includes(s));
+  if (!step && !all) return none;
+  const keep = (change: Partial<Kept>) => { haptics.untap(); const next = { ...kept, ...change }; setKept(next); void write(currentUserId, next); };
   return {
-    showing,
+    showing: true,
     deciding: false,
-    card: <FirstWeekCard steps={steps} done={done} fresh={fresh.current} follows={follows} adult={adult} onClose={close} />,
+    inWeek,
+    card: <FirstWeekCard step={step} steps={steps} done={done} fresh={fresh.current} people={people} adult={adult}
+      onSkip={(s) => keep({ skipped: [...(kept.skipped ?? []), s] })} onClose={() => keep({ closed: true })} />,
   };
 }
 
-const ROWS: Record<Step, { title: (adult: boolean) => string; icon: React.ComponentProps<typeof Ionicons>['name']; go: () => void }> = {
-  follow: { title: (adult) => (adult ? 'Follow 3 players' : 'Follow 3 friends'), icon: 'person-add-outline', go: () => router.push({ pathname: '/first-move', params: { from: 'profile' } }) },
-  open: { title: () => 'Say you’re up to hit', icon: 'radio-button-on-outline', go: () => router.push('/open-to-hit') },
-  session: { title: () => 'Log your first session', icon: 'tennisball-outline', go: () => router.push('/log-session') },
-  post: { title: () => 'Post a clip or ask a question', icon: 'videocam-outline', go: () => router.push('/compose') },
+const STEPS: Record<Step, { title: (adult: boolean) => string; line: string; button: string; icon: React.ComponentProps<typeof Ionicons>['name']; go: () => void }> = {
+  follow: { title: (adult) => (adult ? 'Follow 3 players' : 'Follow 3 friends'), line: 'See their hits in your feed.', button: 'Find people', icon: 'person-add-outline', go: () => router.push({ pathname: '/first-move', params: { from: 'profile' } }) },
+  open: { title: () => 'Say you’re up to hit', line: 'Friends see you’re free to play today.', button: 'I’m up to hit', icon: 'tennisball-outline', go: () => router.push('/open-to-hit') },
+  session: { title: () => 'Log your first session', line: 'How long you played, and who with.', button: 'Log a session', icon: 'time-outline', go: () => router.push('/log-session') },
+  post: { title: () => 'Post a clip or ask a question', line: 'Show your game, or ask what you’re stuck on.', button: 'New post', icon: 'videocam-outline', go: () => router.push('/compose') },
 };
 
-function FirstWeekCard({ steps, done, fresh, follows, adult, onClose }: { steps: Step[]; done: Record<Step, boolean>; fresh: Set<Step>; follows: number; adult: boolean; onClose: () => void }) {
+function FirstWeekCard({ step, steps, done, fresh, people, adult, onSkip, onClose }: { step?: Step; steps: Step[]; done: Record<Step, boolean>; fresh: Set<Step>; people: User[]; adult: boolean; onSkip: (s: Step) => void; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const count = steps.filter((s) => done[s]).length;
-  const all = count === steps.length;
-  // The bar fills to the count, gliding when a row has just been done (a transform, never a fade).
-  const [barW, setBarW] = useState(0);
-  const fill = useSharedValue(0);
-  const reduced = useReducedMotion();
+  // One light buzz for each step done, the first time the card shows it.
+  const buzzed = useRef(0);
+  const news = steps.filter((s) => fresh.has(s)).length;
   useEffect(() => {
-    const to = steps.length ? count / steps.length : 0;
-    fill.value = reduced ? to : withTiming(to, { duration: 520, easing: Easing.out(Easing.cubic) });
-  }, [count, steps.length, reduced, fill]);
-  // Until the bar is measured the fill waits out of sight, so it never flashes full.
-  const fillStyle = useAnimatedStyle(() => ({ transform: [{ translateX: barW ? -barW * (1 - fill.value) : -2000 }] }), [barW]);
-  // One light buzz for whatever was just done, the first time the card shows it.
-  const buzzed = useRef(false);
-  useEffect(() => {
-    if (buzzed.current || !steps.some((s) => fresh.has(s))) return;
-    buzzed.current = true;
-    haptics.reward();
-  }, [steps, fresh]);
+    if (news > buzzed.current) haptics.reward();
+    buzzed.current = news;
+  }, [news]);
+  const head = (
+    <View accessible accessibilityLabel={`Your first week, ${count} of ${steps.length} done`} style={styles.head}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.headText}>Your first week</Text>
+      <View style={styles.marks}>{steps.map((s, i) => <Mark key={s} on={i < count} />)}</View>
+    </View>
+  );
+  if (!step) return <AskCard id="all" head={head} title="You’re all set" line="Your feed and map are filling up." icon="checkmark" button="Done" onPress={onClose} />;
+  const s = STEPS[step];
   return (
-    <View style={styles.card} accessibilityLabel={`Your first week, ${count} of ${steps.length} done`}>
-      <View style={styles.head}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.title}>{all ? 'You’re all set' : 'Your first week'}</Text>
-          <Text style={styles.sub}>{all ? 'Your feed and map are filling up.' : 'A few ways to meet players here.'}</Text>
-        </View>
-        <Text style={styles.count}>{count}/{steps.length}</Text>
-        <Press accessibilityRole="button" accessibilityLabel="Close your first week list" hitSlop={10} onPress={onClose} style={styles.close}>
-          <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Press>
-      </View>
-      <View style={styles.bar} onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
-        <Reanimated.View style={[styles.barFill, fillStyle]} />
-      </View>
-      {steps.map((s) => (
-        <StepRow key={s} title={ROWS[s].title(adult)} icon={ROWS[s].icon} done={done[s]} fresh={fresh.has(s)} onPress={ROWS[s].go}
-          note={s === 'follow' && !done.follow && follows > 0 ? `${Math.min(follows, FOLLOWS)} of ${FOLLOWS}` : undefined} />
-      ))}
+    <AskCard id={step} head={head} title={s.title(adult)} line={s.line} icon={s.icon} button={s.button} onPress={s.go} onSkip={() => onSkip(step)}
+      side={step === 'follow' ? <Seats people={people} /> : undefined} />
+  );
+}
+
+/** One step's mark: it fills from the left when the step has just been done. */
+function Mark({ on }: { on: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const reduced = useReducedMotion();
+  const fill = useSharedValue(on ? 1 : 0);
+  useEffect(() => { fill.value = reduced ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: 420, easing: Easing.out(Easing.cubic) }); }, [on, reduced, fill]);
+  const look = useAnimatedStyle(() => ({ transform: [{ translateX: -MARK_W * (1 - fill.value) }] }));
+  return <View style={styles.mark}><Reanimated.View style={[styles.markFill, look]} /></View>;
+}
+
+/** Three seats, filled with the faces of the people you follow. */
+function Seats({ people }: { people: User[] }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View accessible accessibilityLabel={`${people.length} of ${FOLLOWS}`} style={styles.seats}>
+      {Array.from({ length: FOLLOWS }, (_, i) => people[i]
+        ? <Avatar key={people[i].id} name={people[i].name} seed={people[i].avatarSeed} uri={people[i].avatarUrl} size={SEAT} />
+        : <View key={i} style={styles.seat} />)}
     </View>
   );
 }
 
-function StepRow({ title, icon, done, fresh, note, onPress }: { title: string; icon: React.ComponentProps<typeof Ionicons>['name']; done: boolean; fresh: boolean; note?: string; onPress: () => void }) {
-  const styles = useThemedStyles(styleDefinitions);
-  return (
-    <SwipePressable accessibilityRole={done ? undefined : 'link'} accessibilityState={{ checked: done }} accessibilityLabel={done ? `${title}, done` : title} disabled={done} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <View style={[styles.disc, done ? styles.discDone : null]}>
-        {done ? (fresh ? <DrawnTick size={14} color={colors.brandInk} delay={120} /> : <Ionicons name="checkmark" size={14} color={colors.brandInk} />) : <Ionicons name={icon} size={14} color={colors.brand} />}
-      </View>
-      <Text style={[styles.rowText, done && styles.rowDone]} numberOfLines={1}>{title}</Text>
-      {note ? <Text style={styles.note}>{note}</Text> : null}
-      {done ? null : <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />}
-    </SwipePressable>
-  );
-}
+const MARK_W = 18;
+const SEAT = 32;
 
 const styleDefinitions = StyleSheet.create({
-  // The same card as "Make your first move" and "Finish setting up", holding a short list.
-  card: { marginTop: 16, paddingTop: 14, paddingBottom: 6, borderRadius: corner(16), backgroundColor: colors.brandDim, gap: 4 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 14 },
-  title: { ...typography.smallStrong, fontSize: 14, color: colors.text },
-  // Dec 22 polish: set in the app's face (typography.small); with only a size it fell back to the system font.
-  sub: { ...typography.small, fontSize: 12, color: colors.textMuted, lineHeight: 17 },
-  count: { ...typography.smallStrong, color: colors.brand },
-  close: { padding: 2 },
-  bar: { height: 4, borderRadius: 2, marginHorizontal: 14, marginTop: 8, marginBottom: 4, backgroundColor: colors.surface, overflow: 'hidden' },
-  barFill: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 2, backgroundColor: colors.brand },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingHorizontal: 14, paddingVertical: 6 },
-  pressed: { opacity: 0.7 },
-  disc: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
-  discDone: { backgroundColor: colors.brand },
-  rowText: { ...typography.small, flex: 1, color: colors.text },
-  rowDone: { color: colors.textMuted, textDecorationLine: 'line-through' },
-  note: { ...typography.caption, letterSpacing: 0, textTransform: 'none', color: colors.textMuted },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  headText: { ...typography.small, color: colors.textMuted },
+  marks: { flexDirection: 'row', gap: 4 },
+  mark: { width: MARK_W, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: colors.border },
+  markFill: { width: MARK_W, height: 4, borderRadius: 2, backgroundColor: colors.brand },
+  seats: { flexDirection: 'row', gap: 6 },
+  // An open seat, as on a hit's card (HitCard openSpot).
+  seat: { width: SEAT, height: SEAT, borderRadius: SEAT / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.brand, backgroundColor: colors.brandDim },
 });
