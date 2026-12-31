@@ -52,7 +52,7 @@ export interface TownFlightApi {
 
 /** `function(map, setup, tell)`: run as the map is made. `tell('ready')` once it has drawn what is on screen. */
 export const TOWN_FLIGHT_JS = `function(map,o,tell){
-var swoop=${SWOOP_JS},at=o.at,list=[],up=false,landed=!!o.at,run=null,raf={},told=false,dead=false,shown=[],on=-1,words=null;
+var swoop=${SWOOP_JS},at=o.at,list=[],up=false,landed=!!o.at,run=null,raf={},told=false,dead=false,shown=[],on=-1,want=-1,words=null;
 function look(l){for(var id in l){if(!map.getLayer(id))continue;var r=l[id];
   var paint=function(n,v){map.setPaintProperty(id,n+'-transition',{duration:0,delay:0});map.setPaintProperty(id,n,v)};
   try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}
@@ -123,7 +123,11 @@ function show(){
   map.removeFeatureState({source:'cs-courts'});draw();
   rise('cs-courts',shown.map(function(d){return d.d/far}),620);
   setTimeout(function(){if(landed&&!dead)names(true)},o.still?0:560);
+  // One tapped in the list on the way down: seen in its town first, then closer.
+  if(want>=0)setTimeout(function(){var w=want;want=-1;if(w>=0&&!dead)closer(w)},o.still?0:700);
 }
+function closer(i){if(!up||!landed||!at||!shown.length){want=i;return}want=-1;if(i===on)return;var c=i<0?null:list[i];on=c?i:-1;if(run){var old=run;run=null;old.stop()}draw();
+  var to=c?{center:[c.lng,c.lat],zoom:o.zoom+1.6}:{center:[at.lng,at.lat],zoom:o.zoom};to.padding=room();if(o.still)map.jumpTo(to);else{to.duration=900;to.essential=true;to.easing=function(t){return 1-Math.pow(1-t,3)};map.easeTo(to)}}
 function clear(){cancelAnimationFrame(raf['cs-courts']);names(false);list=[];shown=[];on=-1;try{map.getSource('cs-courts').setData(shapes([],null));map.removeFeatureState({source:'cs-courts'})}catch(e){}}
 // The ground on the way down, drawn before the ride: under a still of the map as it stands, the camera stops at each zoom over
 // the spot until its streets are in, and goes back. The map keeps what it has drawn, so the ride has it at once; asked for
@@ -170,11 +174,10 @@ map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.
 function ready(){if(told||dead)return;told=true;tell('ready');show()}
 map.on('style.load',function(){if(up)return;look(o.look);try{build()}catch(e){}up=true;map.once('idle',ready);setTimeout(ready,2500);if(!landed&&at)fly()});
 return{
-  go:function(to){if(same(to,at))return;at=to;list=[];if(up){if(trip&&!(at&&by(trip.p,at)))trip.stop();if(!at)fly();else{var me=at;if(run){var old=run;run=null;old.stop()}landed=false;clear();ahead(at,function(){if(at===me)fly()})}}else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
+  go:function(to){if(same(to,at))return;at=to;list=[];want=-1;if(up){if(trip&&!(at&&by(trip.p,at)))trip.stop();if(!at)fly();else{var me=at;if(run){var old=run;run=null;old.stop()}landed=false;clear();ahead(at,function(){if(at===me)fly()})}}else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
   courts:function(l){list=l||[];if(told)show()},
   pad:function(p){if(p.top===o.pad.top&&p.bottom===o.pad.bottom)return;o.pad=p;if(!trip&&!map.isMoving())map.easeTo({padding:room(),duration:o.still||!told?0:300,essential:true})},
-  look:function(i){if(!up||!landed||!at||i===on||!shown.length)return;var c=i<0?null:list[i];on=c?i:-1;draw();
-    var to=c?{center:[c.lng,c.lat],zoom:o.zoom+1.6}:{center:[at.lng,at.lat],zoom:o.zoom};to.padding=room();if(o.still)map.jumpTo(to);else{to.duration=900;to.essential=true;to.easing=function(t){return 1-Math.pow(1-t,3)};map.easeTo(to)}},
+  look:closer,
   near:function(p){if(up&&!at&&!map.isMoving())ahead(p,function(){})},
   pick:function(x,y){if(!up||!landed)return -1;var best=-1,far=24*24;shown.forEach(function(d){if(!d.name)return;var q=map.project([d.lng,d.lat]),e=Math.pow(q.x-x,2)+Math.pow(q.y-y,2);if(e<far){far=e;best=d.k}});return best},
   stop:function(){dead=true;trip=null;for(var k in raf)cancelAnimationFrame(raf[k]);if(run){var h=run;run=null;if(h.stop)h.stop()}}

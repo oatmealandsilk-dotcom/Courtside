@@ -314,6 +314,7 @@ function OnboardingSteps() {
   // Back out of the typing: the town as it was before.
   const leaveTownTyping = () => {
     townTurn.current += 1;
+    setTownFinding(false);
     Keyboard.dismiss();
     const was = townBefore.current;
     changeTown(was.name, was.at);
@@ -329,7 +330,7 @@ function OnboardingSteps() {
     const found = await townHere((near) => { if (townTurn.current === turn) setTownNear(near); });
     if (townTurn.current !== turn) return;
     setTownFinding(false);
-    if ('town' in found) { haptics.tap(); changeTown(found.town.name, { lat: found.town.lat, lng: found.town.lng }); setTownTyping(false); }
+    if ('town' in found) { townTurn.current += 1; haptics.tap(); changeTown(found.town.name, { lat: found.town.lat, lng: found.town.lng }); setTownTyping(false); }
     else setTownProblem(found.problem === 'denied' ? `Location is off for CourtSide in ${Platform.OS === 'web' ? 'this browser' : 'your phone’s Settings'}. Search for your town instead.` : 'Couldn’t find your town. Search for it instead.');
   };
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
@@ -603,11 +604,13 @@ function OnboardingSteps() {
   useEffect(() => {
     // Not before they were put back, or the page's empty start would be written over them; nor once Finish is pressed.
     if (!onePage || !keptFor || keptFor !== currentUserId || leaving.current) return;
+    // Being changed and nothing typed yet: the town they had is what a reload brings back.
+    const town = townTyping && !location ? townBefore.current : { name: location, at: cityAt };
     keepSetup(keptFor, {
-      who: whoAnswered, page: BEATS[beat], inviteCode, name, location, cityAt, system: skillSystem, rating, ratingText, yearsText, yearsRange,
+      who: whoAnswered, page: BEATS[beat], inviteCode, name, location: town.name, cityAt: town.at, system: skillSystem, rating, ratingText, yearsText, yearsRange,
       playStyle, handedness, backhand, surface, foundVia, foundTouched,
     });
-  }, [onePage, keptFor, currentUserId, whoAnswered, beat, inviteCode, name, location, cityAt, skillSystem, rating, ratingText, yearsText, yearsRange, playStyle, handedness, backhand, surface, foundVia, foundTouched]);
+  }, [onePage, keptFor, currentUserId, whoAnswered, beat, inviteCode, name, location, cityAt, townTyping, skillSystem, rating, ratingText, yearsText, yearsRange, playStyle, handedness, backhand, surface, foundVia, foundTouched]);
   // Opened by the link tap (never when a link filled it in): the box takes the caret once the fold has opened, so one tap is enough to start typing.
   const inviteInput = useRef<TextInput>(null);
   useEffect(() => {
@@ -1117,7 +1120,7 @@ function OnboardingSteps() {
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: 'Where do you play?', lead: townProblem || 'So your courts and players are close by.' },
+      { title: 'Where do you play?', lead: townProblem || (teen ? 'So your courts are close by.' : 'So your courts and players are close by.') },
       { title: 'What’s your level?', lead: '' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
@@ -1241,7 +1244,13 @@ function OnboardingSteps() {
           {page === 'about' ? nameAnswer
             : townPart === 'typing' ? (
               <View>
-                <LocationField big openAtOnce value={location} onSettle={() => setCardTown(typedTown.current)} onChange={(next, at) => { if (townTurn.current !== typingTurn) return; setTownProblem(''); setPlacePicked(null); changeTown(next, at); if (at) { townTurn.current += 1; setTownTyping(false); } }} />
+                <LocationField big openAtOnce value={location} onSettle={() => setCardTown(typedTown.current)} onChange={(next, at) => {
+                  // The page has moved on: only the rest of the half name it was left with is still wanted.
+                  if (townTurn.current !== typingTurn) { if (at && location && typedTown.current === location) changeTown(next, at); return; }
+                  // Typing instead of waiting for where they are: that answer is let go.
+                  if (!at && townFinding) { townTurn.current += 1; setTownFinding(false); }
+                  setTownProblem(''); setPlacePicked(null); changeTown(next, at); if (at) { townTurn.current += 1; setTownTyping(false); }
+                }} />
                 {location ? null : (
                   <Pressable accessibilityRole="button" accessibilityLabel="Use my location" accessibilityState={{ busy: townFinding }} onPress={() => void findTown()} style={({ pressed }) => [styles.townHere, pressed && { opacity: PRESS_DIM }]}>
                     {townFinding ? <CourtSpinner size={16} ink={colors.brand} /> : <Ionicons name="navigate" size={16} color={colors.brand} />}
