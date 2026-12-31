@@ -76,7 +76,13 @@ function Nothing({ title, body, label, onPress }: { title: string; body: string;
 function Read({ practice, group }: { practice: PracticeGroup; group: FeedGroup }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId, actions } = useApp();
-  useEffect(() => { void actions.loadPracticePlans(group.id); }, [group.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Who that week counted for comes with the days they picked: waited for a moment, so nobody appears and goes again.
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setAsked(true), 2500);
+    void Promise.resolve(actions.loadPracticePlans(group.id)).finally(() => setAsked(true));
+    return () => clearTimeout(t);
+  }, [group.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = useGroupWeek({ practice, group });
   // What it opened with is what it plays: a like coming in halfway changes nothing on screen.
   const kept = useRef<GroupWeekData | undefined>(undefined);
@@ -84,7 +90,7 @@ function Read({ practice, group }: { practice: PracticeGroup; group: FeedGroup }
   const week = kept.current;
   const shapes = useShapes(week?.photos.map((p) => p.uri));
   useEffect(() => { if (week && currentUserId) groupWeekSeen(currentUserId, week.week); }, [week, currentUserId]);
-  if (!week || !shapes) return <View style={[styles.page, styles.middle]}><CourtSpinner size={28} /></View>;
+  if (!week || !shapes || !asked) return <View style={[styles.page, styles.middle]}><CourtSpinner size={28} /></View>;
   if (!worthShowing(week)) return <Nothing title="Nothing from last week yet" body="Post a photo when you play. It lands in your group’s week." label="Open your group" onPress={() => goBack('/practice-group')} />;
   return <Playing week={week} shapes={shapes} group={group} practice={practice} />;
 }
@@ -98,10 +104,10 @@ function Playing({ week, shapes, group, practice }: { week: GroupWeekData; shape
   const [size, setSize] = useState({ w: 0, h: 0 });
   const beats = useMemo(() => beatsOf(week.photos, shapes), [week, shapes]);
   // Whoever that week counted for: someone who came in since had no days to play in it.
-  const people = useMemo(() => {
+  const [people] = useState(() => {
     const plans = practicePlans && practicePlans !== 'off' && practicePlans.groupId === group.id ? practicePlans.rows : [];
     return practice.rows.filter((r) => r.counts && plans.find((p) => p.id === r.id)?.last !== false).map((r) => r.id);
-  }, [practice, practicePlans, group.id]);
+  });
   const parts = useMemo<Part[]>(() => [
     ...beats.map((_, beat): Part => ({ kind: 'photo', beat })),
     ...(week.photos.length || week.minutes ? [{ kind: 'week' } as Part] : []),

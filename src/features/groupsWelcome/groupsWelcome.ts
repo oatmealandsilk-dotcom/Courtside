@@ -66,10 +66,12 @@ export function useGroupsWelcome(able: boolean, pathname: string): boolean {
   const where = useRef(pathname);
   where.current = pathname;
   const on = able && old && !!me && (FORCED || (GROUPS_WELCOME_ON && isSupabaseConfigured && remoteLoaded));
+  // From when there was a page to look at: a slow connection never takes it away later.
+  const shown = useRef(0);
+  if (!shown.current && able && me) shown.current = Date.now();
   useEffect(() => {
     if (!on || !me || settled.has(me)) return undefined;
     let live = true;
-    const from = Date.now();
     void (async () => {
       const seen = FORCED ? null : await AsyncStorage.getItem(key(me)).catch(() => '1');
       if (seen) { settle(me); return; }
@@ -79,7 +81,7 @@ export function useGroupsWelcome(able: boolean, pathname: string): boolean {
       // Done on another phone or browser: remembered here too.
       if (planned === true) { welcomeDone(me); return; }
       // Already reading something (a chat an alert opened): it waits for the next open too.
-      if (planned === false && live && Date.now() - from < OPENING_MS && isTabPage(where.current)) setDue(me);
+      if (planned === false && live && (FORCED || Date.now() - shown.current < OPENING_MS) && isTabPage(where.current)) setDue(me);
       else settle(me);
     })();
     return () => { live = false; };

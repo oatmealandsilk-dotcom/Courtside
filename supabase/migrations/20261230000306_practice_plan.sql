@@ -72,14 +72,17 @@ create or replace function public.set_practice_plan(g uuid, monday date, days in
 returns text language plpgsql security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
-  -- Monday is their own (285). Someone whose time zone is not known goes by UTC's: never a week that may be under way.
-  fresh boolean := private.own_day(auth.uid(), (now() at time zone 'utc')::date) <= monday;
+  -- Their own day (285). Someone whose time zone is not known: the furthest ahead it is anywhere, so never a week that may be under way.
+  today date := private.own_day(auth.uid(), (now() at time zone 'Etc/GMT-14')::date);
+  fresh boolean := today <= monday;
   picked smallint[];
   n int;
   said text;
 begin
   if me is null then raise exception 'not signed in'; end if;
   perform public.check_practice_monday(monday);
+  -- A week already over: what it would start next Monday is this week, halfway through.
+  if today > monday + 7 then raise exception 'bad_week'; end if;
   select array_agg(distinct d::smallint order by d::smallint) into picked from unnest(days) d where d between 1 and 7;
   n := coalesce(cardinality(picked), 0);
   if n < 1 or n <> cardinality(days) then raise exception 'bad_days'; end if;
@@ -91,6 +94,12 @@ begin
     said := 'next';
   else
     said := public.set_practice_days(g, monday, n);
+    -- 268 lets a day more pass for Monday when it does not know the time zone. Here that week has begun: it counts from the next.
+    if said = 'now' and not fresh then
+      update public.practice_group_members set counts_from = monday + 7 where user_id = me and group_id = g;
+      delete from public.practice_group_days where user_id = me and group_id = g and week = monday;
+      said := 'next';
+    end if;
   end if;
   insert into public.practice_group_days (user_id, group_id, week, days, plan)
     values (me, g, case when said = 'now' then monday else monday + 7 end, n, picked)
