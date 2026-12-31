@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 
 import type { ID } from '@/data/types';
+import { inFirstDay } from '@/features/dayOne/dayOne';
 import { useTourOpen } from '@/features/tour/tourStore';
 import { isTabPage } from '@/features/navigation/startTab';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -70,6 +71,8 @@ export function useGroupsWelcome(able: boolean, pathname: string): boolean {
     void (async () => {
       const seen = FORCED ? null : await AsyncStorage.getItem(key(me)).catch(() => '1');
       if (seen) { settle(me); return; }
+      // A new player's first page and this one never come on the same day (an account a day old may have met the first an hour ago).
+      if (!FORCED && await inFirstDay(me)) { settle(me); return; }
       const planned = await actions.everPlanned();
       // Done on another phone or browser: remembered here too.
       if (planned === true) { welcomeDone(me); return; }

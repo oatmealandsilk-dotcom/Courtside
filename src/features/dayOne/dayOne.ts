@@ -42,6 +42,15 @@ export async function markDayOneAsked(userId: string): Promise<void> {
   try { await AsyncStorage.setItem(key(userId), new Date().toISOString()); } catch { /* read as asked, above */ }
 }
 
+/** The first page came up here less than this long ago: the rest of that day is its own, and the Groups welcome waits. */
+const FIRST_DAY_MS = 20 * 3_600_000;
+export async function inFirstDay(userId: string): Promise<boolean> {
+  try {
+    const at = Date.parse((await AsyncStorage.getItem(key(userId))) ?? '');
+    return Number.isFinite(at) && Date.now() - at < FIRST_DAY_MS;
+  } catch { return false; }
+}
+
 /* Whether the question is still on its way: "Get CourtSide on your iPhone" waits for it, so the two never land together. */
 let coming = false;
 const listeners = new Set<() => void>();
