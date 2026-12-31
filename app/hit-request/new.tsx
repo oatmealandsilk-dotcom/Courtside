@@ -844,7 +844,7 @@ export default function NewHit() {
     return (
       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={1} slideOpen coverHeader
         header={<Court1 title={title} place={place} me={currentUser} asked={scheduled ? pickedUsers.filter((u) => invited.current?.includes(u.id)) : pickedUsers} spots={spots} onSpots={pickSpots}
-          onSpot={() => { haptics.untap(); Keyboard.dismiss(); setInvitePage(true); }} small={!!openLine && !scheduled} up={scheduled} onClose={askClose}
+          onSpot={() => { haptics.untap(); Keyboard.dismiss(); setInvitePage(true); }} small={!!openLine && !scheduled} up={scheduled} locked={saving} onClose={askClose}
           more={(showJoin ? 84 : 0) + (savedLine ? 28 : 0) + (fine1 ? 22 : 0) + (past || error ? 34 : 0) + (repeats ? 72 : 0) + (groupsAsked ? 64 : 0)} />}>
         <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
           {scroller(filled ? (
@@ -901,7 +901,7 @@ export default function NewHit() {
           </View>
           {scheduled ? <HitUp name={cleanHitName(hitTitle)} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
-        <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
+        <InvitePlayersPage visible={invitePage && !saving} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
       </DragSheet>
     );
   }

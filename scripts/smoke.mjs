@@ -2857,7 +2857,7 @@ const STEPS = [
       await page.tap({ label: /^Invite Mira Okafor, / });
       await page.tap({ text: 'Done · 1 added' });
       await page.gone({ text: 'Done · 1 added' });
-      await page.waitFor({ label: 'Mira Okafor, invited' });
+      await page.waitFor({ label: 'Mira Okafor, will be invited' });
       await page.waitFor({ text: 'Schedule and invite 1' });
       // Only your group can join (Dec 28), then back to anyone. Mira is in the group, so she stays invited.
       await tapLine(page, { label: /^Who can join: Anyone/ });
@@ -2869,7 +2869,7 @@ const STEPS = [
       await page.gone({ text: 'Everyone sees it. Only Wakefield crew can join.' });
       await sheetSettled(page);
       await page.waitFor({ text: 'Schedule and invite 1' });
-      await page.tap({ label: 'Mira Okafor, invited' });
+      await page.tap({ label: 'Mira Okafor, will be invited' });
       await page.waitFor({ text: 'People you play with' });
       await page.tap({ label: /^Invite everyone in JV team, / });
       await page.waitFor({ text: 'Done · 3 added' });

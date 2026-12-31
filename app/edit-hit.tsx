@@ -15,7 +15,7 @@ import { EmptyState, Field } from '@/components/ui';
 import { Collapse } from '@/components/ui/Collapse';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
-import { HIT_FRIENDS, MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
+import { HIT_FRIENDS, joinedCount, opensAtFor, savedSpots } from '@/features/hits/audience';
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { daysAhead, levelText } from '@/features/hits/format';
@@ -109,7 +109,7 @@ function NothingToEdit({ coming, notYours, again }: { coming: boolean; notYours:
 
 function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; inIt: number }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, detectedCoords, users, actions } = useApp();
+  const { currentUser, detectedCoords, users, blockedIds, blockedMeIds, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
 
@@ -320,7 +320,8 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
   const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
   // Under the button: one line always, up to three. The court has the room that is left.
   const room = useCourtRoom(LINES + (error || past ? 34 : 0) + (opensNow ? 24 : 0) + (hit.repeats ? 44 : 0), !!openLine);
-  const inHit = (live ?? hit).joinedIds.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+  // Never someone blocked either way, as in HitSeats: their spot reads as taken, without a face or a name.
+  const inHit = (live ?? hit).joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id)).flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const levelWords = mineRange ? levelText(mineRange, scale).replace('–', ' to ') : '';
   const pickWhere = (p: HitRequest['place'] | null) => {
     if (!p) return;
@@ -333,7 +334,7 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
 
   return (
     <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={1} slideOpen coverHeader
-      header={<HitCourt title="Edit your hit" place={place} me={currentUser} asked={inHit} spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); countSet.current = true; setSpots(n); }} room={room} onClose={() => { if (guard.current()) close(); }} />}>
+      header={<HitCourt title="Edit your hit" place={place} me={currentUser} asked={inHit} unnamed={Math.max(0, inIt - inHit.length)} saved={savedSpots(live ?? hit)} spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); countSet.current = true; setSpots(n); }} room={room} onClose={() => { if (guard.current()) close(); }} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
