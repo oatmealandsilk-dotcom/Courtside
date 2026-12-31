@@ -61,7 +61,7 @@ import { recoverChatPick } from '@/features/messages/pendingPick';
 import { setUpNotificationChannels } from '@/features/push/channels';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SECOND_TAP_TOUCHES } from '@/lib/oneTap';
-import { authErrorKept, authErrorNext, authErrorWords, clearAuthErrorAddress, forgetAuthError, keepAuthError } from '@/lib/authError';
+import { authErrorKept, authErrorMatters, authErrorNext, authErrorWords, clearAuthErrorAddress, forgetAuthError, keepAuthError } from '@/lib/authError';
 import { show as showToast } from '@/lib/toast';
 import { TERMS_VERSION } from '@/lib/legal';
 import { colors } from '@/theme';
@@ -633,6 +633,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!said) return;
     forgetAuthError();
     clearAuthErrorAddress();
+    if (currentUserId && !authErrorMatters(said)) return;
     showToast({
       title: authErrorWords(said), icon: 'alert-circle-outline', long: true,
       ...(currentUserId ? {} : { body: authErrorNext(said), action: { label: 'Log in', onPress: () => router.push({ pathname: '/sign-in', params: { mode: 'sign-in' } }) } }),

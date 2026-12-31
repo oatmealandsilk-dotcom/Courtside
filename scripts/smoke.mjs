@@ -3531,12 +3531,27 @@ const STEPS = [
       await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); true");
       await page.goto('/join?ref=muse');
       await page.waitUntil(() => page.eval("localStorage.getItem('courtside-ref') === 'muse' && /muse/.test(localStorage.getItem('courtside-campaign') || '')"), 15000, 'the muse link to be kept');
-      await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); true");
+      await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); localStorage.setItem('courtside-ref-used', 'u-you'); true");
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'someone from the muse link to be asked');
       await page.tap({ label: 'Skip for now' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after Skip');
-      await page.eval("['courtside-ref-tracked', 'courtside-campaign'].forEach((k) => localStorage.removeItem(k)); true");
+      // The next account made in that browser came by nobody's link: no Skip for it (Dec 30: one muse link, and every
+      // account made there later had it). The old mark such a browser may still hold counts for nothing.
+      await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); localStorage.setItem('courtside-ref-used', 'u-someone-else'); localStorage.setItem('courtside-ref-tracked', 'muse'); true");
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'the next account there to be asked');
+      await page.waitFor({ text: 'CourtSide opens once you’ve sent your link to two people you’d hit with.' }, 15000);
+      if (await page.call(() => document.body.innerText.includes('Skip for now'))) throw new Error('an account nobody invited was offered Skip, from a link another account used');
+      await page.eval("['courtside-ref-used', 'courtside-ref-tracked', 'courtside-campaign'].forEach((k) => localStorage.removeItem(k)); true");
+      // A Google login that failed while they are logged in is not said once they are in (Dec 30: "why does it say that
+      // didn't go through", over the map as setup ended).
+      await page.eval("localStorage.setItem('courtside-three-in-u-you', '1'); true");
+      await page.goto('/discuss?error=invalid_request&error_code=bad_oauth_state&error_description=OAuth+callback+with+invalid+state');
+      await page.waitFor({ label: 'Community' }, 30000);
+      await page.waitUntil(() => page.eval("sessionStorage.getItem('courtside-auth-error') === null"), 15000, 'the failed login to be let go');
+      await sleep(600);
+      if (await page.call(() => document.body.innerText.includes('That didn’t go through'))) throw new Error('someone logged in was told a login did not go through');
       // Someone with a player's code, who passed "Who invited you?" by in setup, uses it here.
       await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('courtside-demo-invite', '1'); true");
       await page.goto('/coaches');

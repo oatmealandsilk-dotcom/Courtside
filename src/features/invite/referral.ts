@@ -79,13 +79,6 @@ export function handleFromText(text: string): string {
 const TRACKED_CODES: readonly string[] = ['muse', 'robertzchen'];
 export const isTrackedCode = (code: string) => TRACKED_CODES.includes(code);
 
-const TRACKED_KEY = 'courtside-ref-tracked';
-/** A tracked code's link was opened here: invited, whatever became of the credit. */
-export async function cameByTrackedCode(): Promise<boolean> {
-  if (Platform.OS === 'web') { try { return !!localStorage.getItem(TRACKED_KEY); } catch { return false; } }
-  return !!(await AsyncStorage.getItem(TRACKED_KEY).catch(() => null));
-}
-
 /** Whether handleFromText read a friend's waitlist link (r=<code>) rather than a handle. */
 export const isWaitlistCode = (read: string) => /^r=[0-9a-f]{8}$/.test(read);
 
@@ -103,7 +96,7 @@ export async function rememberReferrer(handle: string, court?: InviteCourt | nul
   // Someone else's invite with no court: the last one's court goes with it, or the new player lands on the wrong page.
   if (!court && (await peekReferrer()) !== clean) await take(COURT_KEY);
   await put(KEY, clean);
-  if (isTrackedCode(clean)) { rememberCampaign(clean); await put(TRACKED_KEY, clean); }
+  if (isTrackedCode(clean)) rememberCampaign(clean);
   if (court && isMapCourtId(court.id) && Number.isFinite(court.lat) && Number.isFinite(court.lng)) {
     await put(COURT_KEY, JSON.stringify({ id: court.id, name: court.name.slice(0, 120), lat: court.lat, lng: court.lng }));
   }

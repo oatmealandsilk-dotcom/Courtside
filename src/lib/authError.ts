@@ -40,11 +40,22 @@ export function clearAuthErrorAddress(): void {
   } catch { /* It stays, and is said once more after a reload. */ }
 }
 
+/** An emailed link's error, which has words of its own. */
+const fromEmail = (said: string) => /email link|otp/i.test(said);
+const linkedAlready = (said: string) => /already (linked|registered|exists)/i.test(said);
+
+/**
+ * Whether someone logged in needs to hear it. A Google login that failed with nothing more to say is not news to them: they
+ * are in. (Back to Google's page during setup comes back with one, which then waited for the end of setup and showed over
+ * the map as "That didn't go through. Try again.", with nothing to try again: Dec 30.)
+ */
+export const authErrorMatters = (said: string): boolean => fromEmail(said) || linkedAlready(said);
+
 /** What it means, wherever it is read. */
-export const authErrorWords = (said: string): string => (/already (linked|registered|exists)/i.test(said) ? 'That Google account is already used by another CourtSide account.'
-  : /email link|otp/i.test(said) ? 'That email link has expired or was used already.'
+export const authErrorWords = (said: string): string => (linkedAlready(said) ? 'That Google account is already used by another CourtSide account.'
+  : fromEmail(said) ? 'That email link has expired or was used already.'
     : 'That didn’t go through. Try again.');
 
 /** What a visitor can do about it, beside a button to the login page: an account's own link asks for a new one from there. */
-export const authErrorNext = (said: string): string => (/email link|otp/i.test(said) ? 'You can log in as usual. For a new password link, tap “Forgot password?” there.'
+export const authErrorNext = (said: string): string => (fromEmail(said) ? 'You can log in as usual. For a new password link, tap “Forgot password?” there.'
   : 'You can log in with your email too.');
