@@ -58,13 +58,7 @@ export function useTownPlaces(at: LatLng | null, most: number, reach: number): {
   const now = got && got.key === key ? got : null;
   // Degrees a point of the map must cover for a place to be on it.
   const needs = (c: LatLng) => (at ? Math.max(Math.abs(c.lng - at.lng) / LISTED_X, Math.abs(c.lat - at.lat) / Math.cos((at.lat * Math.PI) / 180) / reach) : 0);
-  const best = useMemo(() => {
-    if (!at) return null;
-    // Those the map can open wide enough for lead: a row should have its court on the map.
-    const all = bestCourts(at);
-    const fits = (c: LatLng) => needs(c) <= 360 / (512 * 2 ** WIDEST_ZOOM);
-    return [...all.filter(fits), ...all.filter((c) => !fits(c))];
-  }, [key, reach]); // eslint-disable-line react-hooks/exhaustive-deps
+  const best = useMemo(() => (at ? bestCourts(at) : null), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const zoom = useMemo(() => {
     if (!at || !best?.length) return TOWN_ZOOM;
     const need = Math.max(...best.slice(0, most).map(needs));
