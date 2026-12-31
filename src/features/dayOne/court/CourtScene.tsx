@@ -8,7 +8,6 @@ import Svg, { Circle } from 'react-native-svg';
 import { Avatar } from '@/components/ui';
 import { Ball } from '@/components/tennis/court/Ball';
 import type { SurfacePreference, User } from '@/data/types';
-import { WAY } from '@/features/tour/PracticeUp';
 import * as haptics from '@/lib/haptics';
 import { typography } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
@@ -204,11 +203,10 @@ function Player({ who, at, on, drop = false, flyFrom, ring, said = true }: { who
     if (drop) {
       // Set down on the court, seen from over it: one movement, and still.
       there.value = withDelay(250, withTiming(1, { duration: 140 }));
-      size.value = withDelay(250, WAY === 'drop'
-        ? withSequence(withTiming(1, { duration: 360, easing: Easing.in(Easing.quad) }), withTiming(0.965, { duration: 70, easing: EASE_OUT }), withTiming(1, { duration: 240, easing: Easing.inOut(Easing.quad) }))
-        : withTiming(1, { duration: 700, easing: Easing.bezier(0.3, 0, 0.1, 1) }));
-      high.value = withDelay(250, withTiming(0, { duration: WAY === 'drop' ? 360 : 700, easing: WAY === 'drop' ? Easing.in(Easing.quad) : Easing.bezier(0.3, 0, 0.1, 1) }));
-      const thud = setTimeout(() => haptics.landed(), WAY === 'drop' ? 610 : 800);
+      const down = { duration: 700, easing: Easing.bezier(0.3, 0, 0.1, 1) };
+      size.value = withDelay(250, withTiming(1, down));
+      high.value = withDelay(250, withTiming(0, down));
+      const thud = setTimeout(() => haptics.landed(), 800);
       return () => clearTimeout(thud);
     }
     there.value = withTiming(on ? 1 : 0, { duration: on ? 140 : 220 });

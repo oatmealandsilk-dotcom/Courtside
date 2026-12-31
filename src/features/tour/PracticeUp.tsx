@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui';
 import * as haptics from '@/lib/haptics';
@@ -12,17 +12,13 @@ const FACE = 46;
 /** Half of what is seen of it, rim and all. */
 const R = FACE / 2 + 4.5;
 
-/** TEMPORARY, until the owner picks: "drop" comes straight down onto the map, "place" is lifted from the row and set down. */
-export const WAY: 'drop' | 'place' = (globalThis as { __land?: 'place' }).__land ?? 'drop';
 /** When it touches the map, from the tap: the page lights up then. */
-export const PRACTICE_LANDS_MS = WAY === 'drop' ? 520 : 780;
-/** Straight down from here, already falling. */
-const HEIGHT = 84;
+export const PRACTICE_LANDS_MS = 780;
 
 /**
- * The tutorial's practice of Up to hit: your face settles on the map, where friends would see it. One movement and it is
- * still (owner, Dec 30, of the version that hopped: "Looks a bit ai"): no bounce, no rings, only the shadow under it closing
- * up as it comes down. A picture only: nothing is turned on and nobody sees it.
+ * The tutorial's practice of Up to hit: your face is lifted from the row and set down on the map, where friends would see it.
+ * One movement and it is still (owner, Dec 30, of the version that hopped: "Looks a bit ai"; then picked this one): no
+ * bounce, no rings, only the shadow under it closing up as it comes down. A picture only: nothing is turned on and nobody sees it.
  */
 export function PracticeUp({ hole, width, open }: { /** The lit window round your own face. */ hole: { x: number; y: number; w: number; h: number }; width: number; open: boolean }) {
   const { currentUser } = useApp();
@@ -31,36 +27,28 @@ export function PracticeUp({ hole, width, open }: { /** The lit window round you
   const to = { x: width * 0.52, y: Math.max(150, hole.y * 0.6) };
   /** 0 up, 1 on the map. */
   const down = useSharedValue(0);
-  /** The weight of it, taken up once by the map: a hair smaller, and back. */
-  const give = useSharedValue(0);
   const lit = useSharedValue(0);
   const seen = useSharedValue(1);
   useEffect(() => {
     lit.value = withTiming(1, { duration: 320, easing: EASE_OUT });
-    if (WAY === 'drop') {
-      down.value = withDelay(180, withTiming(1, { duration: PRACTICE_LANDS_MS - 180, easing: Easing.in(Easing.quad) }));
-      give.value = withDelay(PRACTICE_LANDS_MS, withSequence(withTiming(1, { duration: 70, easing: EASE_OUT }), withTiming(0, { duration: 240, easing: Easing.inOut(Easing.quad) })));
-    } else {
-      down.value = withDelay(60, withTiming(1, { duration: PRACTICE_LANDS_MS - 60, easing: Easing.bezier(0.45, 0, 0.15, 1) }));
-    }
-    const thud = setTimeout(() => haptics.landed(), PRACTICE_LANDS_MS - (WAY === 'drop' ? 0 : 120));
+    down.value = withDelay(60, withTiming(1, { duration: PRACTICE_LANDS_MS - 60, easing: Easing.bezier(0.45, 0, 0.15, 1) }));
+    const thud = setTimeout(() => haptics.landed(), PRACTICE_LANDS_MS - 120);
     return () => clearTimeout(thud);
-  }, [down, give, lit]);
+  }, [down, lit]);
   useEffect(() => { if (!open) seen.value = withTiming(0, { duration: 180 }); }, [open, seen]);
 
-  // How far off the map it is, 1 to 0.
-  const up = useDerivedValue(() => (WAY === 'drop' ? 1 - down.value : 4 * down.value * (1 - down.value)));
+  // How far off the page it is: 0, 1 halfway, 0.
+  const up = useDerivedValue(() => 4 * down.value * (1 - down.value));
   const face = useAnimatedStyle(() => {
     const p = down.value;
-    if (WAY === 'drop') return { opacity: seen.value * Math.min(1, p * 6), transform: [{ translateX: to.x }, { translateY: to.y - HEIGHT * up.value }, { scale: 1 + 0.1 * up.value - 0.04 * give.value }] };
     return { opacity: seen.value, transform: [{ translateX: from.x + (to.x - from.x) * p }, { translateY: from.y + (to.y - from.y) * p }, { scale: 1 + 0.22 * up.value }] };
   });
   const shadow = useAnimatedStyle(() => {
     const p = down.value;
-    const x = WAY === 'drop' ? to.x : from.x + (to.x - from.x) * p;
-    const y = WAY === 'drop' ? to.y : from.y + (to.y - from.y) * p + 16 * up.value;
+    const x = from.x + (to.x - from.x) * p;
+    const y = from.y + (to.y - from.y) * p + 16 * up.value;
     // Dark only where it touches: from higher up there is hardly any.
-    const close = WAY === 'drop' ? p * p : 1 - 0.6 * up.value;
+    const close = 1 - 0.6 * up.value;
     return { opacity: seen.value * Math.min(1, p * 4) * 0.32 * close, transform: [{ translateX: x }, { translateY: y + 3 }, { scale: 1.25 - 0.25 * close }] };
   });
   // The ring round your own face in the row, on.
