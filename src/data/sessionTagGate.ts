@@ -1,3 +1,4 @@
+import { shownName } from '@/lib/shownName';
 import type { Post, SessionDetail } from './types';
 import { canScore, validSets, withTiebreaks } from '@/features/activity/score';
 
@@ -31,6 +32,7 @@ export function trustedSession(session: Post['session'] | null | undefined): Pos
     const sets = canScore(session.kind) ? withTiebreaks(validSets(raw), points) : undefined;
     session = sets ? { ...others, sets } : others;
   }
+  if (live && Array.isArray(session.with)) return { ...session, with: session.with.map((w) => (w && typeof w.name === 'string' ? { ...w, name: shownName(w.name, w.handle) } : w)) };
   if (live || !('with' in session)) return session;
   const { with: _unchecked, ...rest } = session;
   return rest;

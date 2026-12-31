@@ -6,6 +6,7 @@
  * or a Supabase query and the UI does not change.
  */
 
+import { shownName } from '@/lib/shownName';
 import { achievements } from './mock/achievements';
 import { SIM_NO_ONE_OPEN } from './mock/simTown';
 import { coaches, coachingRequests, coachResults, coachReviews } from './mock/coaching';
@@ -1296,7 +1297,7 @@ export async function fetchDemotedList(): Promise<DemotedPost[] | 'not_ready' | 
 /* ------------------------------ Shared links ------------------------------ */
 
 /** Someone on a shared link's page, named as everywhere on the signed-out website: by first name (guestPerson). */
-const byFirstName = (p: SharePerson): SharePerson => ({ ...p, name: p.name?.trim().split(/\s+/)[0] || p.handle });
+const byFirstName = (p: SharePerson): SharePerson => ({ ...p, name: p.name ? shownName(p.name, p.handle).trim().split(/\s+/)[0] || p.handle : p.handle });
 
 /**
  * The read-only look a link shared outside the app gives someone with no
@@ -1413,7 +1414,7 @@ export async function fetchPeekHits(near?: { lat: number; lng: number } | null, 
       return [{
         id, startsAt, format, spotsLeft: num(r.spots_left) ?? 0, levelMin: num(r.level_min), levelMax: num(r.level_max), skillSystem: system,
         court: { id: text(r.court_id), name: text(r.court_name) || 'A court', area: text(r.area) },
-        km: num(r.km), hostFirst: text(r.host_first) || '',
+        km: num(r.km), hostFirst: shownName(text(r.host_first) || '', null),
       }];
     });
   }

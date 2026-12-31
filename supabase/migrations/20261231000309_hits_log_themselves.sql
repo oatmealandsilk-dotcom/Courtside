@@ -182,7 +182,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 create or replace function private.first_name(who uuid) returns text
 language sql stable security definer set search_path = public as $$
-  select left(coalesce(nullif(split_part(btrim(name), ' ', 1), ''), handle), 60) from public.profiles where id = who;
+  -- (Someone whose name is their email address goes by their username, as in the app: lib/shownName.)
+  select left(coalesce(nullif(split_part(btrim(case when name like '%@%' then '' else name end), ' ', 1), ''), handle), 60) from public.profiles where id = who;
 $$;
 
 -- One person's session for a hit: the one they have, or a new one. `own`: they said so themselves.
