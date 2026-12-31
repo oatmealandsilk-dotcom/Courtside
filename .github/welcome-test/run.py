@@ -92,6 +92,8 @@ say('tutorial', '', names + burst('u', 1))
 part('dark')
 # Dark mode.
 cmd('theme name=dark', 1); cmd('go to=/group-week', 3); names = burst('k', 1); cmd('go to=/day-one', 4); say('dark', '', names + burst('l', 1))
+part('weekly promise')
+cmd('theme name=light', 1); cmd('go to=/group-week', 4); shot('gw'); cmd('go to=/practice-group', 5); shot('pp'); say('week and promise', '', ['gw', 'pp'])
 part('the end')
 crash = sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list').stdout
 alive = 'co.courtside.app' in crash; ok &= alive
