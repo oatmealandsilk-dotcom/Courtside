@@ -17,6 +17,8 @@ const OLD_IOS = Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) 
 const SLOP = 12;
 /** A drag that starts this close to the left edge is the system's own edge swipe, left alone. */
 const EDGE = 28;
+/** `within` left out: wider than any screen. */
+const ANYWHERE = 100000;
 /** Let go past this share of the width (or flicked), and the page goes back. */
 const COMMIT_AT = 0.35;
 /** A flick this fast (points per second) toward the right goes back however short. */
@@ -44,6 +46,8 @@ interface PageSwipeBackProps {
   own?: boolean;
   /** A drag that starts this close to the left edge stays the system's (EDGE by default). */
   edge?: number;
+  /** Only a drag that starts this close to the left edge is taken (sign-up's courts and map, which are dragged too). */
+  within?: number;
 }
 
 /**
@@ -71,9 +75,9 @@ interface PageSwipeBackProps {
  * The keyboard goes down as the drag starts. Android keeps its own
  * back gesture: nothing changes there either.
  */
-export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE }: PageSwipeBackProps) {
+export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE, within }: PageSwipeBackProps) {
   if (!OLD_IOS && !(own && Platform.OS === 'ios')) return <>{children}</>;
-  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge}>{children}</DragBack>;
+  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge} within={within}>{children}</DragBack>;
 }
 
 /**
@@ -85,13 +89,16 @@ export const pageSwipeStrip = OLD_IOS
   ? { onTouchStart: () => lockPageSwipe(true), onTouchEnd: () => lockPageSwipe(false), onTouchCancel: () => lockPageSwipe(false) }
   : {};
 
-function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: PageSwipeBackProps) {
+function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, within = ANYWHERE }: PageSwipeBackProps) {
   const navigation = useNavigation();
   const x = useSharedValue(0);
   const width = useSharedValue(Dimensions.get('window').width);
   const sx = useSharedValue(0);
   const sy = useSharedValue(0);
-  const fromEdge = useSharedValue(false);
+  const reach = useSharedValue(within);
+  useEffect(() => { reach.value = within; }, [reach, within]);
+  /** Not this page's to take: the system's own edge, or past `within`. */
+  const notOurs = useSharedValue(false);
   const leaving = useSharedValue(false);
   const locked = useSharedValue(isPageSwipeLocked());
   const none = useSharedValue(false);
@@ -140,7 +147,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: Pag
         if (!t) return;
         sx.value = t.absoluteX;
         sy.value = t.absoluteY;
-        fromEdge.value = t.absoluteX < edge;
+        notOurs.value = t.absoluteX < edge || t.absoluteX > reach.value;
       })
       .onTouchesMove((e, state) => {
         'worklet';
@@ -150,7 +157,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE }: Pag
         const dx = t.absoluteX - sx.value;
         const dy = t.absoluteY - sy.value;
         if (dx > SLOP && dx > Math.abs(dy) * 1.4) {
-          if (fromEdge.value || leaving.value || locked.value) state.fail();
+          if (notOurs.value || leaving.value || locked.value) state.fail();
           else if (stand.value) {
             // A row is slid open (or the hold menu is up): not a way back, but it does shut the open row, as iOS does.
             state.fail();

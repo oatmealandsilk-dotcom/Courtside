@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
+import { useStaysPut } from '@/components/setup/StepSwipe';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
@@ -100,6 +101,7 @@ export default function AutoLog() {
   const offering = auto.ready && !auto.connected && (auto.apple || auto.whoop);
   const [shown, setShown] = useState(false);
   useEffect(() => { if (offering) setShown(true); }, [offering]);
+  useStaysPut();
   // Nothing this phone could connect (Android or a browser, WHOOP not switched on): straight on, with no page flashing first.
   if (!shown && !offering && (auto.ready || gaveUp || (auto.known && !auto.apple && !auto.whoop))) return <Redirect href="/first-move" />;
 

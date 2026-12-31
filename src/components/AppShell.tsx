@@ -46,6 +46,7 @@ import { GetAppBar } from '@/features/guest/GetAppBar';
 import { readShareTargetFromAddress, rememberReferrer } from '@/features/invite/referral';
 import { readLanding } from '@/features/guest/campaign';
 import { HOME } from '@/lib/goBack';
+import { forgetSetupKept } from '@/features/onboarding/setupKept';
 import { useShareLanding } from '@/features/share/useShareLanding';
 import { useWorkoutWatch } from '@/features/activity/useWorkoutWatch';
 import { useCourtDetect } from '@/features/places/courtDetect';
@@ -536,7 +537,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
+  // Setup not done, on one of the tabs (a swipe out of setup before Dec 31, with the app's pages under it): back to setup, by the
+  // very rule the start page goes by. Only the server's own answer counts, never a saved copy, and only over the tabs.
+  const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
   // Signed up from a shared link: once in, the app opens on what they were looking at.
   useShareLanding({ pathname, held: !!detour });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
@@ -556,6 +560,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     sentTo.current = detour;
     router.replace(detour);
   }, [detour]);
+  // Setup's answers kept on this phone are one account's: another one logging in here lets them go (setupKept).
+  useEffect(() => { if (currentUserId) forgetSetupKept(currentUserId); }, [currentUserId]);
   // The bar's tab taps. Made once and read through a ref (navigate below), so the bar is handed the
   // same thing every time and is drawn again only when what it shows changes (Oct 25 audit).
   const navigateNow = useRef<(name: string) => void>(() => undefined);
