@@ -99,6 +99,9 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
   const sy = useSharedValue(0);
   const reach = useSharedValue(within);
   useEffect(() => { reach.value = within; }, [reach, within]);
+  // (Read as a finger goes down. Given to the gesture itself, a page just arrived at still had the last page's.)
+  const off = useSharedValue(!enabled);
+  useEffect(() => { off.value = !enabled; }, [off, enabled]);
   /** Not this page's to take: the system's own edge, or past `within`. */
   const notOurs = useSharedValue(false);
   const leaving = useSharedValue(false);
@@ -139,13 +142,12 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
       }, 600));
     };
     return Gesture.Pan()
-      .enabled(enabled)
       .manualActivation(true)
       .onTouchesDown((e, state) => {
         'worklet';
         if (e.state === State.ACTIVE) return;
         // A second finger before the page has the drag: not a back swipe.
-        if (e.numberOfTouches > 1) { state.fail(); return; }
+        if (off.value || e.numberOfTouches > 1) { state.fail(); return; }
         const t = e.changedTouches[0];
         if (!t) return;
         sx.value = t.absoluteX;
@@ -190,7 +192,7 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
         x.value = withTiming(0, { duration: commit ? 320 : 240, easing: Easing.bezier(0.2, 0.8, 0.25, 1) });
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled]);
+  }, []);
 
   // At rest (and on the first render) the page is in place: a stale settled value can only ever put it back there.
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
