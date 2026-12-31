@@ -283,7 +283,7 @@ section('Every kind of notification');
   row('that week', { kind: 'weekly-recap', targetId: '2026-12-07', targetKind: 'recap', actorId: ME }, '/weekly-recap?week=2026-12-07');
   // Groups, coaching, CourtSide.
   row('the group', { kind: 'group-invite', targetId: 'g-1', targetKind: 'group', actorId: 'mira', preview: 'Silver Lake sunrise' }, '/g/g-1');
-  row('your practice group', { kind: 'group-recap', targetId: 'g-1', targetKind: 'group', actorId: ME, preview: '5 weeks in a row' }, '/group-week');
+  row('your practice group', { kind: 'group-recap', targetId: 'g-1', targetKind: 'group', actorId: ME, preview: '5 weeks in a row' }, '/practice-group');
   for (const kind of ['booking', 'coach-answer', 'refund']) row('the booking', { kind, targetId: 'b-1', targetKind: 'coaching-request', actorId: 'sam' }, '/coach-request/b-1');
   row('your application', { kind: 'coach-application', targetId: 'ap-1', targetKind: 'coach-application', actorId: ME }, '/coach-apply');
   row('Reports', { kind: 'report', targetId: 'rep-1', targetKind: 'report', actorId: 'sam' }, '/admin-reports');

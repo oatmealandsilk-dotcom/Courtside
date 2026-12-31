@@ -15,6 +15,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { lastWeek, worthShowing } from './groupWeek';
+import { GROUP_WEEK_ON } from './on';
 import { onSeen, readSeen, seenHere } from './seen';
 import { useGroupWeek, useMyGroup } from './useGroupWeek';
 
@@ -38,7 +39,7 @@ export function GroupWeekCard({ shown = true, inset = true }: { /** The section 
     const off = onSeen(() => { if (seenHere(currentUserId, week)) setSeen(true); });
     return () => { live = false; off(); };
   }, [currentUserId, week]);
-  return asked && !seen && currentUserId && !isGuest && inTime() ? <View style={[styles.hold, inset && styles.inset]}><Find /></View> : null;
+  return GROUP_WEEK_ON && asked && !seen && currentUserId && !isGuest && inTime() ? <View style={[styles.hold, inset && styles.inset]}><Find /></View> : null;
 }
 
 function Find() {

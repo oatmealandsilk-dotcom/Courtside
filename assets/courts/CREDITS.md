@@ -15,3 +15,5 @@ one turned half way round (a tree stands over its other half), and the middle li
 
 `open/` holds the courts of the first day's scene (Dec 30): hard, clay and grass from the pictures above, cut close to one court.
 Hard has its two small players painted out with pieces of the same court.
+`stage/` holds the part of the first three that Schedule a hit and Edit your hit stand on (Dec 30): cut so one court fills it with
+its net in the middle. The two small players on the hard court are painted out, as yours and the open spots stand there.

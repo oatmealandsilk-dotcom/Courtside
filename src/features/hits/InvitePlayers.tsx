@@ -30,8 +30,7 @@ import { HIT_INVITE_MAX } from './WhoSeesFirst';
 
 /*
  * Inviting people to a hit, on Schedule a hit (Dec 28, owner: "to invite ppl it seems kinda hard to find ppl", then "do
- * whatnot optimal"). The likeliest few people sit in the sheet, each with Invite; "See everyone" and the search box open
- * the whole list over it: search, your groups in one tap, the people you play with, everyone you follow. Pictures:
+ * whatnot optimal"). An open spot on the sheet's court (HitCourt, Dec 30) opens the whole list over it: search, your groups in one tap, the people you play with, everyone you follow. Pictures:
  * /mnt/project-files/hits/easier-invites. Before, it was a sideways row of faces under four long choices.
  *
  * Who can be picked is as before: nobody you are blocked with, and someone the chat rules lock (a teen who doesn't
@@ -122,67 +121,6 @@ function PersonRow({ choice, on, locked, onPress, children }: { choice: InviteCh
       </View>
       {children}
     </Pressable>
-  );
-}
-
-/**
- * The likeliest few in the sheet, as faces in a row: a tap adds one (a tick on the face), and See everyone opens the whole list with
- * its search. Anyone picked there shows here first, so every pick can be seen. Dec 28, owner: "hella clean good ui": before,
- * four rows, each with a black button as heavy as Schedule itself.
- */
-export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSeeAll }: Picks & {
-  first: ID[]; today: boolean; only?: ID[]; nudged: boolean; onSeeAll: () => void;
-}) {
-  const styles = useThemedStyles(styleDefinitions);
-  // As many as fit, none cut off: four on the smallest phones, five on the others.
-  const { width } = useWindowDimensions();
-  const rows = width < 360 ? 4 : 5;
-  const { users, restComing } = useApp();
-  const { likely } = useChoices(first, today, only);
-  const { toggle, canInvite, note, none } = useInvitePicks({ picked, onPicked });
-  // The few stay where they are as you tap Invite: only someone picked elsewhere takes a place, from the last not picked.
-  const base = likely.filter((c) => picked.includes(c.user.id) || canInvite(c.user.id)).slice(0, rows);
-  const extra = picked.filter((id) => !base.some((c) => c.user.id === id))
-    .flatMap((id) => { const known = likely.find((c) => c.user.id === id); const user = byId(users).get(id); return known ? [known] : user ? [{ user, why: null, up: false }] : []; });
-  const kept = [...base];
-  const shown: InviteChoice[] = [];
-  for (const e of extra) {
-    if (shown.length + kept.length >= rows) {
-      let i = kept.length - 1;
-      while (i >= 0 && picked.includes(kept[i].user.id)) i -= 1;
-      if (i < 0) break;
-      kept.splice(i, 1);
-    }
-    shown.push(e);
-  }
-  shown.push(...kept);
-  const more = picked.length - shown.filter((c) => picked.includes(c.user.id)).length;
-  return (
-    <View style={styles.section}>
-      <Pressable accessibilityRole="button" accessibilityLabel={shown.length || only ? 'See everyone you can invite' : 'Search for players to invite'} onPress={onSeeAll} style={({ pressed }) => [styles.inviteHead, pressed && styles.dim]}>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.seeAll, nudged && styles.seeAllNudged]}>{shown.length || only ? 'See everyone' : 'Search'}</Text>
-      </Pressable>
-      <View style={[styles.facesRow, shown.length < rows && styles.facesFew]}>
-        {shown.map(({ user: u, why }) => {
-          const on = picked.includes(u.id);
-          return (
-            <Pressable key={u.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`Invite ${u.name}, ${why ?? (levelLabel(u.profile) || `@${u.handle}`)}`}
-              onPress={() => { void toggle(u); }} style={({ pressed }) => [styles.faceCell, pressed && styles.dim]}>
-              <PickBox style={[styles.faceRing, on && { borderColor: colors.text }]}>
-                <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={48} grey />
-                {on ? <View style={styles.faceTick}><Ionicons name="checkmark" size={12} color={colors.bg} /></View> : null}
-              </PickBox>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.faceName, on && styles.faceNameOn]}>{u.name.split(' ')[0]}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {/* (Nothing said while most of the players are still on their way.) */}
-      {!shown.length && !restComing ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : none}</Text> : null}
-      {more > 0 ? <Text style={styles.quiet}>{`and ${more} more added`}</Text> : null}
-      {note ? <Text accessibilityLiveRegion="polite" style={styles.quiet}>{note}</Text> : null}
-    </View>
   );
 }
 
@@ -369,7 +307,7 @@ export const whoElse = (forFriends: boolean): { value: Exclude<HitAudience, 'sav
 const WHO_SHORT: Record<Exclude<HitAudience, 'save_spot'>, string> = { everyone: 'Anyone', invite_first: 'Invites first', invite_only: 'Invites only' };
 
 /**
- * Who can join, as answers for its line on the sheet (HitForm1's PickRow). What one leads to is said once, under Schedule.
+ * Who can join, as answers for its line on the sheet (HitForm1's Options). What one leads to is said once, under Schedule.
  * `groups`: the ones you can keep the hit to (features/hits/groupHit; three at most), an answer each, right after Anyone:
  * everyone sees those too.
  */
@@ -386,20 +324,6 @@ export const groupOfWho = (answer: string): ID | null => (answer.startsWith(GROU
 const styleDefinitions = StyleSheet.create({
   dim: { opacity: PRESS_DIM },
   faded: { opacity: 0.45 },
-  section: { gap: 2 },
-  heading: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text },
-  inviteHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 54, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  seeAll: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted },
-  seeAllNudged: { ...font('600'), color: colors.text },
-  // Added: a ring and a tick in ink.
-  // Fewer than a row's worth (a small group): together at the start, not stretched across it.
-  facesFew: { justifyContent: 'flex-start', gap: spacing.md },
-  facesRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  faceCell: { width: 54, alignItems: 'center', gap: 4 },
-  faceRing: { padding: 2, borderRadius: 28, borderWidth: 2, borderColor: 'transparent' },
-  faceTick: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.bg, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
-  faceName: { ...typography.small, color: colors.textMuted, maxWidth: 54 },
-  faceNameOn: { ...font('600'), color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingVertical: spacing.sm },
   words: { flex: 1, minWidth: 0, gap: 1 },
   linkDisc: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },

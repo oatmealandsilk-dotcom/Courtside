@@ -15,6 +15,7 @@ import { KeptPromise } from '@/features/practiceGroup/KeptPromise';
 import { DAYS_MAX, DAYS_MIN, clampDays, daysWords, didDays, keptWords, promiseWords, startsIn, weekLine } from '@/features/practiceGroup/practiceGroup';
 import { GroupNumber } from '@/features/practiceGroup/GroupNumber';
 import { GroupRecords, GroupSwitches } from '@/features/practiceGroup/GroupHoursRows';
+import { GROUP_WEEK_ON } from '@/features/groupWeek/on';
 import { WeekBoard } from '@/features/groupsWelcome/WeekBoard';
 import { useGroupHours, usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import * as haptics from '@/lib/haptics';
@@ -147,7 +148,7 @@ function Week({ practice, group, pickFirst }: { practice: PracticeGroup; group: 
         </View>
       </View>
 
-      {practice.lastWeekOpen ? null : (
+      {practice.lastWeekOpen || !GROUP_WEEK_ON ? null : (
         <Pressable accessibilityRole="link" accessibilityLabel="Watch last week" onPress={() => router.push('/group-week')} style={({ pressed }) => [styles.sectionRow, pressed && styles.dim]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Last week, day by day</Text>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />

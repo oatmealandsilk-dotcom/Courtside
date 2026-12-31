@@ -6,7 +6,7 @@ import { Redirect, router } from 'expo-router';
 import { Press } from '@/components/Press';
 import { StillComing } from '@/components/StillComing';
 import type { HitRequest, ID } from '@/data/types';
-import { NEXT_HIT_FIRST, setFirstDaySays, type DayOneAnswer } from '@/features/dayOne/dayOne';
+import { MEMORIES_ON, NEXT_HIT_FIRST, setFirstDaySays, type DayOneAnswer } from '@/features/dayOne/dayOne';
 import { DayOnePage } from '@/features/dayOne/DayOnePage';
 import { HitsPath, JoinedHit } from '@/features/dayOne/HitsPath';
 import { MemoriesPath } from '@/features/dayOne/MemoriesPath';
@@ -42,6 +42,7 @@ const NO_HIT: Tile<'ask' | 'post' | 'people' | 'memories'>[] = [
   { key: 'people', label: 'Meet tennis people', photo: ANSWERS[1].photo },
   { key: 'memories', label: 'Keep my tennis memories', photo: ANSWERS[0].photo },
 ];
+const shown = <K extends string>(tiles: Tile<K>[]) => (MEMORIES_ON ? tiles : tiles.filter((t) => t.key !== 'memories'));
 
 /**
  * "What brings you to CourtSide?": one question, once, right after the tutorial (features/dayOne). One tap answers it and
@@ -124,7 +125,7 @@ function NextHitFirst({ me }: { me: ID }) {
   if (stage === 'none') {
     return (
       <Tiles
-        step="no-hit" title="No hit yet? Start here" lead="Pick one. Your next hit can wait." tiles={NO_HIT} onBack={() => go('plus')}
+        step="no-hit" title="No hit yet? Start here" lead="Pick one. Your next hit can wait." tiles={shown(NO_HIT)} onBack={() => go('plus')}
         onPick={(key) => {
           before.current = null;
           actions.noteDayOne(key);
@@ -155,16 +156,16 @@ function Question() {
   if (answer === 'people') return <PeoplePath onBack={back} onDone={done} />;
   if (answer === 'talk') return <TalkPath onBack={back} onDone={done} />;
   if (answer === 'memories') return <MemoriesPath onBack={back} onDone={done} />;
-  return <Tiles step="question" title="What brings you to CourtSide?" lead="Pick one. You can do the rest any time." tiles={ANSWERS} onPick={(key) => { actions.noteDayOne(key); setAnswer(key); }} />;
+  return <Tiles step="question" title="What brings you to CourtSide?" lead="Pick one. You can do the rest any time." tiles={shown(ANSWERS)} onPick={(key) => { actions.noteDayOne(key); setAnswer(key); }} />;
 }
 
 /** One question, four answers on photos, and a quiet way past. */
 function Tiles<K extends DayOneAnswer>({ step, title, lead, tiles, onPick, onBack }: { step: string; title: string; lead: string; tiles: Tile<K>[]; onPick: (key: K) => void; onBack?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
-  const tile = ({ key, label, photo }: Tile<K>) => (
+  const tile = ({ key, label, photo }: Tile<K>, i: number, row: Tile<K>[]) => (
     <Press key={key} dip accessibilityRole="button" accessibilityLabel={label} onPress={() => { haptics.tap(); onPick(key); }} style={styles.tile}>
-      <Image source={photo} style={styles.photo} contentFit="cover" />
+      <Image source={photo} style={[styles.photo, row.length === 1 && styles.wide]} contentFit="cover" />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{label}</Text>
     </Press>
   );
@@ -184,5 +185,7 @@ const styleDefinitions = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 14 },
   tile: { flex: 1, minWidth: 0, gap: 9 },
   photo: { width: '100%', aspectRatio: 0.922, borderRadius: corner(14), backgroundColor: colors.surfaceAlt },
+  /** The last of three, across the whole row, as tall as the two over it. */
+  wide: { aspectRatio: 1.93 },
   label: { ...typography.bodyStrong, color: colors.text },
 });

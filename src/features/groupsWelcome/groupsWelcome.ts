@@ -22,7 +22,7 @@ import { useApp } from '@/store/AppContext';
  * - Nothing shows until database step 306 has run: the days picked in it are kept there.
  * - An account less than a day old has just been through sign-up, which asks for two friends itself: it comes the next day.
  */
-export const GROUPS_WELCOME_ON: boolean = true;
+export const GROUPS_WELCOME_ON: boolean = false; // built and tested, waits for the owner's word (Dec 30)
 
 /** How many people it asks for, besides you. */
 export const PEOPLE_NEEDED = 2;
