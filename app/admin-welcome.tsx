@@ -193,11 +193,15 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
 const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '—');
 
 /** Each first move, as the Picked line names it. */
-const PICK_LABEL: Record<FirstMove, string> = { invite: 'Shared their link', follow: 'Followed someone', find: 'Found a friend', post: 'Posted', instant: 'Posted an Instant', answer: 'Answered', ask: 'Asked', later: 'Skipped' };
+const PICK_LABEL: Record<FirstMove, string> = { invite: 'Shared their link', follow: 'Followed someone', find: 'Found a friend', post: 'Posted', instant: 'Posted an Instant', answer: 'Answered', ask: 'Asked', later: 'Skipped',
+  hits: 'Find someone to hit with', people: 'Meet tennis people', talk: 'Tips and talking tennis', memories: 'Keep memories', look: 'Just looking around' };
+
+/** What counts as doing something on day one. */
+const DID_LABEL = { hit: 'Hits', follow: 'Follows', vote: 'Votes', message: 'Messages', log: 'Logged a session', post: 'Posts and answers' };
 
 /**
  * Whether the first-move step works. Day one: what share of new players
- * post, answer or ask within a day of joining. Week two: of players old
+ * do something within a day of joining (post, answer or ask; since migration 292 also a hit, follow, vote, message or log). Week two: of players old
  * enough to tell, how often those who moved came back, against those who
  * did not. If movers come back more, push the step harder; if people stop
  * at it, soften it.
@@ -207,12 +211,17 @@ function Numbers({ stats }: { stats: FirstDayStats }) {
   const others = stats.cohort - stats.movers;
   // The first-move page's new moves (invite, follow, find) come with migration 133; before it they are not in the numbers at all.
   const picks = (['invite', 'follow', 'find', 'post', 'instant', 'answer', 'ask', 'later'] as const).filter((k) => (stats.picked[k] ?? 0) > 0);
+  // What brings them here (features/dayOne, migration 292): of those who answered, most picked first.
+  const came = (['hits', 'people', 'talk', 'memories', 'look'] as const).filter((k) => (stats.picked[k] ?? 0) > 0).sort((a, b) => stats.picked[b] - stats.picked[a]);
+  const did = (Object.keys(DID_LABEL) as (keyof typeof DID_LABEL)[]).filter((k) => (stats.did?.[k] ?? 0) > 0).sort((a, b) => (stats.did?.[b] ?? 0) - (stats.did?.[a] ?? 0));
   return (
     <View style={styles.numbers}>
       <View style={styles.numRow}>
         <View style={styles.num}><Text style={styles.numValue}>{pct(stats.moved30, stats.new30)}</Text><Text style={styles.numLabel}>did something on their first day</Text><Text style={styles.numFoot}>{stats.moved30} of {stats.new30} new players, last 30 days</Text></View>
         <View style={styles.num}><Text style={styles.numValue}>{pct(stats.moversBack, stats.movers)} <Text style={styles.numVs}>vs {pct(stats.othersBack, others)}</Text></Text><Text style={styles.numLabel}>came back a week later if they did something on day one (vs if they didn’t)</Text><Text style={styles.numFoot}>{stats.cohort ? `Out of ${stats.cohort} players who joined 2+ weeks ago` : 'Needs players who joined 2+ weeks ago'}</Text></View>
       </View>
+      {did.length ? <Text style={styles.picks}>On day one: {did.map((k) => `${DID_LABEL[k]} ${stats.did?.[k]}`).join(' · ')}</Text> : null}
+      {came.length ? <Text style={styles.picks}>What brings them here: {came.map((k) => `${PICK_LABEL[k]} ${stats.picked[k]}`).join(' · ')}</Text> : null}
       {picks.length ? <Text style={styles.picks}>Their first step: {picks.map((k) => `${PICK_LABEL[k]} ${stats.picked[k] ?? 0}`).join(' · ')}</Text> : null}
     </View>
   );

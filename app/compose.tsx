@@ -1406,7 +1406,7 @@ function Compose() {
         ...mixedFields,
         session,
       }, { quiet: shareAfter });
-      const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
+      const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged && (p.isFirst || !p.archived));
       land(() => { if (shareTo) openGroupFeed(shareTo); else landAfterPost({ kind: openedClip ? 'clip' : 'note', session, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label }); });
       // Then the Share session screen over the feed, Strava's way (sharesAfter). It says "Posted" itself, so no note does (quiet).
       if (shareAfter) openShareAfterPost(postId);
@@ -1448,7 +1448,7 @@ function Compose() {
     }, { quiet: shareAfter });
     // The first post is the moment to ask who they hit with, but only after
     // they have seen it go up: a light nudge on the feed, not a whole screen.
-    const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
+    const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged && (p.isFirst || !p.archived));
     land(() => { if (shareTo) openGroupFeed(shareTo); else landAfterPost({ kind: mode === 'clip' ? 'clip' : 'note', session, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label }); });
     // With a session on it, the Share session screen over the feed (sharesAfter), as above.
     if (shareAfter) openShareAfterPost(postId);
@@ -1506,7 +1506,7 @@ function Compose() {
   const postFromLog = (logId: string | undefined, freshLog: boolean, day: string, shareInput: ReturnType<typeof logInput>) => {
     const trackerActivity = opened?.type === 'tracker' ? opened.activity : null;
     liveLogged();
-    const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
+    const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged && (p.isFirst || !p.archived));
     // Logged, but the server didn't keep the score (a practice's, before migration 136): the post goes
     // up without it, as the server will show it, and the note after says so.
     const scoreGone = freshLog && tookScoreNotKept(logId);

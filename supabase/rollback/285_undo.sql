@@ -3,6 +3,11 @@
 -- lines it wrote stay. Undo this before 280, 277 or anything older than them. All-or-nothing, and safe to run more than once.
 begin;
 set local lock_timeout = '5s';
+do $$ begin
+  if to_regprocedure('public.set_practice_plan(uuid, date, int[])') is not null then
+    raise exception 'Undo 306 first: picking practice days needs what 285 added.';
+  end if;
+end $$;
 drop trigger if exists tell_hit_gone on public.hit_requests;
 drop trigger if exists first_in_is_admin on public.feed_group_members;
 -- Each row: the function, the words 285 put in, the words that were there.
