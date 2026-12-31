@@ -2973,6 +2973,9 @@ function activityToast(count: number, newestFirst: DetectedActivity[], holdMs?: 
 /** The oldest of these threads' times (guest mode's Discussions page back from it), or null for none. */
 const oldestAt = (xs: { createdAt: string }[]) => xs.reduce<string | null>((o, x) => (!o || Date.parse(x.createdAt) < Date.parse(o) ? x.createdAt : o), null);
 
+/** How long something whose save had no clear answer is sent again under the same id. */
+const SENT_AGAIN_MS = 60 * 60_000;
+
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>({
     ...emptyBootstrap,
@@ -5505,6 +5508,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return remote.fetchTeensToSuggest();
   }, []);
 
+  // Something new whose save had no clear answer may be on the server all the same. Sent again word for word within the
+  // hour it goes under the same id, so there is only ever one of it. Once it lands, or it says something else, it is a new one.
+  const unsureSends = useRef(new Map<string, { id: ID; at: number }>());
+  // (`now`: what it said by the time it went, when it had been edited while its photo was going up.)
+  const sendAs = (prefix: string, content: unknown): { id: ID; unsure: (now?: unknown) => void } => {
+    const by = stateRef.current.currentUserId;
+    const keyOf = (what: unknown) => `${prefix}:${by}:${JSON.stringify(what)}`;
+    const key = keyOf(content);
+    const had = unsureSends.current.get(key);
+    unsureSends.current.delete(key);
+    // (Not one deleted, left or called off here since: that one is over with.)
+    const again = had && Date.now() - had.at < SENT_AGAIN_MS && !doing.current.touched(had.at).has(`gone:${had.id}`);
+    const id = again ? had.id : nextId(prefix);
+    return { id, unsure: (now = content) => { unsureSends.current.set(keyOf(now), { id, at: Date.now() }); } };
+  };
+
+  // "I'm in" and "Can't make it" on one hit reach the server one at a time, in the order they were tapped: the last one is what it keeps.
+  const hitTurns = useRef(new Map<ID, Promise<unknown>>());
+  const inHitTurn = <T,>(hitId: ID, ask: () => Promise<T>): Promise<T> => {
+    const before = hitTurns.current.get(hitId);
+    const run = before ? before.then(ask, ask) : ask();
+    hitTurns.current.set(hitId, run);
+    const over = () => { if (hitTurns.current.get(hitId) === run) hitTurns.current.delete(hitId); };
+    run.then(over, over);
+    return run;
+  };
+
   const postHit = useCallback(async (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void, onNoRepeat?: (why: string) => void): Promise<ID> => {
     const me = requireUser();
     const { audience: chosen, includeGroups, invitedIds, repeats, ...rest } = input;
@@ -5513,16 +5543,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // For one group alone (migration 280): its people can be asked too, with no spot kept, as nobody else could take one.
     const invite = audience || rest.forGroup ? Array.from(new Set((invitedIds ?? []).filter((x) => x !== me))).slice(0, 20) : [];
     const now = new Date();
+    const send = sendAs('hitreq', input);
     const hit: HitRequest = {
-      ...rest, id: nextId('hitreq'), authorId: me, createdAt: now.toISOString(), joinedIds: [], ...(repeats && !live(me) ? { repeats } : {}),
+      ...rest, id: send.id, authorId: me, createdAt: now.toISOString(), joinedIds: [], ...(repeats && !live(me) ? { repeats } : {}),
       // When it opens is the server's; the same rule here, so the card can say so straight away.
       ...(audience ? { audience, includeGroups: !!includeGroups, invitedIds: invite, ...(audience === 'invite_first' ? { opensAt: opensAtFor(rest.startsAt, now.getTime()) } : {}),
         ...(audience === 'save_spot' ? { savedUntil: savedUntilFor(rest.startsAt, now.getTime()), savedFor: invite.length } : {}) } : {}),
     };
     haptics.commit();
-    setState((prev) => ({ ...prev, hitRequests: [...prev.hitRequests, hit].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) }));
+    setState((prev) => ({ ...prev, hitRequests: [...prev.hitRequests.filter((h) => h.id !== hit.id), hit].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) }));
     if (live(me)) {
       try { await doing.current.follow(`add:${hit.id}`, remote.insertHit(hit)); } catch (e) {
+        send.unsure();
         setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.filter((h) => h.id !== hit.id) }));
         throw e;
       }
@@ -5653,7 +5685,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       return { conversationId };
     }
-    const result = await doing.current.follow(`join:${hitId}`, remote.joinHit(hitId), (r) => !r.error);
+    const result = await doing.current.follow(`join:${hitId}`, inHitTurn(hitId, () => remote.joinHit(hitId)), (r) => !r.error);
+    // Tapped again meanwhile ("Can't make it"): the screen is that tap's to settle.
+    if (hitTurns.current.has(hitId)) return result;
     if (result.error) {
       setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, joinedIds: h.joinedIds.filter((x) => x !== me) } : h)) }));
       return result;
@@ -5666,7 +5700,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // The hit's chat was just made (or joined) on the server: bring it in so it can open.
       const fetched = await remote.fetchConversation(me, conversationId);
       const got = fetched && chatUnhidden(me, fetched);
-      if (got && stateRef.current.currentUserId === me) setState((prev) => ({
+      // (Out again while it was on its way: its chat stays away.)
+      const out = hitTurns.current.has(hitId) || stateRef.current.hitRequests.some((h) => h.id === hitId && !h.joinedIds.includes(me));
+      if (got && !out && stateRef.current.currentUserId === me) setState((prev) => ({
         ...prev,
         conversations: [got.conversation, ...prev.conversations.filter((c) => c.id !== conversationId)],
         messages: [...prev.messages.filter((m) => m.conversationId !== conversationId), ...got.messages],
@@ -5691,7 +5727,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (!live(me, hitId)) return true;
     const left = chat ? doing.current.start(`gone:${chat.id}`) : undefined;
-    const ok = await doing.current.follow(`join:${hitId}`, remote.leaveHit(hitId, hit.conversationId)).catch(() => false);
+    const ok = await doing.current.follow(`join:${hitId}`, inHitTurn(hitId, () => remote.leaveHit(hitId, hit.conversationId))).catch(() => false);
     left?.(ok);
     if (ok || stateRef.current.currentUserId !== me) return ok;
     // Still in on the server: the spot and the chat come back here too.
