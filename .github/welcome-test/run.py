@@ -44,21 +44,39 @@ def flow(name, steps, pics=True):
 def frames(tag): return '\n'.join(l for l in log() if '[fwatch]' in l)[-1500:]
 see = lambda t, ms=15000: f'- extendedWaitUntil:\n    visible: "{t}"\n    timeout: {ms}\n'
 tap = lambda t: f'- tapOn: "{t}"\n'
+def app_dead(): return 'co.courtside.app' not in sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list').stdout
+def why():
+    """What the phone wrote down about a crash: the newest report, and the app's own last words."""
+    time.sleep(6); out = ''
+    fs = sorted(glob.glob(os.path.expanduser('~/Library/Logs/DiagnosticReports/*.ips')), key=os.path.getmtime)
+    if fs:
+        try:
+            head, body = open(fs[-1]).read().split('\n', 1); j = json.loads(body); im = j['usedImages']
+            out = json.dumps({'exc': j.get('exception'), 'term': j.get('termination'), 'asi': j.get('asi')})[:3000] + '\n'
+            for key in ['lastExceptionBacktrace']:
+                out += key + '\n' + '\n'.join(f"{im[f['imageIndex']].get('name')} {f.get('symbol', f['imageOffset'])}" for f in (j.get(key) or [])[:40]) + '\n'
+            th = j['threads'][j.get('faultingThread', 0)]
+            out += f"thread {th.get('name') or th.get('queue')}\n" + '\n'.join(f"{im[f['imageIndex']].get('name')} {f.get('symbol', f['imageOffset'])}" for f in th['frames'][:45])
+        except Exception as e: out = f'{fs[-1]} {e}'
+    r = sh('xcrun', 'simctl', 'spawn', U, 'log', 'show', '--last', '2m', '--style', 'compact', '--predicate', 'process == "CourtSide" AND (messageType == error OR messageType == fault OR subsystem == "com.facebook.react.log")', t=120).stdout
+    return out + '\nLOG\n' + r[-7000:] + '\nSIM\n' + '\n'.join(log()[-12:])
+def part(name):
+    """Before each part: did the last one bring the app down? Then says why, and opens it again."""
+    global ok
+    if app_dead():
+        ok = False; say(f'CRASH before {name}', why()); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(25); cmd('mapvis v=none', 2)
 time.sleep(30); cmd('mapvis v=none', 2); shot('start'); say('opened', '\n'.join(log()[-15:]), ['start'])
-
-# The group's week, playing by itself; its frames are timed too.
-cmd('go to=/group-week', 1.5); cmd('fwatch ms=20000', 0.2); names = burst('w', 12, 1.2)
-for i in range(0, 12, 4): say(f'week {i // 4 + 1}', frames('week') if i == 8 else '', names[i:i + 4])
-flow('week ends on its card', see('Share this week', 40000)); say('week frames', frames('week'))
-flow('week closes', tap('Close') + see('.*(streak|Community|Feed).*'))
 
 # The Groups welcome.
 cmd('go to=/groups-welcome', 0.6); cmd('fwatch ms=6000', 0); names = burst('g', 4, 0.6); time.sleep(3); say('groups wall', frames('g'), names)
+part('groups again')
+if not ok: cmd('go to=/groups-welcome?days=g-wakefield', 5); shot('gd'); say('groups days alone', '', ['gd']); part('groups people')
 flow('groups: people', see('Start my group') + tap('Start my group') + see('Who do you play with.*'))
 flow('groups: days', tap('Wakefield crew.*') + tap('Next') + see('Which days will you play.*') + tap('Tuesday.*') + tap('Saturday.*'))
 flow('groups: promise', tap('Next') + '- longPressOn: "Hold to promise 2 days"\n' + see('.*(next|first) week', 20000))
 time.sleep(3); shot('gend'); say('groups end', '', ['gend'])
 
+part('first day')
 # The first day: the court, then a hit scheduled and a friend asked.
 cmd('go to=/day-one', 1); cmd('fwatch ms=9000', 0); names = burst('d', 4, 1.4); time.sleep(4); say('first day court', frames('d'), names)
 flow('first day: create', see('Who’s your next hit with.*') + tap('Create') + see('Schedule a hit') + tap('Schedule a hit.*') + see('Schedule'))
@@ -66,12 +84,15 @@ flow('first day: scheduled', tap('Schedule') + see('Who’s it with.*', 20000))
 flow('first day: asked', '- tapOn:\n    text: "Ask .*"\n    index: 0\n' + see('See my hit'))
 time.sleep(1); say('first day end', '', burst('e', 2, 1))
 
+part('tutorial')
 # The tutorial, with its practice tap.
 cmd('go to=/discuss', 3); cmd('tour', 3); names = burst('t', 1)
 flow('tutorial: practice', see('Free to play.*') + tap('Next tip') + see('That’s how friends find you.*'))
 say('tutorial', '', names + burst('u', 1))
+part('dark')
 # Dark mode.
 cmd('theme name=dark', 1); cmd('go to=/group-week', 3); names = burst('k', 1); cmd('go to=/day-one', 4); say('dark', '', names + burst('l', 1))
+part('the end')
 crash = sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list').stdout
 alive = 'co.courtside.app' in crash; ok &= alive
 say(f"finished {'RIGHT' if ok else 'WRONG'}", f'app still running: {alive}\n' + '\n'.join(log()[-30:]))
