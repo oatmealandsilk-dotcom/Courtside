@@ -1131,8 +1131,8 @@ const profilePageColour = (page) => page.call(() => {
 const toYourSessions = async (page) => {
   await page.tap({ label: /tennis profile\./ });
   if (COURT) {
-    await page.reveal({ label: /^All your days, / });
-    await page.tap({ label: /^All your days, / });
+    await page.reveal({ label: 'All your days' });
+    await page.tap({ label: 'All your days' });
     await page.tap({ label: 'Your sessions' });
     return;
   }
@@ -2382,8 +2382,8 @@ const STEPS = [
       await page.tap({ label: 'Close' });
       await page.waitFor({ label: 'Edit your tennis profile' });
       // Goals has a page of its own, and the way back.
-      await page.reveal({ label: /^\d+ goals?, / });
-      await page.tap({ label: /^\d+ goals?, / });
+      await page.reveal({ label: 'See all your goals' });
+      await page.tap({ label: 'See all your goals' });
       await page.waitFor({ text: 'In progress' });
       await page.tap({ label: 'Go back' });
       await page.gone({ text: 'In progress' });
@@ -2393,8 +2393,8 @@ const STEPS = [
     name: 'tennis-all-days',
     title: 'All your days, from the court',
     async run(page) {
-      await page.reveal({ label: /^All your days, / });
-      await page.tap({ label: /^All your days, / });
+      await page.reveal({ label: 'All your days' });
+      await page.tap({ label: 'All your days' });
       await page.waitFor({ label: 'Your sessions' });
       await page.tap({ label: / A tag to answer$/ });
     },
