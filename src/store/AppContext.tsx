@@ -70,6 +70,7 @@ import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
 import { forgetReferrer, forgetTyped, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer, peekTyped } from '@/features/invite/referral';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
+import { freeTill, lastDayFromToday } from '@/features/hits/freeTimes';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
 import { pickNutritionExport } from '@/features/health/cronometer';
 import { knownCityNear } from '@/data/locations';
@@ -184,7 +185,7 @@ import type {
   PlayerProfile,
   RewardPick,
   RewardPickInput,
-  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
+  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia, FreeTimes } from '@/data/types';
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
@@ -665,6 +666,10 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessi
   hitNotes: Record<ID, string>;
   /** Notes can be written here: the demo, or a database that has them. */
   hitNotesReady: boolean;
+  /** When you are free to hit ("When are you free?", migration 307): yours alone. Null: none saved, or not read yet. */
+  freeTimes: FreeTimes | null;
+  /** They can be saved here: the demo, or a database that has them. Null until it has been asked. */
+  freeTimesReady: boolean | null;
   /**
    * Whether the database has the map's round 2 (migration 63: exact pins at
    * courts and for people who follow each other, "Who can see you on the
@@ -973,7 +978,7 @@ function signedOut(prev: AppState): AppState {
   return {
     ...prev, ...withoutUnsent(prev), currentUserId: null, freshShown: false, restComing: false, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
-    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
+    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, freeTimes: null, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
     autoLogSharing: isSupabaseConfigured ? undefined : prev.autoLogSharing,
     ...freshAccountSettings(),
@@ -1062,6 +1067,15 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadHitNotes: (ids: ID[]) => Promise<void>;
   /** Saves your note while you are up to hit, or takes it off (null). It goes by itself when you are no longer up. */
   saveHitNote: (note: string | null) => Promise<HitNoteSaved>;
+  /** Asks for the times you are free to hit (freeTimes), as the page that shows them opens. */
+  loadFreeTimes: () => Promise<void>;
+  /**
+   * Saves when you are free to hit, every week or for the next 7 days; none takes them away. One going on right now turns
+   * your ring on till it ends. `miles`: how far you'd go, for the alerts about hits at those times. False: it did not save.
+   */
+  saveFreeTimes: (slots: number[], everyWeek: boolean, miles: number) => Promise<boolean>;
+  /** How far you'd go, changed on its own (Find a hit's filter): only for the alerts, and only when you have times saved. */
+  saveFreeMiles: (miles: number) => void;
   /** Reports someone's note, with its words, and takes it off your screen. */
   reportHitNote: (userId: ID) => Promise<boolean>;
   /** Live check while typing a new handle: ok, yours, invalid, taken or held. Null if the check is not available. */
@@ -2403,7 +2417,7 @@ const PARTS = {
   termsVersion: 1, savedAccounts: 1, followEdges: 1, feed: 1, followRequests: 1, mutedIds: 1, reportedIds: 1,
   blockedIds: 1, blockedMeIds: 1, alertIds: 1, paymentMethods: 1, defaultPaymentId: 1, tips: 1, sessions: 1,
   sessionTags: 1, sessionTagsReady: 1, manualStatsReady: 1, openness: 1, courtShown: 1, agesOnProfiles: 1,
-  lastSeen: 1, lastSeenLoaded: 1, hitNotes: 1, hitNotesReady: 1, mapLive: 1, mapVisibility: 1, autoLogSharing: 1,
+  lastSeen: 1, lastSeenLoaded: 1, hitNotes: 1, hitNotesReady: 1, freeTimes: 1, freeTimesReady: 1, mapLive: 1, mapVisibility: 1, autoLogSharing: 1,
   teenMap: 1, newOnCourtside: 1, townPlayers: 1, cityBoards: 1, cityPages: 1, cityBoardsVisible: 1,
   pinnedQuestion: 1, hitRequests: 1, prefs: 1, contactsFindableLive: 1, joinAlertsLive: 1, questionAlertsLive: 1,
   hitNudgeAlertsLive: 1, partnerStreakAlertsLive: 1, catchUpAlertsLive: 1, addPhotoAlertsLive: 1,
@@ -3404,6 +3418,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     lastSeenLoaded: false,
     hitNotes: isSupabaseConfigured ? {} : demoHitNotes,
     hitNotesReady: !isSupabaseConfigured,
+    freeTimes: null,
+    freeTimesReady: isSupabaseConfigured ? null : true,
     mapLive: isSupabaseConfigured ? null : true,
     mapVisibility: isSupabaseConfigured ? undefined : readDemoVisibility(),
     autoLogSharing: isSupabaseConfigured ? undefined : readDemoAutoLogSharing(),
@@ -12373,6 +12389,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return 'saved';
   }, [requireUser]);
 
+  // Counts each save, so an answer to an older ask never puts back what was saved since.
+  const freeTimesTurn = useRef(0);
+  const loadFreeTimes = useCallback(async () => {
+    const me = stateRef.current.currentUserId;
+    if (!live(me)) return;
+    const turn = freeTimesTurn.current;
+    const got = await remote.fetchFreeTimes().catch(() => null);
+    if (!got || stateRef.current.currentUserId !== me || turn !== freeTimesTurn.current) return;
+    setState((prev) => (got === 'missing' ? { ...prev, freeTimes: null, freeTimesReady: false } : { ...prev, freeTimes: got.times, freeTimesReady: true }));
+  }, []);
+
+  const saveFreeTimes = useCallback(async (slots: number[], everyWeek: boolean, miles: number): Promise<boolean> => {
+    const me = requireUser();
+    if (!live(me)) {
+      // The demo plays the server's part: a time going on right now turns the ring on.
+      const times = slots.length ? { slots: [...slots].sort((a, b) => a - b), everyWeek, ...(everyWeek ? {} : { untilDay: lastDayFromToday() }) } : null;
+      const till = times && freeTill(times);
+      setState((prev) => ({ ...prev, freeTimes: times }));
+      if (till && !isOpenToHit(stateRef.current.users.find((u) => u.id === me))) patchCurrentUser((u) => ({ ...u, openToHitUntil: till }));
+      return true;
+    }
+    freeTimesTurn.current += 1;
+    const saved = await remote.saveFreeTimes(slots, everyWeek, miles).catch(() => false as const);
+    if (!saved) return false;
+    freeTimesTurn.current += 1;
+    if (stateRef.current.currentUserId !== me) return true;
+    setState((prev) => ({ ...prev, freeTimes: saved.times, freeTimesReady: true }));
+    patchCurrentUser((u) => (u.openToHitUntil === saved.ring ? u : { ...u, openToHitUntil: saved.ring }));
+    return true;
+  }, [requireUser, patchCurrentUser]);
+
+  const saveFreeMiles = useCallback((miles: number) => {
+    const me = stateRef.current.currentUserId;
+    if (live(me) && stateRef.current.freeTimes) void remote.saveFreeMiles(miles).catch(() => undefined);
+  }, []);
+
   const reportHitNote = useCallback((userId: ID): Promise<boolean> => {
     const note = stateRef.current.hitNotes[userId];
     if (!note) return Promise.resolve(false);
@@ -13664,6 +13716,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       editOpenToHit,
       loadHitNotes,
       saveHitNote,
+      loadFreeTimes,
+      saveFreeTimes,
+      saveFreeMiles,
       reportHitNote,
       checkHandle,
       changeHandle,
@@ -13962,6 +14017,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       editOpenToHit,
       loadHitNotes,
       saveHitNote,
+      loadFreeTimes,
+      saveFreeTimes,
+      saveFreeMiles,
       reportHitNote,
       checkHandle,
       changeHandle,

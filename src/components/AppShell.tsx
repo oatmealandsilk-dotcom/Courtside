@@ -95,7 +95,7 @@ const routes = Object.keys(paths).map(name => ({ key: name, name }));
  * The comments close themselves on Escape, with their own animation (see
  * DragSheet.web), so they are not here: a second step back closed the page under them too.
  */
-const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session']);
+const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-filter', '/free-times', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session']);
 /** The sheets that close themselves on Escape. They rise over the phone's bar the same way (risesOverBar). */
 const OWN_SHEETS = new Set(['/comments', '/session-stats', '/who-played', '/invite', '/flyby', '/health-share', '/shop-item']);
 const TAB_ORDER: string[] = Object.values(paths);
@@ -367,7 +367,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // keep the tab they were opened from, as pages no tab owns do (lit Coaching on Profile's settings pages, sweep Dec 15).
   else if (shown === paths.coaches || shown.startsWith('/coach/') || (shown.startsWith('/coach-') && shown !== '/coach-apply' && shown !== '/coach-memory') || shown === '/ai-coach' || shown === '/booking-done') { selected.current = TAB_ORDER.indexOf(paths.coaches); placed.current = true; }
   else if (shown === paths.profile || ownTennisProfile || ['/settings', '/edit-profile', '/change-handle', '/your-sessions', '/your-days', '/goals', '/tournaments', '/workouts', '/weekly-recap'].includes(shown)) { selected.current = TAB_ORDER.indexOf(paths.profile); placed.current = true; }
-  else if (!placed.current && (shown.startsWith('/court/') || shown.startsWith('/user/') || ['/map', '/flyby', '/notifications', '/open-to-hit', '/hit-note'].includes(shown))) selected.current = TAB_ORDER.indexOf(paths.discuss);
+  else if (!placed.current && (shown.startsWith('/court/') || shown.startsWith('/user/') || ['/map', '/flyby', '/notifications', '/open-to-hit', '/find-hit', '/hit-filter', '/free-times', '/hit-note'].includes(shown))) selected.current = TAB_ORDER.indexOf(paths.discuss);
   // Pages with their own bottom controls (a composer, an editor, a thread's
   // message box) run without the phone's floating bar. On a computer the
   // menu sits at the side, out of their way, so it stays, the way
@@ -375,7 +375,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // hide it everywhere.
   // The full map (owner, Oct 8: "without the feed community profile etc.") runs without it too:
   // the map fills the screen and its own Back (or the edge swipe) leaves it.
-  const phoneOnlyHide = ['/map', '/compose', '/edit-post', '/post-photos', '/group-memory', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/invite', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
+  const phoneOnlyHide = ['/map', '/compose', '/edit-post', '/post-photos', '/group-memory', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/invite', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-filter', '/free-times', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
   // The page the phone's bar sits over: the one on show, or, while a page that takes the bar away is
   // up (the Create box and a clip's comments among them, which leave the bar under them), the one it
   // was over. The quiet pill turns dark over a clip only on the Feed itself (TabBarLooks): a page

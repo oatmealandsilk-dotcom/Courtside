@@ -2910,6 +2910,37 @@ const STEPS = [
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule$/ }); await page.waitFor({ label: 'Community' }); },
   },
   {
+    // Dec 30, owner: "it needs to be in the + where u go to schedule a hit": + → Find a hit lists the hits near you, its filter
+    // counts what the choices leave, the players are its other half, and the free times are saved.
+    name: 'find-hit',
+    title: 'Create → Find a hit: hits, filter, players, free times',
+    async run(page) {
+      await page.tap({ label: 'Create' });
+      await page.waitFor({ label: 'Create a post' });
+      await page.tap({ label: 'Find a hit' });
+      await page.waitFor({ text: /^\d+ hits? within 15 miles$/ }, 20000);
+      await page.tap({ label: 'Filter' });
+      await page.waitFor({ text: 'Filter hits' });
+      await sheetSettled(page);
+      await page.tap({ text: '50 mi' });
+      await page.tap({ text: /^Show \d+ hits?$/ });
+      await page.gone({ text: 'Filter hits' });
+      await page.waitFor({ text: /^\d+ hits? within 50 miles$/ });
+      await page.tap({ text: 'Players' });
+      await page.waitFor({ text: /^\d+ players/ });
+      await page.tap({ text: 'Hits' });
+      await page.reveal({ label: 'Set the times you are free' });
+      await page.tap({ label: 'Set the times you are free' });
+      await page.waitFor({ text: 'When are you free?' });
+      await sheetSettled(page);
+      await page.tap({ label: 'Weekends' });
+      await page.tap({ text: 'Save 6 times' });
+      await page.gone({ text: 'When are you free?' });
+    },
+    expect: [{ text: 'Your free times' }, { text: 'Weekends' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Community' }); },
+  },
+  {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
     // the demo's tracker sessions each with its Log it, and Log one yourself. Closed again, nothing logged,
     // so the next step still finds a session to post. Before it, since that one adds a post.
