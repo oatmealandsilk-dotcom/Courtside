@@ -152,17 +152,19 @@ function fetchWay(p){try{var st=map.getStyle();Object.keys(st.sources).forEach(f
     for(x=Math.floor((q.x-w)/512);x<=Math.floor((q.x+w)/512);x++)for(y=Math.floor((q.y-h)/512);y<=Math.floor((q.y+h)/512);y++){if(y<0||y>=n)continue;
       var u=src.tiles[0].replace('{z}',z).replace('{x}',(x+n)%n).replace('{y}',y);if(sent[u])continue;sent[u]=1;fetch(u,{mode:'cors',credentials:'omit'}).catch(function(){})}}})}catch(e){}}
 // A map still waiting for its list of streets has none missing: not drawn yet, all the same.
+// One that failed to come counts as in with the map, so those are counted here.
+var lost=0;map.on('error',function(e){if(e&&(e.tile||e.sourceId))lost++});
 function drawn(){try{var st=map.getStyle().sources;return map.areTilesLoaded()&&Object.keys(st).every(function(id){return st[id].type!=='vector'||!!map.getSource(id).tiles})}catch(e){return false}}
 function ahead(p,then){
   if(o.still||by(been,p)){then();return}
   if(trip&&by(trip.p,p)){trip.then=then;return}
   if(trip)trip.stop();
   fetchWay(p);
-  var must=[],more=[],due=false,ok=true,known=!!at&&by(at,p),top=known?o.zoom:Math.min(o.zoom,9),z;for(z=known?top:Math.min(o.zoom,top+1);z>Math.ceil(o.wide.zoom);z--)(Math.abs(top-z)%2?more:must).push(z);
+  var must=[],more=[],due=false,ok=true,had=lost,known=!!at&&by(at,p),top=known?o.zoom:Math.min(o.zoom,9),z;for(z=known?top:Math.min(o.zoom,top+1);z>Math.ceil(o.wide.zoom);z--)(Math.abs(top-z)%2?more:must).push(z);
   var me=trip={p:p,then:then,stop:function(){if(trip===me)trip=null;clearTimeout(cap);back();lift(0)}},began=0,t0=0,pic=null,was=null,cap=setTimeout(end,4500);
   function back(){if(was)try{map.jumpTo(was)}catch(e){}was=null}
   function lift(ms){var c=pic;pic=null;if(!c)return;c.style.transition='opacity '+ms+'ms';c.style.opacity=0;setTimeout(function(){c.remove()},ms+30)}
-  function end(){if(trip!==me)return;clearTimeout(cap);ok=ok&&!must.length&&!due;if(!ok&&at&&by(at,p)){arrive();return}trip=null;if(ok)been=p;
+  function end(){if(trip!==me)return;clearTimeout(cap);ok=ok&&!must.length&&!due&&lost===had;if(!ok&&at&&by(at,p)){arrive();return}trip=null;if(ok)been=p;
     // About to set off: the names go under the still, or those of the ground just drawn flash up in a heap as it lifts.
     var off=!!at&&by(at,p);if(off)quiet(true,0);back();
     // The still goes once the map stands where it stood again.
@@ -170,7 +172,7 @@ function ahead(p,then){
   function arrive(){me.landing=true;var t1=0,there=function(){map.jumpTo({center:[at.lng,at.lat],zoom:o.zoom,pitch:0,bearing:0,padding:room()})};was=null;there();
     requestAnimationFrame(function look(t){if(trip!==me||dead)return;if(!t1){t1=t;requestAnimationFrame(look);return}
       var come=drawn();if(!come&&t-t1<5000){requestAnimationFrame(look);return}
-      trip=null;landed=true;been=at;there();lift(520);show()})}
+      trip=null;landed=true;been=at;there();aim(false);quiet(false,0);lift(520);show()})}
   function stop(t){if(trip!==me||dead)return;if(!began)began=t;due=must.length>0;var to=due?must.shift():t-began<1100?more.shift():null;if(!to){end();return}
     map.jumpTo({center:[p.lng,p.lat],zoom:to});t0=0;requestAnimationFrame(wait)}
   function wait(t){if(trip!==me||dead)return;if(!t0){t0=t;requestAnimationFrame(wait);return}
