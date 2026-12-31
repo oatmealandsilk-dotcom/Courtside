@@ -85,7 +85,7 @@ def check(name, good, msg, names=()):
 part('plays by itself')
 cmd('go to=/discuss', 3)
 k = len(marks()); cmd('fwatch ms=30000', 0); cmd('go to=/wrapped', 0)
-got = watch('p', 60, {'photos0': 0.6, 'photos6': 0.8, 'photos11': 0.9, 'all': 1.4, 'liked': 1.2, 'people': 1.2, 'end': 3})
+got = watch('p', 60, {'photos0': 0.6, 'photos6': 0.9, 'photos11': 1.0, 'all': 1.4, 'liked': 1.2, 'people': 1.2, 'end': 3})
 time.sleep(5)
 check('plays by itself, 1', len(got) == 7, '\n'.join(marks()[k:]) + '\n' + frames('p'), [got[w] for w in ['photos0', 'photos6'] if w in got])
 say('plays by itself, 2', '', [got[w] for w in ['photos11', 'all'] if w in got])

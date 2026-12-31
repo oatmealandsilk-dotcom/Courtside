@@ -3598,7 +3598,7 @@ const STEPS = [
       await page.goto('/wrapped?as=you&fullyear=1');
       await page.waitFor({ text: 'January', any: true }, 45000);
       // Through the photos it plays by itself.
-      await page.waitFor({ text: { re: '^days playing in' }, any: true }, 30000);
+      await page.waitFor({ text: { re: '^days on court in' }, any: true }, 30000);
       await page.tap({ label: 'Next' });
       await page.waitFor({ text: 'Your most-liked photo', any: true });
       await page.tap({ label: 'Next' });
