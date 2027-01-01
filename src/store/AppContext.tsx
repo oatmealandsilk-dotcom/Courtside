@@ -141,6 +141,7 @@ import { KIND_WORD } from '@/features/moderation/reasons';
 import { emptyLessons, useLessons, type LessonsActions, type LessonsState } from '@/store/lessons';
 import { DEMO_GROUP_CODE, emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
+import { emptyHitPlays, useHitPlays, type HitPlaysActions, type HitPlaysState } from '@/store/hitPlays';
 import type {
   DailyHealth,
   DetectedActivity,
@@ -556,7 +557,7 @@ export interface Prefs {
 export type PrefKey = keyof Prefs;
 const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, pushTrackerHelp: true, autoLog: true };
 
-interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LessonsState, LiveSessionState {
+interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LessonsState, LiveSessionState, HitPlaysState {
   ready: boolean;
   /** Health came from this account's own connections, not the demo; a reload must keep it. */
   healthIsReal?: boolean;
@@ -981,7 +982,7 @@ function signedOut(prev: AppState): AppState {
   return {
     ...prev, ...withoutUnsent(prev), currentUserId: null, freshShown: false, restComing: false, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
-    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, freeTimes: null, freeTimesReady: isSupabaseConfigured ? null : prev.freeTimesReady, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
+    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, ...emptyHitPlays, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, freeTimes: null, freeTimesReady: isSupabaseConfigured ? null : prev.freeTimesReady, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
     autoLogSharing: isSupabaseConfigured ? undefined : prev.autoLogSharing,
     ...freshAccountSettings(),
@@ -991,7 +992,7 @@ function signedOut(prev: AppState): AppState {
 /** What is on screen as `me` comes up on it: with another account still there (switched in another tab), without anything of that one's. */
 const leftBehind = (prev: AppState, me: ID): AppState => (prev.currentUserId && prev.currentUserId !== me ? signedOut(prev) : prev);
 
-interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions, LiveSessionActions {
+interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions, LiveSessionActions, HitPlaysActions {
   /* Location */
   setLocationEnabled: (enabled: boolean) => Promise<string | null>;
   /** "Can friends see your check-ins?": takes effect at once ('none' also checks you out). Resolves false when it could not be saved. */
@@ -2438,7 +2439,7 @@ const PARTS = {
   courtFollows: 1, courtNow: 1, courtRegulars: 1, courtRings: 1, courtToday: 1, myCourtReviews: 1, followedCourts: 1,
   courtExtras: 1, feedGroups: 1, feedGroupsAsked: 1, feedGroupsOn: 1, feedGroupsLooks: 1, feedGroupInvites: 1,
   feedGroupInvitesLive: 1, feedGroupSentInvites: 1, practiceGroup: 1, groupHours: 1, teamPractices: 1, practicePlans: 1, liveSession: 1,
-  liveSessionRead: 1, yourPosts: 1, ties: 1, freshShown: 1, restComing: 1,
+  liveSessionRead: 1, hitPlays: 1, hitPlaysOn: 1, myPastHits: 1, yourPosts: 1, ties: 1, freshShown: 1, restComing: 1,
   lessons: 1, lessonSetup: 1, lessonPages: 1, openLessons: 1,
 } satisfies Record<keyof AppContextValue, 1>;
 const PART_KEYS = Object.keys(PARTS) as (keyof AppContextValue)[];
@@ -3445,6 +3446,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ...emptyFeedGroups,
     ...emptyLessons,
     ...emptyLiveSession,
+    ...emptyHitPlays,
     hitRequests: [],
     locationEnabled: readFlag(LOCATION_KEY),
     locationAsked: readAsked(LOCATION_KEY),
@@ -6748,7 +6750,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const recentHits = useCallback(async (year?: number): Promise<HitRequest[]> => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return stateRef.current.hitRequests;
-    return (year ? remote.fetchMyHitsOf(me!, year) : remote.fetchMyRecentHits(me!)).catch(() => []);
+    if (year) return remote.fetchMyHitsOf(me!, year).catch(() => []);
+    const got = await remote.fetchMyRecentHits(me!).catch(() => []);
+    // Kept for a hit's own page, which outlives its place in the open list.
+    if (got.length && stateRef.current.currentUserId === me) setState((prev) => ({ ...prev, myPastHits: got }));
+    return got;
   }, []);
 
   const loadMySessionPosts = useCallback(async (): Promise<boolean> => {
@@ -13730,6 +13736,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
   // A session played live, Start to Finish (Oct 6): its actions are written in store/liveSession.
   const liveSessionActions = useLiveSession(stateRef, setState, live, courtLife, state.currentUserId, state.liveSession);
+  // Hits that log themselves (migration 309): written in store/hitPlays.
+  const hitPlaysActions = useHitPlays(stateRef, setState, live, liveSessionActions, () => groupWeekRef.current());
 
   const actions = useMemo<AppActions>(
     () => ({
@@ -13737,6 +13745,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...feedGroups,
       ...lessons,
       ...liveSessionActions,
+      ...hitPlaysActions,
+      // A hit's clock thrown away: for everyone, by whoever started it.
+      discardLiveSession: () => { hitPlaysActions.dropHitClock(); liveSessionActions.discardLiveSession(); },
       addCoachResult,
       deleteCoachResult,
       addCoachReview,
@@ -14041,6 +14052,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       feedGroups,
       lessons,
       liveSessionActions,
+      hitPlaysActions,
       addCoachResult,
       deleteCoachResult,
       addCoachReview,
@@ -14604,7 +14616,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // What every screen reads while a guest: guest mode's own lists, and every
   // other list empty, so nothing of the demo's or anyone's own ever shows.
   const guestValue = useMemo(() => (!isGuest ? null : {
-    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession,
+    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, ...emptyHitPlays,
     users: guest?.users ?? [], posts: guest?.posts ?? [], comments: guest?.comments ?? [],
     // The Question of the week rides beside the list (it can be older than the list reaches): in the threads only once.
     questions: guest?.pinned && !guest.questions.some((q) => q.id === guest.pinned!.question.id) ? [...guest.questions, guest.pinned.question] : guest?.questions ?? [],
