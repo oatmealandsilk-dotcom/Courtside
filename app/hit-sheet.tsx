@@ -10,10 +10,8 @@ import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet
 import { ScoreField } from '@/components/session/ScoreField';
 import { readScore, scoreText } from '@/features/activity/score';
 import { isActive, tagsOnSession } from '@/features/activity/sessionTags';
-import { sayNotTagged } from '@/features/activity/notTagged';
-import { headToHeadAfter } from '@/features/headToHead/record';
-import { useHitPlayers } from '@/features/hits/useHitPlayers';
-import type { HitRequest, ID, User } from '@/data/types';
+import { headToHeadAfter, typedNames } from '@/features/headToHead/record';
+import type { HitRequest, ID, SessionPlayer, User } from '@/data/types';
 import { hitWhenHere } from '@/features/hits/courtClock';
 import { keepHitPrefill, prefillFor } from '@/features/hits/followUp';
 import { goodHit, guessMinutes, matesOf, namesInWords } from '@/features/hits/plays';
@@ -182,7 +180,7 @@ function Start({ hit, me }: { hit: HitRequest; me: ID }) {
 /* ------------------------------------------------------------ How was it? */
 
 function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
-  const { hitPlays, sessions, sessionTags, users, actions } = useApp();
+  const { hitPlays, sessions, sessionTags, users, blockedIds, blockedMeIds, actions } = useApp();
   const session = sessions.find((s) => s.userId === me && (s.id === hitPlays[hitId]?.sessionId || s.hitId === hitId));
   const [minutes, setMinutes] = useState<number | null>(session?.minutes ?? null);
   // What it says already ("At Alder Park") stays, after what you write.
@@ -191,23 +189,28 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
   const [busy, setBusy] = useState(false);
   // A match has its score here, and then the two of you side by side (app/head-to-head, Jan 1, 2027).
   const match = session?.kind === 'match';
-  const [score, setScore] = useState(() => scoreText(session?.sets, true));
+  const saved = scoreText(session?.sets, true);
+  // As saved until typed in: the log may come after this sheet has opened.
+  const [typedScore, setScore] = useState<string | null>(null);
+  const score = typedScore ?? saved;
   const typed = readScore(score);
   const [asked, setAsked] = useState(false);
-  const [prefill] = useState(() => (hit ? prefillFor(hit, me, users) : null));
-  const fromHit = useHitPlayers(prefill, session?.kind);
-  // Doubles: the app can't know who was on your side, so it asks; the others were across the net.
-  const [partner, setPartner] = useState<ID | null>(null);
-  const beside = partner ?? fromHit.find((p) => p.role === 'partner')?.id ?? null;
-  const teams = match && fromHit.length > 1 && !(session && tagsOnSession(sessionTags, session.id, me, true).length);
-  const sides = teams ? fromHit.map((p) => ({ ...p, role: p.id === beside ? 'partner' as const : 'opponent' as const })) : fromHit;
+  // Who was there: the hit's people, but anyone unticked as not coming, whose name the log doesn't have.
+  const came = typedNames(session?.opponent).map((n) => n.toLowerCase());
+  const there = match && hit ? matesOf(hit, me, [...blockedIds, ...blockedMeIds]).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u)
+    .filter((u) => !came.length || came.includes(first(u).toLowerCase())) : [];
+  // Doubles: the app can't know who was on your side, so it asks. Nothing is picked for you: a guess would hand someone the wrong result.
+  const ever = session ? tagsOnSession(sessionTags, session.id, me, true) : [];
+  const teams = match && !ever.length && there.length > 1 && there.length < 4;
+  const [partner, setPartner] = useState<ID | 'none' | null>(null);
   if (!session) return <Gone />;
   const next = async (leave: (to?: Href) => void) => {
     if (busy) return;
+    if (teams && !partner) { setAsked(true); haptics.reject(); return; }
     if (match && typed.problem) { setAsked(true); haptics.reject(); return; }
     setBusy(true);
     try {
-      if (match && scoreText(typed.sets) !== scoreText(session.sets)) await actions.setSessionScore(session.id, typed.sets ?? null);
+      if (match && typedScore !== null && scoreText(typed.sets) !== scoreText(session.sets)) await actions.setSessionScore(session.id, typed.sets ?? null);
       if (minutes && minutes !== session.minutes) await actions.setSessionTime(session.id, { day: session.day, minutes });
       if (words.trim()) await actions.setSessionNote(session.id, [words.trim(), was].filter(Boolean).join(' · '));
     } catch (e) {
@@ -217,14 +220,14 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
       return;
     }
     setBusy(false);
-    if (hit) keepHitPrefill(prefillFor(hit, me, users));
-    // Who was across the net: whoever is on the session already, else the hit's own people, asked to accept as ever.
-    const ever = tagsOnSession(sessionTags, session.id, me, true);
-    const players = ever.length ? ever.filter(isActive).map((t) => ({ id: t.taggedId, role: t.role })) : sides;
-    if (match && !ever.length && players.length) {
-      void actions.setSessionPlayers(session.id, players).then((refused) => sayNotTagged(refused, (id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'They')).catch(() => undefined);
+    const sides: SessionPlayer[] = ever.length ? ever.filter(isActive).map((t) => ({ id: t.taggedId, role: t.role }))
+      : there.length < 4 ? there.map((u) => ({ id: u.id, role: u.id === partner ? 'partner' as const : 'opponent' as const })) : [];
+    if (hit) {
+      const prefill = prefillFor(hit, me, users);
+      // On to its post page with the same people on the same sides, asked to confirm from there as ever.
+      keepHitPrefill(match && there.length ? { ...prefill, playerIds: there.map((u) => u.id), others: there.length + (hit.hiddenJoins ?? 0), sides } : prefill);
     }
-    leave(headToHeadAfter({ sessionId: session.id, kind: session.kind, players, text: session.opponent, after: { to: 'post', hit: hitId } }) ?? { pathname: '/compose', params: { session: session.id, hit: hitId } });
+    leave(headToHeadAfter({ sessionId: session.id, kind: session.kind, players: sides, text: sides.length ? '' : session.opponent, after: { to: 'post', hit: hitId } }) ?? { pathname: '/compose', params: { session: session.id, hit: hitId } });
   };
   return (
     <Sheet title="How was it?" line="Only you see this until you share it.">
@@ -238,7 +241,8 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
           ) : null}
           {teams ? (
             <Section title="Who was your partner?">
-              <Chips soft fill={fromHit.length < 4} options={fromHit.map((p) => { const name = users.find((u) => u.id === p.id)?.name.split(' ')[0] ?? 'Player'; return { value: p.id, label: name, a11y: name }; })} value={beside ?? undefined} onChange={(v) => { if (v) setPartner(v); }} label="Who was your partner?" />
+              <Chips soft fill options={[...there.map((u) => ({ value: u.id, label: first(u), a11y: first(u) })), ...(there.length === 2 ? [{ value: 'none', label: 'Nobody', a11y: 'Nobody' }] : [])]} value={partner ?? undefined} onChange={(v) => { if (v) { setAsked(false); setPartner(v); } }} label="Who was your partner?" />
+              {asked && !partner ? <Text accessibilityRole="alert" maxFontSizeMultiplier={TextScale.CARD} style={{ ...typography.small, color: colors.danger }}>Pick who was on your side.</Text> : null}
             </Section>
           ) : null}
           <Section title="How long did you play?"><LengthPicker minutes={minutes} onChange={setMinutes} /></Section>

@@ -6,7 +6,9 @@ import { useBankPhoto, useMatchPhoto, usePhotoBank, type PickedPhoto } from '@/f
 import { useApp } from '@/store/AppContext';
 
 /*
- * The photo on each half of the head to head. Your half is your match photo, the same one the other player may see. Theirs
+ * The photo on each half of the head to head. Your half is your match photo, the same one the other player may see; with
+ * none marked, the newest in your bank, which only you see: nothing here marks a photo but picking one, which says who sees
+ * it. Theirs
  * is the one they marked themselves, unless you put one of your own photos there (one you took of them, say): that is
  * yours alone, kept on this phone for this account and never sent anywhere.
  */
@@ -19,8 +21,8 @@ const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listen
 const emit = () => { version += 1; listeners.forEach((fn) => fn()); };
 const keyOf = (me: ID, them: string) => `courtside-h2h-photo:${me}:${them}`;
 
-/** Puts one of your photos on their half, on this phone only; null takes it off again. */
-export function setTheirHalf(me: ID, them: string, photo: PickedPhoto | null) {
+/** Puts one of your photos on a half, on this phone only; null takes it off again. */
+export function setHalfHere(me: ID, them: string, photo: PickedPhoto | null) {
   const key = keyOf(me, them);
   const next: Kept | null = photo ? { focus: photo.focus, width: photo.width, height: photo.height, ...(photo.bankId ? { bankId: photo.bankId } : { uri: photo.uri }) } : null;
   kept.set(key, next);
@@ -36,11 +38,11 @@ function read(text: string | null): Kept | null {
 }
 
 /** One half's photo: `waiting` while it is not known yet, `mine` when it is one you put there yourself. `person` is a player's id, or a typed name's key. */
-export function useHalfPhoto(person: string | undefined, userId: ID | undefined): { photo: PickedPhoto | null; mine: boolean; waiting: boolean } {
+export function useHalfPhoto(person: string | undefined, userId: ID | undefined): { photo: PickedPhoto | null; mine: boolean; waiting: boolean; shared: boolean } {
   const { currentUserId } = useApp();
   const me = currentUserId ?? '';
   const own = !!userId && userId === me;
-  const key = person && !own ? keyOf(me, person) : null;
+  const key = person ? keyOf(me, person) : null;
   useSyncExternalStore(subscribe, () => version, () => version);
   useEffect(() => {
     if (!key || kept.has(key)) return;
@@ -50,7 +52,9 @@ export function useHalfPhoto(person: string | undefined, userId: ID | undefined)
   const banked = useBankPhoto(pick?.bankId);
   // A half with nobody on CourtSide in it asks for your own, which is here already, and shows none.
   const marked = useMatchPhoto(userId ?? me);
-  const { status } = usePhotoBank();
+  const { status, photos } = usePhotoBank();
+  // Your own half, marked: it goes over anything kept on this phone, as it is what they see.
+  const shared = own && photos.some((p) => p.match);
   const put = pick ? (pick.bankId ? banked && { ...banked, focus: pick.focus } : pick.uri ? { ...pick, uri: pick.uri } : null) : null;
-  return { photo: put ?? (userId ? marked : null), mine: !!put, waiting: status === 'loading' && (own || !!pick?.bankId) };
+  return { photo: shared ? marked : put ?? (userId ? marked : null), mine: !own && !!put, shared, waiting: status === 'loading' && (own || !!pick?.bankId) };
 }

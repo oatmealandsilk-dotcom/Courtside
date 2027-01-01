@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { DetectedActivity, HitRequest, ID, LiveSession, PracticeSession, User } from '@/data/types';
+import type { DetectedActivity, HitRequest, ID, LiveSession, PracticeSession, User, SessionPlayer } from '@/data/types';
 import { liveSpan } from '@/features/activity/liveSession';
 import { sourceOn } from '@/features/activity/recent';
 import { isTennisActivity } from '@/features/activity/workouts';
@@ -145,6 +145,8 @@ export interface HitPrefill {
   playerIds: ID[];
   /** How many others played, the ones this phone can't name included: more than a match holds means nobody is picked for you. */
   others: number;
+  /** Which side of the net each was on, once you said so (app/hit-sheet); until then it is worked out, and only a guess in doubles. */
+  sides?: SessionPlayer[];
 }
 
 /** "Mira, Dev and Sam". */

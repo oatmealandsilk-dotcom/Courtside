@@ -11,9 +11,9 @@ import { Submit } from '@/components/sheet/SheetForm';
 import type { HeadToHead as Known, User } from '@/data/types';
 import { dayWords } from '@/features/activity/format';
 import { flipSets, recordLine, scoreText, setsWinner, spokenScore } from '@/features/activity/score';
-import { setTheirHalf, useHalfPhoto } from '@/features/headToHead/photos';
+import { setHalfHere, useHalfPhoto } from '@/features/headToHead/photos';
 import { headToHeadOpen, recordAgainst, recordAgainstName, type RecordNow } from '@/features/headToHead/record';
-import { CutPhoto, pickFromBank, setMatchPhoto, type PickedPhoto } from '@/features/photoBank';
+import { CutPhoto, pickFromBank, setMatchPhoto, usePhotoBank, type PickedPhoto } from '@/features/photoBank';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
 import { afterMenu, confirmReport } from '@/lib/confirm';
@@ -59,7 +59,10 @@ export default function HeadToHead() {
   const people = (ids: string | undefined): Person[] => (ids ? ids.split(',') : []).filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
     .map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u).map((u) => ({ key: u.id, name: firstOf(u.name), user: u }));
   const typed: Person[] = (params.names ? params.names.split(',') : []).map((n) => ({ key: `name:${n}`, name: n }));
-  const them = [...people(params.with ?? params.across), ...typed].slice(0, 2);
+  const across = people(params.with ?? params.across);
+  // A hit's log has its people's names as words too: nobody is shown twice.
+  const named = [...across, ...people(params.beside)].map((p) => p.name.toLowerCase());
+  const them = [...across, ...typed.filter((t) => !named.includes(t.name.split(' ')[0].toLowerCase()))].slice(0, 2);
   const us: Person[] = [...(currentUser ? [{ key: currentUser.id, name: firstOf(currentUser.name), user: currentUser }] : []), ...people(params.beside)].slice(0, 2);
   const single = us.length === 1 && them.length === 1;
   const other = single ? them[0] : undefined;
@@ -77,17 +80,23 @@ export default function HeadToHead() {
   const [menuUp, setMenuUp] = useState(false);
   // Just picked: says it can be slid until it has been (most photos are wide, and a half is tall).
   const [justPicked, setJustPicked] = useState(false);
-  const save = async (p: Person, photo: PickedPhoto) => {
-    if (!me) return;
-    if (p.user?.id !== me) { setTheirHalf(me, p.key, photo); return; }
+  const { status: bankStatus } = usePhotoBank();
+  const share = async (photo: PickedPhoto) => {
     try { await setMatchPhoto(photo); } catch (e) { showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
   };
   const change = async (p: Person) => {
     const mine = p.user?.id === me;
-    const photo = await pickFromBank({ title: mine ? 'Your photo' : `Photo for ${p.name}` });
-    if (!photo) return;
+    // With a bank, your own pick is your match photo, which other players can see: said before it is picked.
+    const shares = mine && bankStatus === 'ready';
+    const photo = await pickFromBank({ title: mine ? 'Your photo' : `Photo for ${p.name}`, line: shares ? 'Players you have a confirmed match with see it too.' : 'Only you see it here.' });
+    if (!photo || !me) return;
     setJustPicked(true);
-    await save(p, photo);
+    if (shares) await share(photo); else setHalfHere(me, p.key, photo);
+  };
+  /** Slid sideways: a photo they see stays shared as it now sits; any other is kept on this phone, and shared with nobody. */
+  const slid = (p: Person, h: ReturnType<typeof useHalfPhoto>, photo: PickedPhoto) => {
+    setJustPicked(false);
+    if (p.user?.id === me && h.shared) void share(photo); else if (me) setHalfHere(me, p.key, photo);
   };
   const tapped = (p: Person, h: ReturnType<typeof useHalfPhoto>) => {
     if (p.user?.id === me || !good(h.photo)) { void change(p); return; }
@@ -97,12 +106,12 @@ export default function HeadToHead() {
   const menuHalf = menuFor ? [...us.map((p, i) => ({ p, h: own[i] })), ...them.map((p, i) => ({ p, h: theirs[i] }))].find((x) => x.p.key === menuFor.key) : undefined;
   const menu: MenuSheetItem[] = menuHalf && me ? [
     { icon: 'images-outline', label: 'Use one of my photos', note: 'Only you see it here', onPress: () => afterMenu(() => { void change(menuHalf.p); }) },
-    ...(menuHalf.h.mine ? [{ icon: 'close-circle-outline' as const, label: 'Take my photo off', onPress: () => { setJustPicked(false); setTheirHalf(me, menuHalf.p.key, null); } }] : []),
+    ...(menuHalf.h.mine ? [{ icon: 'close-circle-outline' as const, label: 'Take my photo off', onPress: () => { setJustPicked(false); setHalfHere(me, menuHalf.p.key, null); } }] : []),
     // A photo they chose themselves: it can be reported from where it is seen.
     ...(!menuHalf.h.mine && menuHalf.p.user ? [{ icon: 'flag-outline' as const, label: 'Report this photo', danger: true, onPress: () => { const u = menuHalf.p.user!; confirmReport('photo', () => afterReport(actions.reportUser(u.id, `profile:${u.id}`, 'Their match photo, on the head to head screen'), u, actions), true); } }] : []),
   ] : [];
   const half = (p: Person, h: ReturnType<typeof useHalfPhoto>, stacked: boolean, side: 'left' | 'right') => (
-    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} stacked={stacked} side={side} bare={bare} top={insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => { setJustPicked(false); void save(p, photo); } : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
+    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} stacked={stacked} side={side} bare={bare} top={insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => slid(p, h, photo) : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
   );
 
   // What they have both confirmed, from the server; "failed" when it can't be had.

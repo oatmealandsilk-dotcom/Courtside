@@ -65,7 +65,10 @@ const sum = (base: { wins: number; losses: number }, list: Scored[]) => ({
 export function recordAgainst({ known, me, other, sessions, tags, session }: { known: Pick<HeadToHead, 'wins' | 'losses' | 'last'>; me: ID; other: ID; sessions: PracticeSession[]; tags: SessionTag[]; session?: PracticeSession }): RecordNow {
   const tagOf = (id: ID) => tags.find((t) => t.sessionId === id && t.taggerId === me && t.taggedId === other);
   // They logged the same match themselves and you confirmed it: it is in the server's count already.
-  const theirs = (s: PracticeSession) => known.last?.day === s.day && known.last.sessionId !== s.id && JSON.stringify(known.last.sets) === JSON.stringify(s.sets);
+  // Never one of your own: two matches in a day can end 6–4 both. Games only, as one of you may have left a tiebreak's points out.
+  const games = (sets: MatchSet[] | undefined) => JSON.stringify((sets ?? []).map(([a, b]) => [a, b]));
+  const last = known.last && !sessions.some((s) => s.id === known.last!.sessionId && s.userId === me) ? known.last : undefined;
+  const theirs = (s: PracticeSession) => !!last && last.day === s.day && games(last.sets) === games(s.sets);
   const waits = (s: PracticeSession) => {
     const tag = tagOf(s.id);
     return tag ? tag.status === 'pending' && !tag.dropped && tag.role === 'opponent' : s.id === session?.id;
