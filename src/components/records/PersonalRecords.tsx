@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { flameInk } from '@/features/streak/flameColor';
 import type { PersonalRecord, PracticeSession, Records, RecordKey, SessionTag, User } from '@/data/types';
 import { dayWords } from '@/features/activity/format';
 import { scoreText } from '@/features/activity/score';
@@ -121,7 +122,7 @@ export function PersonalRecords({ records, sessions, sessionTags, users, current
       <View style={styles.grid}>{shown.map(tile)}</View>
       {streak ? (
         <View style={[styles.streak, styles.tileLike, fresh(streak) && { borderColor: colors.sun, borderWidth: 1.5 }]} accessible accessibilityLabel={`Longest streak: ${streak.value} days, ${dayRange(streak.from, streak.to)}${currentStreak && !ongoing ? `. Now on ${currentStreak}` : ''}`}>
-          <Ionicons name="flame" size={16} color={colors.clay} />
+          <Ionicons name="flame" size={16} color={flameInk(streak.value)} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.tileLabel}>Longest streak</Text>
             <Text style={styles.tileSub}>{[dayRange(streak.from, streak.to), ongoing ? 'going now' : currentStreak ? `now on ${currentStreak}` : ''].filter(Boolean).join(' · ')}</Text>

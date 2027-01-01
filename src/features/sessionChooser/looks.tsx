@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { flameInk } from '@/features/streak/flameColor';
 import { LiveDot } from '@/components/LiveDot';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Duration } from '@/components/session/Duration';
@@ -87,7 +88,7 @@ function Streak({ streak }: { streak: number }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.streak}>
-      <Ionicons name="flame" size={14} color={colors.clay} />
+      <Ionicons name="flame" size={14} color={flameInk(streak)} />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}>{`Day ${streak} streak`}</Text>
     </View>
   );

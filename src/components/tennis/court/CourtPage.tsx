@@ -24,6 +24,7 @@ import { WEEKS_SHOWN, countDays, lastOnCourt, lastWeeks, openingDay, waitingBefo
 import { daysTitle, healthValue, inDays, keyParts, olderWords } from '@/features/players/month/words';
 import { isOfficial } from '@/features/players/official';
 import { shortLength, styleWord, surfaceOf, surfaceWord, tournamentName, weekDays } from '@/features/players/tennisProfile';
+import { MonthCard } from '@/features/month/MonthCard';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { wrappedYear } from '@/features/wrapped/yearInTennis';
@@ -116,6 +117,9 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
         </Section>
       ) : null}
 
+      {/* This month's photos filling the CourtSide mark (features/month). */}
+      {waiting ? null : <View style={styles.month}><MonthCard /></View>}
+
       <View style={styles.tiles}><Tiles items={tilesOf(user, waiting, healthIsReal || isDemo(user.id) ? healthValue(healthHistory[0], integrations) : undefined)} /></View>
       {year ? <View style={styles.year}><GoRow name={`Your ${year} in tennis`} onPress={go('/wrapped')} /></View> : null}
     </CourtScreen>
@@ -150,6 +154,7 @@ const styleDefinitions = StyleSheet.create({
   game: { ...typography.body, lineHeight: 21, color: colors.textMuted, marginTop: 2 },
   week: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   weekFigure: { ...font('600') },
+  month: { marginTop: spacing.xxl },
   tiles: { marginTop: spacing.xxl },
   year: { marginTop: spacing.md },
 });
