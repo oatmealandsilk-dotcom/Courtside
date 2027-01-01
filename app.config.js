@@ -147,8 +147,8 @@ module.exports = {
       // with three-button navigation had a dark band with white buttons along the bottom
       // of every cream page. Following the phone, that band shows only on a phone in dark
       // mode with a light court picked and Match phone off. The app's own pages
-      // follow its theme either way. (Buttons that follow the theme itself need
-      // expo-navigation-bar, a later build: see docs/android-setup.md.)
+      // follow its theme either way. (The navigation-bar buttons themselves follow
+      // the app's theme: ThemedStatusBar in app/_layout.tsx.)
       userInterfaceStyle: 'automatic',
     },
     web: { bundler: 'metro', output: 'single', name: 'CourtSide' },

@@ -648,10 +648,6 @@ the first Android release.
 
 - **Health Connect** (see 11).
 - **Volume buttons for sound** on Android (see 11).
-- **Navigation-bar buttons that follow the app's theme**
-  (`expo-navigation-bar`, Android code only). The bar under the app follows
-  the phone's own light or dark mode, so a phone in dark mode with a light
-  court picked and Match phone off gets a dark bar under a light page.
 - **Saving a clip or picture to the gallery** (`expo-media-library`).
 - **HDR clips from Android cameras.** iPhones turn HDR clips into normal ones
   as they are picked; Android does not, so an HDR clip from a Pixel or

@@ -13,7 +13,6 @@ on:
 permissions:
   contents: read
   checks: write
-  actions: read
 
 concurrency:
   group: android-look-${{ github.ref }}
@@ -31,24 +30,20 @@ jobs:
       - id: made
         uses: actions/cache/restore@v4
         with: { path: /tmp/courtside.apk, key: '${{ steps.code.outputs.key }}' }
-      - id: seed
-        if: steps.made.outputs.cache-hit != 'true'
-        env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh run download 53079033374 -n demo-apk -D /tmp && echo "got=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
-        if: steps.made.outputs.cache-hit != 'true' && steps.seed.outputs.got != 'true'
+        if: steps.made.outputs.cache-hit != 'true'
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
-        if: steps.made.outputs.cache-hit != 'true' && steps.seed.outputs.got != 'true'
+        if: steps.made.outputs.cache-hit != 'true'
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.made.outputs.cache-hit != 'true' && steps.seed.outputs.got != 'true'
+        if: steps.made.outputs.cache-hit != 'true'
         with: { cache-read-only: false }
       - name: Install
-        if: steps.made.outputs.cache-hit != 'true' && steps.seed.outputs.got != 'true'
+        if: steps.made.outputs.cache-hit != 'true'
         run: npm ci --legacy-peer-deps --no-audit --no-fund
       - name: Make the demo app
-        if: steps.made.outputs.cache-hit != 'true' && steps.seed.outputs.got != 'true'
+        if: steps.made.outputs.cache-hit != 'true'
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           # Demo mode: no live database.
