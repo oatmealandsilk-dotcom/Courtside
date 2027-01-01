@@ -40,8 +40,6 @@ import { fetchCourts, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { homeFor, type LatLng } from '@/features/players/positions';
 import { highlightParts, matchCourts, matchPeople, matchPosts, matchThreads, parseQuery, snippet, strongPerson, townOf, type CourtHit, type PersonHit, type ThreadHit } from '@/features/search/match';
-import { AppPageRows } from '@/features/search/AppPageRows';
-import { useAppPages } from '@/features/search/appPages';
 import { readRecents, withRecent, withoutRecent, writeRecents, type Recent } from '@/features/search/recents';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
@@ -300,9 +298,6 @@ export default function Search() {
   const sections = order.filter((s) => counts[s] > 0);
   const total = tab === 'all' ? sections.reduce((n, s) => n + counts[s], 0) : tab === 'people' ? people.length : counts[tab];
 
-  // CourtSide's own pages ("username", "dark mode"): on All, under any people it found, else first.
-  const pages = useAppPages(q.mode === 'all' ? q.raw : '');
-
   // Posts the app has not loaded yet: asked for 300ms after typing stops. While that is out and
   // nothing here matches, a small spinner, for a second and a half at most, instead of "No results".
   const [pending, setPending] = useState<string | null>(null);
@@ -317,13 +312,12 @@ export default function Search() {
   }, [q.raw, q.mode, q.text, actions]);
   const searching = pending === q.raw && (tab === 'all' || tab === 'posts' || tab === 'threads');
 
-  const heard = total + (tab === 'all' || tab === 'people' || !total ? pages.length : 0);
   // A screen reader hears how many came up once typing settles; the bold is for eyes only.
   useEffect(() => {
     if (!q.text) return;
-    const t = setTimeout(() => AccessibilityInfo.announceForAccessibility(heard ? `${heard} result${heard === 1 ? '' : 's'}` : 'No results'), 600);
+    const t = setTimeout(() => AccessibilityInfo.announceForAccessibility(total ? `${total} result${total === 1 ? '' : 's'}` : 'No results'), 600);
     return () => clearTimeout(t);
-  }, [q.text, heard]);
+  }, [q.text, total]);
 
   /* ------------------------------ Scroll and keyboard ------------------------------ */
   const scrollRef = useRef<ScrollView>(null);
@@ -594,10 +588,7 @@ export default function Search() {
           : which === 'courts' ? `No courts called “${t}” near you`
             : `No results for “${t}”`;
   };
-  // On one tab they come only when it found nothing, but for People, where Community's own search button opens.
-  const pagesBlock = pages.length ? <>{head('In the app')}<AppPageRows inset={false} pages={pages} onOpen={(page) => saveTerm(page.label)} /></> : null;
   const none = (which: Tab) => (
-    pagesBlock && which !== 'all' ? pagesBlock :
     searching ? spinner : which !== 'people' && which !== 'all' && q.text.length < 2 ? (
       <EmptyState icon="search-outline" title="Keep typing" body={LESS_AI ? undefined : 'Posts, threads and courts show from two letters.'} />
     ) : (
@@ -653,15 +644,13 @@ export default function Search() {
 
   const allTab = () => (
     <ScrollView ref={scrollRef} {...scrolling} contentContainerStyle={bottom}>
-      {pagesBlock && !peopleOnAll.length ? pagesBlock : null}
-      {!q.text || (!sections.length && pagesBlock) ? null : !sections.length ? none('all') : sections.map((s, i) => (
+      {!q.text ? null : !sections.length ? none('all') : sections.map((s, i) => (
         <View key={s}>
-          {i > 0 || (pagesBlock && !peopleOnAll.length) ? rule : null}
+          {i > 0 ? rule : null}
           {s === 'people' ? (
             <>
               {head('People', people.length > Math.min(counts.people, ON_ALL.people) ? () => setTab('people') : undefined)}
               {peopleOnAll.slice(0, ON_ALL.people).map((hit, k) => personRow(hit, k === 0))}
-              {pagesBlock ? <>{rule}{pagesBlock}</> : null}
             </>
           ) : s === 'posts' ? (
             <>
@@ -686,7 +675,7 @@ export default function Search() {
 
   const oneTab = () => {
     if (!q.text) return null;
-    if (tab === 'people') return <FlatList key="people" ref={peopleRef} {...scrolling} contentContainerStyle={bottom} data={people} keyExtractor={(h) => h.user.id} renderItem={({ item, index }) => personRow(item, index === 0)} ListFooterComponent={people.length && pagesBlock ? <>{rule}{pagesBlock}</> : null} ListEmptyComponent={none('people')} />;
+    if (tab === 'people') return <FlatList key="people" ref={peopleRef} {...scrolling} contentContainerStyle={bottom} data={people} keyExtractor={(h) => h.user.id} renderItem={({ item, index }) => personRow(item, index === 0)} ListEmptyComponent={none('people')} />;
     if (tab === 'posts') return <FlatList key="posts" ref={postsRef} {...scrolling} contentContainerStyle={[styles.gridList, bottom]} numColumns={3} data={foundPosts} keyExtractor={(p) => p.id} renderItem={({ item }) => tile(item)} ListEmptyComponent={none('posts')} />;
     if (tab === 'threads') return <FlatList key="threads" ref={threadsRef} {...scrolling} contentContainerStyle={bottom} data={threads} keyExtractor={(h) => h.question.id} renderItem={({ item, index }) => threadRow(item, index === 0)} ListEmptyComponent={none('threads')} />;
     return <FlatList key="courts" ref={courtsRef} {...scrolling} contentContainerStyle={bottom} data={foundCourts} keyExtractor={(h) => h.court.id} renderItem={({ item, index }) => courtRow(item, index === 0)} ListEmptyComponent={courts === null && q.text.length >= 2 ? spinner : none('courts')} />;

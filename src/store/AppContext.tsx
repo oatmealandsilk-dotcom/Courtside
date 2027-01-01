@@ -61,6 +61,7 @@ import { duration } from '@/lib/format';
 import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
 import { forgetSetupKept } from '@/features/onboarding/setupKept';
 import { forgetReferrer, forgetTyped, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer, peekTyped } from '@/features/invite/referral';
+import { groupCodeIn } from '@/lib/shareLink';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
@@ -117,7 +118,7 @@ import { emptyCourtLife, useCourtLife, type CourtLifeActions, type CourtLifeStat
 import { forgetLinkPreviews } from '@/features/messages/linkPreview';
 import { groupInviteText } from '@/features/groups/inviteMessage';
 import { KIND_WORD } from '@/features/moderation/reasons';
-import { emptyFeedGroups, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
+import { DEMO_GROUP_CODE, emptyFeedGroups, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
 import type {
   DailyHealth,
@@ -3698,6 +3699,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // app comes back to the front, and when Notifications opens.
   /** Groups' invites, read again when a new one is heard (set once the groups' actions exist, below). */
   const loadInvitesRef = useRef<(() => Promise<void>) | null>(null);
+  /** Your groups, read again after a group's code (migration 311; set the same way). */
+  const loadGroupsRef = useRef<(() => Promise<void>) | null>(null);
+  const demoCodeJoinRef = useRef<(() => void) | null>(null);
   const catchUpNotifications = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!live(me) || !stateRef.current.remoteLoaded) return;
@@ -11399,7 +11403,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const claimInviteCode = useCallback(async (code: string, quiet?: boolean, as?: ID): Promise<InviteCodeResult> => {
     const me = stateRef.current.currentUserId;
     if (as && as !== me) return { error: 'offline' };
-    if (!live(me)) return demoApi.demoInviteOpen() ? demoApi.demoClaimInvite(code) : { error: 'offline' };
+    if (!live(me)) {
+      if (!demoApi.demoInviteOpen()) return { error: 'offline' };
+      const said = await demoApi.demoClaimInvite(code);
+      // The demo's group code (migration 311) brings its player into Mira's group, as the server does.
+      if ('ok' in said && handleFromText(code) === DEMO_GROUP_CODE) demoCodeJoinRef.current?.();
+      return said;
+    }
     const r = await remote.claimInviteCode(code).catch((): InviteCodeResult => ({ error: 'offline' }));
     // Answered, whatever it was: a name of theirs still kept for this (referral.ts) is done with.
     if (r.error !== 'offline') void forgetTyped(me!);
@@ -11407,6 +11417,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (stateRef.current.currentUserId !== me) return { error: 'offline' };
     // A code counted on its own (referral.ts), typed rather than tapped: its sign-up counted too, once per account.
     const typed = handleFromText(code);
+    // A group's code can have put them in it already (migration 311): their groups are read again.
+    if (r.ok && groupCodeIn(typed)) void loadGroupsRef.current?.().catch(() => undefined);
     if (r.ok && isTrackedCode(typed)) void remote.noteSignupSource(typed);
     if (r.ok && r.followed) return { ...r, asked: showInviterFollow(r.id, r.handle, quiet) };
     return r;
@@ -11971,6 +11983,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;
+  loadGroupsRef.current = () => feedGroups.loadFeedGroups();
+  demoCodeJoinRef.current = () => { void feedGroups.loadFeedGroups().then(() => setTimeout(() => { void feedGroups.joinFeedGroup('g-silverlake').catch(() => undefined); }, 60)); };
   // A session played live, Start to Finish (Oct 6): its actions are written in store/liveSession.
   const liveSessionActions = useLiveSession(stateRef, setState, live, courtLife, state.currentUserId, state.liveSession);
 

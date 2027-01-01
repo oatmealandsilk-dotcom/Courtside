@@ -67,7 +67,6 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   held?: boolean;
   surfaceType?: SurfaceType;
   onFirstFrame?: () => void;
-  onSoundRefused?: () => void;
   yieldsToMusic?: boolean;
   startWhenShown?: boolean;
   card?: boolean;
@@ -99,8 +98,6 @@ export const ClipVideo = forwardRef<ClipVideoHandle, {
   surfaceType?: SurfaceType;
   /** Its first frame is on screen (the card's cover can go). */
   onFirstFrame?: () => void;
-  /** A browser's only (ClipVideo.web): a phone never refuses to play with sound. */
-  onSoundRefused?: () => void;
   /**
    * iPhone, a silent clip card playing by itself (features/motion/moveIn's FEED_AUTOPLAY): it stops the person's music
    * as it starts, as every clip of ours does, but if the person starts their music again while it plays (AirPods, an
