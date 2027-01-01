@@ -18,7 +18,7 @@ import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { LESS_AI } from '@/theme/look';
-import { InkButton } from '@/components/plain/Plain';
+import { InkButton, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /*
@@ -53,7 +53,7 @@ export default function Groups() {
 
       <View style={styles.sectionRow}>
         <Text style={styles.section}>Your groups</Text>
-        {LESS_AI && !off && !loading ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
+        {count > 0 && !loading && !full && !off ? <TextAction label="Find a group" tone="brand" small onPress={() => router.push('/find-groups')} /> : LESS_AI && !off && !loading ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
       </View>
       {off ? (
         <EmptyState icon="cloud-offline-outline" title="Groups didn’t load" body="Check your connection and try again." action={{ label: retrying ? 'Trying again…' : 'Try again', onPress: retry }} />
