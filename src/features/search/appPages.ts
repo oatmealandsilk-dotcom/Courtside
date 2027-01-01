@@ -67,6 +67,7 @@ const PAGES: AppPage[] = [
   { key: 'edit', label: 'Edit profile', where: 'Profile', icon: 'create-outline', words: 'change name photo picture avatar bio town city location rating ntrp utr level', to: '/edit-profile' },
   { key: 'username', label: 'Change username', where: 'Profile, Edit profile', icon: 'at-outline', words: 'handle user name', to: '/change-handle' },
   { key: 'saved', label: 'Saved', where: 'Profile', icon: 'bookmark-outline', words: 'bookmarks favorites kept posts', to: '/saved' },
+  { key: 'photo-bank', label: 'Photo bank', where: 'Profile', icon: 'images-outline', words: 'pictures add photos share picture head to head background hide my photos gallery', to: '/photo-bank' },
   { key: 'archive', label: 'Archive', where: 'Profile, menu, Settings', icon: 'archive-outline', words: 'hidden old posts archived', to: '/archive' },
   { key: 'theme', label: 'Theme', where: 'Profile, menu', icon: 'color-palette-outline', words: 'dark mode night light colors appearance look background', to: '/theme' },
   { key: 'shop', label: 'Shop', where: 'Profile, menu', icon: 'shirt-outline', words: 'merch clothes store buy tee hoodie hat cap', to: '/shop', when: (c) => c.shop },

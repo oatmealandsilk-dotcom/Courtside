@@ -6,7 +6,8 @@
 //
 // Files do not cascade, so they are cleared first: everything the person
 // uploaded lives in a folder named after their account id, in `media` (their
-// photos and videos) and in `coach-applications` (a résumé, if they applied).
+// photos and videos), in `coach-applications` (a résumé, if they applied) and in
+// `photo-bank` (their photo bank).
 // Photos sent in chats sit in each chat's own folder on the private
 // `chat-photos` shelf ("<chat>/<them>/<name>.jpg", migration 61), so those
 // are found by name across every chat, the ones they left included.
@@ -189,6 +190,8 @@ Deno.serve(async (req) => {
   // whose files these were, and they would sit there for good.
   const media = await emptyFolder(admin, 'media', me);
   const resumes = await emptyFolder(admin, 'coach-applications', me);
+  // Their photo bank (migration 312); before that there is no such shelf, and nothing to empty.
+  const bank = await emptyFolder(admin, 'photo-bank', me);
   // Even if one were left behind, nobody could open it: its message goes
   // with the account, and a chat photo only opens while its message is there.
   const chatPhotos = await removeChatPhotos(admin, me);
@@ -217,6 +220,6 @@ Deno.serve(async (req) => {
     console.error('[delete-account]', error);
     return new Response(JSON.stringify({ error: 'Could not delete the account right now.' }), { status: 500, headers: cors });
   }
-  console.log(`[delete-account] ${me}: ${media} media, ${resumes} résumé, ${chatPhotos} chat photo files, Apple: ${apple}`);
+  console.log(`[delete-account] ${me}: ${media} media, ${resumes} résumé, ${bank} photo bank, ${chatPhotos} chat photo files, Apple: ${apple}`);
   return new Response(JSON.stringify({ ok: true }), { headers: { ...cors, 'content-type': 'application/json' } });
 });
