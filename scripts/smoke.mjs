@@ -1839,6 +1839,27 @@ const STEPS = [
     },
     expect: [{ text: 'Up to hit' }],
   },
+  {
+    // Jan 1, owner, of a search for "Jjk" that listed a school, a hamlet and a road in three other states: "Has to be better".
+    name: 'community-search',
+    title: 'Community: the search opens on a tap, lists one kind under another, and says when there is nothing',
+    async run(page) {
+      const box = { label: 'Search players, courts or places' };
+      await page.reveal(box, 20000);
+      await page.tap(box);
+      await page.waitFor({ label: 'Cancel search' });
+      await page.waitFor({ text: 'Players to find' });
+      await page.type('park');
+      await page.waitFor({ text: 'Courts' });
+      const order = await page.eval(`['Players', 'Courts'].map((t) => [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent === t && e.getBoundingClientRect().height > 0)?.getBoundingClientRect().top ?? null)`);
+      if (order.some((y) => y === null) || order[0] >= order[1]) throw new Error(`players should be listed over courts (${JSON.stringify(order)})`);
+      await page.tap({ label: 'Clear search' });
+      await page.type('zzqx');
+    },
+    // (Its button, Invite a friend, waits for the world's map to answer, which a test machine may not reach.)
+    expect: [{ text: 'Nothing for “zzqx”' }],
+    after: async (page) => { await page.tap({ label: 'Cancel search' }); await page.waitFor({ label: MAP_CARD }); },
+  },
   // (Only while Community has its two sections: with Discussions under the Feed alone, community-one-page below.)
   ...(ONE_COMMUNITY ? [] : [{
     name: 'community-discussions',
@@ -3811,12 +3832,37 @@ const STEPS = [
       await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
       if (await page.eval('window.__smokeClips.cards[2].silent')) throw new Error('Demo clip 2 is silent though the sound was turned on at clip 1: it stays on for the next video (src/features/feed/sound.ts)');
+      // A clip full screen: held on either side it plays at double speed until let go, and never in the middle (Reels').
+      await page.tap({ label: 'June\'s clip, Demo clip 2' });
+      await page.waitFor({ label: 'Pause clip' }, 20000);
+      const speeds = await page.eval(`(async () => {
+        const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+        const b = [...document.querySelectorAll('button[aria-label="Pause clip"]')].find((x) => { const r = x.getBoundingClientRect(); return r.top < 300 && r.bottom > 300; });
+        const box = b.getBoundingClientRect();
+        const fastest = () => Math.max(...[...document.querySelectorAll('video')].map((v) => v.playbackRate));
+        const out = [];
+        for (const at of [0.1, 0.5, 0.9]) {
+          const where = { bubbles: true, clientX: box.left + box.width * at, clientY: 400 };
+          b.dispatchEvent(new PointerEvent('pointerdown', where));
+          await rest(450);
+          out.push(fastest());
+          b.dispatchEvent(new PointerEvent('pointerup', where));
+          await rest(80);
+          out.push(fastest());
+        }
+        return out.join(' ');
+      })()`);
+      if (speeds !== '2 1 1 1 2 1') throw new Error(`A hold on a full-screen clip's left, middle and right (held, let go) played at ${speeds}, not 2 1 1 1 2 1 (src/features/feed/holdSides.ts)`);
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'June\'s clip, Demo clip 2' }, 10000);
       // A carousel's videos play the same way (the owner's screenshot, Dec 26: a still with a big play mark): its first
-      // page, nothing on the photo's, then its third; a tap on one turns its sound off, and never opens anything.
+      // page, nothing on the photo's, then its third. A tap on one turns its sound off and on, as on
+      // Instagram. The button beside its speaker opens it full screen with its sound still on, playing on from there
+      // (Dec 31, owner: "Should be a way to view this in full screen without muting the clip"); a tap there pauses it, the speaker there is the sound's, and closed the card plays on.
       const now = () => page.eval(`(() => {
         const v = [...document.querySelectorAll('video')].filter((x) => !x.paused);
         const slide = v[0]?.closest('[aria-label^="Demo carousel, video"]');
-        return { playing: v.length, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
+        return { playing: v.length, at: v[0]?.currentTime ?? null, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
       })()`);
       const until = (want, what) => page.waitUntil(async () => { const c = await now(); return Object.entries(want).every(([k, x]) => c[k] === x); }, 10000, what);
       const turnTo = (i) => page.waitUntil(() => page.eval(`(() => {
@@ -3844,6 +3890,24 @@ const STEPS = [
       await page.tap({ label: 'Demo carousel, video 3 of 3' });
       await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: true }, 'a tap on the carousel\'s video to turn its sound off');
       await page.waitFor({ label: 'Unmute video' }, 5000);
+      await sleep(400); // Past the double tap's window: two quick ones are a like.
+      await page.tap({ label: 'Demo carousel, video 3 of 3' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'a second tap to turn it back on');
+      await page.tap({ label: 'Watch full screen' });
+      await page.waitFor({ label: 'Video 3 of 3. Pause it' }, 10000);
+      await until({ playing: 1, slide: null, silent: false }, 'the video opened full screen to play there, alone, with its sound still on');
+      await page.waitFor({ label: 'Turn sound off' }, 5000);
+      await page.tap({ label: 'Video 3 of 3. Pause it' });
+      await until({ playing: 0 }, 'a tap on the video full screen to pause it');
+      await page.tap({ label: 'Video 3 of 3. Play it' });
+      await until({ playing: 1, slide: null, silent: false }, 'a second tap to play it on, its sound still on');
+      await page.tap({ label: 'Turn sound off' });
+      await until({ playing: 1, slide: null, silent: true }, 'the speaker full screen to turn its sound off');
+      await page.tap({ label: 'Turn sound on' });
+      await until({ playing: 1, slide: null, silent: false }, 'the speaker full screen to turn its sound back on');
+      await page.tap({ label: 'Close' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the card to play on once the video is closed, its sound still on');
+      await page.waitFor({ label: 'Mute video' }, 5000);
     },
     expect: [{ label: 'Demo carousel, video 3 of 3' }],
     after: async (page) => {
