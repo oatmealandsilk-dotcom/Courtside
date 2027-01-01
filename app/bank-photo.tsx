@@ -121,7 +121,8 @@ export default function BankPhotoSheet() {
               <View {...pan.panHandlers} accessible accessibilityRole="adjustable" accessibilityLabel="Your half. Slide the photo sideways"
                 accessibilityActions={[{ name: 'increment', label: 'Move right' }, { name: 'decrement', label: 'Move left' }]}
                 onAccessibilityAction={(e) => setX(Math.min(1, Math.max(0, focus.x + (e.nativeEvent.actionName === 'increment' ? 0.05 : -0.05))))} style={styles.grab}>
-                <CutPhoto photo={{ ...photo, focus }} width={half} height={frameH} />
+                {/* Not touchable itself: a mouse would pick the picture up and drag a copy of it away. */}
+                <View pointerEvents="none"><CutPhoto photo={{ ...photo, focus }} width={half} height={frameH} /></View>
               </View>
               <View style={[styles.them, { width: half }]}><Text style={styles.themText}>Them</Text></View>
             </View>
