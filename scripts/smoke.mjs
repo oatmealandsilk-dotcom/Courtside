@@ -3511,6 +3511,11 @@ const STEPS = [
       await page.waitFor({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
+      // "Across the net" (Dec 31): your city, the next to pass, and one button; the whole ranking is behind All cities.
+      await page.waitFor({ text: /^\d+ sessions? to pass Austin$/ }, 20000);
+      await page.waitFor({ label: /^Los Angeles, Your city · \d+ sessions$/ });
+      await page.waitFor({ text: 'Log a session' });
+      await page.tap({ label: 'All cities' });
       // Every city the boards know, the ones not ranked at 0 under the ranked ones (owner, Oct 28: "Also add the
       // other cities on the list. You can just put them at 0"): "214 cities · 15 ranked".
       await page.waitFor({ text: /^\d+ cities · \d+ ranked$/ }, 20000);
@@ -3554,6 +3559,9 @@ const STEPS = [
       await page.waitFor({ label: /Not ranked, Los Angeles, your city\. Not ranked, New York, 0 sessions\. Not ranked, Chicago, 0 sessions\..* See all cities$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
+      await page.waitFor({ text: 'Get Los Angeles on the board' }, 20000);
+      await page.waitFor({ text: 'Invite a hitting partner' });
+      await page.tap({ label: 'All cities' });
       await page.waitFor({ text: /^\d+ cities · 0 ranked$/ }, 20000);
       await page.waitFor({ label: /^Not ranked, Los Angeles, your city\. Needs / }, 20000);
     },
@@ -3562,6 +3570,22 @@ const STEPS = [
       // The full month again for anything after this.
       await page.eval("sessionStorage.removeItem('courtside-demo-board')");
     },
+  },
+  {
+    // Health, words first (Dec 31, owner: "don't make stuff look like a spreadsheet"): what happened in a sentence, a tile
+    // brings another number up, a day shows that day, and Find a hit stays in sight.
+    name: 'health',
+    title: 'Health: the night in words, a tile brought up, another day',
+    async run(page) {
+      await page.goto('/health?as=you');
+      await page.waitFor({ text: 'You slept less than usual' }, 20000);
+      await page.waitFor({ text: 'Find a hit' });
+      await page.tap({ label: /^Recovery: 58%, lower than usual/ });
+      await page.waitFor({ text: 'Your recovery is lower than usual' });
+      await page.tap({ label: /^Sleep: 6h 6m, less than usual/ });
+      await page.tap({ label: /: 8h 24m$/ });
+    },
+    expect: [{ text: 'You slept more than usual' }, { text: 'Find a hit' }],
   },
   {
     // The Shop (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; Dec 18: "Put the shop in
