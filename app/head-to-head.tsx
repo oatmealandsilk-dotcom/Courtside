@@ -13,7 +13,8 @@ import { dayWords } from '@/features/activity/format';
 import { flipSets, recordLine, scoreText, setsWinner, spokenScore } from '@/features/activity/score';
 import { setHalfHere, useHalfPhoto } from '@/features/headToHead/photos';
 import { headToHeadOpen, recordAgainst, recordAgainstName, type RecordNow } from '@/features/headToHead/record';
-import { CutPhoto, pickFromBank, setMatchPhoto, usePhotoBank, type PickedPhoto } from '@/features/photoBank';
+import { CutPhoto, pickFromBank, setMatchPhoto, setPairPhoto, usePairPhoto, usePhotoBank, type PickedPhoto } from '@/features/photoBank';
+import { bankAudience } from '@/features/photoBank/audience';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
 import { afterMenu, confirmReport } from '@/lib/confirm';
@@ -77,7 +78,11 @@ export default function HeadToHead() {
   const theirs = [useHalfPhoto(them[0]?.key, them[0]?.user?.id), useHalfPhoto(them[1]?.key, them[1]?.user?.id)];
   // One photo of you and your partner, across your whole side, in place of two.
   const pairKey = us.length > 1 ? `pair:${us.map((p) => p.key).sort().join('+')}` : undefined;
-  const together = useHalfPhoto(pairKey, undefined);
+  const ourPair = usePairPhoto(us[0]?.user?.id, us[1]?.user?.id);
+  const onPhone = useHalfPhoto(pairKey, undefined);
+  const together = ourPair.status === 'off' ? onPhone : { photo: ourPair.photo, mine: ourPair.by === me, shared: true, waiting: false };
+  const theirPair = usePairPhoto(them[0]?.user?.id, them[1]?.user?.id);
+  const theirTogether = { photo: theirPair.photo, mine: false, shared: true, waiting: false };
   const good = (photo: PickedPhoto | null) => (photo && !broken.includes(photo.uri) ? photo : null);
   const bare = single && !good(own[0].photo) && !good(theirs[0].photo);
 
@@ -86,25 +91,38 @@ export default function HeadToHead() {
   const [menuUp, setMenuUp] = useState(false);
   // Just picked: says it can be slid until it has been (most photos are wide, and a half is tall).
   const [justPicked, setJustPicked] = useState(false);
-  const { status: bankStatus, open: bankOpen } = usePhotoBank();
+  const { status: bankStatus, open: bankOpen, friendsOnly } = usePhotoBank();
   const share = async (photo: PickedPhoto) => {
     try { await setMatchPhoto(photo); } catch (e) { showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
   };
   const change = async (p: Person) => {
     const mine = p.user?.id === me;
     // With a bank, your own pick is your match photo, which other players can see: said before it is picked.
-    const shares = mine && bankStatus === 'ready';
-    const photo = await pickFromBank({ title: mine ? 'Your photo' : p === both ? `You and ${us[1]!.name}` : `Photo for ${p.name}`, line: shares ? (bankOpen ? 'It joins your photo bank, and players you have a confirmed match with see it here.' : 'Players you have a confirmed match with see it too.') : 'Only you see it here.' });
+    const shares = bankStatus === 'ready' && (mine || (p.key === pairKey && ourPair.status !== 'off'));
+    const sees = p.key === pairKey ? `${us[1]!.name} and players you have both played can see it.` : 'Players you have a confirmed match with can see it.';
+    const bank = bankAudience(currentUser, friendsOnly);
+    const line = !shares ? 'Only you see it here.' : !bankOpen ? sees : bank === 'Everyone on CourtSide' ? `It joins your photo bank. ${bank} can see it.` : `${sees} It joins your photo bank, so ${bank.replace(/^[A-Z]/, (c) => c.toLowerCase())} can too.`;
+    const photo = await pickFromBank({ title: mine ? 'Your photo' : p.key === pairKey ? `You and ${us[1]!.name}` : `Photo for ${p.name}`, line, said: shares });
     if (!photo || !me) return;
     setJustPicked(true);
+    if (p.key === pairKey) { void keepPair(photo); return; }
     if (shares) await share(photo); else setHalfHere(me, p.key, photo);
+  };
+  /** The photo of you two: with the server it is one for both of you; without, on this phone. Null: back to two photos. */
+  const keepPair = async (photo: PickedPhoto | null) => {
+    const partner = us[1]?.user?.id;
+    if (!me || !pairKey || !partner) return;
+    if (ourPair.status === 'off') { setHalfHere(me, pairKey, photo); return; }
+    try { await setPairPhoto(partner, photo); } catch (e) { setJustPicked(false); showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
   };
   /** Slid sideways: a photo they see stays shared as it now sits; any other is kept on this phone, and shared with nobody. */
   const slid = (p: Person, h: ReturnType<typeof useHalfPhoto>, photo: PickedPhoto) => {
     setJustPicked(false);
-    if (p.user?.id === me && h.shared) void share(photo); else if (me) setHalfHere(me, p.key, photo);
+    if (p.key === pairKey) void keepPair(photo); else if (p.user?.id === me && h.shared) void share(photo); else if (me) setHalfHere(me, p.key, photo);
   };
-  const ours = (p: Person) => p === both || us.some((u) => u.key === p.key);
+  const ours = (p: Person) => p.key === pairKey || us.some((u) => u.key === p.key);
+  /** The other pair as one, when they have a photo of the two of them. */
+  const across2: Person | undefined = theirPair.photo && them[0] && them[1] ? { key: 'pair:them', name: `${them[0].name} and ${them[1].name}` } : undefined;
   // You two as one, for the photo of you both.
   const both: Person | undefined = pairKey && us[0] && us[1] ? { key: pairKey, name: `${us[0].name} and ${us[1].name}` } : undefined;
   const tapped = (p: Person, h: ReturnType<typeof useHalfPhoto>) => {
@@ -114,19 +132,21 @@ export default function HeadToHead() {
     setMenuFor(p);
     setMenuUp(true);
   };
-  const menuHalf = menuFor ? [...(both ? [{ p: both, h: together }] : []), ...us.map((p, i) => ({ p, h: own[i] })), ...them.map((p, i) => ({ p, h: theirs[i] }))].find((x) => x.p.key === menuFor.key) : undefined;
+  const menuHalf = menuFor ? [...(both ? [{ p: both, h: together }] : []), ...(across2 ? [{ p: across2, h: theirTogether }] : []), ...us.map((p, i) => ({ p, h: own[i] })), ...them.map((p, i) => ({ p, h: theirs[i] }))].find((x) => x.p.key === menuFor.key) : undefined;
+  // A photo someone else chose: it can be reported from where it is seen.
+  const report = (p: Person, what: string): MenuSheetItem => ({ icon: 'flag-outline', label: 'Report this photo', danger: true, onPress: () => { const u = p.user; if (u) confirmReport('photo', () => afterReport(actions.reportUser(u.id, `profile:${u.id}`, what), u, actions), true); } });
   const menu: MenuSheetItem[] = menuHalf && me ? menuHalf.p === both ? [
     { icon: 'images-outline', label: 'Change the photo', onPress: () => afterMenu(() => { void change(menuHalf.p); }) },
-    { icon: 'people-outline', label: 'Use two photos instead', onPress: () => { setJustPicked(false); setHalfHere(me, menuHalf.p.key, null); } },
-  ] : [
+    { icon: 'people-outline', label: 'Use two photos instead', onPress: () => { setJustPicked(false); void keepPair(null); } },
+    ...(ourPair.by && ourPair.by !== me ? [report(us[1]!, 'The photo of them and their partner, on the head to head screen')] : []),
+  ] : menuHalf.p === across2 ? [report(them.find((p) => p.user?.id === theirPair.by) ?? them[0]!, 'The photo of them and their partner, on the head to head screen')] : [
     ...(both && ours(menuHalf.p) ? [{ icon: 'people-outline' as const, label: `One photo of you and ${us[1]!.name}`, onPress: () => afterMenu(() => { void change(both); }) }] : []),
     ...(menuHalf.p.user?.id === me ? [{ icon: 'image-outline' as const, label: 'A photo of just you', onPress: () => afterMenu(() => { void change(menuHalf.p); }) }] : [{ icon: 'images-outline' as const, label: 'Use one of my photos', note: 'Only you see it here', onPress: () => afterMenu(() => { void change(menuHalf.p); }) }]),
     ...(menuHalf.h.mine ? [{ icon: 'close-circle-outline' as const, label: 'Take my photo off', onPress: () => { setJustPicked(false); setHalfHere(me, menuHalf.p.key, null); } }] : []),
-    // A photo they chose themselves: it can be reported from where it is seen.
-    ...(!menuHalf.h.mine && menuHalf.p.user && menuHalf.p.user.id !== me && good(menuHalf.h.photo) ? [{ icon: 'flag-outline' as const, label: 'Report this photo', danger: true, onPress: () => { const u = menuHalf.p.user!; confirmReport('photo', () => afterReport(actions.reportUser(u.id, `profile:${u.id}`, 'Their match photo, on the head to head screen'), u, actions), true); } }] : []),
+    ...(!menuHalf.h.mine && menuHalf.p.user && menuHalf.p.user.id !== me && good(menuHalf.h.photo) ? [report(menuHalf.p, 'Their match photo, on the head to head screen')] : []),
   ] : [];
   const half = (p: Person, h: ReturnType<typeof useHalfPhoto>, pair?: { us: boolean; at: number }, also?: Person) => (
-    <Half key={p.key} person={also ? us[0]! : p} also={also} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} place={pair ? (pair.at ? 'right' : 'left') : undefined} above={!!pair && !pair.us} lost={!!pair && settled && winner !== pair.us} bare={bare} top={pair?.us ? 0 : insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => slid(p, h, photo) : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
+    <Half key={p.key} person={also ? (pair!.us ? us : them)[0]! : p} also={also} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} place={pair ? (pair.at ? 'right' : 'left') : undefined} above={!!pair && !pair.us} lost={!!pair && settled && winner !== pair.us} bare={bare} top={pair?.us ? 0 : insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => slid(p, h, photo) : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
   );
 
   // What they have both confirmed, from the server; "failed" when it can't be had.
@@ -212,7 +232,7 @@ export default function HeadToHead() {
             </>
           ) : (
             <>
-              <Reanimated.View entering={FadeInUp.duration(360).easing(EASE_OUT)} style={styles.pair}>{them.map((p, i) => half(p, theirs[i], { us: false, at: i }))}</Reanimated.View>
+              <Reanimated.View entering={FadeInUp.duration(360).easing(EASE_OUT)} style={styles.pair}>{across2 && good(theirTogether.photo) ? half(across2, theirTogether, { us: false, at: 0 }, them[1]) : them.map((p, i) => half(p, theirs[i], { us: false, at: i }))}</Reanimated.View>
               <Reanimated.View entering={FadeInDown.duration(360).easing(EASE_OUT)} style={styles.pair}>{good(together.photo) ? half(both!, together, { us: true, at: 0 }, us[1]) : us.map((p, i) => half(p, own[i], { us: true, at: i }))}</Reanimated.View>
             </>
           )}
@@ -292,7 +312,7 @@ function Half({ person, isMe, photo, waiting, also, place, above, lost, bare, to
     <View {...slide.panHandlers} style={styles.cell}>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={also ? `${person.name} and ${also.name}. Change your photo together` : `${person.name}. ${photo ? 'Change' : 'Add'} ${isMe ? 'your photo' : 'their photo'}`}
+      accessibilityLabel={also ? `${person.name} and ${also.name}. ${above ? 'Their' : 'Change your'} photo together` : `${person.name}. ${photo ? 'Change' : 'Add'} ${isMe ? 'your photo' : 'their photo'}`}
       onPress={onPress}
       onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w !== box.w || h !== box.h) setBox({ w, h }); }}
       style={styles.inside}
@@ -306,7 +326,7 @@ function Half({ person, isMe, photo, waiting, also, place, above, lost, bare, to
         </View>
       )}
       {lost ? <Reanimated.View pointerEvents="none" entering={FadeIn.duration(360)} style={[StyleSheet.absoluteFill, styles.faded]} /> : null}
-      <View style={[styles.camera, place === 'right' ? styles.cameraRight : styles.cameraLeft, { top: top + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
+      <View style={[styles.camera, also && above && styles.noCamera, place === 'right' ? styles.cameraRight : styles.cameraLeft, { top: top + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
       {bare ? null : <View style={[styles.tagRow, also ? styles.tagsBoth : place === 'left' ? styles.tagLeft : place && styles.tagRight, above && styles.tagAbove]}>{tag(person.name)}{also ? tag(also.name) : null}</View>}
     </Pressable>
     </View>
@@ -360,6 +380,7 @@ const styles = StyleSheet.create({
   cameraRight: { right: 12 },
   camera: { position: 'absolute', width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: SOFT.base, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.14)' },
   tagRow: { position: 'absolute', left: spacing.sm, right: spacing.sm, bottom: spacing.lg, flexDirection: 'row', justifyContent: 'space-around' },
+  noCamera: { opacity: 0 },
   // Doubles: at the outer edges, clear of the people, and above the score where the two rows meet.
   tagsBoth: { justifyContent: 'space-between' },
   tagLeft: { justifyContent: 'flex-start' },

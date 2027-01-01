@@ -5246,6 +5246,25 @@ export const remote = {
     const { path, width, height, focus } = toBankPhoto(r);
     return { path, width, height, focus };
   },
+  /** Two doubles partners' one photo, when the database lets you see it (pair_photo, migration 314). Null for none; 'off' before the step has run. */
+  async pairPhoto(one: ID, two: ID): Promise<(Omit<BankPhoto, 'match'> & { by: ID }) | null | 'off'> {
+    if (!UUID_RE.test(one) || !UUID_RE.test(two)) return null;
+    const { data, error } = await need().rpc('pair_photo', { p_one: one, p_two: two });
+    if (error) {
+      if (missingFunction(error)) return 'off';
+      fail('pair photo')(error);
+      throw new Error('Couldn’t load that photo.');
+    }
+    const r = data as (BankPhotoRow & { by: string }) | null;
+    if (!r?.path) return null;
+    const { id, path, width, height, focus } = toBankPhoto(r);
+    return { id, path, width, height, focus, by: r.by };
+  },
+  /** One of your bank photos for you and a doubles partner; null takes theirs or yours off. */
+  async setPairPhoto(partner: ID, id: ID | null, focus?: PhotoFocus) {
+    const { error } = await need().rpc('set_pair_photo', { p_partner: partner, p_id: id, ...(focus ? { p_x: focus.x, p_y: focus.y } : {}) });
+    if (error) { fail('pair photo')(error); throw new Error('Couldn’t save that. Try again.'); }
+  },
   /** Links that open bank photos for the next hour, by where each is kept. One that won't open is missing. Null: no answer. */
   async signBankPhotos(paths: string[]): Promise<Record<string, string> | null> {
     if (!paths.length) return {};

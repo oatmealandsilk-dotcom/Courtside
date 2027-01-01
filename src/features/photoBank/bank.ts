@@ -42,6 +42,12 @@ const unopened = new Set<string>();
 const theirs = new Map<ID, Omit<BankPhoto, 'id' | 'match'> | null>();
 /** Other players' banks, as last answered. */
 const banks = new Map<ID, BankPhoto[]>();
+/** Doubles pairs' photos, as last answered, by pairOf. */
+const pairs = new Map<string, PairPhoto | null>();
+/** Migration 314 has not run: a pair photo stays on this phone (features/headToHead/photos). */
+let pairsOff = !isSupabaseConfigured;
+/** Counts each pair photo saved or taken off here, so an older answer never lands over it. */
+let pairSaves = 0;
 let version = 0;
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
@@ -104,6 +110,7 @@ function belongsTo(me: ID | null) {
   unopened.clear();
   theirs.clear();
   banks.clear();
+  pairs.clear();
   // (The demo's account is a grown-up's, so its switch starts on.)
   bank = { status: isSupabaseConfigured ? 'loading' : 'ready', photos: [], adding: 0, open: !isSupabaseConfigured, friendsOnly: false };
   savedOpen = { open: false, friendsOnly: false };
@@ -312,3 +319,47 @@ export async function hidePlayerPhoto(userId: ID, photo: BankPhoto, hide: boolea
 export const sizeOfPicture = (uri: string) => new Promise<{ width: number; height: number }>((done) => {
   Image.getSize(uri, (width, height) => done({ width, height }), () => done({ width: 0, height: 0 }));
 });
+
+/** One photo of two doubles partners (migration 314; Jan 1, 2027, Robert: "upload a group photo instead of a single one"). */
+type PairPhoto = Omit<BankPhoto, 'match'> & { by: ID };
+const pairOf = (one: ID, two: ID) => [one, two].sort().join('+');
+
+/** Two partners' photo together, the newest either of them picked, when the database lets you see it. `off`: kept on this phone only. */
+export function usePairPhoto(one: ID | undefined, two: ID | undefined): { status: 'loading' | 'ready' | 'off'; photo: PickedPhoto | null; by?: ID } {
+  const { currentUserId } = useApp();
+  belongsTo(currentUserId);
+  useSyncExternalStore(subscribe, () => version, () => version);
+  const key = one && two ? pairOf(one, two) : null;
+  useEffect(() => {
+    if (!key || !one || !two || !currentUserId || pairsOff) return;
+    const whose = owner;
+    const saves = pairSaves;
+    void remote.pairPhoto(one, two).then(async (got) => {
+      if (owner !== whose || saves !== pairSaves) return;
+      if (got === 'off') pairsOff = true; else pairs.set(key, got);
+      emit();
+      if (got && got !== 'off') await sign([got.path]);
+    }).catch(() => { if (owner === whose && !pairs.has(key)) { pairs.set(key, null); emit(); } });
+  }, [key, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (pairsOff) return { status: 'off', photo: null };
+  const got = key ? pairs.get(key) : null;
+  return { status: got === undefined ? 'loading' : 'ready', photo: got ? toPicked(got, got.id) : null, by: got?.by };
+}
+
+/** Saves one of your photos as yours and a partner's, in place of the last; null takes it off. One from a post goes into your bank on the way. Throws with plain words. */
+export async function setPairPhoto(partner: ID, photo: PickedPhoto | null): Promise<void> {
+  const me = owner;
+  if (!me) throw new Error('Sign in first.');
+  let id = photo?.bankId ?? null;
+  let path = id ? bank.photos.find((p) => p.id === id)?.path : undefined;
+  if (photo && !id) {
+    const { added, problem } = await addToBank([photo.uri]);
+    if (!added.length) throw new Error(problem ?? 'Couldn’t save that. Try again.');
+    ({ id, path } = added[0]!);
+  }
+  await remote.setPairPhoto(partner, id, photo?.focus);
+  if (owner !== me) return;
+  pairSaves += 1;
+  pairs.set(pairOf(me, partner), photo && id && path ? { id, path, width: photo.width, height: photo.height, focus: photo.focus, by: me } : null);
+  emit();
+}
