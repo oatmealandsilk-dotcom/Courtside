@@ -26,7 +26,18 @@ export function arrivingHeight(): number | null {
 /** The next sheet has taken it: any sheet after opens the usual way. */
 export function takeHandOver() {
   handed = null;
+  dimmedAt = 0;
 }
+
+/**
+ * The dim alone handed over, in a browser: the Create box to the sheet it opens (Jan 1, owner: "The animations from clicking
+ * + to open to clicking a hit ... have to be optimized way more"). The box's dim went with it and the sheet's own came in
+ * from nothing, so the page behind flashed bright between the two. (On a phone the box's page stays under the sheet.)
+ */
+let dimmedAt = 0;
+export function handOverDim() { dimmedAt = Date.now(); }
+/** Whether the page is dim already. Read when the sheet first draws; takeHandOver clears it. */
+export const arrivingDim = () => Date.now() - dimmedAt < LAPSE_MS;
 
 /** How long the leaving sheet's contents take to fade, and the arriving one's to come in. */
 export const HAND_OUT_MS = 140;

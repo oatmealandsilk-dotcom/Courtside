@@ -22,6 +22,7 @@ import type { MediaCrop } from '@/data/types';
 import { colors, font } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { onSpaceBar } from '@/features/feed/keyboard';
+import { onSide } from '@/features/feed/holdSides';
 import { STAGE_ON_ANDROID } from '@/features/feed/commentStage';
 import { StageChromeContext } from '@/features/feed/useStageMotion';
 import { TopBandContext } from '@/features/feed/topBand';
@@ -81,7 +82,7 @@ const POSTER_OUT = FadeOut.duration(160);
  * one tap pauses, two likes, a small disc top-right toggles the sound, and a
  * hairline along the bottom shows how far through it is.
  */
-function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preload = false, onDoubleTap, fit = 'cover', trimStart, trimEnd, speed, volume, silent = false, bare = false, discInk, discPinned = false, letterbox = false, onReady, crop, held = false, onStage = false, onPaused }: {
+function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preload = false, onDoubleTap, fit = 'cover', trimStart, trimEnd, speed, volume, silent = false, bare = false, stilled = false, discInk, discPinned = false, letterbox = false, onReady, crop, held = false, onStage = false, onPaused }: {
   uri: string; poster?: string; active: boolean; preload?: boolean; onDoubleTap?: () => void; fit?: 'cover' | 'contain';
   /**
    * The swipe followed (features/feed/swipeFollow): the Feed would play this clip were it the page
@@ -105,6 +106,8 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   silent?: boolean;
   /** Nothing over the picture at all: no sound disc, no length line. */
   bare?: boolean;
+  /** Held still by its page for as long as a finger rests on it (an Instant): not a pause the viewer chose, so no play mark. */
+  stilled?: boolean;
   /**
    * Colour of the sound icon; with it the disc wears the page colour, like the
    * mark's tile. Only the feed passes it, and only the feed has the mark, the
@@ -148,12 +151,12 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   pausedNow.current = paused;
   // A pause the viewer chose (a tap, the space bar), never one the browser forced (autoplay refused).
   const togglePause = () => { const next = !pausedNow.current; pausedNow.current = next; setPaused(next); onPausedRef.current?.(next); };
-  // Hold the right side of a clip and it plays at double speed until you let
-  // go, the way Instagram's Reels do. A hold anywhere else does nothing.
+  // Hold either side of a clip and it plays at double speed until you let
+  // go, the way Instagram's Reels do. A hold in the middle does nothing.
   const [fast, setFast] = useState(false);
   const width = useRef(1);
   const pressX = useRef(0);
-  // A press held past the long-press delay that did not start 2× (left side,
+  // A press held past the long-press delay that did not start 2× (the middle,
   // or paused) is still a tap: RN drops onPress after any long press, so a
   // slightly slow tap used to neither pause nor play. Where it started, so a
   // hold that turned into a swipe is not taken for one.
@@ -300,12 +303,12 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
     <View style={StyleSheet.absoluteFill} onLayout={!letterbox && cropped(crop) ? measure : undefined}>
       {letterbox ? (
         <View style={styles.wideFrame} onLayout={measure}><View style={boxed && page ? wideBoxIn(page) : StyleSheet.absoluteFill}><View style={cropLayer(crop, boxed && page ? WIDE_SHAPE : undefined)}>
-          <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit={wideFit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
+          <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused || stilled} fit={wideFit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
           {posterLayer}
         </View></View></View>
       ) : (
         <View style={cropLayer(crop, shape)}>
-          <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit={fit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
+          <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused || stilled} fit={fit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
           {posterLayer}
         </View>
       )}
@@ -320,12 +323,12 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={failed ? 'This video didn’t load. Try again' : paused ? 'Play clip' : 'Pause clip'}
-        accessibilityHint="Hold the right side to play at double speed"
+        accessibilityHint="Hold either side to play at double speed"
         onPress={tap}
         onLayout={(e) => { width.current = e.nativeEvent.layout.width || 1; }}
         onPressIn={(e) => { pressX.current = e.nativeEvent.locationX; pressAt.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; slowTap.current = null; }}
         delayLongPress={250}
-        onLongPress={() => { if (!paused && !broke.current && pressX.current > width.current * 0.66) { haptics.tap(); setFast(true); } else slowTap.current = pressAt.current; }}
+        onLongPress={() => { if (!paused && !broke.current && onSide(pressX.current, width.current)) { haptics.tap(); setFast(true); } else slowTap.current = pressAt.current; }}
         onPressOut={(e) => {
           if (fast) setFast(false);
           const from = slowTap.current;

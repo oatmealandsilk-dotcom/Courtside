@@ -63,7 +63,11 @@ export function CourtDays({ surface, width, inset, title, line, weeks, days, tod
         {LETTERS.map((l, i) => <Text key={i} maxFontSizeMultiplier={GROW} style={styles.letter}>{l}</Text>)}
       </View>
       <View style={[styles.court, { left: at.left, top: at.top, width: at.w, height: at.h }]}>
-        {views.map((v) => <Spot key={v.day} view={v} size={at.cell} chosen={v.day === chosen} order={v.look && v.look !== 'gym' ? nth++ : 0} opened={opened} onPick={onPick} onToday={onToday} />)}
+        {weeks.map((week, w) => (
+          <View key={week[0]} style={styles.week}>
+            {views.slice(w * 7, w * 7 + 7).map((v) => <Spot key={v.day} view={v} size={at.cell} chosen={v.day === chosen} order={v.look && v.look !== 'gym' ? nth++ : 0} opened={opened} onPick={onPick} onToday={onToday} />)}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -73,7 +77,7 @@ export function CourtDays({ surface, width, inset, title, line, weeks, days, tod
 const Spot = React.memo(function Spot({ view: v, size, chosen, order, opened, onPick, onToday }: { view: DayView; size: { w: number; h: number }; chosen: boolean; order: number; opened: React.MutableRefObject<boolean>; onPick: (day: string) => void; onToday: () => void }) {
   const add = v.today && !v.full;
   const ball = v.look === 'won' || v.look === 'lost' ? MATCH : v.look === 'court' ? PLAYED : 0;
-  const box = { width: size.w, height: size.h };
+  const box = { height: size.h };
   const inside = (
     <>
       {chosen ? <View style={[styles.tile, { width: Math.min(size.w - 2, 50) }]} /> : null}
@@ -122,8 +126,11 @@ const styles = StyleSheet.create({
   line: { fontSize: 14, lineHeight: 19, marginTop: 2, color: '#FFFFFF', textAlign: 'center', ...SHADE },
   letters: { position: 'absolute', flexDirection: 'row' },
   letter: { flex: 1, textAlign: 'center', ...font('600'), fontSize: 13, lineHeight: 16, color: '#FFFFFF', ...SHADE },
-  court: { position: 'absolute', flexDirection: 'row', flexWrap: 'wrap' },
-  spot: { alignItems: 'center', justifyContent: 'center', paddingBottom: 4 },
+  court: { position: 'absolute' },
+  // A row of its own for each week, its seven days sharing the width: seven widths in one wrapping row came out a hair
+  // too wide on an iPhone, which rounds each to its pixels, and every Sunday fell to the next row (Dec 31).
+  week: { flexDirection: 'row' },
+  spot: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingBottom: 4 },
   pressed: { opacity: PRESS_DIM },
   tile: { position: 'absolute', top: '11%', bottom: '11%', borderRadius: 14, borderCurve: 'continuous', borderWidth: 2, borderColor: '#FFFFFF', backgroundColor: 'rgba(255,255,255,0.22)' },
   mark: { alignItems: 'center', justifyContent: 'center' },
