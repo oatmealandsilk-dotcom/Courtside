@@ -314,6 +314,12 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
   return { on: !!until || instantOn || waiting, busy, span: until ? litTill(until) : litSpan(), until, failed, press };
 }
 
+/** That same question, for whatever turns someone's ring on (useOpenToHitToggle; "When are you free?" too). False: closed with no answer, so it stays off. */
+export function useMayRing(): () => Promise<boolean> {
+  const { mapLive, mapVisibility, currentUser, teenMap } = useApp();
+  return async () => !(mapLive === true && mapVisibility === null && onTeenMap(currentUser, teenMap)) || !!(await askWhoSeesYou('first', 'teenOpen'));
+}
+
 /**
  * The "Open to hit today" switch (the Open to hit row, your card on the map).
  * Someone not known to be an adult who has never said who can see them on
@@ -325,12 +331,10 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
  * false when the ring did not go on.
  */
 export function useOpenToHitToggle() {
-  const { actions, mapLive, mapVisibility, currentUser, teenMap } = useApp();
+  const { actions } = useApp();
+  const mayRing = useMayRing();
   const now = async (on: boolean, edit?: { until: string; miles: number | null }): Promise<boolean> => {
-    if (on && mapLive === true && mapVisibility === null && onTeenMap(currentUser, teenMap)) {
-      const chose = await askWhoSeesYou('first', 'teenOpen');
-      if (!chose) return false;
-    }
+    if (on && !(await mayRing())) return false;
     if (on && edit) actions.editOpenToHit(edit.until, edit.miles);
     else actions.setOpenToHit(on);
     return true;

@@ -72,6 +72,7 @@ import { forgetReferrer, forgetTyped, handleFromText, isTrackedCode, isWaitlistC
 import { groupCodeIn } from '@/lib/shareLink';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
+import { freeTill, lastDayFromToday } from '@/features/hits/freeTimes';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
 import { pickNutritionExport } from '@/features/health/cronometer';
 import { knownCityNear } from '@/data/locations';
@@ -141,6 +142,7 @@ import { KIND_WORD } from '@/features/moderation/reasons';
 import { emptyLessons, useLessons, type LessonsActions, type LessonsState } from '@/store/lessons';
 import { DEMO_GROUP_CODE, emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
+import { emptyHitPlays, useHitPlays, type HitPlaysActions, type HitPlaysState } from '@/store/hitPlays';
 import type {
   DailyHealth,
   DetectedActivity,
@@ -188,7 +190,7 @@ import type {
   PlayerProfile,
   RewardPick,
   RewardPickInput,
-  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
+  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia, FreeTimes } from '@/data/types';
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
@@ -556,7 +558,7 @@ export interface Prefs {
 export type PrefKey = keyof Prefs;
 const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, pushTrackerHelp: true, autoLog: true };
 
-interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LessonsState, LiveSessionState {
+interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LessonsState, LiveSessionState, HitPlaysState {
   ready: boolean;
   /** Health came from this account's own connections, not the demo; a reload must keep it. */
   healthIsReal?: boolean;
@@ -669,6 +671,10 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LessonsSt
   hitNotes: Record<ID, string>;
   /** Notes can be written here: the demo, or a database that has them. */
   hitNotesReady: boolean;
+  /** When you are free to hit ("When are you free?", migration 307): yours alone. Null: none saved, or not read yet. */
+  freeTimes: FreeTimes | null;
+  /** They can be saved here: the demo, or a database that has them. Null until it has been asked. */
+  freeTimesReady: boolean | null;
   /**
    * Whether the database has the map's round 2 (migration 63: exact pins at
    * courts and for people who follow each other, "Who can see you on the
@@ -977,7 +983,7 @@ function signedOut(prev: AppState): AppState {
   return {
     ...prev, ...withoutUnsent(prev), currentUserId: null, freshShown: false, restComing: false, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
-    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
+    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, ...emptyHitPlays, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, freeTimes: null, freeTimesReady: isSupabaseConfigured ? null : prev.freeTimesReady, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
     autoLogSharing: isSupabaseConfigured ? undefined : prev.autoLogSharing,
     ...freshAccountSettings(),
@@ -987,7 +993,7 @@ function signedOut(prev: AppState): AppState {
 /** What is on screen as `me` comes up on it: with another account still there (switched in another tab), without anything of that one's. */
 const leftBehind = (prev: AppState, me: ID): AppState => (prev.currentUserId && prev.currentUserId !== me ? signedOut(prev) : prev);
 
-interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions, LiveSessionActions {
+interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions, LiveSessionActions, HitPlaysActions {
   /* Location */
   setLocationEnabled: (enabled: boolean) => Promise<string | null>;
   /** "Can friends see your check-ins?": takes effect at once ('none' also checks you out). Resolves false when it could not be saved. */
@@ -1066,6 +1072,15 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions
   loadHitNotes: (ids: ID[]) => Promise<void>;
   /** Saves your note while you are up to hit, or takes it off (null). It goes by itself when you are no longer up. */
   saveHitNote: (note: string | null) => Promise<HitNoteSaved>;
+  /** Asks for the times you are free to hit (freeTimes), as the page that shows them opens. */
+  loadFreeTimes: () => Promise<void>;
+  /**
+   * Saves when you are free to hit, every week or for the next 7 days; none takes them away. One going on right now turns
+   * your ring on till it ends. `miles`: how far you'd go, for the alerts about hits at those times. False: it did not save.
+   */
+  saveFreeTimes: (slots: number[], everyWeek: boolean, miles: number) => Promise<boolean>;
+  /** How far you'd go, changed on its own (Find a hit's filter): only for the alerts, and only when you have times saved. */
+  saveFreeMiles: (miles: number) => void;
   /** Reports someone's note, with its words, and takes it off your screen. */
   reportHitNote: (userId: ID) => Promise<boolean>;
   /** Live check while typing a new handle: ok, yours, invalid, taken or held. Null if the check is not available. */
@@ -2413,7 +2428,7 @@ const PARTS = {
   termsVersion: 1, savedAccounts: 1, followEdges: 1, feed: 1, followRequests: 1, mutedIds: 1, reportedIds: 1,
   blockedIds: 1, blockedMeIds: 1, alertIds: 1, paymentMethods: 1, defaultPaymentId: 1, tips: 1, sessions: 1,
   sessionTags: 1, sessionTagsReady: 1, manualStatsReady: 1, openness: 1, courtShown: 1, agesOnProfiles: 1,
-  lastSeen: 1, lastSeenLoaded: 1, hitNotes: 1, hitNotesReady: 1, mapLive: 1, mapVisibility: 1, autoLogSharing: 1,
+  lastSeen: 1, lastSeenLoaded: 1, hitNotes: 1, hitNotesReady: 1, freeTimes: 1, freeTimesReady: 1, mapLive: 1, mapVisibility: 1, autoLogSharing: 1,
   teenMap: 1, newOnCourtside: 1, townPlayers: 1, cityBoards: 1, cityPages: 1, cityBoardsVisible: 1,
   pinnedQuestion: 1, hitRequests: 1, prefs: 1, contactsFindableLive: 1, joinAlertsLive: 1, questionAlertsLive: 1,
   hitNudgeAlertsLive: 1, partnerStreakAlertsLive: 1, catchUpAlertsLive: 1, addPhotoAlertsLive: 1,
@@ -2425,7 +2440,7 @@ const PARTS = {
   courtFollows: 1, courtNow: 1, courtRegulars: 1, courtRings: 1, courtToday: 1, myCourtReviews: 1, followedCourts: 1,
   courtExtras: 1, feedGroups: 1, feedGroupsAsked: 1, feedGroupsOn: 1, feedGroupsLooks: 1, feedGroupInvites: 1,
   feedGroupInvitesLive: 1, feedGroupSentInvites: 1, practiceGroup: 1, groupHours: 1, teamPractices: 1, practicePlans: 1, liveSession: 1,
-  liveSessionRead: 1, yourPosts: 1, ties: 1, freshShown: 1, restComing: 1,
+  liveSessionRead: 1, hitPlays: 1, hitPlaysOn: 1, myPastHits: 1, yourPosts: 1, ties: 1, freshShown: 1, restComing: 1,
   lessons: 1, lessonSetup: 1, lessonPages: 1, openLessons: 1,
 } satisfies Record<keyof AppContextValue, 1>;
 const PART_KEYS = Object.keys(PARTS) as (keyof AppContextValue)[];
@@ -3415,6 +3430,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     lastSeenLoaded: false,
     hitNotes: isSupabaseConfigured ? {} : demoHitNotes,
     hitNotesReady: !isSupabaseConfigured,
+    freeTimes: null,
+    freeTimesReady: isSupabaseConfigured ? null : true,
     mapLive: isSupabaseConfigured ? null : true,
     mapVisibility: isSupabaseConfigured ? undefined : readDemoVisibility(),
     autoLogSharing: isSupabaseConfigured ? undefined : readDemoAutoLogSharing(),
@@ -3430,6 +3447,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ...emptyFeedGroups,
     ...emptyLessons,
     ...emptyLiveSession,
+    ...emptyHitPlays,
     hitRequests: [],
     locationEnabled: readFlag(LOCATION_KEY),
     locationAsked: readAsked(LOCATION_KEY),
@@ -6733,7 +6751,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const recentHits = useCallback(async (year?: number): Promise<HitRequest[]> => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return stateRef.current.hitRequests;
-    return (year ? remote.fetchMyHitsOf(me!, year) : remote.fetchMyRecentHits(me!)).catch(() => []);
+    if (year) return remote.fetchMyHitsOf(me!, year).catch(() => []);
+    const got = await remote.fetchMyRecentHits(me!).catch(() => []);
+    // Kept for a hit's own page, which outlives its place in the open list.
+    if (got.length && stateRef.current.currentUserId === me) setState((prev) => ({ ...prev, myPastHits: got }));
+    return got;
   }, []);
 
   const loadMySessionPosts = useCallback(async (): Promise<boolean> => {
@@ -12427,6 +12449,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return 'saved';
   }, [requireUser]);
 
+  // Counts each save, so an answer to an older ask never puts back what was saved since.
+  const freeTimesTurn = useRef(0);
+  const loadFreeTimes = useCallback(async () => {
+    const me = stateRef.current.currentUserId;
+    if (!live(me)) return;
+    const turn = freeTimesTurn.current;
+    const got = await remote.fetchFreeTimes().catch(() => null);
+    if (!got || stateRef.current.currentUserId !== me || turn !== freeTimesTurn.current) return;
+    setState((prev) => (got === 'missing' ? { ...prev, freeTimes: null, freeTimesReady: false } : { ...prev, freeTimes: got.times, freeTimesReady: true }));
+  }, []);
+
+  const saveFreeTimes = useCallback(async (slots: number[], everyWeek: boolean, miles: number): Promise<boolean> => {
+    const me = requireUser();
+    if (!live(me)) {
+      // The demo plays the server's part: a time going on right now turns the ring on.
+      const times = slots.length ? { slots: [...slots].sort((a, b) => a - b), everyWeek, ...(everyWeek ? {} : { untilDay: lastDayFromToday() }) } : null;
+      const till = times && freeTill(times);
+      setState((prev) => ({ ...prev, freeTimes: times }));
+      if (till && !isOpenToHit(stateRef.current.users.find((u) => u.id === me))) patchCurrentUser((u) => ({ ...u, openToHitUntil: till }));
+      return true;
+    }
+    freeTimesTurn.current += 1;
+    const saved = await remote.saveFreeTimes(slots, everyWeek, miles).catch(() => false as const);
+    if (!saved) return false;
+    freeTimesTurn.current += 1;
+    if (stateRef.current.currentUserId !== me) return true;
+    setState((prev) => ({ ...prev, freeTimes: saved.times, freeTimesReady: true }));
+    patchCurrentUser((u) => (u.openToHitUntil === saved.ring ? u : { ...u, openToHitUntil: saved.ring }));
+    return true;
+  }, [requireUser, patchCurrentUser]);
+
+  const saveFreeMiles = useCallback((miles: number) => {
+    const me = stateRef.current.currentUserId;
+    if (live(me) && stateRef.current.freeTimesReady !== false) void remote.saveFreeMiles(miles).catch(() => undefined);
+  }, []);
+
   const reportHitNote = useCallback((userId: ID): Promise<boolean> => {
     const note = stateRef.current.hitNotes[userId];
     if (!note) return Promise.resolve(false);
@@ -13679,6 +13737,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
   // A session played live, Start to Finish (Oct 6): its actions are written in store/liveSession.
   const liveSessionActions = useLiveSession(stateRef, setState, live, courtLife, state.currentUserId, state.liveSession);
+  // Hits that log themselves (migration 309): written in store/hitPlays.
+  const hitPlaysActions = useHitPlays(stateRef, setState, live, liveSessionActions, () => groupWeekRef.current());
 
   const actions = useMemo<AppActions>(
     () => ({
@@ -13686,6 +13746,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...feedGroups,
       ...lessons,
       ...liveSessionActions,
+      ...hitPlaysActions,
+      // A hit's clock thrown away: for everyone, by whoever started it.
+      discardLiveSession: () => { hitPlaysActions.dropHitClock(); liveSessionActions.discardLiveSession(); },
       addCoachResult,
       deleteCoachResult,
       addCoachReview,
@@ -13730,6 +13793,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       editOpenToHit,
       loadHitNotes,
       saveHitNote,
+      loadFreeTimes,
+      saveFreeTimes,
+      saveFreeMiles,
       reportHitNote,
       checkHandle,
       changeHandle,
@@ -13987,6 +14053,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       feedGroups,
       lessons,
       liveSessionActions,
+      hitPlaysActions,
       addCoachResult,
       deleteCoachResult,
       addCoachReview,
@@ -14031,6 +14098,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       editOpenToHit,
       loadHitNotes,
       saveHitNote,
+      loadFreeTimes,
+      saveFreeTimes,
+      saveFreeMiles,
       reportHitNote,
       checkHandle,
       changeHandle,
@@ -14547,7 +14617,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // What every screen reads while a guest: guest mode's own lists, and every
   // other list empty, so nothing of the demo's or anyone's own ever shows.
   const guestValue = useMemo(() => (!isGuest ? null : {
-    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession,
+    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, ...emptyHitPlays,
     users: guest?.users ?? [], posts: guest?.posts ?? [], comments: guest?.comments ?? [],
     // The Question of the week rides beside the list (it can be older than the list reaches): in the threads only once.
     questions: guest?.pinned && !guest.questions.some((q) => q.id === guest.pinned!.question.id) ? [...guest.questions, guest.pinned.question] : guest?.questions ?? [],

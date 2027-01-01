@@ -17,7 +17,10 @@ import { goBack } from '@/lib/goBack';
 import { useGoes } from '@/lib/useGoes';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Avatar, Screen, Toggle } from '@/components/ui';
+import { SearchField } from '@/components/SearchField';
+import { Avatar, EmptyState, Screen, Toggle } from '@/components/ui';
+import { AppPageRows } from '@/features/search/AppPageRows';
+import { answers, useAppPages } from '@/features/search/appPages';
 import { Fold } from '@/components/ui/Fold';
 import { plainList } from '@/components/plain/settingsCard';
 import { useApp } from '@/store/AppContext';
@@ -92,6 +95,9 @@ export default function Settings() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, currentUserId, locationEnabled, detectedLocation, actions, prefs, courtExtras, mapLive, mapVisibility, teenMap, contactsFindableLive, joinAlertsLive, questionAlertsLive, hitNudgeAlertsLive, partnerStreakAlertsLive, catchUpAlertsLive, addPhotoAlertsLive, trackerHelpAlertsLive, autoLogLive, autoLogSharing, integrations } = useApp();
   const whole = useGoes(1, true, true) > 0;
+  const [looking, setLooking] = useState('');
+  const pagesFound = useAppPages(looking, 7);
+  const finding = looking.trim().length > 2;
   const [locationNote, setLocationNote] = useState('');
   const toggleLocation = async (next: boolean) => {
     // Location here is this phone's own (courts near you): since migration 189 it never shares anything;
@@ -180,7 +186,7 @@ export default function Settings() {
     {
       title: 'Account',
       rows: [
-        { icon: 'person-circle-outline', label: 'Account center', detail: LESS_AI ? undefined : 'Password and login', onPress: () => router.push('/account') },
+        { icon: 'person-circle-outline', label: 'Account center', detail: LESS_AI ? undefined : 'Username, password, delete account', onPress: () => router.push('/account') },
         { icon: 'shield-checkmark-outline', label: 'Privacy center', onPress: () => router.push('/privacy-center') },
         // Oct 5 (owner: "Do word feature like how Instagram does"): Instagram's Hidden words (migration 117).
         { icon: 'eye-off-outline', label: 'Hidden words', detail: LESS_AI ? undefined : 'Offensive comments and messages', onPress: () => router.push('/hidden-words') },
@@ -252,7 +258,7 @@ export default function Settings() {
     {
       title: 'Your tennis',
       rows: [
-        { icon: 'pulse-outline', label: 'Health and nutrition', onPress: () => router.push('/health') },
+        { icon: 'pulse-outline', label: 'Watch, health and nutrition', detail: 'Connect a watch or tracker', onPress: () => router.push('/health') },
         // Oct 24 (migration 185): your tracker's tennis of 20+ minutes logs itself, so the streak always shows.
         // Here, not under Notifications, so a browser (which has no Notifications section) can switch it off too.
         ...(activityAlerts && autoLogLive ? [{
@@ -316,6 +322,13 @@ export default function Settings() {
   ];
 
 
+  // What the search box finds: this page's own rows first, as they are (a switch still switches), then the app's other pages.
+  // (Location's detail says how turning it on is going, so it is matched on fixed words: the row must not go as it is tapped.)
+  const ownFound = finding ? sections.map((s) => ({ ...s, note: undefined, rows: s.rows.filter((r) => r.open !== false && answers(looking, `${r.label} ${r.label === 'Location' ? 'courts near me' : r.detail ?? ''} ${s.title}`)) })).filter((s) => s.rows.length) : [];
+  const shownLabels = new Set(ownFound.flatMap((s) => s.rows.map((r) => r.label)));
+  const found = finding ? pagesFound.filter((p) => p.key !== 'settings' && !shownLabels.has(p.label)) : [];
+  const logOutFound = finding && answers(looking, 'log out logout logging sign out signout signing account phone device');
+
   return (
     <Screen title="Settings" compactTitle onBack={() => goBack()}>
       {currentUser ? (
@@ -332,8 +345,13 @@ export default function Settings() {
       ) : null}
 
 
+      {/* The phone's own Settings has one: type what you want ("dark mode", "blocked") rather than read every row (Dec 31, owner:
+          a first-time player "should be able to find everything"). Anything of CourtSide's answers, not only what is on this page. */}
+      <SearchField value={looking} onChangeText={setLooking} placeholder="Search settings" accessibilityLabel="Search settings" style={styles.find} />
+      {finding && !ownFound.length && !found.length && !logOutFound ? <EmptyState icon="search-outline" title={`Nothing called “${looking.trim()}”`} body="Try another word, or look in Help." action={{ label: 'Open Help', onPress: () => router.push('/help') }} /> : null}
+
       {/* The groups that fill the first screen with the page, the rest just after (useGoes). */}
-      {(whole ? sections : sections.slice(0, Platform.OS === 'web' ? 2 : 3)).map((section) => (
+      {(finding ? ownFound : whole ? sections : sections.slice(0, Platform.OS === 'web' ? 2 : 3)).map((section) => (
         <View key={section.title} style={styles.section}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>{section.title}</Text>
           <View style={styles.card}>
@@ -379,7 +397,8 @@ export default function Settings() {
       ))}
 
       {/* Signing out leaves this page too: it sits above the tabs, so nothing else would send you to sign in. */}
-      {whole ? <><Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
+      {found.length ? <View style={styles.section}>{ownFound.length ? <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>In the app</Text> : null}<AppPageRows pages={found} /></View> : null}
+      {(finding ? logOutFound : whole) ? <><Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logoutText}>Log out</Text>
       </Pressable>
       <Text style={styles.version}>CourtSide · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text></> : null}
@@ -398,6 +417,7 @@ const styleDefinitions = StyleSheet.create({
   meHandle: { ...typography.small, color: colors.textMuted },
   edit: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   editText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
+  find: { marginBottom: spacing.xl },
   section: { gap: spacing.sm, paddingBottom: spacing.xl },
   sectionTitle: { ...typography.bodyStrong, color: colors.text },
   sectionNote: { ...typography.small, color: colors.textFaint },
