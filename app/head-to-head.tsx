@@ -341,7 +341,7 @@ function Half({ person, isMe, photo, waiting, also, place, above, lost, bare, to
           {bare ? tag(person.name) : null}
         </View>
       )}
-      {lost ? <Reanimated.View pointerEvents="none" entering={FadeIn.duration(360)} style={[StyleSheet.absoluteFill, styles.faded]} /> : null}
+      {lost ? <Reanimated.View pointerEvents="none" entering={FadeIn.duration(360)} style={StyleSheet.absoluteFill}>{/* Its own view: on an iPhone the fade ends at solid, whatever opacity it was given. */}<View style={[StyleSheet.absoluteFill, styles.faded]} /></Reanimated.View> : null}
       <View style={[styles.camera, also && above && styles.noCamera, place === 'right' ? styles.cameraRight : styles.cameraLeft, { top: top + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
       {bare ? null : <View style={[styles.tagRow, also ? styles.tagsBoth : place === 'left' ? styles.tagLeft : place && styles.tagRight, above && styles.tagAbove]}>{tag(person.name)}{also ? tag(also.name) : null}</View>}
     </Pressable>
