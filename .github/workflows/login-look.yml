@@ -1,0 +1,60 @@
+# Temporary (Dec 30): tries the tutorial and first login in a simulated iPhone. Demo data only. Taken out again right after.
+name: First login look
+on:
+  push:
+    branches: [claude/project-thread-knb1tx]
+    paths: ['.github/login-look/**', '.github/workflows/login-look.yml']
+permissions:
+  contents: read
+  checks: write
+concurrency:
+  group: login-look-r21
+  cancel-in-progress: true
+jobs:
+  swipe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mac: macos-26, what: clip, ref: e34d661cfc05134a6673a715c6be2198eb3d671f, phone: iPhone 17 Pro, in: '1', tag: ci17- }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WHICH: ${{ matrix.what }}
+      TAG: ${{ matrix.tag }}
+      PHONE: ${{ matrix.phone }}
+      EXPO_PUBLIC_SIM_DRIVER: '1'
+      EXPO_PUBLIC_SIM_CLIPS: http://127.0.0.1:8123
+      EXPO_PUBLIC_SIM_SIGNED_IN: ${{ matrix.in }}
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: test }
+      - run: mkdir -p /tmp/test && cp -R test/.github/login-look/. /tmp/test/ && rm -rf test
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Maestro, which does the swipes
+        run: |
+          curl -fsSL -o /tmp/maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
+          unzip -q /tmp/maestro.zip -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+      - name: Build the demo app with this code
+        run: |
+          python3 /tmp/test/patch.py
+          npm ci --no-audit --no-fund 2>&1 | tail -3
+          mkdir -p out built
+          npx expo prebuild -p ios > out/prebuild.log 2>&1 || { tail -40 out/prebuild.log; exit 1; }
+          ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1 || { grep "error:" out/xcodebuild.log | head -20; exit 1; }
+          cp -R dd/Build/Products/Release-iphonesimulator/*.app built/
+      - name: Walk through
+        timeout-minutes: 95
+        run: |
+          (python3 /tmp/test/files.py >/dev/null 2>&1 &)
+          python3 /tmp/test/run.py
