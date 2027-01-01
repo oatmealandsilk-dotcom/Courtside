@@ -5,7 +5,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
-import type { FoldTogether } from '@/components/ui/Fold';
+import type { FoldTogether, FoldTrack } from '@/components/ui/Fold';
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { useShowOpened } from '@/components/ui/useShowOpened';
 import { Collapse } from '@/components/ui/Collapse';
 import { PickBox, PickWords } from '@/components/PickEase';
@@ -52,7 +53,7 @@ export type LineState = 'rest' | 'small' | 'open';
  * When and Where, the sheet's headline: the time large, the court under it in grey. A tap opens either in place (look B, "Black
  * and white (like Nike)", Dec 28: the owner's pick, after turning down icons, green and boxes as "toys").
  */
-export function Line({ name, says, title, after, hint, big = false, state, together, onToggle, nudged = false, onLayout, children }: {
+export function Line({ name, says, title, after, hint, big = false, state, together, track, onToggle, nudged = false, onLayout, children }: {
   /** What the line is about, for a screen reader ("When"). */
   name: string;
   /** Its answer for a screen reader, when it is written shorter on the sheet. */
@@ -66,6 +67,8 @@ export function Line({ name, says, title, after, hint, big = false, state, toget
   state: LineState;
   /** The sheet's folds, which all start in the same frame. */
   together?: FoldTogether;
+  /** How open it is, for the court that gives it its room. */
+  track?: FoldTrack;
   onToggle: () => void;
   /** Schedule was tapped while this line still needs an answer: its words turn to ink for a moment. */
   nudged?: boolean;
@@ -83,15 +86,25 @@ export function Line({ name, says, title, after, hint, big = false, state, toget
     <View ref={box} collapsable={false} onLayout={onLayout}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}: ${says ?? title}`}
         accessibilityHint={open ? 'Folds it away' : 'Opens the choices'} onPress={onToggle} style={({ pressed }) => [styles.head, big && styles.headBig, pressed && styles.dim]}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged, tone.green && { color: tone.fill }]}>{title}{after ? <Text style={styles.after}>{`, ${after}`}</Text> : null}</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{open ? 'Done' : 'Change'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged, tone.green && { color: tone.fill }]}>{title}{after ? <Text style={styles.after}>{`, ${after.replace(/ /g, '\u00A0')}`}</Text> : null}</Text>
+        <Opens open={open} done />
       </Pressable>
       {hint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.courtClock}>{hint}</Text> : null}
-      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={track}>
         <View style={styles.panel}>{children}</View>
       </Collapse>
     </View>
   );
+}
+
+/**
+ * What says a line opens: the same small arrow on every one of them (Jan 1, owner: "All this shit has to be abit more
+ * intuitive"; before, two said "Change" and three said nothing, so they read as plain words). `done`: a line that stays open
+ * until you close it says Done instead.
+ */
+function Opens({ open, done = false }: { open: boolean; done?: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return open && done ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.done}>Done</Text> : <FoldChevron open={open} size={16} color={colors.textMuted} />;
 }
 
 /**
@@ -182,7 +195,10 @@ export function Cells<K extends string>({ items, open, onToggle }: { items: Cell
           <Pressable key={c.key} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${c.label}: ${c.says ?? c.value}`} accessibilityHint={on ? 'Folds it away' : 'Opens the choices'}
             onPress={() => onToggle(c.key)} style={({ pressed }) => [styles.cell, { flex: c.wide ?? 1 }, pressed && styles.dim]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.cellLabel}>{c.label}</Text>
-            <PickWords maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.cellValue, { color: open && !on && items.some((x) => x.key === open) ? colors.textMuted : colors.text }]}>{c.value}</PickWords>
+            <View style={styles.cellAnswer}>
+              <PickWords maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.cellValue, { color: open && !on && items.some((x) => x.key === open) ? colors.textMuted : colors.text }]}>{c.value}</PickWords>
+              <Opens open={on} />
+            </View>
           </Pressable>
         );
       })}
@@ -209,19 +225,32 @@ export function GameTabs({ value, onChange }: { value: HitRequest['format']; onC
   );
 }
 
-/** The name and the note, one quiet line until there is something in them; open, the two boxes. */
-export function WordsRow({ title, note, open, together, onToggle, onLayout, children }: {
-  title: string; note: string; open: boolean; together?: FoldTogether; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void; children: React.ReactNode;
+/**
+ * The name and the note, one quiet line until there is something in them. A tap turns that line into the name's own box,
+ * right where it was, with the note under it: one label at a time (Jan 1; before, "Add a name or note" stayed over "Name this hit").
+ */
+export function WordsRow({ title, note, open, together, track, onToggle, onLayout, name, children }: {
+  title: string; note: string; open: boolean; together?: FoldTogether; track?: FoldTrack; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void;
+  /** The name's box, in the line's own place while open. */ name: React.ReactNode; /** The note's. */ children: React.ReactNode;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const said = [title.trim(), note.trim()].filter(Boolean).join(' · ');
   return (
     <View onLayout={onLayout}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Name and note: ${said || 'Add'}`} onPress={onToggle} style={({ pressed }) => [styles.head, pressed && styles.dim]}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={[styles.wordsText, !!said && !open && { color: colors.text }]}>{open || !said ? 'Add a name or note' : said}</Text>
-        {open || said ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{open ? 'Done' : 'Change'}</Text> : null}
-      </Pressable>
-      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+      {open ? (
+        <View style={styles.head}>
+          <View style={styles.nameBox}>{name}</View>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: true }} accessibilityLabel={`Name and note: ${said || 'Add'}`} accessibilityHint="Folds it away" hitSlop={12} onPress={onToggle} style={({ pressed }) => [styles.doneReach, pressed && styles.dim]}>
+            <Opens open done />
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel={`Name and note: ${said || 'Add'}`} accessibilityHint="Opens the boxes to type in" onPress={onToggle} style={({ pressed }) => [styles.head, pressed && styles.dim]}>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={[styles.wordsText, !!said && { color: colors.text }]}>{said || 'Add a name or note'}</Text>
+          <Opens open={false} />
+        </Pressable>
+      )}
+      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={track}>
         <View style={styles.panel}>{children}</View>
       </Collapse>
     </View>
@@ -355,7 +384,7 @@ const styleDefinitions = StyleSheet.create({
   titleBig: { ...font('700'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, color: colors.text },
   titleSmall: { fontSize: 25, lineHeight: 31, letterSpacing: -0.9 },
   titleNudged: { ...font('700') },
-  change: { ...typography.body, fontSize: 15, lineHeight: 20, color: colors.textMuted },
+  done: { ...font('600'), fontSize: 15, lineHeight: 20, color: colors.text },
   panel: { paddingTop: spacing.xs, paddingBottom: spacing.md, gap: spacing.md },
   after: { color: colors.textMuted },
   // The game: words over a hairline, the chosen one's own line on it.
@@ -367,7 +396,11 @@ const styleDefinitions = StyleSheet.create({
   cells: { flexDirection: 'row', gap: spacing.md, paddingTop: spacing.xs },
   cell: { minWidth: 0, minHeight: 56, paddingVertical: spacing.sm, gap: 2 },
   cellLabel: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
-  cellValue: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.3 },
+  cellAnswer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  cellValue: { flexShrink: 1, ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.3 },
+  // A line under it, as the note has its box: it reads as somewhere to write.
+  nameBox: { flex: 1, minWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
+  doneReach: { minHeight: 44, justifyContent: 'center' },
   wordsText: { ...typography.body, fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.textMuted, flexShrink: 1 },
   // A coach's form: a line of its own for each answer (Row).
   rowWrap: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
