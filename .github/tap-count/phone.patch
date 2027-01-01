@@ -1,0 +1,1276 @@
+diff --git a/app/_layout.tsx b/app/_layout.tsx
+index ca8692a8..df553bb3 100644
+--- a/app/_layout.tsx
++++ b/app/_layout.tsx
+@@ -192,10 +192,11 @@ function RootStack() {
+           when a tab was tapped, and slid when Back or Save was used). */}
+       <Stack.Screen name="edit-profile" options={{ animation: 'slide_from_right' }} />
+       {/* Every see-through sheet below (transparentModal) is also listed in SEE_THROUGH in src/lib/goBack.ts, so the Feed keeps the bottom bar as it was under it. */}
+-      {/* The Create box brings its own entrance (see compose.tsx); the page itself just fades. A sheet handing over to a
++      {/* The Create box brings its own entrance and dim (see compose.tsx), so its page comes at once: a fade of the page on top
++          of them only made the box late. Opened straight on a form, the page just fades. A sheet handing over to a
+           session's "Log it" page (the Session sheet, Oct 16) has its dim and surface up already, so then the page shows at
+           once and the sheet growing into it is the whole motion (sheetHandOver); a fade there would dip it. */}
+-      <Stack.Screen name="compose" options={() => ({ presentation: 'transparentModal', animation: arrivingHeight() ? 'none' : 'fade', contentStyle: { backgroundColor: 'transparent' } })} />
++      <Stack.Screen name="compose" options={({ route }) => ({ presentation: 'transparentModal', animation: arrivingHeight() || !Object.keys(route.params ?? {}).length ? 'none' : 'fade', contentStyle: { backgroundColor: 'transparent' } })} />
+       <Stack.Screen name="ask" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+       <Stack.Screen name="comments" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+       {/* A session's stats: the comments' stage from a clip's pill, the plain sheet from a post (session-stats.tsx). */}
+diff --git a/app/compose.tsx b/app/compose.tsx
+index 57d6907b..a4e2d17d 100644
+--- a/app/compose.tsx
++++ b/app/compose.tsx
+@@ -11,7 +11,7 @@ import { livePage } from '@/features/hits/plays';
+ import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+ import { setUploadAside, whenLanded } from '@/lib/uploads';
+ import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
+-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
++import { router, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
+ import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+ 
+ import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
+@@ -23,7 +23,7 @@ import { firstFrameAt } from '@/features/compose/firstFrame';
+ import { takePendingShot } from '@/features/compose/pendingShot';
+ import { markCreateLeaving, registerCreateClose } from '@/features/compose/createMenu';
+ import { SheetBackdrop } from '@/components/SheetBackdrop';
+-import { HAND_IN_FROM, arrivingHeight, takeHandOver } from '@/components/sheetHandOver';
++import { HAND_IN_FROM, arrivingHeight, handOverDim, takeHandOver } from '@/components/sheetHandOver';
+ import { useReducedMotion } from '@/lib/useReducedMotion';
+ import { Button, Chip, Field, Screen, Toggle } from '@/components/ui';
+ import { alsoShowsIn } from '@/features/groups/groupFeed';
+@@ -76,7 +76,7 @@ import { getPosition } from '@/lib/geo';
+ import type { TaggedCourt } from '@/data/types';
+ import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
+ import { challengeFor } from '@/features/challenge/weekly';
+-import { goHome, useBrowserBack } from '@/lib/goBack';
++import { goHome, useBrowserBack, useOnceInFront } from '@/lib/goBack';
+ import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
+ import { DISCOVER } from '@/features/community/communityMapLook';
+ import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
+@@ -84,6 +84,7 @@ import { requestSection } from '@/features/navigation/swipeOrder';
+ import { askActivity } from '@/features/community/activityAsk';
+ import { goToTab } from '@/features/navigation/startTab';
+ import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
++import { CourtAhead } from '@/components/hits/HitCourt';
+ import { LengthPicker } from '@/components/session/LengthPicker';
+ import { DayPicker } from '@/components/session/DayPicker';
+ import { localDay } from '@/features/practice/stats';
+@@ -94,7 +95,8 @@ import { isOwnAutoPostOf, seenByLine, shownTo } from '@/features/activity/autoLo
+ import { knownTennisFlags, tennisFlags } from '@/features/activity/flags';
+ import { useRevealOnFocus } from '@/lib/keyboardScroll';
+ import { useAndroidBack } from '@/lib/androidBack';
+-import { EASE_OUT, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
++import { useKeysUp } from '@/lib/useKeysUp';
++import { EASE_OUT, SHEET_CLOSE_MS, SHEET_DIM_IN_MS, SHEET_SPRING } from '@/theme/motion';
+ import { corner } from '@/theme/look';
+ import { useNewPostPage } from '@/features/compose/newPostPage';
+ import { usePostSteps } from '@/features/compose/postFlow';
+@@ -161,8 +163,17 @@ const goBackNow = () => { if (router.canGoBack()) router.back(); else landOnFeed
+  * sits just above the fade. The dock keeps the home strip under it too, so that part is already the Screen's.
+  */
+ const SHARE_DOCK_ROOM = 26 + 54 + 8 - spacing.xxxl;
+-/** Each choice in the Create box arrives a moment after the one above it. */
+-const arrive = (index: number) => FadeInDown.delay(90 + index * 55).duration(260).easing(EASE_OUT);
++const BOX_OUT_MS = 130;
++/** The Create box on its way out as a sheet opens from it: played by the phone or the browser itself, so building the sheet never holds it up. */
++const BoxOut = React.forwardRef<{ go: () => void }, { children: React.ReactNode }>(function BoxOut({ children }, ref) {
++  const [out, setOut] = useState(false);
++  React.useImperativeHandle(ref, () => ({ go: () => setOut(true) }), []);
++  return (
++    <Reanimated.View pointerEvents={out ? 'none' : 'box-none'} style={{ width: '100%', alignItems: 'center', opacity: out ? 0 : 1, transform: [{ scale: out ? 0.97 : 1 }], transitionProperty: ['opacity', 'transform'], transitionDuration: BOX_OUT_MS, transitionTimingFunction: 'ease-out' }}>
++      {children}
++    </Reanimated.View>
++  );
++});
+ /** choose → library → form, with back always stepping one page left. */
+ type Stage = 'choose' | 'library' | 'edit' | 'form';
+ /**
+@@ -421,13 +432,16 @@ function Compose() {
+   // and the dimmed page behind it fades with it, so everything leaves as one.
+   const leave = useSharedValue(0);
+   const popStyle = useAnimatedStyle(() => ({
+-    opacity: Math.min(1, pop.value * 1.6) * (1 - leave.value),
++    // (Solid almost at once: half see-through, the page's own words showed between the box's.)
++    opacity: Math.min(1, pop.value * 4) * (1 - leave.value),
+     transform: [
+       { translateY: (1 - pop.value) * 28 + leave.value * 16 },
+       { scale: (0.94 + 0.06 * pop.value) * (1 - 0.05 * leave.value) },
+     ],
+   }));
+-  const dimStyle = useAnimatedStyle(() => ({ opacity: 1 - leave.value }));
++  // The dim alone, as the sheet a choice opened brings its own (openSheet).
++  const undim = useSharedValue(0);
++  const dimStyle = useAnimatedStyle(() => ({ opacity: (1 - leave.value) * (1 - undim.value) }));
+   // The Create box never runs off a short screen: it is held to the screen's
+   // height (inside the notch and home bar), its title and × stay put, and
+   // the choices under them scroll if they still don't fit. Each choice is one
+@@ -438,6 +452,7 @@ function Compose() {
+   const menuMaxH = Math.max(320, windowH - insets.top - insets.bottom - 40);
+   const navigation = useNavigation();
+   const closing = useRef(false);
++  const leaveOnce = useOnceInFront(goBackNow);
+   const closeMenu = () => {
+     if (closing.current) return;
+     closing.current = true;
+@@ -449,6 +464,41 @@ function Compose() {
+     navigation.setOptions({ animation: 'none' });
+     leave.value = withTiming(1, { duration: 210, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(goBackNow)(); });
+   };
++  /*
++   * A choice that opens a sheet (Schedule a hit, Session, a thread): one movement (Jan 1, owner: "The animations from
++   * clicking + to open to clicking a hit ... have to be optimized way more"). The box goes as it is tapped and the page
++   * behind stays dim until the sheet has its own; before, the box and the dim were cut in one frame, the page flashed
++   * bright, and the sheet dimmed it again. On a phone this page stays under Schedule a hit, clear, and leaves with it: an
++   * iPhone cannot swap one see-through page for another without a moment of neither. (Not under the others: they go on to
++   * ordinary pages, and a page opened over this one would come up as a sheet.)
++   */
++  const boxOut = useRef<{ go: () => void }>(null);
++  const openSheet = (href: Href) => {
++    if (closing.current) return;
++    closing.current = true;
++    if (Platform.OS !== 'web' && href !== '/hit-request/new') { router.replace(href); return; }
++    markCreateLeaving();
++    boxOut.current?.go();
++    if (Platform.OS === 'web') {
++      // Two frames, so the box is on its way (by the browser itself) before the sheet is built.
++      requestAnimationFrame(() => requestAnimationFrame(() => { handOverDim(); router.replace(href); }));
++      return;
++    }
++    navigation.setOptions({ animation: 'none' });
++    requestAnimationFrame(() => router.push(href));
++    // Should the sheet never come, this page still goes.
++    sheetLate.current = setTimeout(leaveOnce, 1500);
++  };
++  const sheetLate = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
++  useEffect(() => () => clearTimeout(sheetLate.current), []);
++  // The sheet is up: its dim takes over from this one, and this page leaves as soon as it is in front again.
++  useEffect(() => navigation.addListener('blur' as never, (() => {
++    if (Platform.OS === 'web' || !closing.current) return;
++    undim.value = withTiming(1, { duration: SHEET_DIM_IN_MS });
++    leaveOnce();
++  }) as never), [navigation, undim, leaveOnce]);
++  // The box comes at once (app/_layout), and what opens from it, a post's own pages, leaves with the page's fade as ever.
++  useEffect(() => { if (Platform.OS !== 'web' && stage !== 'choose' && !closing.current) navigation.setOptions({ animation: 'fade' }); }, [stage, navigation]);
+   // While the box is up, the + in the tab bar can close it the same way.
+   const closeRef = useRef(closeMenu);
+   closeRef.current = closeMenu;
+@@ -1719,23 +1769,24 @@ function Compose() {
+   if (stage === 'choose') return <View style={styles.choiceBackdrop}>
+     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}><SheetBackdrop /></Reanimated.View>
+     <Pressable accessibilityRole="button" accessibilityLabel="Close create menu" onPress={closeMenu} style={StyleSheet.absoluteFill}/>
+-    <Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
++    {entering || fromGroup ? null : <CourtAhead />}
++    <BoxOut ref={boxOut}><Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
+       <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
+       <ScrollView style={styles.choiceScroll} contentContainerStyle={styles.choiceList} bounces={false} showsVerticalScrollIndicator={false}>
+       {/* Schedule a hit (Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or
+           schedule a hit"): the same sheet Community opens. Not from a group: its page has its own "Set up a hit". */}
+-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Pressable accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={styles.choiceOption}>
++      {entering || fromGroup ? null : <Pressable accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => openSheet('/hit-request/new')} style={styles.choiceOption}>
+         {choiceTile(<Ionicons name="calendar-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Schedule a hit', 'Pick a time and find a player.')}
+-      </Pressable></Reanimated.View>}
++      </Pressable>}
+       {/* Session (Oct 6, owner chose "A": one card for both, so the menu stays five cards): a card like the
+           others. Tapped, it opens the Session sheet (new-session.tsx; Oct 16, owner: "do a with week strip"):
+           your week, Start a session, your tracker's sessions waiting to log, and Log one yourself. It took the
+           place of a small two-row menu (Start now / Log a past one). While one is going the card opens that
+           one instead, never the sheet; finished and not logged yet, its log. */}
+-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(1)}><Pressable
++      {entering || fromGroup ? null : <Pressable
+         accessibilityRole="button"
+         accessibilityLabel={!liveSession ? 'Session. Start one now, or log one you’ve played' : liveState(liveSession) === 'finished' ? 'Log your finished session' : 'Session in progress. Open it'}
+-        onPress={() => (!liveSession ? router.replace('/new-session') : liveState(liveSession) === 'finished' && !liveSession.hitId ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace(livePage(liveSession)))}
++        onPress={() => (!liveSession ? openSheet('/new-session') : liveState(liveSession) === 'finished' && !liveSession.hitId ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace(livePage(liveSession)))}
+         style={styles.choiceOption}
+       >
+         {choiceTile(<Ionicons name={liveSession ? 'radio-button-on' : 'stopwatch-outline'} size={CHOICE_ICON} color={liveSession ? colors.open : colors.text}/>, !!liveSession)}
+@@ -1743,30 +1794,30 @@ function Compose() {
+           const status = liveSession ? [liveState(liveSession) === 'finished' ? 'Finished' : `Started ${startClock(liveSession)}`, livePlace(liveSession)].filter(Boolean).join(' · ') : null;
+           return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log a past one.');
+         })()}
+-      </Pressable></Reanimated.View>}
++      </Pressable>}
+       {/* Clip is gone from the menu (Dec 19, owner: "maybe we just get rid of clip and we just only make a post and you can
+           do both pictures and videos on post"): Post takes a photo or a video. Entering a challenge, which wants a video,
+           keeps it as its one way in. */}
+-      {!entering ? null : <Reanimated.View entering={arrive(0)}><Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[styles.choiceOption, entering && styles.choiceChallenge]}>
++      {!entering ? null : <Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[styles.choiceOption, entering && styles.choiceChallenge]}>
+         {choiceTile(preparing === 'video' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={CHOICE_ICON} color={entering ? colors.brand : colors.text}/>)}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.')}
+-      </Pressable></Reanimated.View>}
++      </Pressable>}
+       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
+-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={styles.choiceOption}>
++      {entering ? null : <Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={styles.choiceOption}>
+         {choiceTile(preparing === 'all' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name="images-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'Share a photo or a video.')}
+-      </Pressable></Reanimated.View>}
++      </Pressable>}
+       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
+       {/* Order (Dec 28, owner: "Maybe orient the order better too"): plan it, play it, share it, talk about it — a hit, a
+           session, a post, a thread, then an Instant. */}
+       {/* From a group: no Thread or Instant either (they post to everyone; fromGroup above). */}
+-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(3)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={styles.choiceOption}>
++      {entering || fromGroup ? null : <Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => openSheet('/ask')} style={styles.choiceOption}>
+         {choiceTile(<Ionicons name="chatbubbles-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Thread or question', 'Ask the community anything.')}
+-      </Pressable></Reanimated.View>}
++      </Pressable>}
+       {/* Instants are held back until the server's flag:instants says so (features/stories/instantsSwitch, owner Oct 8): no card, and no gap where it was. */}
+-      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={styles.choiceOption}>
++      {entering || fromGroup || !flagsOn.instants ? null : <Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={styles.choiceOption}>
+         {choiceTile(<Ionicons name="camera-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Instant', 'A photo that stays up for a day.')}
+-      </Pressable></Reanimated.View>}
++      </Pressable>}
+       </ScrollView>
+-    </Reanimated.View>
++    </Reanimated.View></BoxOut>
+   </View>;
+ 
+   if (stage === 'edit' && media) {
+@@ -2668,19 +2719,6 @@ const styleDefinitions = StyleSheet.create({
+   tileBadge: { position: 'absolute', right: 6, bottom: 6, textShadowColor: '#0008', textShadowRadius: 3 },
+ });
+ 
+-/** Whether the phone's keyboard is up (never, in a browser): the composer's dock steps aside for it. */
+-function useKeysUp(): boolean {
+-  const [up, setUp] = useState(false);
+-  useEffect(() => {
+-    if (Platform.OS === 'web') return undefined;
+-    const ios = Platform.OS === 'ios';
+-    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setUp(true));
+-    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setUp(false));
+-    return () => { a.remove(); b.remove(); };
+-  }, []);
+-  return up;
+-}
+-
+ /** A carousel page's picture: a photo itself, or a video's still. */
+ function pagePicture(m: PickedMedia): string | undefined {
+   return m.kind === 'photo' ? m.uri : m.thumbnailUrl;
+diff --git a/app/edit-hit.tsx b/app/edit-hit.tsx
+index 96700ba9..73233515 100644
+--- a/app/edit-hit.tsx
++++ b/app/edit-hit.tsx
+@@ -7,13 +7,14 @@ import { DragSheet } from '@/components/DragSheet';
+ import { useToday } from '@/components/tennis/month/useDays';
+ import { HitCourt, useCourtRoom } from '@/components/hits/HitCourt';
+ import { otherClockLine } from '@/features/hits/courtClock';
+-import { Cells, CourtClock, GameTabs, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
++import { Cells, GameTabs, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+ import { HitNameField } from '@/components/hits/HitNameField';
+ import type { DayItem } from '@/components/hits/DayStrip';
+ import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
+ import { StillComing } from '@/components/StillComing';
+ import { EmptyState, Field } from '@/components/ui';
+ import { Collapse } from '@/components/ui/Collapse';
++import { Fold, useFoldTogether, useFoldTrack } from '@/components/ui/Fold';
+ import type { HitRequest } from '@/data/types';
+ import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
+ import { HIT_FRIENDS, joinedCount, opensAtFor, savedSpots } from '@/features/hits/audience';
+@@ -37,6 +38,7 @@ import { useStillLoading } from '@/lib/useStillLoading';
+ import { confirm } from '@/lib/confirm';
+ import * as haptics from '@/lib/haptics';
+ import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
++import { useKeysUp } from '@/lib/useKeysUp';
+ import { show as showToast } from '@/lib/toast';
+ import { useApp } from '@/store/AppContext';
+ import { useThemedStyles } from '@/theme/ThemeProvider';
+@@ -324,11 +326,18 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
+     setTyped('');
+     const opening = openLine !== l;
+     setOpenLine(opening ? l : null);
+-    if (opening && l === 'note') setTimeout(() => (hitTitle.trim() ? noteRef : nameRef).current?.focus(), 300);
+   };
+   const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
++  // The keyboard comes up with the line, and the button waits behind Done while it is up, as on Schedule a hit.
++  useEffect(() => { if (openLine === 'note') (hitTitle.trim() ? noteRef : nameRef).current?.focus(); }, [openLine]); // eslint-disable-line react-hooks/exhaustive-deps
++  const keysUp = useKeysUp();
++  const clockLine = otherClockLine(start.toISOString(), place);
++  // What changes in one tap moves as one, and the court gives the lines their room (HitCourt's useCourtRoom).
++  const together = useFoldTogether();
++  const whenT = useFoldTrack(); const whereT = useFoldTrack(); const levelT = useFoldTrack(); const noteT = useFoldTrack();
++  const tracks = useMemo(() => [whenT, whereT, levelT, noteT], [whenT, whereT, levelT, noteT]);
+   // Under the button: one line always, up to three. The court has the room that is left.
+-  const room = useCourtRoom(LINES + (error || past ? 34 : 0) + (opensNow ? 24 : 0) + (otherClockLine(start.toISOString(), place) ? 20 : 0) + (hit.repeats ? 44 : 0), !!openLine);
++  const room = useCourtRoom(LINES + (error || past ? 34 : 0) + (opensNow ? 24 : 0) + (clockLine ? 20 : 0) + (hit.repeats ? 44 : 0), tracks, !openLine ? 0 : openLine === 'level' ? 104 : 400, keysUp);
+   // Never someone blocked either way, as in HitSeats: their spot reads as taken, without a face or a name.
+   const inHit = (live ?? hit).joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id)).flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+   const levelWords = mineRange ? levelText(mineRange, scale).replace('–', ' to ') : '';
+@@ -348,14 +357,13 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
+         <KeyboardScrollContext.Provider value={keyboard.reveal}>
+           <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
+             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={() => keyboard.contentChanged()}>
+-            <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big
++            <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big together={together} track={whenT} hint={clockLine}
+               title={anytime ? `${dayWord}, anytime` : `${dayWord}, ${clockWords(atMinutes(shown, mins))}`}>
+               <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
+                 times={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }))} time={Math.max(0, times.indexOf(mins))}
+                 onTime={(i) => setMins(times[Math.min(times.length - 1, Math.max(timeMin, i))])} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
+             </Line>
+-            <CourtClock startsAt={start.toISOString()} place={place} />
+-            <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')}
++            <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} together={together} track={whereT}
+               title={place.flexible ? FLEXIBLE_TITLE : place.name} hint={openLine === 'where' && !typed.trim() ? lost : null}>
+               <CourtSearch pillOnly pillOnSurface home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
+               {typed.trim() ? null : <WhereList rows={whereRows} chosen={keyOf(place)} onPick={pickWhere} />}
+@@ -365,13 +373,13 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
+               {mineRange ? (
+                 <>
+                   <Cells items={[{ key: 'level' as const, label: 'Level', value: level === 'mine' ? levelWords : 'Any level' }]} open={openLine === 'level' ? 'level' : null} onToggle={toggle} />
+-                  <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS}>
++                  <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={levelT}>
+                     <Options label="Level" options={levelOptions(levelWords)} value={level} onChange={(v) => { haptics.untap(); setLevel(v); }} onDone={fold} />
+                   </Collapse>
+                 </>
+               ) : null}
+-              <WordsRow title={hitTitle} note={note} open={openLine === 'note'} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))}>
+-                <HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />
++              <WordsRow title={hitTitle} note={note} open={openLine === 'note'} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} together={together} track={noteT}
++                name={<HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />}>
+                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
+               </WordsRow>
+             </View>
+@@ -380,6 +388,7 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
+             </Pressable>
+           </ScrollView>
+         </KeyboardScrollContext.Provider>
++        <Fold open={!keysUp} duration={LINE_MS} closeDuration={LINE_MS}>
+         <View style={styles.footer}>
+           {error ? <Text style={styles.error}>{error}</Text> : null}
+           <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
+@@ -387,6 +396,7 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
+           {hit.repeats ? <Fine>It repeats, and changes are for this one only. A new name or note stays for the next ones too.</Fine> : null}
+           <Fine>{fine}</Fine>
+         </View>
++        </Fold>
+       </View>
+     </DragSheet>
+   );
+diff --git a/app/hit-request/new.tsx b/app/hit-request/new.tsx
+index 38683843..437f24d7 100644
+--- a/app/hit-request/new.tsx
++++ b/app/hit-request/new.tsx
+@@ -1,6 +1,6 @@
+ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type TextInput } from 'react-native';
+-import { router, useLocalSearchParams } from 'expo-router';
++import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type TextInput } from 'react-native';
++import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+ import Ionicons from '@expo/vector-icons/Ionicons';
+ 
+ import { FoldChevron } from '@/components/ui/FoldChevron';
+@@ -24,16 +24,16 @@ import { findDirectChat } from '@/features/messages/groupRules';
+ import { held } from '@/features/notifications/held';
+ import { popUp } from '@/features/notifications/whereTo';
+ import { isMapCourtId, labelOf } from '@/features/places/courtName';
+-import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
++import { courtRows, fetchCourts, isClosedCourt, peekCourts, type Court } from '@/features/players/courts';
+ import { useCourtHits } from '@/features/places/useCourtHits';
+ import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
+ import { Collapse } from '@/components/ui/Collapse';
+-import { Fold, useFoldTogether } from '@/components/ui/Fold';
++import { Fold, useFoldTogether, useFoldTrack, type FoldTrack } from '@/components/ui/Fold';
+ import { HeightGlide } from '@/components/ui/HeightGlide';
+ import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
+ import { HitCourt, useCourtRoom } from '@/components/hits/HitCourt';
+ import { otherClockLine } from '@/features/hits/courtClock';
+-import { Cells, CourtClock, GameTabs, JoinInstead, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
++import { Cells, GameTabs, JoinInstead, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+ import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
+ import { HitNameField } from '@/components/hits/HitNameField';
+ import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
+@@ -56,6 +56,7 @@ import { confirm } from '@/lib/confirm';
+ import * as haptics from '@/lib/haptics';
+ import { show as showToast } from '@/lib/toast';
+ import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
++import { useKeysUp } from '@/lib/useKeysUp';
+ import { useApp } from '@/store/AppContext';
+ import { useThemedStyles } from '@/theme/ThemeProvider';
+ import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
+@@ -103,6 +104,13 @@ const soonestToday = () => {
+ const onWheel = (mins: number) => Math.min(LAST_MIN, Math.max(FIRST_MIN, Math.round(mins / STEP_MIN) * STEP_MIN));
+ /** How far ahead the sheet's first guess at a time is: the next evening at least this far off (look 1). */
+ const GUESS_AHEAD_MS = 3 * 3_600_000;
++/** The courts near you that a hit may be at. The same list for the same courts, so asking for them again changes nothing on the page. */
++const offered = new WeakMap<Court[], Court[]>();
++const openCourts = (list: Court[]): Court[] => {
++  const open = offered.get(list) ?? list.filter((c) => !isClosedCourt(c));
++  offered.set(list, open);
++  return open;
++};
+ /** A court further than this from you is not offered as your court (you're away from home). */
+ const YOUR_COURT_MILES = 30;
+ 
+@@ -270,9 +278,6 @@ export default function NewHit() {
+     return { ...(isMapCourtId(params.courtId) ? { id: params.courtId } : {}), name: cutWords(name, 120), lat, lng };
+   });
+   const [typed, setTyped] = useState('');
+-  const [courts, setCourts] = useState<Court[]>([]);
+-  // So an empty Where says why: still on their way, or couldn't load.
+-  const [courtsState, setCourtsState] = useState<CourtsState>('loading');
+   // A typed town ("Cary, NC") is looked up first, as the map does, so the courts are never another city's in the same state.
+   // Not known to be an adult: a hit reaches only the friends who follow you back (hits/visible), and the sheet says so.
+   const forFriends = !!currentUser && notKnownAdult(currentUser);
+@@ -283,6 +288,11 @@ export default function NewHit() {
+   const standIn = !!currentUser && homeIsStandIn(currentUser, detectedCoords, town);
+   const from = standIn ? null : home;
+   const lost = useNoHomeLine(currentUser, !!home && standIn);
++  // Already on the phone (the map asks for the same ones), the courts are in from the first drawing.
++  const [onPhone] = useState(() => (from ? peekCourts(from) : undefined));
++  const [courts, setCourts] = useState<Court[]>(() => (onPhone ? openCourts(onPhone) : []));
++  // So an empty Where says why: still on their way, or couldn't load.
++  const [courtsState, setCourtsState] = useState<CourtsState>(onPhone ? 'ready' : 'loading');
+   // "Flexible" (no court yet): offered only when where you are is really known (this phone's spot, the
+   // spot you last shared, or your profile's town), never the guess the courts list falls back on,
+   // so the hit is never put in a city you aren't in. The town it says it is near is the one beside that
+@@ -305,7 +315,7 @@ export default function NewHit() {
+   useEffect(() => {
+     if (!from) { setCourts((had) => (had.length ? [] : had)); setCourtsState('loading'); return undefined; }
+     let on = true;
+-    fetchCourts(from).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
++    fetchCourts(from).then((list) => { if (on) { setCourts(openCourts(list)); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
+     return () => { on = false; };
+   }, [from]);
+   // Asking one player who'd rather hit nearer than you are (migration 120): the same friendly line as their card, where you pick the court.
+@@ -389,6 +399,7 @@ export default function NewHit() {
+     if (groupOnlyId && !groupOnly) { setError('You’re not in that group anymore. Pick who can join again.'); return; }
+     // It goes up as it is now: until the answer the form takes no more words or taps, which closed with it, unsaid (sweep Dec 30).
+     Keyboard.dismiss();
++    setOpenLine(null);
+     setSaving(true);
+     setError('');
+     const going = (async () => {
+@@ -439,11 +450,15 @@ export default function NewHit() {
+ 
+   // Away first, then the note: its "Send to a chat" opens the Send-to sheet over the page, never over this sheet on its way out.
+   // Closed while Post was still saving: the note comes once it has (or, if it didn't post, the words the sheet would have said).
++  const navigation = useNavigation();
+   const done = () => {
+     if (finished.current) return;
+     finished.current = true;
+     clearTimeout(scheduledTimer.current);
+-    goBack();
++    // From the Create box on a phone, its page is still under this one, clear (compose's openSheet): the two go as one.
++    const { routes, index } = navigation.getState() as { routes: { name: string }[]; index: number };
++    if (Platform.OS !== 'web' && routes[index]?.name === 'hit-request/new' && routes[index - 1]?.name === 'compose') router.dismiss(2);
++    else goBack();
+     const then = afterClose.current;
+     afterClose.current = null;
+     if (then) { then(); return; }
+@@ -599,6 +614,13 @@ export default function NewHit() {
+   const [overflow, setOverflow] = useState(false);
+   const measured = () => { const { h, c } = scrollAt.current; if (h && c) setOverflow(c > h + 1); };
+   const together = useFoldTogether();
++  // How open each line is: the court gives them their room (HitCourt's useCourtRoom).
++  const whenT = useFoldTrack(); const whereT = useFoldTrack(); const levelT = useFoldTrack(); const whoT = useFoldTrack(); const noteT = useFoldTrack();
++  const repeatT = useFoldTrack(); const repeatSaysT = useFoldTrack(); const repeatMineT = useFoldTrack();
++  const tracks = useMemo(() => [whenT, whereT, levelT, whoT, repeatT, repeatSaysT, repeatMineT, noteT], [whenT, whereT, levelT, whoT, repeatT, repeatSaysT, repeatMineT, noteT]);
++  const repeatTracks = useMemo((): [FoldTrack, FoldTrack, FoldTrack] => [repeatT, repeatSaysT, repeatMineT], [repeatT, repeatSaysT, repeatMineT]);
++  // Typing: the boxes have the room, and the button waits behind Done (or the keyboard's own key).
++  const keysUp = useKeysUp();
+   const nameRef = useRef<TextInput>(null);
+   // Counted up when Schedule asks you to choose where: the court search takes the keyboard.
+   const [findCourt, setFindCourt] = useState(0);
+@@ -640,8 +662,9 @@ export default function NewHit() {
+     for (let d = 0; d < WHEEL_DAYS; d++) if (atMinutes(days[d], at).getTime() >= Date.now() + GUESS_AHEAD_MS) return { day: d, mins: at };
+     return { day: 1, mins: at };
+   }, [days]);
+-  useEffect(() => {
+-    if (look !== '1' || filled || memory === undefined) return;
++  // Set while the page is being drawn, not after it: with what you scheduled last already known (the Create box reads it
++  // ahead) the sheet comes up with its lines in it, drawn once.
++  if (look === '1' && !filled && memory !== undefined) {
+     if (!seed1) {
+       const next = nextFree(last1?.minutes ?? 18 * 60);
+       setDay(next.day);
+@@ -651,13 +674,13 @@ export default function NewHit() {
+     // (A game the page was opened with, a rematch's singles, is kept.)
+     if (last1 && params.format !== 'singles' && params.format !== 'doubles' && params.format !== 'hit') { setFormat(last1.format); setSpots(last1.spots); }
+     setFilled(true);
+-  }, [look, filled, memory]); // eslint-disable-line react-hooks/exhaustive-deps
++  }
+   // Where: your court (the last hit's, else one you follow), else the nearest. The courts you follow are asked for once;
+   // after a moment without them the nearest is used.
+   useEffect(() => { if (look === '1' && currentUserId && followedCourts === null) void actions.loadFollowedCourts(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+   const [followWaitOver, setFollowWaitOver] = useState(false);
+-  useEffect(() => { if (look !== '1') return undefined; const t = setTimeout(() => setFollowWaitOver(true), 1200); return () => clearTimeout(t); }, [look]);
+-  const whereSet = useRef(!!place);
++  const [whereSet, setWhereSet] = useState(!!place);
++  useEffect(() => { if (look !== '1' || whereSet) return undefined; const t = setTimeout(() => setFollowWaitOver(true), 1200); return () => clearTimeout(t); }, [look, whereSet]);
+   const nearHome = useCallback((p: { lat?: number; lng?: number }) => typeof p.lat !== 'number' || typeof p.lng !== 'number' || !from || milesBetween(from, { lat: p.lat, lng: p.lng }) <= YOUR_COURT_MILES, [from]);
+   const yourCourts = useMemo(() => {
+     if (look !== '1') return [] as HitRequest['place'][];
+@@ -667,21 +690,26 @@ export default function NewHit() {
+     for (const c of followedCourts ?? []) if (!out.some((p) => p.id === c.courtId) && nearHome(c)) out.push({ id: c.courtId, name: c.name ?? 'Tennis courts', lat: c.lat, lng: c.lng });
+     return out;
+   }, [look, last1, followedCourts, nearHome]);
+-  useEffect(() => {
+-    if (look !== '1' || whereSet.current || place || memory === undefined) return;
+-    if (last1?.place.flexible && flexible) { whereSet.current = true; setPlace(flexiblePlace(flexible.near, flexible.hint)); return; }
++  /** The court to start with, once it can be told; `guess` when it is only the nearest one. */
++  const firstCourt = (): { at: HitRequest['place']; guess?: boolean } | null => {
++    if (last1?.place.flexible && flexible) return { at: flexiblePlace(flexible.near, flexible.hint) };
+     const lp = last1?.place;
+-    if (lp && !lp.flexible && nearHome(lp)) { whereSet.current = true; setPlace(lp); return; }
+-    if (followedCourts === null && !followWaitOver) return;
+-    if (yourCourts[0]) { whereSet.current = true; setPlace(yourCourts[0]); return; }
+-    if (courtsState === 'loading') return;
++    if (lp && !lp.flexible && nearHome(lp)) return { at: lp };
++    if (followedCourts === null && !followWaitOver) return null;
++    if (yourCourts[0]) return { at: yourCourts[0] };
+     // (Only ever round where you really are: with your town not known no courts are loaded, so none is picked for you.)
+-    const near = courtRows(courts, from)[0];
+-    if (!near) return;
+-    whereSet.current = true;
+-    setPlace({ id: near.c.id, name: labelOf(near.c), lat: near.c.lat, lng: near.c.lng });
+-    setGuessWhere(!returning);
+-  }, [look, memory, last1, followedCourts, followWaitOver, yourCourts, courtsState, courts, from, place, flexible, nearHome, returning]);
++    const near = courtsState === 'loading' ? undefined : courtRows(courts, from)[0];
++    return near ? { at: { id: near.c.id, name: labelOf(near.c), lat: near.c.lat, lng: near.c.lng }, guess: true } : null;
++  };
++  // (As the page is drawn too.)
++  const starts = look === '1' && !whereSet && !place && memory !== undefined ? firstCourt() : null;
++  if (starts) {
++    setWhereSet(true);
++    setPlace(starts.at);
++    if (starts.guess) setGuessWhere(!returning);
++  }
++  // The keyboard comes up with the line, not after it.
++  useEffect(() => { if (look === '1' && openLine === 'note') (hitTitle.trim() ? noteRef : nameRef).current?.focus(); }, [look, openLine]); // eslint-disable-line react-hooks/exhaustive-deps
+   // An opened line is brought into view once it has unfolded (and the court has made room for it).
+   useEffect(() => {
+     if (look !== '1' || !openLine) return undefined;
+@@ -730,7 +758,6 @@ export default function NewHit() {
+       setTyped('');
+       const opening = openLine !== l;
+       setOpenLine(opening ? l : null);
+-      if (opening && l === 'note') setTimeout(() => (hitTitle.trim() ? noteRef : nameRef).current?.focus(), 300);
+     };
+     const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
+     // Each line's place on the page: its group's, and its own inside it.
+@@ -806,7 +833,9 @@ export default function NewHit() {
+ 
+     // Under the button, only what picking someone adds: the spot kept for them.
+     const kept = Math.min(spots, picked.length);
+-    const savedLine = audience === 'everyone' || audience === 'save_spot' ? (groupOnly ? `Everyone sees it. Only ${groupOnly.name} can join.` : kept ? `${kept === 1 ? 'A spot is' : `${kept} spots are`} saved for ${recipientNames} until ${savedText}.` : '') : fine;
++    // (Said as how long they have, not the clock: at half past one at night "until 4:31am" read like a mistake.)
++    const held1 = Date.parse(savedUntilFor(start.toISOString())) - Date.now() > 3 * 3_600_000 - 60_000 ? 'for 3 hours' : `until ${savedText}`;
++    const savedLine = audience === 'everyone' || audience === 'save_spot' ? (groupOnly ? `Everyone sees it. Only ${groupOnly.name} can join.` : kept ? `${kept === 1 ? 'A spot is' : `${kept} spots are`} held for ${picked.length > 2 && !whole ? 'them' : recipientNames} ${held1}.` : '') : fine;
+     // How it reaches the people picked (a card in your chat with each), or the chat it was started from.
+     const fine1 = forChat ? alsoSent : groupOnlyChat ? 'It goes in the group’s chat too.' : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
+       : audience === 'everyone' && where?.flexible ? fine : '';
+@@ -841,23 +870,25 @@ export default function NewHit() {
+       { key: 'repeat' as const, label: 'Repeat', value: repeatShort(repeats), says: repeatWords(repeats, start), wide: 0.75 },
+     ];
+     const cellsOpen = openLine === 'level' || openLine === 'who' || openLine === 'repeat' ? openLine : null;
++    const clockLine = otherClockLine(start.toISOString(), place);
++    // About how much of the court the open line takes, before it is measured: two or a few answers, or a good deal more.
++    const giving = scheduled || !openLine ? 0 : openLine === 'level' ? 104 : openLine === 'who' ? 16 + 44 * whoList.length : openLine === 'repeat' ? 192 : 400;
+     const groupsAsked = inviting && !!groupCount && audience !== 'save_spot';
+     return (
+       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={1} slideOpen coverHeader
+         header={<Court1 title={title} place={place} me={currentUser} asked={scheduled ? pickedUsers.filter((u) => invited.current?.includes(u.id)) : pickedUsers} spots={spots} onSpots={pickSpots}
+-          onSpot={() => { haptics.untap(); Keyboard.dismiss(); setInvitePage(true); }} small={!!openLine && !scheduled} up={scheduled} locked={saving} onClose={askClose}
+-          more={(showJoin ? 84 : 0) + (savedLine ? 28 : 0) + (fine1 ? 22 : 0) + (otherClockLine(start.toISOString(), place) ? 20 : 0) + (past || error ? 34 : 0) + (repeats ? 72 : 0) + (groupsAsked ? 64 : 0)} />}>
++          onSpot={() => { haptics.untap(); Keyboard.dismiss(); setInvitePage(true); }} tracks={tracks} keys={keysUp} giving={giving} up={scheduled} locked={saving} onClose={askClose}
++          more={(showJoin ? 84 : 0) + (savedLine ? 28 : 0) + (fine1 ? 22 : 0) + (clockLine ? 20 : 0) + (past || error ? 34 : 0) + (groupsAsked ? 64 : 0)} />}>
+         <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
+           {scroller(filled ? (
+             <>
+               <View onLayout={inGroup('head')}>
+                 <Line name="When" says={whenTitle} big state={lineState('when')} together={together} onToggle={() => toggle('when')} onLayout={placed('when')}
+-                  title={whenTitle.replace(' at ', ', ')} nudged={nudged === 'when'}>
++                  title={whenTitle.replace(' at ', ', ')} hint={clockLine} track={whenT} nudged={nudged === 'when'}>
+                   <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
+                 </Line>
+-                <CourtClock startsAt={start.toISOString()} place={place} />
+                 <Line name="Where" state={lineState('where')} together={together} onToggle={() => toggle('where')} onLayout={placed('where')}
+-                  title={whereTitle} after={milesHere !== null && !narrow ? formatMiles(milesHere) : undefined} hint={place ? null : lost} nudged={nudged === 'where'}>
++                  title={whereTitle} after={milesHere !== null && !narrow ? formatMiles(milesHere) : undefined} track={whereT} hint={place ? null : lost} nudged={nudged === 'where'}>
+                   {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{farLine}</Text> : null}
+                   <CourtSearch pillOnly pillOnSurface focusSignal={findCourt} home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={null}
+                     onChoose={pickWhere} typed={typed} onType={setTyped} flexible={flexible} />
+@@ -869,23 +900,24 @@ export default function NewHit() {
+                 <View onLayout={(e) => { for (const l of ['level', 'who', 'repeat'] as const) placed(l)(e); }}>
+                   <Cells items={cells} open={cellsOpen} onToggle={toggle} />
+                   {levelRange1 ? (
+-                    <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
++                    <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={levelT}>
+                       <Options label="Level" options={levelOptions(levelRange1)} value={level} onChange={pickLevel} onDone={fold} />
+                     </Collapse>
+                   ) : null}
+-                  <Collapse open={openLine === 'who'} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
++                  <Collapse open={openLine === 'who'} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={whoT}>
+                     <Options label="Who can join" options={whoList} value={whoNow} onChange={(v) => { haptics.untap(); const g = groupOfWho(v); if (g) pickGroupOnly(g); else pickAudience(v as HitAudience); }} onDone={fold} />
+                   </Collapse>
+-                  <RepeatPanel value={repeats} start={start} onChange={(v) => { haptics.untap(); setRepeats(v); }} open={openLine === 'repeat'} together={together} onDone={fold} />
++                  <RepeatPanel value={repeats} start={start} onChange={(v) => { haptics.untap(); setRepeats(v); }} open={openLine === 'repeat'} together={together} tracks={repeatTracks} onDone={fold} />
+                 </View>
+                 {groupsAsked ? <GroupsLine tint={colors.text} on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+-                <WordsRow title={hitTitle} note={note} open={openLine === 'note'} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')}>
+-                  <HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />
++                <WordsRow title={hitTitle} note={note} open={openLine === 'note'} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')} track={noteT}
++                  name={<HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />}>
+                   <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
+                 </WordsRow>
+               </View>
+             </>
+           ) : null)}
++          <Fold open={!keysUp} duration={LINE_MS} closeDuration={LINE_MS}>
+           <View style={[styles.footer, styles.footer1, overflow && styles.footer1Rule]}>
+             <Fold open={showJoin} together={together} gap={spacing.lg} duration={LINE_MS} closeDuration={LINE_MS}>
+               {twin1 ? (
+@@ -897,9 +929,10 @@ export default function NewHit() {
+             {error ? <Text style={styles.error}>{error}</Text> : null}
+             <Submit radius={28} label={scheduled ? 'Scheduled' : showJoin ? 'Schedule mine' : picked.length ? `Schedule and invite ${picked.length}` : 'Schedule'} onPress={post} done={scheduled}
+               disabled={(!ready || !filled) && !scheduled} busy={saving && !scheduled} waiting={waiting1} onWaiting={guide1} />
+-            {savedLine ? <Fine>{savedLine}</Fine> : null}
+             {fine1 ? <Fine>{fine1}</Fine> : null}
++            {savedLine ? <Fine>{savedLine}</Fine> : null}
+           </View>
++          </Fold>
+           {scheduled ? <HitUp name={cleanHitName(hitTitle)} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+         </View>
+         <InvitePlayersPage visible={invitePage && !saving} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
+@@ -1242,8 +1275,8 @@ export default function NewHit() {
+ const LINES_1 = 320;
+ 
+ /** Look 1's court, with its room worked out here, so a line opening moves the court alone and not the whole page with it. */
+-function Court1({ small, more, ...court }: Omit<React.ComponentProps<typeof HitCourt>, 'room'> & { small: boolean; /** What else is under the lines or the button just now. */ more: number }) {
+-  return <HitCourt {...court} room={useCourtRoom(LINES_1 + more, small)} />;
++function Court1({ tracks, giving, keys, more, ...court }: Omit<React.ComponentProps<typeof HitCourt>, 'room'> & { tracks: FoldTrack[]; giving: number; keys: boolean; /** What else is under the lines or the button just now. */ more: number }) {
++  return <HitCourt {...court} room={useCourtRoom(LINES_1 + more, tracks, giving, keys)} />;
+ }
+ 
+ const styleDefinitions = StyleSheet.create({
+diff --git a/src/components/DragSheet.web.tsx b/src/components/DragSheet.web.tsx
+index 6623a050..037e63e1 100644
+--- a/src/components/DragSheet.web.tsx
++++ b/src/components/DragSheet.web.tsx
+@@ -5,7 +5,7 @@ import { colors } from '@/theme';
+ import { Wash } from '@/components/Wash';
+ import { isDesktopBrowser } from '@/lib/browserDevice';
+ import { setSidePanel } from '@/features/feed/sidePanel';
+-import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
++import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingDim, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
+ import { CLOSE_MS, OPEN_MS_WEB, SIDE_MIN_WINDOW, SNAP_MS_WEB, currentY, getStage, glideSamples, onFrame, place as stagePlace, setFull, subscribe as onStageChange, type StageGeo } from '@/features/feed/commentStage';
+ import { corner } from '@/theme/look';
+ import { reduceMotionNow } from '@/lib/useReducedMotion';
+@@ -285,11 +285,12 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
+   const arriving = useRef<number | null | undefined>(undefined);
+   if (arriving.current === undefined) arriving.current = arrivingHeight();
+   useLayoutEffect(() => {
++    const dimmed = arrivingDim();
+     takeHandOver();
+     if (arriving.current) {
+       box.current?.animate([{ opacity: HAND_IN_FROM }, { opacity: 1 }], { duration: HAND_IN_MS, easing: EASE });
+     } else {
+-      backdrop.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
++      if (!dimmed) backdrop.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+       box.current?.animate([{ opacity: 0, transform: 'translate(-50%, calc(-50% + 10px)) scale(0.97)' }, { opacity: 1, transform: 'translate(-50%, -50%)' }], { duration: 240, easing: EASE });
+     }
+     const settled = setTimeout(() => onSettled?.(), 240);
+@@ -458,9 +459,11 @@ function Sheet({
+     };
+     measureRef.current = measure;
+     measure();
++    const dimmed = arrivingDim();
+     takeHandOver();
+     const from = arriving.current;
+     place(from ? Math.max(0, geometry.current.fullHeight - from) : geometry.current.fullHeight + (slideOpen ? SLIDE_PAST : 0), 0);
++    if (dimmed && backdrop.current) backdrop.current.style.opacity = '1';
+     if (from) {
+       // The browser settles that height (and the dim) now, so the glide below starts from it rather than from nothing.
+       void sheet.current?.getBoundingClientRect();
+diff --git a/src/components/hits/HitCourt.tsx b/src/components/hits/HitCourt.tsx
+index 75515ad6..8983ea38 100644
+--- a/src/components/hits/HitCourt.tsx
++++ b/src/components/hits/HitCourt.tsx
+@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ 
+ import { Avatar } from '@/components/ui';
++import type { FoldTrack } from '@/components/ui/Fold';
+ import type { HitRequest, SurfacePreference, User } from '@/data/types';
+ import { MAX_SPOTS } from '@/features/hits/audience';
+ import { useLoadedSurface } from '@/features/players/courts';
+@@ -26,25 +27,35 @@ type Kind = Exclude<SurfacePreference, 'indoor'>;
+ /** Which court photo stands for a surface as the map writes it ("clay", "artificial_turf"…): hard unless it says otherwise. */
+ const photoFor = (surface?: string): Kind => (/clay/i.test(surface ?? '') ? 'clay' : /grass|turf/i.test(surface ?? '') ? 'grass' : 'hard');
+ /** Each is 390 by 480 with its net in the middle; `x`: where the middle of the court is across it. */
+-const COURTS: Record<Kind, { source: ImageSourcePropType; x: number }> = {
+-  hard: { source: require('../../../assets/courts/stage/hard.webp'), x: 0.4625 },
+-  clay: { source: require('../../../assets/courts/stage/clay.webp'), x: 0.342 },
+-  grass: { source: require('../../../assets/courts/stage/grass.webp'), x: 0.4625 },
++const COURTS: Record<Kind, { source: ImageSourcePropType; x: number; /** The photo's own color, under it until it is in: the sheet came up white, its words on nothing. */ ground: string }> = {
++  hard: { source: require('../../../assets/courts/stage/hard.webp'), x: 0.4625, ground: '#325755' },
++  clay: { source: require('../../../assets/courts/stage/clay.webp'), x: 0.342, ground: '#B46926' },
++  grass: { source: require('../../../assets/courts/stage/grass.webp'), x: 0.4625, ground: '#527A5B' },
+ };
+ const PHOTO_SHAPE = 480 / 390;
+ 
+-/** What stays of the photo while a line under it is open: the close and the grabber, and a strip of the net. */
++/** The court nearly everyone's sheet opens with, read ahead while the Create box is up (unseen, no touch). */
++export function CourtAhead() {
++  return <Image source={COURTS.hard.source} accessible={false} pointerEvents="none" style={AHEAD} />;
++}
++const AHEAD = { position: 'absolute', width: 390, height: 480, opacity: 0 } as const;
++
++/** The least that stays of the photo while a line under it is open: the close and the grabber, and a strip of the net. */
+ const SHORT = 92;
+ /** The page's rounded top edge, over the photo's foot. */
+ const LIP = 22;
+-/** How long it takes to make room or come back: the lines' own time (LINE_MS in HitForm1). */
++/** How long it takes to make room for the keyboard or come back: the lines' own time (LINE_MS in HitForm1). */
+ const MOVE_MS = 300;
+ 
+ /**
+  * How tall the court is: all the room the sheet has over `below` (the lines at rest and the button), so everything is in
+- * view at once. `small`: a line is open, or the keyboard is up for one, and it makes room.
++ * view at once. A line that opens takes its room from the court, and only as much as it needs (`tracks`): read off the folds
++ * themselves, so the two are one movement, and what lies under the line never moves (Jan 1, owner: "The animations ...
++ * clicking within the schedule hit all have to be optimized way more"; before, the court shut to a strip on a clock of its
++ * own, so the lines were pulled up and then pushed down again). `keys`: the keyboard is up, and it goes down to the strip.
++ * `giving`: about how much the open line takes (0 with none).
+  */
+-export function useCourtRoom(below: number, small: boolean) {
++export function useCourtRoom(below: number, tracks: FoldTrack[], giving: number, keys = false) {
+   const { width, height } = useWindowDimensions();
+   const insets = useSafeAreaInsets();
+   // On a computer the sheet is a box in the middle (DragSheet.web).
+@@ -52,11 +63,26 @@ export function useCourtRoom(below: number, small: boolean) {
+   const sheetW = box ? Math.min(520, width - 48) : width;
+   const sheetH = box ? Math.min(height * 0.78, 680) : height - insets.top - 20 - insets.bottom;
+   const tall = Math.round(Math.min(sheetW * PHOTO_SHAPE * 1.12, Math.max(170, sheetH - below)));
+-  const now = useSharedValue(small ? SHORT : tall);
+-  useEffect(() => { now.value = withTiming(small ? SHORT : tall, { duration: MOVE_MS, easing: EASE_OUT }); }, [small, tall, now]);
++  const rest = useSharedValue(tall);
++  const shut = useSharedValue(keys ? 1 : 0);
++  useEffect(() => { rest.value = withTiming(tall, { duration: MOVE_MS, easing: EASE_OUT }); }, [tall, rest]);
++  useEffect(() => { shut.value = withTiming(keys ? 1 : 0, { duration: MOVE_MS, easing: EASE_OUT }); }, [keys, shut]);
+   // The photo covers it: a little wider than the sheet where the room is taller than it.
+   const photoW = Math.max(sheetW, (tall + 4) / PHOTO_SHAPE);
+-  return { now, tall, width: sheetW, photoW, small };
++  return { tracks, rest, shut, tall, width: sheetW, photoW, left: keys ? SHORT : tall - giving };
++}
++
++/**
++ * How tall the court is this very frame. Worked out inside each look that needs it, never kept in a value of its own
++ * (useDerivedValue): a browser then held the lines' own folds back a frame, and the page shook as one shut and another opened.
++ */
++function courtNow(tracks: FoldTrack[], rest: SharedValue<number>, shut: SharedValue<number>) {
++  'worklet';
++  let taken = 0;
++  // (Held to 0 and 1: a browser's first frame can be from just before the move began, and steps it the wrong way.)
++  for (const t of tracks) taken += Math.min(1, Math.max(0, t.progress.value)) * Math.max(0, t.height.value);
++  const open = Math.max(SHORT, rest.value - taken);
++  return open + (SHORT - open) * shut.value;
+ }
+ 
+ /** Who is where: the far side takes the odd one, you are always on the near side, first. */
+@@ -101,23 +127,30 @@ export function HitCourt({ title, place, me, asked, unnamed = 0, saved = 0, spot
+ }) {
+   const kind = photoFor(useLoadedSurface(place?.flexible ? undefined : place?.id));
+   const court = COURTS[kind];
+-  const { now, tall, width, photoW, small } = room;
++  const { tracks, rest, shut, tall, width, photoW, left } = room;
+   const photoH = photoW * PHOTO_SHAPE;
+   const { size, net, places, near, tight } = useMemo(() => seatsFor(spots + 1, { tall, width, photoW }, court.x * photoW - (photoW - width) / 2), [spots, tall, width, photoW, court]);
+   // The other spots, the far side first: whoever you ask first is across the net, not beside you.
+   const others = [...places.slice(near), ...places.slice(1, near)];
+   const over = asked.length - others.length;
++  // The shortest court both sides still stand on whole. Shorter, they fade out first (and come back last), never squeezed.
++  const whole = Math.min(tall, 2 * (net - Math.min(...places.map((p) => p.y)) + size / 2) + LIP + (tight ? 0 : 16));
++  const small = left < whole;
+   // Not only out of sight: a keyboard on the website reaches what a finger can't.
+   const off = small || up || locked;
+-  const frame = useAnimatedStyle(() => ({ height: now.value }));
+-  const photo = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(now.value, [SHORT, tall], [SHORT / 2 + 4, net]) - photoH / 2 }] }));
+-  // Players leave first and come back last: never squeezed into the strip.
+-  const players = useAnimatedStyle(() => ({ opacity: interpolate(now.value, [SHORT + (tall - SHORT) * 0.45, tall], [0, 1], 'clamp') }));
++  const frame = useAnimatedStyle(() => ({ height: courtNow(tracks, rest, shut) }));
++  // The net stays in the middle of what shows, and the players stand where they stood on the court.
++  const middle = netAt(tall);
++  const photo = useAnimatedStyle(() => ({ transform: [{ translateY: interpolate(courtNow(tracks, rest, shut), [SHORT, tall], [SHORT / 2 + 4, middle]) - photoH / 2 }] }));
++  const players = useAnimatedStyle(() => ({
++    opacity: interpolate(courtNow(tracks, rest, shut), [whole - 90, whole], [0, 1], 'clamp'),
++    transform: [{ translateY: interpolate(courtNow(tracks, rest, shut), [SHORT, tall], [SHORT / 2 + 4, middle]) - middle }],
++  }));
+   return (
+     <Animated.View style={[styles.frame, frame]}>
+       <View accessible accessibilityRole="header" accessibilityLabel={title} style={StyleSheet.absoluteFill}>
+         <Animated.View style={[{ width: photoW, height: photoH, marginLeft: (width - photoW) / 2 }, photo]}>
+-          <Image source={court.source} contentFit="cover" transition={240} style={StyleSheet.absoluteFill} />
++          <Image source={court.source} contentFit="cover" transition={160} style={[StyleSheet.absoluteFill, { backgroundColor: court.ground }]} />
+         </Animated.View>
+       </View>
+       <Animated.View pointerEvents={off ? 'none' : 'box-none'} aria-hidden={small} accessibilityElementsHidden={small} importantForAccessibility={small ? 'no-hide-descendants' : 'auto'} style={[StyleSheet.absoluteFill, players]}>
+diff --git a/src/components/hits/HitForm1.tsx b/src/components/hits/HitForm1.tsx
+index d7b84f10..ac1db96c 100644
+--- a/src/components/hits/HitForm1.tsx
++++ b/src/components/hits/HitForm1.tsx
+@@ -5,7 +5,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
+ 
+ import { Avatar } from '@/components/ui';
+ import { FaceLink } from '@/components/FaceLink';
+-import type { FoldTogether } from '@/components/ui/Fold';
++import type { FoldTogether, FoldTrack } from '@/components/ui/Fold';
++import { FoldChevron } from '@/components/ui/FoldChevron';
+ import { Collapse } from '@/components/ui/Collapse';
+ import { PickBox, PickWords } from '@/components/PickEase';
+ import { Toggle } from '@/components/ui/Toggle';
+@@ -50,7 +51,7 @@ export type LineState = 'rest' | 'small' | 'open';
+  * When and Where, the sheet's headline: the time large, the court under it in grey. A tap opens either in place (look B, "Black
+  * and white (like Nike)", Dec 28: the owner's pick, after turning down icons, green and boxes as "toys").
+  */
+-export function Line({ name, says, title, after, hint, big = false, state, together, onToggle, nudged = false, onLayout, children }: {
++export function Line({ name, says, title, after, hint, big = false, state, together, track, onToggle, nudged = false, onLayout, children }: {
+   /** What the line is about, for a screen reader ("When"). */
+   name: string;
+   /** Its answer for a screen reader, when it is written shorter on the sheet. */
+@@ -64,6 +65,8 @@ export function Line({ name, says, title, after, hint, big = false, state, toget
+   state: LineState;
+   /** The sheet's folds, which all start in the same frame. */
+   together?: FoldTogether;
++  /** How open it is, for the court that gives it its room. */
++  track?: FoldTrack;
+   onToggle: () => void;
+   /** Schedule was tapped while this line still needs an answer: its words turn to ink for a moment. */
+   nudged?: boolean;
+@@ -78,17 +81,27 @@ export function Line({ name, says, title, after, hint, big = false, state, toget
+     <View onLayout={onLayout}>
+       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}: ${says ?? title}`}
+         accessibilityHint={open ? 'Folds it away' : 'Opens the choices'} onPress={onToggle} style={({ pressed }) => [styles.head, big && styles.headBig, pressed && styles.dim]}>
+-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged]}>{title}{after ? <Text style={styles.after}>{`, ${after}`}</Text> : null}</Text>
+-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{open ? 'Done' : 'Change'}</Text>
++        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged]}>{title}{after ? <Text style={styles.after}>{`, ${after.replace(/ /g, '\u00A0')}`}</Text> : null}</Text>
++        <Opens open={open} done />
+       </Pressable>
+       {hint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.courtClock}>{hint}</Text> : null}
+-      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
++      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={track}>
+         <View style={styles.panel}>{children}</View>
+       </Collapse>
+     </View>
+   );
+ }
+ 
++/**
++ * What says a line opens: the same small arrow on every one of them (Jan 1, owner: "All this shit has to be abit more
++ * intuitive"; before, two said "Change" and three said nothing, so they read as plain words). `done`: a line that stays open
++ * until you close it says Done instead.
++ */
++function Opens({ open, done = false }: { open: boolean; done?: boolean }) {
++  const styles = useThemedStyles(styleDefinitions);
++  return open && done ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.done}>Done</Text> : <FoldChevron open={open} size={16} color={colors.textMuted} />;
++}
++
+ /**
+  * Under the time, only for a court in another time zone: whose clock it is, and what the court's says then. The time picked is
+  * the phone's own, so someone planning a hit for a trip would otherwise be hours off without a word.
+@@ -137,7 +150,10 @@ export function Cells<K extends string>({ items, open, onToggle }: { items: Cell
+           <Pressable key={c.key} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${c.label}: ${c.says ?? c.value}`} accessibilityHint={on ? 'Folds it away' : 'Opens the choices'}
+             onPress={() => onToggle(c.key)} style={({ pressed }) => [styles.cell, { flex: c.wide ?? 1 }, pressed && styles.dim]}>
+             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.cellLabel}>{c.label}</Text>
+-            <PickWords maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.cellValue, { color: open && !on && items.some((x) => x.key === open) ? colors.textMuted : colors.text }]}>{c.value}</PickWords>
++            <View style={styles.cellAnswer}>
++              <PickWords maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.cellValue, { color: open && !on && items.some((x) => x.key === open) ? colors.textMuted : colors.text }]}>{c.value}</PickWords>
++              <Opens open={on} />
++            </View>
+           </Pressable>
+         );
+       })}
+@@ -164,19 +180,32 @@ export function GameTabs({ value, onChange }: { value: HitRequest['format']; onC
+   );
+ }
+ 
+-/** The name and the note, one quiet line until there is something in them; open, the two boxes. */
+-export function WordsRow({ title, note, open, together, onToggle, onLayout, children }: {
+-  title: string; note: string; open: boolean; together?: FoldTogether; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void; children: React.ReactNode;
++/**
++ * The name and the note, one quiet line until there is something in them. A tap turns that line into the name's own box,
++ * right where it was, with the note under it: one label at a time (Jan 1; before, "Add a name or note" stayed over "Name this hit").
++ */
++export function WordsRow({ title, note, open, together, track, onToggle, onLayout, name, children }: {
++  title: string; note: string; open: boolean; together?: FoldTogether; track?: FoldTrack; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void;
++  /** The name's box, in the line's own place while open. */ name: React.ReactNode; /** The note's. */ children: React.ReactNode;
+ }) {
+   const styles = useThemedStyles(styleDefinitions);
+   const said = [title.trim(), note.trim()].filter(Boolean).join(' · ');
+   return (
+     <View onLayout={onLayout}>
+-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Name and note: ${said || 'Add'}`} onPress={onToggle} style={({ pressed }) => [styles.head, pressed && styles.dim]}>
+-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={[styles.wordsText, !!said && !open && { color: colors.text }]}>{open || !said ? 'Add a name or note' : said}</Text>
+-        {open || said ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{open ? 'Done' : 'Change'}</Text> : null}
+-      </Pressable>
+-      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
++      {open ? (
++        <View style={styles.head}>
++          <View style={styles.nameBox}>{name}</View>
++          <Pressable accessibilityRole="button" accessibilityState={{ expanded: true }} accessibilityLabel={`Name and note: ${said || 'Add'}`} accessibilityHint="Folds it away" hitSlop={12} onPress={onToggle} style={({ pressed }) => [styles.doneReach, pressed && styles.dim]}>
++            <Opens open done />
++          </Pressable>
++        </View>
++      ) : (
++        <Pressable accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel={`Name and note: ${said || 'Add'}`} accessibilityHint="Opens the boxes to type in" onPress={onToggle} style={({ pressed }) => [styles.head, pressed && styles.dim]}>
++          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={[styles.wordsText, !!said && { color: colors.text }]}>{said || 'Add a name or note'}</Text>
++          <Opens open={false} />
++        </Pressable>
++      )}
++      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={track}>
+         <View style={styles.panel}>{children}</View>
+       </Collapse>
+     </View>
+@@ -309,7 +338,7 @@ const styleDefinitions = StyleSheet.create({
+   titleBig: { ...font('700'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, color: colors.text },
+   titleSmall: { fontSize: 25, lineHeight: 31, letterSpacing: -0.9 },
+   titleNudged: { ...font('700') },
+-  change: { ...typography.body, fontSize: 15, lineHeight: 20, color: colors.textMuted },
++  done: { ...font('600'), fontSize: 15, lineHeight: 20, color: colors.text },
+   panel: { paddingTop: spacing.xs, paddingBottom: spacing.md, gap: spacing.md },
+   after: { color: colors.textMuted },
+   // The game: words over a hairline, the chosen one's own line on it.
+@@ -321,7 +350,11 @@ const styleDefinitions = StyleSheet.create({
+   cells: { flexDirection: 'row', gap: spacing.md, paddingTop: spacing.xs },
+   cell: { minWidth: 0, minHeight: 56, paddingVertical: spacing.sm, gap: 2 },
+   cellLabel: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
+-  cellValue: { ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.3 },
++  cellAnswer: { flexDirection: 'row', alignItems: 'center', gap: 4 },
++  cellValue: { flexShrink: 1, ...font('600'), fontSize: 15, lineHeight: 20, letterSpacing: -0.3 },
++  // A line under it, as the note has its box: it reads as somewhere to write.
++  nameBox: { flex: 1, minWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.borderStrong },
++  doneReach: { minHeight: 44, justifyContent: 'center' },
+   wordsText: { ...typography.body, fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.textMuted, flexShrink: 1 },
+   rowPanel: { paddingBottom: spacing.md },
+   option: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+diff --git a/src/components/hits/HitNameField.tsx b/src/components/hits/HitNameField.tsx
+index fb3921f9..19c04a2f 100644
+--- a/src/components/hits/HitNameField.tsx
++++ b/src/components/hits/HitNameField.tsx
+@@ -18,5 +18,5 @@ export function HitNameField({ value, onChange, inputRef }: { value: string; onC
+ }
+ 
+ const styleDefinitions = StyleSheet.create({
+-  name: { ...font('500'), fontSize: 19, letterSpacing: -0.4, color: colors.text, minHeight: 44, paddingVertical: 6, paddingHorizontal: 0, outlineStyle: 'none' } as object,
++  name: { ...font('500'), fontSize: 17, letterSpacing: -0.3, color: colors.text, minHeight: 44, paddingVertical: 6, paddingHorizontal: 0, outlineStyle: 'none' } as object,
+ });
+diff --git a/src/components/hits/RepeatRow.tsx b/src/components/hits/RepeatRow.tsx
+index 89bcd9cc..00dc6599 100644
+--- a/src/components/hits/RepeatRow.tsx
++++ b/src/components/hits/RepeatRow.tsx
+@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
+ import { Pressable, StyleSheet, Text, View } from 'react-native';
+ 
+ import { Collapse } from '@/components/ui/Collapse';
+-import type { FoldTogether } from '@/components/ui/Fold';
++import type { FoldTogether, FoldTrack } from '@/components/ui/Fold';
+ import { confirmStopRepeating, repeatTitle, type HitRepeat, type MyRepeat } from '@/features/hits/repeat';
+ import { dayMoment } from '@/features/hits/anytime';
+ import { useApp } from '@/store/AppContext';
+@@ -29,9 +29,9 @@ export const repeatWords = (v: HitRepeat | null, start: Date) => optionsFor(star
+  * it also has the ones you have going, each with Stop: the one place that has them all, also between two hits or after one
+  * was called off.
+  */
+-export function RepeatPanel({ value, start, onChange, open, together, onDone }: {
++export function RepeatPanel({ value, start, onChange, open, together, tracks, onDone }: {
+   value: HitRepeat | null; /** When the first one starts. */ start: Date; onChange: (v: HitRepeat | null) => void;
+-  open: boolean; together?: FoldTogether; onDone: () => void;
++  open: boolean; together?: FoldTogether; /** Its three folds', in order. */ tracks?: [FoldTrack, FoldTrack, FoldTrack]; onDone: () => void;
+ }) {
+   const styles = useThemedStyles(styleDefinitions);
+   const { actions } = useApp();
+@@ -40,13 +40,13 @@ export function RepeatPanel({ value, start, onChange, open, together, onDone }:
+   useEffect(() => { let on = true; void load().then((l) => { if (on) setMine(l); }).catch(() => undefined); return () => { on = false; }; }, [load]);
+   return (
+     <View>
+-      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
++      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={tracks?.[0]}>
+         <Options label="Repeat" options={optionsFor(start)} value={value ? (`${value}` as Choice) : 'never'} onChange={(v) => onChange(v === 'never' ? null : (Number(v) as HitRepeat))} onDone={onDone} />
+       </Collapse>
+-      <Collapse open={!!value} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
++      <Collapse open={!!value} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={tracks?.[1]}>
+         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>After each hit, the next one goes up for you, with the same invites, until you stop it or nobody joins {value === 1 ? 'seven' : 'four'} in a row.{value === 1 ? ' Only the first one alerts the people you invite.' : ''}</Text>
+       </Collapse>
+-      <Collapse open={open && mine.length > 0} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
++      <Collapse open={open && mine.length > 0} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={tracks?.[2]}>
+         <View style={styles.mine}>
+           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Repeating now</Text>
+           {mine.map((m) => (
+diff --git a/src/components/hits/WhenWheel.tsx b/src/components/hits/WhenWheel.tsx
+index 9c616956..55d5b3ee 100644
+--- a/src/components/hits/WhenWheel.tsx
++++ b/src/components/hits/WhenWheel.tsx
+@@ -1,4 +1,4 @@
+-import React, { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
++import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+ import { Pressable, StyleSheet, View } from 'react-native';
+ import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
+ 
+@@ -28,6 +28,9 @@ export interface WheelItem {
+ export const WHEEL_ROW = 46;
+ export const WHEEL_ROWS = 3;
+ const PAD = WHEEL_ROW * Math.floor(WHEEL_ROWS / 2);
++/** The rows made with the wheel, this many each side of the middle; the other sixty a moment later, so the tap that opens it answers at once. */
++const NEAR = 4;
++const REST_MS = 420;
+ 
+ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
+   items: WheelItem[];
+@@ -44,6 +47,9 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
+   const styles = useThemedStyles(styleDefinitions);
+   const ref = useAnimatedRef<Animated.ScrollView>();
+   const n = items.length;
++  const first = useRef(index).current;
++  const [all, setAll] = useState(false);
++  useEffect(() => { const t = setTimeout(() => setAll(true), REST_MS); return () => clearTimeout(t); }, []);
+   // Where it opens, once: a new contentOffset moves a phone's scroll view there at once, under the finger. Later moves are scrollTo's.
+   const opensAt = useRef({ x: 0, y: index * WHEEL_ROW }).current;
+   const y = useSharedValue(index * WHEEL_ROW);
+@@ -115,9 +121,9 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
+       <Animated.ScrollView ref={ref} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}
+         snapToOffsets={offsets} decelerationRate="normal" contentOffset={opensAt}
+         contentContainerStyle={styles.content} nestedScrollEnabled overScrollMode="never">
+-        {items.map((it, i) => (
+-          <WheelRow key={it.key} i={i} text={it.label} y={y} gone={i < min} onPress={() => go(i)} />
+-        ))}
++        {items.map((it, i) => (all || Math.abs(i - first) <= NEAR
++          ? <WheelRow key={it.key} i={i} text={it.label} y={y} gone={i < min} onPress={() => go(i)} />
++          : <View key={it.key} style={styles.row} />))}
+       </Animated.ScrollView>
+     </View>
+   );
+diff --git a/src/components/hits/WhenWheel.web.tsx b/src/components/hits/WhenWheel.web.tsx
+index fa654eba..72759363 100644
+--- a/src/components/hits/WhenWheel.web.tsx
++++ b/src/components/hits/WhenWheel.web.tsx
+@@ -21,6 +21,9 @@ export interface WheelItem {
+ export const WHEEL_ROW = 46;
+ export const WHEEL_ROWS = 3;
+ const PAD = WHEEL_ROW * Math.floor(WHEEL_ROWS / 2);
++/** As the phone's twin: the rows round the middle first, the rest a moment after it has opened. */
++const NEAR = 4;
++const REST_MS = 420;
+ 
+ /** The scrollbar a browser would draw down the wheel's side: never (one sheet of style, added once). */
+ let styled = false;
+@@ -43,6 +46,10 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
+   const box = useRef<HTMLDivElement>(null);
+   const rows = useRef<(HTMLDivElement | null)[]>([]);
+   const n = items.length;
++  const first = useRef(index).current;
++  const [all, setAll] = useState(false);
++  useEffect(() => { const t = setTimeout(() => setAll(true), REST_MS); return () => clearTimeout(t); }, []);
++  useLayoutEffect(() => { if (all) draw(); }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
+   const told = useRef(index);
+   const latest = useRef({ onIndex, min, n });
+   latest.current = { onIndex, min, n };
+@@ -211,7 +218,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
+       }}
+     >
+       <div style={{ height: PAD }} />
+-      {items.map((it, i) => (
++      {items.map((it, i) => (!all && Math.abs(i - first) > NEAR ? <div key={it.key} style={{ height: WHEEL_ROW, scrollSnapAlign: i < min ? 'none' : 'center' }} /> : (
+         <div
+           key={it.key}
+           ref={(el) => { rows.current[i] = el; }}
+@@ -226,7 +233,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
+         >
+           {it.label}
+         </div>
+-      ))}
++      )))}
+       <div style={{ height: PAD }} />
+     </div>
+   );
+diff --git a/src/components/sheetHandOver.ts b/src/components/sheetHandOver.ts
+index e1372c29..2609615b 100644
+--- a/src/components/sheetHandOver.ts
++++ b/src/components/sheetHandOver.ts
+@@ -26,8 +26,19 @@ export function arrivingHeight(): number | null {
+ /** The next sheet has taken it: any sheet after opens the usual way. */
+ export function takeHandOver() {
+   handed = null;
++  dimmedAt = 0;
+ }
+ 
++/**
++ * The dim alone handed over, in a browser: the Create box to the sheet it opens (Jan 1, owner: "The animations from clicking
++ * + to open to clicking a hit ... have to be optimized way more"). The box's dim went with it and the sheet's own came in
++ * from nothing, so the page behind flashed bright between the two. (On a phone the box's page stays under the sheet.)
++ */
++let dimmedAt = 0;
++export function handOverDim() { dimmedAt = Date.now(); }
++/** Whether the page is dim already. Read when the sheet first draws; takeHandOver clears it. */
++export const arrivingDim = () => Date.now() - dimmedAt < LAPSE_MS;
++
+ /** How long the leaving sheet's contents take to fade, and the arriving one's to come in. */
+ export const HAND_OUT_MS = 140;
+ export const HAND_IN_MS = 220;
+diff --git a/src/components/ui/Collapse.tsx b/src/components/ui/Collapse.tsx
+index b8a21e1e..f8207705 100644
+--- a/src/components/ui/Collapse.tsx
++++ b/src/components/ui/Collapse.tsx
+@@ -1,7 +1,7 @@
+ import React from 'react';
+ import { View } from 'react-native';
+ 
+-import { Fold, type FoldTogether } from './Fold';
++import { Fold, type FoldTogether, type FoldTrack } from './Fold';
+ 
+ /** With `unclip`, the room kept round the contents for a card's soft shadow (the `lift`: 2px down, 10px soft). */
+ const SHADOW_ROOM = 12;
+@@ -21,7 +21,7 @@ const SHADOW_ROOM = 12;
+  * It runs on the animation thread (Reanimated), so a busy moment in the app
+  * (setup saving, the keyboard coming up) never makes it stutter.
+  */
+-export function Collapse({ open, children, unclip = false, duration = 260, closeDuration, together }: {
++export function Collapse({ open, children, unclip = false, duration = 260, closeDuration, together, track }: {
+   open: boolean;
+   children: React.ReactNode;
+   /**
+@@ -37,6 +37,8 @@ export function Collapse({ open, children, unclip = false, duration = 260, close
+   closeDuration?: number;
+   /** As Fold's: starts in the same frame as the others given it. */
+   together?: FoldTogether;
++  /** As Fold's: its progress and height, for what moves with it. */
++  track?: FoldTrack;
+ }) {
+   const room = unclip ? SHADOW_ROOM : 0;
+   // Always there, as the old fold was (shut, at no height), so a parent's gap round it is unchanged.
+@@ -44,7 +46,7 @@ export function Collapse({ open, children, unclip = false, duration = 260, close
+   // have a streak with, it covered the follower counts, and tapping them did nothing).
+   return (
+     <View pointerEvents="box-none">
+-      <Fold open={open} room={room} duration={duration} closeDuration={closeDuration} together={together} style={room ? { marginHorizontal: -room } : undefined}>
++      <Fold open={open} room={room} duration={duration} closeDuration={closeDuration} together={together} track={track} style={room ? { marginHorizontal: -room } : undefined}>
+         {room ? <View pointerEvents="box-none" style={{ padding: room }}>{children}</View> : children}
+       </Fold>
+     </View>
+diff --git a/src/components/ui/Fold.tsx b/src/components/ui/Fold.tsx
+index 67690538..a256a002 100644
+--- a/src/components/ui/Fold.tsx
++++ b/src/components/ui/Fold.tsx
+@@ -1,6 +1,6 @@
+-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+ import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
++import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+ 
+ import { foldOpened } from '@/lib/keyboardScroll';
+ import { useReducedMotion } from '@/lib/useReducedMotion';
+@@ -38,6 +38,18 @@ const TOGETHER_WAIT = 250;
+ /** The longest an opening waits for its contents' height, should it never come: it then opens without it. */
+ const MEASURE_WAIT = 600;
+ 
++/**
++ * How far open a fold is and how tall what it holds, for something else on the page that moves with it in the very same
++ * frame (Schedule a hit's court gives a line exactly the room it takes, HitCourt's useCourtRoom). Now it takes
++ * `progress * max(0, height)`.
++ */
++export type FoldTrack = { progress: SharedValue<number>; height: SharedValue<number> };
++export function useFoldTrack(): FoldTrack {
++  const progress = useSharedValue(0);
++  const height = useSharedValue(-1);
++  return useMemo(() => ({ progress, height }), [progress, height]);
++}
++
+ export function useFoldTogether(): FoldTogether {
+   const [group] = useState<FoldTogether>(() => {
+     const starts = new Map<object, () => void>();
+@@ -100,7 +112,7 @@ export function useFoldTogether(): FoldTogether {
+  * is still more than half there: so it never shows cut, never lies over its neighbours, and the parts under it glide.
+  * Shutting, it keeps its own height (lifted, as an opening is). With Reduce Motion on, a plain fade.
+  */
+-export function Fold({ open, children, appear = false, gap = 0, room = 0, duration = 240, closeDuration, together, bloom = false, style, onClosed }: {
++export function Fold({ open, children, appear = false, gap = 0, room = 0, duration = 240, closeDuration, together, track, bloom = false, style, onClosed }: {
+   open: boolean;
+   children: React.ReactNode;
+   appear?: boolean;
+@@ -118,6 +130,8 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
+   closeDuration?: number;
+   /** Starts in the same frame as the other folds given this (useFoldTogether). */
+   together?: FoldTogether;
++  /** Its progress and height, kept where something else can read them (useFoldTrack). One fold each, shut when first drawn. */
++  track?: FoldTrack;
+   style?: StyleProp<ViewStyle>;
+   /** Called once it has folded shut and taken its contents down. */
+   onClosed?: () => void;
+@@ -139,9 +153,11 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
+   const liftedNow = opening || lifted;
+   // 1 while it opens or closes: its height follows the fold; 0 at rest: its own height.
+   const moving = useSharedValue(animateFirst ? 1 : 0);
+-  const progress = useSharedValue(open && !animateFirst ? 1 : 0);
++  const ownProgress = useSharedValue(open && !animateFirst ? 1 : 0);
++  const progress = track?.progress ?? ownProgress;
+   // Its contents' own height; -1 until first measured.
+-  const height = useSharedValue(-1);
++  const ownHeight = useSharedValue(-1);
++  const height = track?.height ?? ownHeight;
+   // 1 while its contents are lifted: the box is exactly as tall as the fold (they no longer give it height).
+   const lift = useSharedValue(animateFirst ? 1 : 0);
+   // Opening, built but not yet measured: the unfold starts on the first measure.
+@@ -256,7 +272,8 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
+   }, [animateFirst, height, run, together, who]);
+ 
+   const animated = useAnimatedStyle(() => {
+-    const p = opening ? 0 : progress.value;
++    // (Held to 0 and 1: a browser's first frame can be from just before the move began, and steps it the wrong way.)
++    const p = opening ? 0 : Math.min(1, Math.max(0, progress.value));
+     // Shutting, it takes its gap with it; empty (nothing to show), it takes none at all.
+     const top = (!gap ? 0 : height.value === 0 ? -gap : -gap * (1 - p)) - roomTop * p;
+     const full = Math.max(0, height.value);
+diff --git a/src/lib/goBack.ts b/src/lib/goBack.ts
+index 03163361..1410c143 100644
+--- a/src/lib/goBack.ts
++++ b/src/lib/goBack.ts
+@@ -450,3 +450,30 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
+ 
+ /** The tutorial's way back in a browser. Nothing on an iPhone or Android, which have their own (this version is only for phones). */
+ export function useWindowBack(_open: boolean, _close: () => void): void {}
++
++/**
++ * For what a page does to itself once an answer is in (its step back, the page that takes its place): run at once when the
++ * page is the one in front, else as soon as it is again. Another page opened over it meanwhile (an alert tapped, a page
++ * picked in the side menu) was closed or replaced in its place (sweep Dec 30). A page that has gone by then does nothing.
++ */
++export function useOnceInFront(run: () => void): () => void {
++  const navigation = useNavigation();
++  const latest = useRef(run);
++  latest.current = run;
++  const stop = useRef<(() => void) | null>(null);
++  useEffect(() => () => { stop.current?.(); }, []);
++  return useCallback(function once() {
++    stop.current?.();
++    stop.current = null;
++    if (navigation.isFocused()) { latest.current(); return; }
++    stop.current = navigation.addListener('focus', () => {
++      if (Platform.OS !== 'web') { once(); return; }
++      // Back on it by the browser's own Back, the page hears so before the router has written that step down: moved right
++      // there, the router took the two for one, and the browser went a place too far, past a page or off the website (sweep
++      // Dec 30). The router is done by the next turn, well within the same frame or the one after.
++      stop.current?.();
++      const next = setTimeout(once, 0);
++      stop.current = () => clearTimeout(next);
++    });
++  }, [navigation]);
++}
+diff --git a/src/lib/useKeysUp.ts b/src/lib/useKeysUp.ts
+new file mode 100644
+index 00000000..d4513e82
+--- /dev/null
++++ b/src/lib/useKeysUp.ts
+@@ -0,0 +1,15 @@
++import { useEffect, useState } from 'react';
++import { Keyboard, Platform } from 'react-native';
++
++/** Whether the phone's keyboard is up, or on its way (never, in a browser). */
++export function useKeysUp(): boolean {
++  const [up, setUp] = useState(false);
++  useEffect(() => {
++    if (Platform.OS === 'web') return undefined;
++    const ios = Platform.OS === 'ios';
++    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setUp(true));
++    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setUp(false));
++    return () => { a.remove(); b.remove(); };
++  }, []);
++  return up;
++}
