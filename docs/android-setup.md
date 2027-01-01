@@ -1,6 +1,6 @@
 # CourtSide on Android: setting it up
 
-**Updated Dec 22, 2026.** The app's code is ready for its first Android build.
+**Updated January 1, 2027.** The app's code is ready for its first Android build.
 What is left are accounts and files that only you can make, because they need
 your Google login and, once, a payment. This page lists them in order, click
 by click. Everything that **costs money** or **makes something public** says
@@ -18,10 +18,9 @@ until you start it.
   Android"). The app's code was packaged for Android on this Mac without an
   error, and the Android "manifest" (the app's list of permissions, see
   below) was checked line by line.
-- **Not done, can't be done on this Mac:** running the app in an Android
-  emulator. This Mac has no Android SDK (Google's Android toolkit, several
-  gigabytes). It isn't needed: the first test build (step 5) runs on a real
-  Android phone instead, and section 10 lists what to try on it.
+- **Done (Jan 1):** the app was built for Android and walked through on two
+  pretend phones (emulators), Android 16 and Android 10, on GitHub's computers:
+  about 40 pages with made-up players. Still to try on a real phone: section 10.
 - **Your part:** steps 1, 2, 3, 6, 7 and 8 below.
 - **Claude's part:** step 4, the drafts in sections A to D at the end, and
   anything else that needs code. Each only after you say go.
@@ -411,13 +410,9 @@ sent for review (step 8), but none of them is public until production.
 
 1. **Store listing** (left menu: **Grow users** → **Store presence** →
    **Main store listing**): text from section A, plus:
-   - **App icon (512 × 512):** `store/google-play/icon-512.png` (a PNG with a
-     see-through layer, under 1 MB, the format Google asks for. The
-     `assets/logo-beige-512.png` copy lacks that layer and may be refused).
-   - **Feature graphic (1024 × 500):** `store/google-play/feature-graphic-1024x500.png`.
-   - **Phone screenshots (2 to 8):** best taken on the internal-testing copy,
-     so they show Android's own status bar and buttons. Tell Claude when it is
-     installed and Claude makes them.
+   - **App icon**, **Feature graphic** and **Phone screenshots**: from
+     `store/google-play/` (also in the project's Library, folder
+     `google-play`). Which is which is in section A under "Pictures".
 2. **Store settings** (**Grow users** → **Store presence** → **Store
    settings**): **Category:** Sports. **Tags:** pick Tennis, Social and
    Sports if offered. **Email:** `support@courtsidebase.com`. **Website:**
@@ -639,6 +634,17 @@ question), the camera, voice notes, haptics (the little vibrations),
 Instagram Stories, contacts, alerts, the rating box (Google's own), and
 Settings → Leave a review (Google Play's page, added Dec 22).
 
+### Google's rules with dates (Jan 1)
+
+- **January 27, 2027, location:** apps that use precise location explain why in
+  a form (answer ready in section C). The new "location button" is only for
+  apps made for Android 17; ours is made for 16, which Google accepts today.
+- **January 27, 2027, contacts:** the same, only for apps made for Android 17.
+- **February 15, 2027, size:** an app with more than 10 MB of code must leave
+  out what it never uses. Switched on (`plugins/withAndroidShrink.js`).
+- Moving the app to Android 17 (Google usually asks by the end of August)
+  brings the location button and the contacts form with it.
+
 ## 12. Later: things that need a new build of both apps
 
 These need a new native part (a "package with phone code"), so they only
@@ -710,9 +716,9 @@ sheet) would need Google to know the app's SHA-1 fingerprints:
 ## A. Store listing text (ready to paste)
 
 **Where:** Play Console → **Grow users** → **Store presence** → **Main store
-listing**. Copy only what is inside the grey boxes. Before you paste, ask
-Claude to re-check it against the build you are sending: features move fast,
-and the listing must only describe what is in the app.
+listing**. Copy only what is inside the grey boxes. Checked against the app on
+January 1, 2027. If weeks have passed, ask Claude to check it again: the
+listing must only describe what is in the app.
 
 ### App name (limit 30)
 
@@ -726,52 +732,48 @@ stays "CourtSide".
 ### Short description (limit 80)
 
 ```text
-Find players and courts near you, post your tennis, and talk the game.
+Find players near you, set up a hit, and talk tennis with people who play.
 ```
 
-70 characters. Shown under the name on the store page. Google forbids words
+74 characters. Shown under the name on the store page. Google forbids words
 like "best", "#1" or "free" here.
 
 ### Full description (limit 4,000)
 
 ```text
-CourtSide is the social app for tennis. Find someone to hit with, post your best points, and talk tennis with people who actually play. Growing the game, one rally at a time.
+CourtSide is the social app for tennis. Find someone to hit with, set up a hit in a minute, and talk tennis with people who actually play. Growing the game, one rally at a time.
 
 FIND SOMEONE TO HIT WITH
-• A map of tennis courts and players near you, with the weather.
-• Open to hit: tap your ring and players near you see you're free to play, until the time you choose.
-• Need a fourth? Post a hit. Pick a court and a time, and players tap "I'm in."
-• Say "I'm playing here" at a court so players can find you there.
-• Location is optional. You choose who sees you: other players see only your rough area, or your court while you check in; friends who follow you back can see where you are; or nobody at all.
+• Find a hit: open hits near you, one court at a time. Like one? Tap "I'm in."
+• Schedule a hit: pick a court, a day and who can join. Singles, doubles or just hitting, once or every week.
+• Say when you like to play, and hear about it when a hit fits.
+• Up to hit: one tap shows friends who follow you back where you are, until 10pm or until you turn it off. Nothing is shared until you tap.
+• A map of tennis courts near you, with the weather.
+• Location is optional and only used while the app is open. Strangers never see where you are. Choose Friends or No one any time.
 
 POST YOUR GAME
-• Photos, clips and carousels in a full-screen feed. Double-tap to like, then comment, save or send it to a friend.
-• Start a session when you get to the court, or log one you've already played, and post it with your score and stats.
-• Every session you log counts toward your streak.
+• Photos and clips, with your score and session stats.
+• Start a session when you get to the court, or log one you've already played. Every session counts toward your streak.
 • Tag the people you played. Once they accept, your head-to-head record shows on your profiles.
-• Turn any session into a share card for your Instagram story.
+• Turn a session into a share card for your Instagram story.
 
 TALK TENNIS
-• Community threads by topic: gear, technique, strategy, injuries, fitness, rules and the mental game. Vote up the replies that help.
-• Join groups, each with its own feed, for your club, your team or your regular crew.
+• Discussions by topic: gear, technique, strategy, injuries, fitness, rules and the mental game. Vote up the replies that help.
+• Join up to three groups, each with its own feed, for your club, your team or your regular crew.
 • Direct messages and group chats with photos, voice notes and reactions.
 
-CONNECT YOUR TRACKER (OPTIONAL)
-• Connect WHOOP and your tennis sessions come in with their heart rate and strain, ready to log in one tap.
-• CourtSide only reads what you connect. Your health data stays private: only a session you post shows its heart rate, and one switch hides it. It is never used for ads or sold.
-
 YOUR PROFILE
-• Your posts, your clips and the posts you're tagged in, with a tennis profile: your rating, play style, favorite surface and what you're working toward.
+• Your posts and clips, with a tennis profile: your rating, play style, favorite surface and what you're working toward.
 • Go private any time. Then only followers you approve see your posts.
 
 MAKE IT YOURS
 Seven looks: the warm CourtSide original, Night, Clean, and four city courts: Melbourne blue hard court, Paris clay, London grass and a New York night session.
 
 SAFETY FIRST
-• CourtSide is for ages 13 and up. Teen accounts start private, only people a teen follows can message them, and teens are never shown to strangers on the map.
+• CourtSide is for ages 13 and up. Teen accounts start private, only people a teen follows can start a chat with them, and on the map teens show only a rough area, only to friends who follow each other, and only when they tap.
 • Report posts, profiles, threads, comments and messages. Block or mute anyone.
-• Hidden words can hide offensive comments and messages from people you don't follow (always on for under-18s).
-• No ads. We don't sell your data.
+• Hidden words can hide offensive comments and messages from people you don't follow (always on for under-18s). Slurs and threats can't be posted.
+• No ads. We don't sell your data or track you across other apps.
 
 Training, injury and fitness content on CourtSide is general information, not medical advice.
 
@@ -779,13 +781,23 @@ Terms of Service: https://app.courtsidebase.com/terms.html
 Privacy Policy: https://app.courtsidebase.com/privacy.html
 ```
 
-2,821 characters. Differences from the App Store text, on purpose:
-Apple Health is replaced by WHOOP (Apple Health does not exist on Android;
-**if WHOOP is not open to everyone when you paste this, delete the whole
-CONNECT YOUR TRACKER section**); Instants are left out (hidden at launch);
-"only used while the app is open" is left out so it stays true once court
-detection ships (add a line about it then); no tournament names (the themes
-use city names).
+2,569 characters. Left out on purpose: Apple Health (not on Android), WHOOP
+(its sign-in may still be limited to a small test group; add it once it is
+open to everyone), the AI coach, paid lessons and Garmin (switched off for
+members), and tournament names (trademarks; the themes use city names).
+
+### Pictures
+
+All in `store/google-play/`, in the sizes Google asks for
+(https://support.google.com/googleplay/android-developer/answer/9866151):
+
+- **App icon:** `icon-512.png`, the same icon as the app.
+- **Feature graphic:** `feature-graphic-1024x500.png` (made by `make-banner.js`).
+  Alt text (the words read aloud to people who can't see it):
+  `A tennis court from above, one player on the left and an open spot on the right.`
+- **Phone screenshots:** `screenshots/`, upload them in the order of their
+  numbers. They show the Android app with made-up players, taken by the "Try on
+  Android" workflow.
 
 ### What's new / release notes (each release, limit 500)
 
@@ -799,7 +811,8 @@ First version of CourtSide for Android.
 
 **Where:** **Policy and programs** → **App content** → **Data safety** →
 **Start**. These answers belong to the app, not to a build: they can be
-corrected any time. They match the App Store's privacy label (store/
+corrected any time. Checked January 1, 2027 against the privacy policy of December 31.
+They match the App Store's privacy label (store/
 app-store-listing.md, section 4), translated into Google's categories.
 
 **Words Google uses:**
@@ -836,8 +849,9 @@ app-store-listing.md, section 4), translated into Google's categories.
 - **App info and performance:** Crash logs, Diagnostics
 - **Device or other IDs:** Device or other IDs
 
-Leave unticked: Financial info (nothing can be bought; cards are only typed
-into Stripe's own page), Calendar, Web browsing, Installed apps (the app only
+Leave unticked: Financial info (the Shop's clothes are paid for on Printful's own
+page, a different company's checkout the app only opens; CourtSide never receives
+the card, the address or the order), Calendar, Web browsing, Installed apps (the app only
 checks on the phone whether Instagram is there, for Share; nothing is sent),
 Emails, SMS, Music files, Race and ethnicity and the other Personal info
 boxes, Other actions, Other app performance data.
@@ -848,14 +862,14 @@ Every type: **Collected: Yes**. Purposes are Google's names.
 
 | Data type | Shared? | Ephemeral? | Required? | Purposes | What it is |
 |---|---|---|---|---|---|
-| Approximate location | No | No | Optional | App functionality, Personalization | The town on a profile, the rough area kept for teens and "Only me", the rounded point sent for the weather, players and hits near you |
-| Precise location | No | No | Optional | App functionality | Your spot on the map while you share it; the court you check in at; place search for a post. Deleted when Location is turned off. (Court detection, once it ships, uses it too: no change here.) |
+| Approximate location | No | No | Optional | App functionality, Personalization | The town on a profile, the rough area kept for teens while they are up to hit, the rounded point sent for the weather, courts and hits near you |
+| Precise location | No | No | Optional | App functionality | An adult's spot on the map after tapping Up to hit, shown to friends until 10pm and deleted within 15 minutes of ending; checking you are at the court for "I'm playing here" (read once, not kept). |
 | Name | No | No | Required | App functionality, Account management | Display name; the name Google shares at sign-in |
 | Email address | No | No | Required | App functionality, Account management | Sign-in and password resets. Never shown to others. |
 | User IDs | **Yes** | No | Required | App functionality, Account management, Advertising or marketing | Account ID and @handle. Shared: the @handle credits a post CourtSide reposts on its Instagram (see Photos). |
 | Phone number | No | No | Optional | App functionality, Account management | A number linked in Settings, checked with a texted code. Never shown. |
 | Other info | No | No | Optional | App functionality, Fraud prevention, security, and compliance | Date of birth, for the age check. Never shown. |
-| Health info | No | No | Optional | App functionality | From a connected tracker (WHOOP): recovery, sleep, heart rate variability, heart rate during sessions. Private injury notes. |
+| Health info | No | No | Optional | App functionality | From a connected tracker (WHOOP): recovery, sleep, heart rate variability, heart rate during sessions. Food totals from a file the person picks. Private injury notes. |
 | Fitness info | No | No | Optional | App functionality | Workouts and sessions, matches, streaks, the tennis profile |
 | Other in-app messages | No | No | Optional | App functionality | Direct messages and group chats |
 | Photos | **Yes** | No | Optional | App functionality, Advertising or marketing | Posts, chat photos, profile photos. Shared: a post left on "Let CourtSide feature this on its Instagram" may be reposted on CourtSide's Instagram. |
@@ -863,7 +877,7 @@ Every type: **Collected: Yes**. Purposes are Google's names.
 | Voice or sound recordings | No | No | Optional | App functionality | Voice notes, and the sound on clips |
 | Files and docs | No | No | Optional | App functionality | A coach applicant's résumé |
 | Contacts | No | No | Optional | App functionality, Personalization | Who follows whom (Google counts that as contacts), and Find friends: phone numbers and emails from the phone's contacts, checked and then thrown away |
-| App interactions | No | No | Required | App functionality, Analytics, Personalization | Likes, saves, votes, follows, what you've seen (orders the feed), which days the app is opened (daily totals) |
+| App interactions | No | No | Required | App functionality, Analytics, Personalization | Likes, saves, votes, follows, what you've seen and for how long (orders the feed, deleted after about two months), which days the app is opened (daily totals) |
 | In-app search history | No | No | Optional | App functionality | Post and place searches (not saved by CourtSide, but the services' logs keep them a few days) |
 | Other user-generated content | No | No | Optional | App functionality | Captions, comments, threads, replies, polls, bios, court notes, reports, coach applications |
 | Crash logs | No | No | Required | App functionality | CourtSide's own error reports |
@@ -884,30 +898,44 @@ page's Data safety section. Click **Submit**.
 ## C. The other App content forms
 
 **Where:** **Policy and programs** → **App content**. Each has a **Start**
-button.
+button. Checked against Google's pages on January 1, 2027. Google may show
+them in another order, or ask one not listed here: send Claude a screenshot.
 
 - **Privacy policy:** `https://app.courtsidebase.com/privacy.html`
-- **App access:** **All or some functionality is restricted**. Click **Add
-  instructions**: name `Reviewer account`, the email and password of the
-  demo account you made for Apple's reviewers (store/app-store-listing.md,
-  section 6), and in **Any other information**: `Sign in with email. Location
-  can be left off. Tap + to post; the map is the first tab.`
+- **App access (sign-in details):** **All or some functionality is restricted**.
+  Click **Add instructions**: name `Reviewer account`, then the email and
+  password of a login made for Google's checkers. **Make a new one for Google**
+  (on the website, as an adult, with a few follows), so changing it never
+  locks Apple's checkers out of theirs. Type the password only into Google's
+  page, never into a chat or the code. In **Any other information**:
+
+  ```text
+  Sign in with email. Everything works with location off. The map is the Community tab. Tap + to find or schedule a hit, log a session or post. Nobody appears on the map unless they tap Up to hit, and then only to friends who follow each other. To delete an account: Settings > Account center > Delete account.
+  ```
+
 - **Ads:** **No, my app does not contain ads.**
 - **Content rating:** click **Start questionnaire**. Email:
-  `support@courtsidebase.com`. Category: **All other app types**. Answers:
-  violence, sexuality, language, controlled substances, gambling: **No** to
-  each. **Does the app allow users to interact or exchange content?** **Yes**
-  (chats, comments, posts). **Does it share the user's location with other
-  users?** **Yes** (the map, when they choose). **Does it allow users to
-  purchase digital goods?** **No**. **Is it a web browser or search engine?**
-  **No**. Then **Save** → **Next** → **Submit**. Expect a rating around
-  "Teen" / 12+.
+  `support@courtsidebase.com`. Category: **All other app types** (pick the
+  social networking one instead if it is offered: it asks the same things).
+  Violence, sexuality, language, controlled substances, gambling: **No** to
+  each. **Can users interact or exchange content?** **Yes** (chats, comments,
+  posts). **Does it share the user's location with other users?** **Yes** (the
+  map, when they tap). **Can users buy digital goods?** **No** (the Shop sells
+  clothes, not digital things). **Web browser or search engine?** **No**. If it
+  asks: people can be blocked **(Yes)**, people and posts can be reported
+  **(Yes)**, chat is checked for slurs and threats **(Yes)**. Then **Save** →
+  **Next** → **Submit**. Expect a rating around "Teen" / 12+.
 - **Target audience and content:** ages **13–15, 16–17 and 18 and over**
   (not under 13: the app is for 13 and up). **Could the app unintentionally
   appeal to children?** **No**. This keeps CourtSide outside Google's
   Families programme, which is for apps aimed at children.
+- **Child safety standards:** required only for apps in the Social or Dating
+  category (https://support.google.com/googleplay/android-developer/answer/14747720).
+  CourtSide goes in **Sports**, so it should not be asked. If it is, stop and
+  tell Claude: it needs a public page with our rules against child abuse
+  material, and the name of a person Google can write to, which is for Robert
+  to agree to.
 - **News apps:** **No**.
-- **COVID-19 apps:** **No** (if still asked).
 - **Data safety:** section B.
 - **Government apps:** **No**.
 - **Financial features:** **My app doesn't provide any financial features.**
@@ -920,9 +948,31 @@ button.
   Android's Photo Picker and asks for no photo permission. If it is asked
   anyway, tell Claude before answering.
 - **Foreground service permissions:** should not be asked either (the app
-  runs nothing in the background today). If court detection later adds one,
-  Claude says what to answer.
-- **Location permissions:** step 9, only once court detection ships.
+  runs nothing in the background). If it is, tell Claude.
+- **Precise location** (new: asked of every app that uses it, from January 27,
+  2027, https://support.google.com/googleplay/android-developer/answer/16909972):
+
+  ```text
+  CourtSide helps tennis players find each other at a court. When an adult taps Up to hit, friends who follow each other see where they are on a map of courts, so they can meet and play, until 10pm or until they turn it off. "I'm playing here" checks once that the person is standing at that tennis court. Courts are a few hundred meters apart and often sit side by side, so an approximate location (a few kilometers) cannot tell which court someone is at or lead a friend to it. Location is read only while the app is open and only after a tap. It is never read in the background. Players under 18 share only an approximate area. The app works fully with location refused.
+  ```
+
+- **Contacts** (asked only of apps made for Android 17; ours is made for 16, so
+  not yet, https://support.google.com/googleplay/android-developer/answer/16935362).
+  If it appears, choose **friend matching**:
+
+  ```text
+  Find friends shows which of the person's contacts already play on CourtSide. It is optional and starts only when they tap it. Matching needs the phone numbers and emails of the whole address book, because the person does not know in advance who has an account; picking contacts one at a time cannot answer that. The numbers and emails are checked on our server and deleted at once. Nothing is saved, and no one is messaged.
+  ```
+
+- **Background location permissions:** step 9, only once court detection ships.
+- **Trader status** (new: asked as the developer account is made; older accounts
+  by February 1, 2027,
+  https://support.google.com/googleplay/android-developer/answer/17594752):
+  Google asks whether the account acts as a business ("trader"). **This is a
+  legal statement, so it is Robert's to make, not Claude's.** What speaks to
+  it: the account belongs to an LLC, and the app's Shop sells clothes. A
+  trader's contact details and D-U-N-S number are shown to everyone on Google
+  Play from March 1, 2027, which a company account shows anyway.
 
 ---
 
