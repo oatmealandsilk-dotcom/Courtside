@@ -21,9 +21,27 @@ import { TextScale } from '@/theme/textScale';
 /** One side of the net: a city, and the line under its name. */
 interface Side { id: string; name: string; line: string; mine: boolean }
 
-// The sideline: how wide it is, and how much height one city takes there with the air around it.
+// The sideline: how wide it is, and the air between two cities.
 const SIDE_WIDTH = 116;
-const SIDE_ROOM = 56;
+const SIDE_COLUMN = SIDE_WIDTH - 12;
+const SIDE_GAP = 8;
+
+/**
+ * How big a city stands on the sideline: the next one up is the biggest and each after it a little smaller, like players
+ * further back in a line (owner, Dec 31: they "shouldn’t be same size"). From the seventh on they stay readable.
+ */
+function sideSize(i: number) {
+  const back = Math.min(1, i / 6);
+  const to = (big: number, small: number) => Math.round((big + (small - big) * back) * 2) / 2;
+  const name = to(17, 12.5), line = to(13.5, 11), pad = to(11, 4);
+  return { name, line, pad, width: to(128, 98), side: to(11, 8), corner: to(15, 9), height: pad * 2 + Math.round(name * 1.25) + Math.round(line * 1.3) };
+}
+/** How many fit in a height, from the biggest down. */
+function sideFits(height: number): number {
+  let used = 0, n = 0;
+  while (n < 40 && used + sideSize(n).height <= height) { used += sideSize(n).height + SIDE_GAP; n += 1; }
+  return n;
+}
 
 /**
  * Who waits on the sideline, in order: everyone from 3rd down, as many as fit. Your city always, with the one it is after and
@@ -85,10 +103,10 @@ export default function Cities() {
     : homeName ? { label: 'Invite a hitting partner', to: '/invite' as const }
       : currentUser?.cityAt ? { label: 'See all cities', to: '/all-cities' as const }
         : { label: 'Add your town', to: '/edit-profile' as const };
-  // The rest, on the sideline: as many as its height holds over "All cities". Yours is taller.
+  // The rest, on the sideline: as many as its height holds over "All cities".
   const unranked = !mine && homeName && me?.cityId ? { id: me.cityId, name: homeName } : null;
-  const onSide = at > 1 || !!unranked;
-  const room = Math.floor((court.height - 92 - (onSide ? 24 : 0)) / SIDE_ROOM) - (unranked ? 1 : 0);
+  // (16 for the words over them and 36 for "All cities", each with its gap, and the edges.)
+  const room = sideFits(court.height - 26 - 16 - SIDE_GAP - 36 - SIDE_GAP) - (unranked ? 1 : 0);
   const waiting = sideline(board, at, room);
 
   const loading = status === 'loading';
@@ -115,8 +133,8 @@ export default function Cities() {
                 </View>
                 <View pointerEvents="box-none" style={styles.side}>
                   {waiting.length || unranked ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={onCourt.sideTitle}>{final ? 'The others' : 'Waiting to play'}</Text> : null}
-                  {waiting.map((c) => <SideCity key={c.id} id={c.id} name={cityLabel(c)} place={`${ordinal(c.rank)} · ${c.sessions}`} said={`${ordinal(c.rank)}, ${sessionsWords(c.sessions)}`} mine={c === mine} />)}
-                  {unranked ? <SideCity id={unranked.id} name={unranked.name} place="Not ranked yet" said="not ranked yet" mine /> : null}
+                  {waiting.map((c, i) => <SideCity key={c.id} back={i} id={c.id} name={cityLabel(c)} place={`${ordinal(c.rank)} · ${c.sessions}`} said={`${ordinal(c.rank)}, ${sessionsWords(c.sessions)}`} mine={c === mine} />)}
+                  {unranked ? <SideCity back={waiting.length} id={unranked.id} name={unranked.name} place="Not ranked yet" said="not ranked yet" mine /> : null}
                   {go.to === '/all-cities' ? null : (
                     <Pressable accessibilityRole="link" accessibilityLabel="All cities" hitSlop={6} onPress={() => router.push('/all-cities')} style={({ pressed }) => [onCourt.all, pressed && { opacity: PRESS_DIM }]}>
                       <Text maxFontSizeMultiplier={TextScale.CHROME} style={onCourt.allText}>All cities</Text>
@@ -151,13 +169,14 @@ function OpenPlace({ words }: { words: string }) {
   return <View style={onCourt.open}><Text maxFontSizeMultiplier={TextScale.CHROME} style={onCourt.openText}>{words}</Text></View>;
 }
 
-/** A city on the sideline, with its place; yours stands out. A tap opens its own page. */
-function SideCity({ id, name, place, said, mine }: { id: string; name: string; place: string; said: string; mine: boolean }) {
+/** A city on the sideline, smaller the further `back` it waits; yours stands out by its color. A tap opens its own page. */
+function SideCity({ back, id, name, place, said, mine }: { back: number; id: string; name: string; place: string; said: string; mine: boolean }) {
+  const z = sideSize(back);
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${name}, ${mine ? 'your city, ' : ''}${said}`} hitSlop={4} onPress={() => router.push({ pathname: '/city/[id]', params: { id } })} style={({ pressed }) => [onCourt.sideCity, mine && onCourt.sideMine, pressed && onCourt.tagPressed]}>
-      {mine ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={onCourt.sideYours}>Your city</Text> : null}
-      <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[onCourt.sideName, mine && onCourt.sideNameMine]}>{name}</Text>
-      <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={onCourt.sideLine}>{place}</Text>
+    <Pressable accessibilityRole="link" accessibilityLabel={`${name}, ${mine ? 'your city, ' : ''}${said}`} hitSlop={4} onPress={() => router.push({ pathname: '/city/[id]', params: { id } })}
+      style={({ pressed }) => [onCourt.sideCity, { height: z.height, marginLeft: SIDE_COLUMN - z.width, paddingHorizontal: z.side, borderRadius: corner(z.corner) }, mine && onCourt.sideMine, pressed && onCourt.tagPressed]}>
+      <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[onCourt.sideName, { fontSize: z.name, lineHeight: Math.round(z.name * 1.25) }, mine && onCourt.sideNameMine]}>{name}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[onCourt.sideLine, { fontSize: z.line, lineHeight: Math.round(z.line * 1.3) }]}>{place}</Text>
     </Pressable>
   );
 }
@@ -172,7 +191,7 @@ const styleDefinitions = StyleSheet.create({
   half: { position: 'absolute', left: spacing.sm, right: SIDE_WIDTH + spacing.sm, height: '50%', alignItems: 'center', justifyContent: 'center' },
   farHalf: { top: 0 },
   nearHalf: { bottom: 0 },
-  side: { position: 'absolute', right: 8, top: 14, bottom: 12, width: SIDE_WIDTH - 12, gap: 8 },
+  side: { position: 'absolute', right: 8, top: 14, bottom: 12, width: SIDE_COLUMN, gap: SIDE_GAP },
   button: { alignSelf: 'stretch', marginTop: spacing.md },
 });
 
@@ -185,12 +204,11 @@ const onCourt = StyleSheet.create({
   tagNameMine: { color: '#236B3F' },
   tagLine: { ...font('500'), fontSize: 13, lineHeight: 17, color: '#4B5966' },
   sideTitle: { ...font('600'), fontSize: 12, lineHeight: 16, color: '#FFFFFF', textShadowColor: 'rgba(0, 0, 0, 0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4, paddingLeft: 2 },
-  sideCity: { paddingHorizontal: 11, paddingVertical: 7, borderRadius: corner(12), backgroundColor: 'rgba(255,255,253,0.92)' },
-  sideMine: { marginLeft: -20, paddingHorizontal: 10, paddingVertical: 9, backgroundColor: '#F5EFE0', borderWidth: 2, borderColor: '#236B3F', boxShadow: '0px 6px 18px rgba(0, 0, 0, 0.3)' },
-  sideYours: { ...font('600'), fontSize: 11, lineHeight: 15, color: '#4B5966' },
-  sideName: { ...font('600'), fontSize: 13.5, lineHeight: 17, color: STAGE_INK },
-  sideLine: { ...font('500'), fontSize: 12, lineHeight: 16, color: '#4B5966' },
-  sideNameMine: { ...font('700'), fontSize: 15, lineHeight: 20, color: '#236B3F' },
+  sideCity: { justifyContent: 'center', backgroundColor: 'rgba(255,255,253,0.92)' },
+  sideMine: { backgroundColor: '#F5EFE0', borderWidth: 2, borderColor: '#236B3F' },
+  sideName: { ...font('600'), letterSpacing: -0.2, color: STAGE_INK },
+  sideLine: { ...font('500'), color: '#4B5966' },
+  sideNameMine: { ...font('700'), color: '#236B3F' },
   all: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 36, marginTop: 'auto', borderRadius: corner(12), backgroundColor: 'rgba(15,20,25,0.72)' },
   allText: { ...font('600'), fontSize: 13, color: '#FFFFFF' },
   open: { paddingHorizontal: 20, paddingVertical: 13, borderRadius: corner(16), borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#FFFFFF', backgroundColor: 'rgba(15,20,25,0.3)' },

@@ -119,18 +119,18 @@ function headline(metric: Metric, value: number, compared: Compared | null): str
 const clock = (hours: number) => { const m = Math.round(hours * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
 
 /**
- * A night as a moon, as full as the night was long: 8 hours or more is a full one, 6 is three quarters. Small and pale (owner,
- * Dec 31: "the moon is too exaggarated"): an hour less looks like an hour less.
+ * A night as a moon: 8 hours or more is a full one, and each hour short takes a quarter off it, so a short night can be told from
+ * a full one across the room (owner, Dec 31: first "too exaggarated", then "abit more telling"). The day picked is the largest.
  */
 const FULL_NIGHT = 8;
 function Moon({ hours, size }: { hours: number; size: number }) {
-  const lit = Math.min(1, hours / FULL_NIGHT);
+  const lit = hours ? Math.min(1, Math.max(0.1, 1 - (FULL_NIGHT - hours) * 0.25)) : 0;
   const across = Math.abs(1 - 2 * lit) * 17;
   const dark = pageIsDark();
   return (
     <Svg width={size} height={size} viewBox="-18 -18 36 36">
-      <Circle r={17} fill={dark ? '#2A332E' : '#ECEAE1'} />
-      {lit ? <Path fill={dark ? '#BFB58F' : '#DCCB9C'} d={`M0 -17A17 17 0 0 1 0 17A${across} 17 0 0 ${lit > 0.5 ? 1 : 0} 0 -17Z`} /> : null}
+      <Circle r={17} fill={dark ? '#46534C' : '#4B574F'} />
+      {lit ? <Path fill={dark ? '#F0CF78' : '#F0BE4B'} d={`M0 -17A17 17 0 0 1 0 17A${across} 17 0 0 ${lit > 0.5 ? 1 : 0} 0 -17Z`} /> : null}
     </Svg>
   );
 }
@@ -179,7 +179,7 @@ export function HealthNumbers({ history }: { history: DailyHealth[] }) {
               return (
                 <Pressable key={d.key} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${dayWords(d)}: ${v ? metric.show(v) : 'nothing measured'}`}
                   onPress={() => { haptics.tap(); setDayKey(d.key); }} style={({ pressed }) => [styles.col, pressed && styles.pressed]}>
-                  {sleep ? <Moon hours={v} size={26} /> : (
+                  {sleep ? <View style={styles.moon}><Moon hours={v} size={on ? (narrow ? 38 : 44) : narrow ? 28 : 32} /></View> : (
                     <View style={styles.track}>
                       <Animated.View style={[styles.bar, v ? { height: `${Math.max(6, Math.round((v / top) * 100))}%` } : styles.barNone, v && on ? styles.barOn : null, still ? null : barEase]} />
                     </View>
@@ -226,6 +226,7 @@ const styleDefinitions = StyleSheet.create({
   bar: { width: '72%', maxWidth: 40, borderRadius: 5, backgroundColor: colors.borderStrong, opacity: 0.55 },
   barOn: { backgroundColor: colors.brand, opacity: 1 },
   barNone: { height: '2%', minHeight: 2 },
+  moon: { height: 46, alignItems: 'center', justifyContent: 'center' },
   letter: { ...typography.small, lineHeight: 16, color: colors.textMuted },
   hours: { ...font('500'), fontSize: 11, lineHeight: 14, letterSpacing: -0.35, color: colors.textMuted },
   letterOn: { ...font('700'), color: colors.text },
