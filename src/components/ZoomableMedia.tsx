@@ -119,10 +119,12 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
     }), [scale, focalX, focalY, driftX, driftY]);
 
   const pan = useMemo(() => {
-    const base = Gesture.Pan().minDistance(6).maxPointers(1);
     // Swiping down to close: the pan only starts on an up-or-down move and
     // gives way at once to a sideways one, which belongs to the row of pictures.
-    const g = down ? base.activeOffsetY([-10, 10]).failOffsetX([-14, 14]) : base;
+    // No minDistance here: any one rule met starts a pan, so 6 points sideways
+    // did too, and took the swipe from the row (Dec 29, Robert).
+    const base = Gesture.Pan().maxPointers(1);
+    const g = down ? base.activeOffsetY([-10, 10]).failOffsetX([-14, 14]) : base.minDistance(6);
     return g
     .onUpdate((e) => {
       'worklet';

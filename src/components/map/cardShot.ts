@@ -26,7 +26,7 @@ import { Image as ExpoImage } from 'expo-image';
 export type ShotKind = 'streets' | 'card';
 export interface CardShot { uri: string; kind: ShotKind }
 /** Where the card was last centred, and the name it gave the place: shown first next time, until a fresh fix says otherwise. */
-export interface CardHint { lat: number; lng: number; name: string; at?: number }
+export interface CardHint { lat: number; lng: number; name: string; at?: number; /** How far the map had slid under the town's name (mapAlive's clearSlide), so its picture fits next time. */ slide?: number }
 
 interface Entry { key: string; kind: ShotKind; hash?: string; name: string; at: number }
 interface Index { v: 1; entries: Entry[]; hints: Record<string, CardHint>; broken?: boolean; last?: string }
@@ -273,7 +273,7 @@ export function cardHint(user: string): CardHint | null {
 /** Only ever a known town's centre (the caller never passes someone's own spot). */
 export function setCardHint(user: string, hint: CardHint) {
   const was = index.hints[user];
-  if (was && was.lat === hint.lat && was.lng === hint.lng && was.name === hint.name && typeof was.at === 'number' && Date.now() - was.at < PLACE_MAX_AGE_MS / 7) return;
-  index = { ...index, hints: { ...index.hints, [user]: { lat: hint.lat, lng: hint.lng, name: hint.name, at: Date.now() } } };
+  if (was && was.lat === hint.lat && was.lng === hint.lng && was.name === hint.name && (was.slide ?? 0) === (hint.slide ?? 0) && typeof was.at === 'number' && Date.now() - was.at < PLACE_MAX_AGE_MS / 7) return;
+  index = { ...index, hints: { ...index.hints, [user]: { lat: hint.lat, lng: hint.lng, name: hint.name, slide: hint.slide ?? 0, at: Date.now() } } };
   persist();
 }
