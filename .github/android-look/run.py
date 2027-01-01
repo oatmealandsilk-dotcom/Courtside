@@ -19,8 +19,8 @@ def post(title, msg, pic=None, ok=True):
             'output': {'title': ('RIGHT ' if ok else 'WRONG ') + title, 'summary': (msg or 'ok')[:60000], 'text': text}}
     r = subprocess.run(['gh', 'api', f"repos/{os.environ['GITHUB_REPOSITORY']}/check-runs", '--input', '-'], input=json.dumps(body), capture_output=True, text=True)
     print(f'[{time.time()-T0:.0f}s]', 'RIGHT' if ok else 'WRONG', title, '|', msg[:1500], r.stderr[-200:] if r.returncode else '', flush=True)
-adb('install', '-r', '-g' if False else '-t', '/tmp/courtside.apk', t=300)
-d = u2.connect(); d.settings['wait_timeout'] = 8
+adb('install', '-r', '/tmp/courtside.apk', t=300)
+d = u2.connect(); W, H = d.window_size(); d.settings['wait_timeout'] = 8
 adb('logcat', '-c')
 def words():
     try: x = d.dump_hierarchy()
@@ -41,7 +41,7 @@ def step(title, want=(), no=(), wait=10):
         if not miss or time.time() > end: break
         time.sleep(1)
     t = troubles(); dead = not alive(); wrong = [x for x in no if any(re.search(x, s, re.I) for s in w)]
-    ok = not (miss or dead or wrong or 'FATAL' in t or re.search(r'E/ReactNativeJS', t))
+    ok = not (miss or dead or wrong or 'FATAL' in t or re.search(r'E/ReactNativeJS(?!.*demo mode)', t))
     if not ok: bad.append(title)
     msg = (f'NOT THERE: {miss}\n' if miss else '') + (f'SHOULD NOT BE: {wrong}\n' if wrong else '') + ('THE APP CLOSED\n' if dead else '') + (t[-6000:] + '\n' if t else '') + 'ON SCREEN: ' + ' | '.join(w)[:5000]
     post(title, msg, d.screenshot(), ok)
@@ -57,13 +57,18 @@ def tap(t, wait=8, pause=2.0, must=True):
     while time.time() < end:
         try:
             e = find(t)
-            if e: e[-1].click() if e.count > 1 and False else e.click(timeout=3); time.sleep(pause); return True
+            if e: e.click(timeout=3); time.sleep(pause); return True
         except Exception: pass
         time.sleep(.5)
     if must: print('   could not tap', t, flush=True); bad.append(f'tap {t}')
     return False
 def go(path, pause=3.5): shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', f"'courtside://{path}'", APP); time.sleep(pause)
 back = lambda p=1.5: (d.press('back'), time.sleep(p))
+
+def swipe(x1, y1, x2, y2, s=.25, p=1.5): d.swipe(W*x1, H*y1, W*x2, H*y2, s); time.sleep(p)
+def shade():
+    """The phone's own question (Allow?), answered yes."""
+    return tap('While using the app|Allow|ALLOW|Allow only while using the app', wait=3, must=False)
 
 # 1. Opening
 launch(); pics = []

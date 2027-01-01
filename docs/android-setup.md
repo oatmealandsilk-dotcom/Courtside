@@ -95,7 +95,8 @@ until you start it.
    Not public: only the people you list can install it. (Step 6.)
 7. **Fill in the store listing and Google's forms**, pasting the drafts in
    sections A to D. (Step 7.)
-8. **Closed testing with 12 or more testers for 14 days**, then apply for
+8. **Personal account only: closed testing with 12 or more testers for 14
+   days**, then apply for
    production. **Production is the public release.** (Step 8.)
 9. **Only once court detection (background location) is in the app:** the
    background-location declaration and its short video. (Step 9.)
@@ -128,42 +129,94 @@ Steps 2 and 3 can be done while Google checks your ID in step 1.
 **Why:** an app can only go on Google Play from a developer account. Like
 Apple's developer account, but Google charges once instead of every year.
 
-**Decide first: personal or organisation.**
+**Decide first: company (organization) or personal.** Jan 1: Robert has an
+LLC, Brightwill, so the company account is the plan, if its D-U-N-S number
+is there or comes quickly.
 
-- **Personal ("Yourself")**: quickest. Needs your government ID. Google then
-  requires the closed test with 12 testers for 14 days before the app can go
-  public (step 8).
-- **Organisation ("An organization or business")**: needs a registered
-  company and its free **D-U-N-S number** (a company ID from Dun & Bradstreet,
-  which can take a week or two to get). Skips the 12-testers rule, and the
-  store page shows the company's name. Pick it only if CourtSide belongs to a
-  company. Use the same owner as the App Store listing, so the two stores
-  name the same developer.
+| | Company (Brightwill's LLC) | Personal |
+|---|---|---|
+| 12 testers for 14 days | No | Yes |
+| Google checks you own an Android phone | No | Yes |
+| Needs | A D-U-N-S number, a company document, your ID, a website | Your ID |
+| Everyone can see | Legal name, address, D-U-N-S number, developer email and phone | Legal name, country, developer email |
+| The store's developer name | CourtSide (it can differ from the legal name) | CourtSide |
 
-The steps:
+Google's pages: testing and the phone check are only for personal accounts
+(https://support.google.com/googleplay/android-developer/answer/6112435), what
+is shown (https://support.google.com/googleplay/android-developer/answer/13628312).
+
+### Company account, click by click
+
+**First, the D-U-N-S number** (a company's free ID number from Dun &
+Bradstreet):
+
+1. Open https://www.dnb.com/en-us/smb/duns/duns-lookup.html and search for
+   the company's name and state.
+2. **It is there:** note the number, and the legal name and address exactly as
+   written. If either is wrong, have Dun & Bradstreet correct it first: Google
+   wants an exact match.
+3. **It isn't:** open https://www.dnb.com/en-us/smb/duns/get-a-duns.html and
+   choose **I'm a Google Developer**. It asks for the legal name, address and
+   phone, your name, the kind of company (LLC), the year it started, its
+   industry and how many people work there. Free, up to 30 business days;
+   **paying to speed it up** makes it up to 8.
+
+**Have ready:** the LLC's formation document, your passport or driving
+licence, a phone number you don't mind everyone seeing, and a bank card (not
+prepaid).
+
+**Then the account:**
 
 1. On your Mac, open https://play.google.com/console/signup and sign in with
-   the Google account that should own CourtSide on Android for good (moving
-   an app to another account later is possible but slow). Use the same one
-   for Firebase in step 2.
-2. Choose **Yourself** or **An organization or business** (see above).
-3. Fill in **Developer name**: `CourtSide`. This is what the store shows
+   the Google account that should own CourtSide on Android for good (the one
+   used for Firebase).
+2. Choose **An organization or business**.
+3. **Developer name:** `CourtSide`.
+4. **Payments profile** (Google's record of who pays and who owns the
+   account): make a new one, for an **organization**, with the D-U-N-S number.
+   Type the legal name and address exactly as Dun & Bradstreet has them.
+5. **Organization website:** the company's own if it has one, otherwise
+   `https://courtsidebase.com`. **Organization phone:** the company's (not
+   shown).
+6. **Developer email:** `support@courtsidebase.com`. **Developer phone:** the
+   one everyone may see. Google sends a code to each; type them in. If a code
+   sent to the support address doesn't arrive, tell Claude.
+7. Answer the questions about your experience and how many apps (1).
+8. Accept the agreement and **pay the $25 registration fee. This is billable
+   and cannot be refunded.**
+9. Upload the company document and your ID when Google asks, and wait for its
+   email saying the account is verified.
+
+Google's pages may ask these in a slightly different order.
+Then tell Claude "Play account is ready". Step 8's closed test isn't needed.
+
+**Moving CourtSide to another account later** (say, a CourtSide company):
+Google moves the app with its users, ratings and reviews. The new account
+costs **$25** too, both accounts must be in good standing, and Google answers
+within about two business days. Testers' lists don't move.
+https://support.google.com/googleplay/android-developer/answer/6230247
+
+### Personal account, click by click
+
+1. Open https://play.google.com/console/signup as above and choose
+   **Yourself**.
+2. Fill in **Developer name**: `CourtSide`. This is what the store shows
    under the app's name.
-4. Fill in your contact email, phone, and legal name and address as on your
+3. Fill in your contact email, phone, and legal name and address as on your
    ID. Google checks them; the address is not shown publicly on a personal
    account that sells nothing.
-5. Answer the questions about your Android experience and how many apps you
+4. Answer the questions about your Android experience and how many apps you
    plan (any honest answer is fine).
-6. **Pay the $25 registration fee** with your card. **This is billable and
+5. **Pay the $25 registration fee** with your card. **This is billable and
    cannot be refunded.**
-7. Verify your ID when Google asks (a photo of a passport or driving
+6. Verify your ID when Google asks (a photo of a passport or driving
    licence), and the codes Google sends to your email and phone.
-8. Google may also ask you to **prove you have an Android phone**: install
+7. Google may also ask you to **prove you have an Android phone**: install
    the **Google Play Console** app from Google Play on an Android phone, sign
    in with the same Google account, and follow its prompt. If you have no
    Android phone, borrow a friend's for five minutes; signing in to the
    Console app does not touch their own account.
-9. Wait for the email saying the account is verified (usually 1 to 3 days).
+8. Wait for the email saying the account is verified (usually 1 to 3 days).
 
 Then tell Claude "Play account is ready".
 
@@ -375,6 +428,9 @@ sent for review (step 8), but none of them is public until production.
    (everything else).
 
 ## 8. Closed testing (12 testers, 14 days), then production
+
+**With a company account, skip the closed test** and go straight to the
+production part.
 
 **Why:** Google requires new personal developer accounts to run a closed test
 with **at least 12 testers who stay opted in for 14 days in a row** before the
