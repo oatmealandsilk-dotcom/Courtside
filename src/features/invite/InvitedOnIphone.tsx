@@ -12,13 +12,16 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * Where a friend's invite link lands in an iPhone's browser (Dec 31): it went
  * to "Create your account" on the website, which said neither who invited
  * them nor that there is an app. The App Store passes nothing on to the app,
- * so the name to type at "Who invited you?" is here, with Copy.
+ * so the name to type at "Who invited you?" is here, with Copy. A group's link (Dec 31) has its short code there instead,
+ * which brings them into the group as well.
  */
-export function InvitedOnIphone({ handle, onWebsite }: { handle: string; onWebsite: () => void }) {
+export function InvitedOnIphone({ handle, group, onWebsite }: { handle: string; /** A group's link: its code, and whose group it is when the server says. */ group?: { code: string; by?: string }; onWebsite: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  // In capitals, which are easier to read out to someone; the app reads either.
+  const shown = group ? group.code.toUpperCase() : handle;
   const [copied, setCopied] = useState(false);
   const get = () => { noteAppTap(); void Linking.openURL(appStoreUrl()); };
-  const copy = async () => { if (await copyLink(handle)) { haptics.tap(); setCopied(true); } };
+  const copy = async () => { if (await copyLink(shown)) { haptics.tap(); setCopied(true); } };
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.fill}>
       {/* The invite's own picture, square, its words at its foot: a short screen takes from the top, never the words. */}
@@ -26,13 +29,13 @@ export function InvitedOnIphone({ handle, onWebsite }: { handle: string; onWebsi
         <Image source={{ uri: '/waitlist/invite.jpg' }} style={styles.photo} accessibilityIgnoresInvertColors accessibilityLabel="You’re invited. Tennis is better with friends. Two players about to shake hands on court." />
       </View>
       <View style={styles.words}>
-        <Text style={styles.title}>Get CourtSide to play with @{handle}</Text>
+        <Text style={styles.title}>{group ? (group.by ? `Join ${group.by}’s hitting group` : 'Join their hitting group') : `Get CourtSide to play with @${handle}`}</Text>
         <View style={styles.code}>
           <View style={styles.codeWords}>
-            <Text style={styles.codeAsk}>When it asks who invited you</Text>
-            <Text style={styles.codeName} selectable>{handle}</Text>
+            <Text style={styles.codeAsk}>{group ? 'Code for “Who invited you?”' : 'When it asks who invited you'}</Text>
+            <Text style={[styles.codeName, group && styles.codeWide]} selectable accessibilityLabel={group ? `Your group code: ${shown.split('').join(' ')}` : undefined}>{shown}</Text>
           </View>
-          <Press accessibilityRole="button" accessibilityLabel={`Copy ${handle}`} onPress={() => void copy()} style={styles.copy}>
+          <Press accessibilityRole="button" accessibilityLabel={`Copy ${shown}`} onPress={() => void copy()} style={styles.copy}>
             <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
           </Press>
         </View>
@@ -59,6 +62,7 @@ const styleDefinitions = StyleSheet.create({
   codeWords: { flex: 1, minWidth: 0 },
   codeAsk: { ...typography.small, color: colors.textMuted },
   codeName: { ...typography.heading, color: colors.text, marginTop: 2 },
+  codeWide: { letterSpacing: 2 },
   copy: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
   copyText: { ...typography.bodyStrong, color: colors.text },
   primary: { height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.text },

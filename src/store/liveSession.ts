@@ -33,6 +33,9 @@ export interface LiveSessionState {
 
 export const emptyLiveSession: LiveSessionState = { liveSession: null, liveSessionRead: false };
 
+/** `startedAt` and the rest: a hit's clock, going already on someone else's phone (store/hitPlays). */
+export type StartLive = { kind: LiveSession['kind']; court?: TaggedCourt | null; place?: string; access?: CourtAccess } & Partial<Pick<LiveSession, 'startedAt' | 'notHit' | 'hitId' | 'plannedMinutes' | 'startedBy'>>;
+
 /** What the slice reads from the rest of the app's state. */
 interface Reads {
   currentUserId: ID | null; users: User[]; locationEnabled: boolean;
@@ -46,12 +49,14 @@ export interface LiveSessionActions {
    * session's page is a tap of its own (Oct 27 audit #3). A session already
    * going is kept, never started twice.
    */
-  startLiveSession: (input: { kind: LiveSession['kind']; court?: TaggedCourt | null; place?: string; access?: CourtAccess }) => Promise<LiveSession | null>;
+  startLiveSession: (input: StartLive) => Promise<LiveSession | null>;
+  /** Ties the session going now to a hit (its clock is the hit's), or puts right what is known about that clock. */
+  tieLiveSession: (tie: Pick<LiveSession, 'hitId' | 'plannedMinutes' | 'startedBy'>) => void;
   pauseLiveSession: () => void;
   /** Goes on from a pause, or from Finish (the log not saved yet). Never checks you in again by itself: Show friends does. */
   resumeLiveSession: () => void;
   /** Stops the clock and checks you out; the session waits to be logged. */
-  finishLiveSession: () => void;
+  finishLiveSession: (endedAt?: string) => void;
   /** Throws it away, logging nothing (asked first, on the page). */
   discardLiveSession: () => void;
   /** It has been logged: done with. */
@@ -135,13 +140,14 @@ export function useLiveSession<S extends LiveSessionState & Reads>(
     if (s.court && stateRef.current.courtNow[s.court.id]?.youHere) void courts.checkOutOfCourt();
   }, [stateRef, courts]);
 
-  const startLiveSession = useCallback(async (input: { kind: LiveSession['kind']; court?: TaggedCourt | null; place?: string; access?: CourtAccess }) => {
+  const startLiveSession = useCallback(async (input: StartLive) => {
     const me = stateRef.current.currentUserId;
     if (!me) return null;
     const going = latest.current;
     if (going && liveState(going) !== 'finished') return going;
     const s: LiveSession = {
-      id: `live-${Date.now().toString(36)}`, userId: me, startedAt: new Date().toISOString(), kind: input.kind,
+      id: `live-${Date.now().toString(36)}`, userId: me, startedAt: input.startedAt ?? new Date().toISOString(), kind: input.kind,
+      ...(input.hitId ? { hitId: input.hitId } : {}), ...(input.plannedMinutes ? { plannedMinutes: input.plannedMinutes } : {}), ...(input.startedBy ? { startedBy: input.startedBy } : {}), ...(input.notHit ? { notHit: true } : {}),
       ...(input.court ? { court: input.court } : {}),
       ...(!input.court && input.place?.trim() ? { place: input.place.trim() } : {}),
       pausedMs: 0, checkedIn: false,
@@ -151,6 +157,12 @@ export function useLiveSession<S extends LiveSessionState & Reads>(
     put(me, s);
     return latest.current ?? s;
   }, [stateRef, put]);
+
+  const tieLiveSession = useCallback((tie: Pick<LiveSession, 'hitId' | 'plannedMinutes' | 'startedBy'>) => {
+    const s = latest.current;
+    if (!s || (s.hitId === tie.hitId && s.plannedMinutes === tie.plannedMinutes && s.startedBy === tie.startedBy)) return;
+    put(s.userId, { ...s, hitId: tie.hitId, plannedMinutes: tie.plannedMinutes, startedBy: tie.startedBy });
+  }, [put]);
 
   const pauseLiveSession = useCallback(() => {
     const s = latest.current;
@@ -173,12 +185,12 @@ export function useLiveSession<S extends LiveSessionState & Reads>(
     put(s.userId, state === 'finished' ? { ...next, checkedIn: false } : next);
   }, [stateRef, put]);
 
-  const finishLiveSession = useCallback(() => {
+  const finishLiveSession = useCallback((endedAt?: string) => {
     const s = latest.current;
     if (!s || s.endedAt) return;
     haptics.commit();
     const { pausedAt: _p, ...rest } = s;
-    put(s.userId, { ...rest, endedAt: s.pausedAt ?? new Date().toISOString() });
+    put(s.userId, { ...rest, endedAt: endedAt ?? s.pausedAt ?? new Date().toISOString() });
     checkOut(s);
   }, [stateRef, put, checkOut]);
 
@@ -231,6 +243,6 @@ export function useLiveSession<S extends LiveSessionState & Reads>(
   // "I'm playing here" again on the session's page does it, by hand.)
 
   return useMemo(() => ({
-    startLiveSession, pauseLiveSession, resumeLiveSession, finishLiveSession, discardLiveSession, endLiveSession, checkInLiveSession, keepGoingLiveSession,
-  }), [startLiveSession, pauseLiveSession, resumeLiveSession, finishLiveSession, discardLiveSession, endLiveSession, checkInLiveSession, keepGoingLiveSession]);
+    startLiveSession, tieLiveSession, pauseLiveSession, resumeLiveSession, finishLiveSession, discardLiveSession, endLiveSession, checkInLiveSession, keepGoingLiveSession,
+  }), [startLiveSession, tieLiveSession, pauseLiveSession, resumeLiveSession, finishLiveSession, discardLiveSession, endLiveSession, checkInLiveSession, keepGoingLiveSession]);
 }

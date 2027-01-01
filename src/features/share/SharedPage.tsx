@@ -23,6 +23,9 @@ import type { ShareKind, SharePerson, SharePreview, ShareTile } from '@/data/typ
 import { hitWhenHere } from '@/features/hits/courtClock';
 import { FORMAT_LABEL, levelText } from '@/features/hits/format';
 import { rememberReferrer, rememberShareTarget } from '@/features/invite/referral';
+import { InvitedOnIphone } from '@/features/invite/InvitedOnIphone';
+import { isAppleMobileBrowser } from '@/lib/browserDevice';
+import { groupCodeIn } from '@/lib/shareLink';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
 import { isOfficial } from '@/features/players/official';
@@ -57,7 +60,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
   const space = useGateSpace();
   // A visitor's page keeps the tab bar on a phone: the last buttons scroll clear of it.
   const barInset = useBarInset();
-  const params = useLocalSearchParams<{ ref?: string; name?: string; lat?: string; lng?: string }>();
+  const params = useLocalSearchParams<{ ref?: string; gc?: string; name?: string; lat?: string; lng?: string }>();
   const [preview, setPreview] = useState<SharePreview | null | undefined>(undefined);
 
   // The "shared this with you" line only names someone the server vouches for.
@@ -114,6 +117,10 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
     await rememberShareTarget(inside, hitOpen && create ? id : undefined);
     router.push({ pathname: '/sign-in', params: { mode: create ? 'create' : 'sign-in' } });
   };
+
+  // A friend's group link on an iPhone (Dec 31): the iPhone app, with the code that brings them into the group from there.
+  const code = kind === 'group' && isAppleMobileBrowser() ? groupCodeIn(params.gc) : null;
+  if (code && !waiting) return <InvitedOnIphone handle="" group={{ code, by: sharer ? first(sharer) : undefined }} onWebsite={() => { void go(true); }} />;
 
   // No boxes: a locked page states one thing, so it is placed as one (PlainPage) rather than stacked under the bar.
   const lockedPage = PLAIN && !waiting && (!open || !preview);

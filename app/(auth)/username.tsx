@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { SetupFooter } from '@/components/setup/SetupBits';
+import { useStaysPut } from '@/components/setup/StepSwipe';
 import type { HandleStatus } from '@/data/remote';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { AskInput } from '@/features/onboarding/ask/AskBits';
@@ -42,6 +43,8 @@ export default function UsernameStep() {
   const setupCount = useSetupCount('username', true, asked.current);
   // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
   useBrowserBack(() => true);
+  // Nor does an iPhone's swipe leave it.
+  useStaysPut();
 
   const current = currentUser?.handle ?? '';
   // Undefined: not touched yet, so the box shows the one they have.

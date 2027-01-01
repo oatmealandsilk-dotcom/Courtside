@@ -253,7 +253,7 @@ export default function ShareSheet() {
         if (c.feedGroupId && feedGroups.some((g) => g.id === c.feedGroupId)) continue;
         const people = othersIn(c, users, currentUserId);
         const hit = chatHit(c, hitRequests);
-        const name = hit ? hitChatName(c, hit) : groupName(c, users, currentUserId);
+        const name = hit ? hitChatName(c, hit, users, currentUserId) : groupName(c, users, currentUserId);
         list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, hit, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: plain(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`) });
         continue;
       }

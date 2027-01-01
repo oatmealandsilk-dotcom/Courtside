@@ -59,7 +59,7 @@ export default function Groups() {
       {/* (Nor this heading, nor Start a group below, until then: only the wheel, so nothing already read moves.) */}
       {loading ? null : <View style={styles.sectionRow}>
         <Text style={styles.section}>Your groups</Text>
-        {LESS_AI && !off ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
+        {count > 0 && !full && !off ? <TextAction label="Find a group" tone="brand" small onPress={() => router.push('/find-groups')} /> : LESS_AI && !off ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
       </View>}
       {off ? (
         <EmptyState icon="cloud-offline-outline" title="Groups didn’t load" body="Check your connection and try again." action={{ label: retrying ? 'Trying again…' : 'Try again', onPress: retry }} />

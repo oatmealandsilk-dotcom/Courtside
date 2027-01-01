@@ -129,6 +129,9 @@ const grows = (...stops: number[]) => ['interpolate', ['exponential', 1.5], ['zo
 /** A road's width by its kind, at each zoom: [zoom, trunk and primary, secondary, tertiary]. */
 const byKind = (...rows: [number, number, number, number][]) => ['interpolate', ['exponential', 1.5], ['zoom'], ...rows.flatMap(([z, first, second, third]) => [z, ['match', ['get', 'class'], ['trunk', 'primary'], first, 'secondary', second, third]])];
 
+/** Nothing at one zoom, all there at another. */
+const slowly = (from: number, to: number) => ['interpolate', ['linear'], ['zoom'], from, 0, to, 1];
+
 /**
  * A whole town as the thing to look at (sign-up's "Where do you play?"), rather than quiet ground under pins: the
  * same colours turned up. Clear blue water, green parks, soft gold freeways, and every main street drawn in fine
@@ -172,9 +175,11 @@ export function townLook(p: MapPalette): Look {
     highway_minor: { line: road, minZoom: 12, opacity: fadeIn({ minor: 13, service: 15.8, track: 15.8 }) },
     highway_major_casing: { line: edge, minZoom: 9, opacity: main, width: byKind([9, 1.2, 0.8, 0.5], [11, 2.4, 1.7, 1.1], [13, 5, 4, 3], [15, 10, 8.5, 7]) },
     highway_major_inner: { line: road, minZoom: 9, opacity: main, width: byKind([9, 0.7, 0.4, 0.3], [11, 1.6, 1.1, 0.7], [13, 3.8, 2.9, 2.1], [15, 8.4, 7, 5.6]) },
-    highway_motorway_casing: { line: bigEdge, width: way.casing },
+    // From as far out as the freeways are known, coming up slowly: the ride down to a town has them to follow all the way
+    // (Dec 31; the ground was bare for a moment half way).
+    highway_motorway_casing: { line: bigEdge, width: way.casing, minZoom: 5, opacity: slowly(6.5, 8.5) },
     highway_motorway_bridge_casing: { line: bigEdge, width: way.casing },
-    highway_motorway_inner: { line: big, width: way.inner },
+    highway_motorway_inner: { line: big, width: way.inner, minZoom: 4, opacity: slowly(4.5, 7) },
     highway_motorway_bridge_inner: { line: big, width: way.inner },
     // One line per freeway: the style's far-out stand-in would draw over the edge.
     highway_motorway_subtle: { hide: true },

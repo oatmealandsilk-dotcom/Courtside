@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useLeave } from '@/components/LeaveCurtain';
 import { goToStart, replaceWithStart } from '@/features/navigation/startTab';
+import { useStaysPut } from '@/components/setup/StepSwipe';
 import { goBack, useBrowserBack } from '@/lib/goBack';
 import { FollowPill, flushQuickFollows, type FollowShown } from '@/components/FollowPill';
 import { LevelPill } from '@/components/LevelPill';
@@ -118,6 +119,7 @@ function PeopleYouMayKnow() {
   const setupCount = useSetupCount('first-move', !overApp);
   // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
   useBrowserBack(() => true, !overApp);
+  useStaysPut(!overApp);
   // `chosen` left out (Continue, Finish): the move is what was done here, counting a Follow tapped a moment ago
   // whose follow the app has not caught up with yet (flushQuickFollows: taps answering sooner, admins first).
   const done = (chosen: FirstMove | null, then?: () => void) => {

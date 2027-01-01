@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { StillComing } from '@/components/StillComing';
 import { HitDetailCard } from '@/components/HitDetailCard';
 import { HitGlyph } from '@/components/HitGlyph';
+import { HitPlayBar } from '@/components/hits/HitPlayBar';
 import { LevelPill } from '@/components/LevelPill';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
@@ -45,26 +46,27 @@ const ASK_MS = 6_000;
  */
 function HitRequestPage() {
   const id = routeId(useLocalSearchParams<{ id?: string }>().id);
-  const { hitRequests, notifications, messages, conversations, users, currentUserId, actions } = useApp();
+  const { hitRequests, myPastHits, notifications, messages, conversations, users, currentUserId, actions } = useApp();
   const stillLoading = useStillLoading();
   // Round 1 #6, off until the owner says yes (features/inspo/seat): the hit laid out with its seats.
   const seatLook = useSeatLook();
-  const found = hitRequests.find((h) => h.id === id);
+  // (One of yours from the last two days is kept once it has left the open list, for Finish hit and what became of it.)
+  const found = hitRequests.find((h) => h.id === id) ?? myPastHits.find((h) => h.id === id);
   // Your own hit that you just called off on this phone: gone from the lists, but said as called off at once, by you.
   const mine = !found && id ? actions.calledOffHit(id) : undefined;
   // An alert can be about a hit posted since this phone last had the list (the app left open behind others): the list is
   // asked for once before saying the hit is over, and for no longer than ASK_MS.
   const [asked, setAsked] = useState<string | undefined>(undefined);
-  const refreshHits = actions.refreshHits;
+  const { refreshHits, recentHits } = actions;
   const asking = !found && !mine && !stillLoading && asked !== id;
   useEffect(() => {
     if (!asking) return undefined;
     let on = true;
     const done = () => { if (on) setAsked(id); };
-    void refreshHits().then(done, done);
+    void Promise.all([refreshHits(), recentHits()]).then(done, done);
     const late = setTimeout(done, ASK_MS);
     return () => { on = false; clearTimeout(late); };
-  }, [asking, id, refreshHits]);
+  }, [asking, id, refreshHits, recentHits]);
   const loading = stillLoading || asking;
   const hit = found && !found.cancelled ? found : undefined;
   // (Drawn again as it ends, on a page left open.)
@@ -101,6 +103,7 @@ function HitRequestPage() {
       ) : hit ? (
         <View style={{ paddingTop: 4, gap: spacing.xl }}>
           <HitDetailCard hit={hit} />
+          <HitPlayBar hit={hit} />
           <WhosIn hit={hit} />
         </View>
       ) : loading ? <StillComing /> : (

@@ -36,6 +36,8 @@ export const MAX_GROUPS = 3;
 
 /** A new group's name: at least this many characters, at most NAME_MAX (the server keeps 40 for older ones). */
 export const NAME_MIN = 2;
+/** The demo's group code, the one its "Who invited you?" knows (data/api.ts). */
+export const DEMO_GROUP_CODE = 'k7q2m';
 export const NAME_MAX = 30;
 /** The line about a group (the server keeps 140 for older ones). */
 export const ABOUT_MAX = 120;
@@ -115,6 +117,8 @@ export interface FeedGroupsActions extends TeamPracticesActions {
   createFeedGroup: (input: { name: string; description: string; ask: boolean; discoverable?: boolean; look?: GroupLook }) => Promise<ID>;
   /** Find groups (migration 70): groups shown there, near you first. Null when they could not be read (no connection, in practice). */
   discoverFeedGroups: (q: string) => Promise<DiscoverGroup[] | null>;
+  /** Your short code for a group, for its link (migration 311). Null when there is none to give: the link goes without. */
+  groupInviteCode: (id: ID) => Promise<string | null>;
   /** What an invite link shows. Null when there is no such group; throws when it could not be asked. */
   feedGroupCard: (id: ID) => Promise<FeedGroupCard | null>;
   /**
@@ -468,6 +472,8 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       throw e;
     }
   }, [stateRef, setState, live, run]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const groupInviteCode = useCallback(async (id: ID): Promise<string | null> => (live(me()) ? remote.groupInviteCode(id).catch(() => null) : DEMO_GROUP_CODE), [live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const discoverFeedGroups = useCallback(async (q: string): Promise<DiscoverGroup[] | null> => {
     const you = me();
@@ -862,7 +868,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
 
   const teamPractices = useTeamPractices(stateRef, setState, live);
   return useMemo(
-    () => ({ ...teamPractices, loadPracticePlans, everPlanned, setPracticePlan, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
-    [teamPractices, loadPracticePlans, everPlanned, setPracticePlan, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
+    () => ({ ...teamPractices, loadPracticePlans, everPlanned, setPracticePlan, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, groupInviteCode, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
+    [teamPractices, loadPracticePlans, everPlanned, setPracticePlan, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, groupInviteCode, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
   );
 }

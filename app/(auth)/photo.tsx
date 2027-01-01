@@ -11,6 +11,7 @@ import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { Avatar } from '@/components/ui';
 import { useSetupCount } from '@/features/onboarding/setupCount';
+import { useStaysPut } from '@/components/setup/StepSwipe';
 import { useBrowserBack } from '@/lib/goBack';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { peekShareTarget } from '@/features/invite/referral';
@@ -46,6 +47,7 @@ export default function PhotoStep() {
   const setupCount = useSetupCount('photo', true);
   // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
   useBrowserBack(() => true);
+  useStaysPut();
   const pick = useRef<(() => void) | null>(null);
   const [chose, setChose] = useState(false);
 

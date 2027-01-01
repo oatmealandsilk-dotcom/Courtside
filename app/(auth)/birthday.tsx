@@ -17,6 +17,7 @@ import { useLeave } from '@/components/LeaveCurtain';
 import { useApp } from '@/store/AppContext';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { useGateSpace } from '@/lib/useGateSpace';
+import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
 import { useAndroidBack } from '@/lib/androidBack';
 import { goBack, pageAfterGate, useBrowserBack } from '@/lib/goBack';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -113,6 +114,8 @@ export default function Birthday() {
   });
   // The browser's Back too: from the 13-or-older question to the birthday.
   useBrowserBack(() => { setStep('date'); setError(''); return true; }, step === 'skip');
+  // An iPhone's swipe the same; from Settings the phone's own swipe closes the page.
+  useStaysPut(!fromSettings);
   useEffect(() => { void isDeviceBlocked().then((b) => { if (b) setBlocked(true); }); }, []);
   // An account that opened on a phone after its under-13 answer, with no age
   // on file (a new Apple or Google sign-in takes no birthday first): one made
@@ -198,7 +201,7 @@ export default function Birthday() {
     // Answered, with only the tick to go: the grey button says so, as it does on the email form.
     const wayOn = termsHold && (skipping ? answer === 'over' : ready) ? 'Agree to the terms to continue' : 'Continue';
     return (
-      <>
+      <StepSwipe onBack={skipping && !busy ? () => { setStep('date'); setError(''); setAnswer(null); } : undefined}>
         <AskPage
           count={setupCount}
           step={step}
@@ -237,7 +240,7 @@ export default function Birthday() {
           {tiny && terms ? <View style={styles.termsOnPage}>{terms}</View> : null}
         </AskPage>
         {curtain}
-      </>
+      </StepSwipe>
     );
   }
 
