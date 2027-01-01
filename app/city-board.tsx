@@ -66,7 +66,7 @@ export default function Cities() {
       ? { title: `Get ${homeName} on the board`, line: `It needs ${morePlayersWords(needed)} to be ranked.` }
       : currentUser?.cityAt
         ? { title: 'No board near you yet', line: 'Your town isn’t near a city with a board.' }
-        : { title: 'Which city do you play for?', line: 'Add your town and your sessions count for its city.' };
+        : { title: 'Which city do you play for?', line: 'Add your town to play for its city.' };
   // The one thing to do about it.
   const go = mine ? { label: 'Log a session', to: '/log-session' as const }
     : near ? { label: 'Invite a hitting partner', to: '/invite' as const }
