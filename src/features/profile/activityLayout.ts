@@ -81,15 +81,11 @@ export function activityTitleOf(s: SessionDetail, hidden: ID[] = []): string {
   return score ? `${what} ${score}` : what;
 }
 
-/** "1h 46m at Alder Park", "43 min". */
-export const activityLineOf = (item: ActivityItem): string => {
-  const time = duration(Math.round(item.session.minutes));
-  return !item.place ? time : item.post.court ? `${time} at ${item.place}` : `${time}, ${item.place}`;
-};
+/** What follows the time on a session's line: " at Alder Park" for a court, ", Raleigh" for a place in words. */
+export const placeWords = (item: ActivityItem): string => (!item.place ? '' : item.post.court ? ` at ${item.place}` : `, ${item.place}`);
 
 const noon = (day: string) => new Date(`${day}T12:00:00`);
 export const dayNumber = (day: string) => Number(day.slice(8));
-export const shortWeekday = (day: string) => noon(day).toLocaleDateString(undefined, { weekday: 'short' });
 /** "Sun, Dec 27". */
 export const weekdayAndDate = (day: string) => noon(day).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 /** "Sunday, December 27". */
