@@ -1409,8 +1409,8 @@ export interface Message {
   /** Set when kind is 'photo': the pictures, in the order they were picked. The words (`body`) are the caption, if any. */
   photos?: ChatPhoto[];
   /**
-   * The message this one answers (Reply in the menu a
-   * hold on it opens): the chat draws its words as a small quote above this one.
+   * The message this one answers (a swipe to the right on a bubble, or Reply
+   * in its menu): the chat draws its words as a small quote above this one.
    * Migration 75; cleared by the server when the original is unsent.
    */
   replyToId?: ID;

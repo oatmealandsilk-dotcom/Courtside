@@ -20,61 +20,45 @@ import { useMonthTones } from './tones';
  * how they play, and the tournaments, goals, gear and achievements they have. No days, no sessions, no health.
  */
 export function TheirPage({ user }: { user: User }) {
+  const styles = useThemedStyles(styleDefinitions);
   const tones = useMonthTones();
   const week = usePerWeek(user);
   const numbers = lineNumbers(user);
-  return (
-    <View>
-      <MeRow user={user} mine={false} tones={tones} />
-      {numbers.length ? <><Hairline style={{ marginTop: 15 }} /><NumbersLine numbers={numbers} /><Hairline /></> : <Hairline style={{ marginTop: 15 }} />}
-      <TheirAbout lines={theirAbout(user, week)} />
-      <TheirParts user={user} />
-    </View>
-  );
-}
-
-/** How they play, said in a few words rather than filled in like a form, only what they gave. Shared with their court (court/TheirCourt). */
-export function theirAbout(user: User, week: ReturnType<typeof usePerWeek>): string[] {
   const p = user.profile;
+  const gear = p.gear ?? {};
   const play = playingFor(p);
   const logged = user.stats.sessionsLogged;
-  // The hand and backhand only as they picked them ("Right-handed, two-handed backhand", one alone, or no line for
-  // neither; Dec 15, owner).
+  // How they play, said in a few words rather than filled in like a form: the hand and backhand only as they picked
+  // them ("Right-handed, two-handed backhand", one alone, or no line for neither; Dec 15, owner).
   const hand = handWord(p);
   const backhand = backhandWord(p);
   // Their fitness only as they picked it: one never picked leaves the line as it was without it (Dec 15).
   const fitness = fitnessWord(p);
-  return [
+  const about = [
     hand && backhand ? `${hand}, ${backhand.toLowerCase()}` : hand || backhand,
     play ? yearsWords(play) : '',
     // How often, as they said; while they never did, how many sessions they have logged (as their card).
     [week && week.value > 0 ? `On court ${perWeekText(week.value)} ${perWeekText(week.value) === '1' ? 'time' : 'times'} a week` : logged ? `${logged} ${logged === 1 ? 'session' : 'sessions'}` : '', fitness ? `${fitness} fitness` : ''].filter(Boolean).join(' · '),
   ].filter(Boolean);
-}
-
-export function TheirAbout({ lines }: { lines: string[] }) {
-  const styles = useThemedStyles(styleDefinitions);
-  if (!lines.length) return null;
-  return (
-    <View accessible style={styles.about}>
-      {lines.map((line) => <Text key={line} maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text>)}
-    </View>
-  );
-}
-
-/** The tournaments, goals, gear and achievements they have; what there is none of is left out. */
-export function TheirParts({ user }: { user: User }) {
-  const p = user.profile;
   const goals = [...p.goals].sort((a, b) => Number(a.done) - Number(b.done));
   const won = evaluateAchievements(user).filter((a) => a.unlocked);
   return (
-    <>
+    <View>
+      <MeRow user={user} mine={false} tones={tones} />
+      {numbers.length ? <><Hairline style={{ marginTop: 15 }} /><NumbersLine numbers={numbers} /><Hairline /></> : <Hairline style={{ marginTop: 15 }} />}
+      <Part first>
+        {about.length ? (
+          <View accessible style={styles.about}>
+            {about.map((line) => <Text key={line} maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text>)}
+          </View>
+        ) : null}
+      </Part>
       <Part title="Tournaments">{upcoming(user).map((t) => <TournamentRow key={t.id} t={t} />)}</Part>
       <Part title="Goals">{goals.map((g) => <WordRow key={g.id} title={g.label} sub={goalSub(g)} quiet={g.done} />)}</Part>
-      <Part title="Gear">{gearRows(p.gear ?? {})}</Part>
+      <Part title="Gear">{gearRows(gear)}</Part>
       {/* Each with what earned it. The words are written to their owner ("your first session"): here they are about someone else. */}
       <Part title="Achievements">{won.map(({ achievement: a }) => <WordRow key={a.id} title={a.name} sub={a.description.replace(/\byour\b/g, 'their').replace(/\.$/, '')} />)}</Part>
-    </>
+    </View>
   );
 }
 

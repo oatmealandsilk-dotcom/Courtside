@@ -61,8 +61,6 @@ export interface NearbyMapProps {
    * it, and Up to hit's zoom starts from exactly the map that shows.
    */
   cardCover?: number;
-  /** With `edge`: how much of the still card's top the page's search box lies on; Up to hit and its tips sit under that. */
-  cardTop?: number;
   /** With `edge`: what lies over the still card's foot (Open to hit), drawn over the map card only, never over the card asking for a city. */
   foot?: ReactNode;
   /** With `edge`: told whether the card is the one asking for a city (no map, nothing over it), so the page shows Open to hit in its usual place then. */

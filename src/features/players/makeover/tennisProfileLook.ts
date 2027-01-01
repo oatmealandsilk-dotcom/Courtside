@@ -52,8 +52,6 @@ function demoAsk(): TennisProfileLook | null {
 }
 
 const DEMO_ASK = demoAsk();
-/** Whether the demo website asked for one of these looks by name (?tplook=…), to compare with your own court (court/courtLook). */
-export const DEMO_LOOK = DEMO_ASK !== null;
 
 /** The look for an account: everyone's once TENNIS_PROFILE_FOR is 'everyone', admins' until then; the demo's for all. */
 export function tennisLookFor(isAdmin: boolean): TennisProfileLook {
