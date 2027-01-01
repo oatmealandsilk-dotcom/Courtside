@@ -7,6 +7,7 @@ import { PlaceCard } from '@/components/place/courtPage/PlaceCard';
 import type { CourtView } from '@/components/place/courtPage/view';
 import { EmptyState, Screen } from '@/components/ui';
 import type { Post, User } from '@/data/types';
+import { livePage } from '@/features/hits/plays';
 import { isClip, parseCourtParams, sameCourt } from '@/features/places/court';
 import { areaOf } from '@/features/places/search';
 import { useCourtPosts } from '@/features/places/useCourtPosts';
@@ -208,7 +209,7 @@ function CourtPage() {
     // someone's home court, gets the timer alone. A session already going: that one, never a second.
     session: {
       state: !liveNow ? 'start' : liveNow === 'finished' ? 'finished' : 'live',
-      onPress: () => (!liveNow ? startSessionHere(here, access) : liveNow === 'finished' && liveSession ? finishLive(liveSession, actions) : router.push('/live-session')),
+      onPress: () => (!liveNow ? startSessionHere(here, access) : liveNow === 'finished' && liveSession ? finishLive(liveSession, actions) : router.push(livePage(liveSession))),
     },
     onDirections: () => directionsTo({ name, lat: place.lat, lng: place.lng }),
     onMap: () => showCourtOnMap({ id: noteId, name, lat: place.lat, lng: place.lng }),

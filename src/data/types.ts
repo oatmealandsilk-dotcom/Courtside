@@ -299,6 +299,10 @@ export interface PracticeSession {
    */
   kcal?: number;
   avgHr?: number;
+  /** The hit it was (migration 309), when it is one. Absent before it runs. */
+  hitId?: ID;
+  /** Logged on someone else's word ("Yes, we played"), and not yet said or changed by you. */
+  hitAuto?: boolean;
   createdAt: string;
 }
 
@@ -1405,8 +1409,8 @@ export interface Message {
   /** Set when kind is 'photo': the pictures, in the order they were picked. The words (`body`) are the caption, if any. */
   photos?: ChatPhoto[];
   /**
-   * The message this one answers (Reply in the menu a
-   * hold on it opens): the chat draws its words as a small quote above this one.
+   * The message this one answers (a swipe to the right on a bubble, or Reply
+   * in its menu): the chat draws its words as a small quote above this one.
    * Migration 75; cleared by the server when the original is unsent.
    */
   replyToId?: ID;
@@ -1648,6 +1652,28 @@ export interface LiveSession {
   checkInProblem?: string;
   /** When "Still playing?" was last asked (three hours on the clock); asked again two hours after. */
   stillAskedAt?: string;
+  /** The hit it times: one clock for everyone in it (migration 309). Finish logs the hit for all of them. */
+  hitId?: ID;
+  /** How long you said you'd play: the clock stops by itself then. None: until Finish. */
+  plannedMinutes?: number;
+  /** Started as "Something else" while a hit was on: never tied to it. */
+  notHit?: boolean;
+  /** Who started the hit's clock, when it wasn't you. */
+  startedBy?: ID;
+}
+
+/** What became of a hit of yours (migration 309): what you said, its shared clock, and whether it is finished. */
+export interface HitPlay {
+  hitId: ID;
+  /** 'yes': you said so. 'logged': someone else's yes logged it for you. 'out': they said you didn't come. 'no': you said so. */
+  said?: 'yes' | 'logged' | 'out' | 'no';
+  /** Whose word logged it for you. */
+  by?: ID;
+  /** Your session of it. */
+  sessionId?: ID;
+  /** Somebody ended it for everyone, or each of you ended your own. */
+  finished: boolean;
+  clock?: { startedAt: string; /** None: no limit. */ minutes?: number; endedAt?: string; by?: ID };
 }
 
 /** What one player says about a public court on the map. Unsaid is left out. */

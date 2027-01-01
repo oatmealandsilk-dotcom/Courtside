@@ -59,20 +59,19 @@ function Place({ seat, size, x, y, still = false }: { seat: Seat; size: number; 
 }
 
 /** The whole court, upright, filling a page `width` wide down to `foot`; its far line no higher than `top`. */
-export function HitStage({ surface, width, height, top, foot, far, near, still, aside = 0 }: { surface: SurfacePreference; width: number; height: number; top: number; foot: number; far: Seat[]; near: Seat[]; still?: boolean; /** Kept clear at the right for a sideline: the court stands in what is left. */ aside?: number }) {
+export function HitStage({ surface, width, height, top, foot, far, near, still }: { surface: SurfacePreference; width: number; height: number; top: number; foot: number; far: Seat[]; near: Seat[]; still?: boolean }) {
   const { source, shape, court } = OPEN_COURTS[surface];
   // The net halfway down what shows, whatever the screen: so there is always as much of your side as of theirs. As large as
   // it takes for its lines to reach from `top` to `foot`, and never short of an edge.
   const net = (top + foot) / 2;
   const middle = (court.left + court.right) / 2;
-  const cx = (width - aside) / 2;
-  const tall = Math.max(cx / middle / shape, (width - cx) / (1 - middle) / shape, (foot - top) / (court.foot - court.top), net / court.net, (height - net) / (1 - court.net));
-  const photo = { left: cx - middle * tall * shape, top: net - court.net * tall, width: tall * shape, height: tall };
+  const tall = Math.max(width / 2 / Math.min(middle, 1 - middle) / shape, (foot - top) / (court.foot - court.top), net / court.net, (height - net) / (1 - court.net));
+  const photo = { left: width / 2 - middle * tall * shape, top: net - court.net * tall, width: tall * shape, height: tall };
   const most = Math.max(far.length, near.length, 1);
   // Two to a side side by side; a short court (a small phone) has smaller faces, so nobody stands on the net.
   const size = Math.min(SIZES[Math.min(most, SIZES.length - 1)], Math.max(44, (foot - top) * 0.19));
-  const step = Math.min(size + (most > 2 ? 10 : 40), (width - aside - 24 - size) / Math.max(1, most - 1));
-  const row = (seats: Seat[], y: number) => seats.map((seat, i) => <Place key={i} seat={seat} size={size} x={cx + (i - (seats.length - 1) / 2) * step} y={y} still={still} />);
+  const step = Math.min(size + (most > 2 ? 10 : 40), (width - 24 - size) / Math.max(1, most - 1));
+  const row = (seats: Seat[], y: number) => seats.map((seat, i) => <Place key={i} seat={seat} size={size} x={width / 2 + (i - (seats.length - 1) / 2) * step} y={y} still={still} />);
   // Clear of the net with the name under them, and of the panel.
   const farY = Math.min(net - size / 2 - 34, Math.max(top + size / 2 + 6, net - (net - top) * 0.62));
   const nearY = Math.min(foot - size / 2 - 34, net + (foot - net) * 0.55);

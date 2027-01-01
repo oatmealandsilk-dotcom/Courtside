@@ -81,7 +81,7 @@ const TITLE_ONE_LINE = { whiteSpace: 'nowrap' } as object;
 /** The smallest a browser draws a tab's title to fit: about the size of the bar's own names. */
 const TITLE_SQUEEZE_MIN = 0.35;
 let backPressedAt = 0;
-export const backOnce = (onBack: () => void) => () => {
+const backOnce = (onBack: () => void) => () => {
   const now = Date.now();
   if (now - backPressedAt < BACK_TWICE_MS) return;
   backPressedAt = now;
