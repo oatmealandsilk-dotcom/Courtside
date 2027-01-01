@@ -38,7 +38,7 @@ const OWN_TOP: Record<string, boolean> = {
   '/compose': true, '/ask-coach': true, '/post-photos': true, '/pick-location': true, '/edit-profile': true, '/coach-apply': true, '/messages/new': true,
   '/ask': false, '/edit-post': false, '/hit-request/new': false, '/edit-hit': false, '/schedule-practice': false, '/group-form': false, '/group-invite': false,
   '/log-session': false, '/session-tag': false, '/start-session': false, '/hit-sheet': false, '/new-session': false, '/who-played': false, '/tennis-sheet': false,
-  '/pick-court': false, '/set-court': false, '/pick-group': false, '/pick-session': false, '/pick-photo': false, '/bank-photo': false, '/court-report': false, '/review-request': false,
+  '/pick-court': false, '/set-court': false, '/pick-group': false, '/pick-session': false, '/pick-photo': false, '/bank-photo': false, '/player-photo': false, '/court-report': false, '/review-request': false,
 };
 /** How far down that puts it: clear of a page's own bar. */
 const OWN_BAR_H = 56;

@@ -2372,7 +2372,8 @@ const STEPS = [
       await page.reveal({ label: /^Photo bank/ });
       await page.tap({ label: /^Photo bank/ });
     },
-    expect: [{ text: 'Add photos' }, { text: 'From your posts' }],
+    // The switch that turns your bank off for others leads the page, before any photo is in it.
+    expect: [{ label: 'Show on my profile' }, { text: 'Add photos' }, { text: 'From your posts' }],
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ text: 'Edit profile' }); },
   },
   {

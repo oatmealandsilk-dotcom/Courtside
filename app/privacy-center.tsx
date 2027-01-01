@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
 import { Screen, Toggle } from '@/components/ui';
+import { usePhotoBank } from '@/features/photoBank';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import * as haptics from '@/lib/haptics';
@@ -32,6 +33,7 @@ export default function PrivacyCentre() {
   const teenBoards = !!currentUser && notKnownAdult(currentUser);
   const showCityBoards = cityBoardOn(currentUser) && !!currentUser && cityBoardsVisible !== null;
   const boardCity = Object.values(cityBoards).find((e) => e.board?.me.cityName)?.board?.me.cityName ?? null;
+  const bank = usePhotoBank();
   const receipts = currentUser?.readReceiptsEnabled !== false;
   const boardsOn = cityBoardsVisible !== false;
   // Counted as their pages list them: the players this device has loaded (a count of 3 opened a list of 2, sweep Dec 15).
@@ -120,6 +122,8 @@ export default function PrivacyCentre() {
         {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', seenWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
         {/* Court detection (Dec 22): light up courts you're at, offer to log sessions. iPhone app only (COURT_DETECT_ON). */}
         {COURT_DETECT_ON && currentUser ? link('locate-outline', 'Court detection', undefined, () => router.push('/court-detect')) : null}
+        {/* Its switch is at the top of its own page (migration 312). */}
+        {bank.status === 'ready' ? link('images-outline', 'Photo bank on your profile', bank.open ? 'On' : 'Off', () => router.push('/photo-bank')) : null}
         {link('close-circle-outline', 'Blocked', String(blockedCount || 'None'), () => router.push('/blocked'))}
         {link('volume-mute-outline', 'Muted', String(mutedCount || 'None'), () => router.push('/muted'))}
         {link('time-outline', 'Your activity', undefined, () => router.push('/activity'))}

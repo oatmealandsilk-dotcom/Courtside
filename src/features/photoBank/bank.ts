@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Image, Platform } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 
@@ -10,7 +10,8 @@ import { useApp } from '@/store/AppContext';
 
 /*
  * Every player's photo bank (Jan 1, 2027, owner: "There should be a way to add photos to your bank, and those could be used
- * for like these big overlays and you can pick them"). The photos sit on a private shelf (migration 312): each is shown by
+ * for like these big overlays and you can pick them"; of who sees them: "it's everyone on default but they can turn it off
+ * very easily"). The photos sit on a private shelf (migration 312): each is shown by
  * a link good for an hour, asked for here. Kept outside React, like chat photos, so any page reads the same bank. All of it
  * is one account's, and is let go the moment another is signed in.
  */
@@ -30,15 +31,17 @@ export interface PickedPhoto {
 export const DEFAULT_FOCUS: PhotoFocus = { x: 0.5, y: 0.35 };
 
 type Status = 'loading' | 'ready' | 'failed' | 'off';
-interface Bank { status: Status; photos: BankPhoto[]; adding: number }
+interface Bank { status: Status; photos: BankPhoto[]; adding: number; /** Others may see it. */ open: boolean }
 
 let owner: ID | null = null;
-let bank: Bank = { status: 'loading', photos: [], adding: 0 };
+let bank: Bank = { status: 'loading', photos: [], adding: 0, open: false };
 const links = new Map<string, { url: string; until: number }>();
 /** Photos whose link was asked for and did not come. */
 const unopened = new Set<string>();
 /** Other players' match photos, as last answered. */
 const theirs = new Map<ID, Omit<BankPhoto, 'id' | 'match'> | null>();
+/** Other players' banks, as last answered. */
+const banks = new Map<ID, BankPhoto[]>();
 let version = 0;
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
@@ -64,14 +67,19 @@ const srcOf = (path: string): string | null => (path.includes(':') ? path : link
 
 /** Counts what was added, taken out or marked here. */
 let changes = 0;
+/** And each turn of the switch. */
+let flips = 0;
 let asking: Promise<void> | null = null;
 function load(me: ID): Promise<void> {
   if (asking) return asking;
   const run = (async () => {
     try {
       const asked = changes;
+      const flipped = flips;
       const photos = await remote.photoBank(me);
+      const open = photos ? await remote.myPhotoBankOpen() : false;
       if (owner !== me) return;
+      if (flips === flipped && bank.open !== open) set({ open });
       // Changed here while the answer was on its way: this answer is the older one.
       if (changes !== asked && bank.status === 'ready') return;
       if (!photos) { set({ status: 'off', photos: [] }); return; }
@@ -93,7 +101,9 @@ function belongsTo(me: ID | null) {
   links.clear();
   unopened.clear();
   theirs.clear();
-  bank = { status: isSupabaseConfigured ? 'loading' : 'ready', photos: [], adding: 0 };
+  banks.clear();
+  // (The demo's account is a grown-up's, so its switch starts on.)
+  bank = { status: isSupabaseConfigured ? 'loading' : 'ready', photos: [], adding: 0, open: !isSupabaseConfigured };
 }
 
 /** A photo from a post is on the web: brought onto the phone first, as only a file there can be drawn afresh. */
@@ -132,6 +142,19 @@ export async function addToBank(uris: string[]): Promise<{ added: BankPhoto[]; p
   return { added, problem };
 }
 
+/** Turns your bank on or off for others: shown at once, and put back if it could not be saved (it throws then). */
+export async function setBankOpen(open: boolean): Promise<void> {
+  const me = owner;
+  const was = bank.open;
+  const mine = (flips += 1);
+  set({ open });
+  if (!isSupabaseConfigured) return;
+  try { await remote.setPhotoBankOpen(open); } catch (e) {
+    if (owner === me && flips === mine) set({ open: was });
+    throw e;
+  }
+}
+
 export async function removeFromBank(photo: BankPhoto): Promise<void> {
   if (isSupabaseConfigured) await remote.removeBankPhoto(photo);
   changes += 1;
@@ -139,7 +162,8 @@ export async function removeFromBank(photo: BankPhoto): Promise<void> {
 }
 
 /**
- * Saves a photo as your match photo: your half of every head to head, seen by people you have a confirmed match with. One
+ * Saves a photo as your match photo: your half of every head to head, seen by people you have a confirmed match with even
+ * when your bank is off. One
  * from a post goes into your bank on the way. Null: none any more. Throws with plain words if it could not be saved.
  */
 export async function setMatchPhoto(photo: PickedPhoto | null): Promise<void> {
@@ -209,6 +233,56 @@ export function useMatchPhoto(userId: ID): PickedPhoto | null {
   if (mine) { const photo = photos.find((p) => p.match) ?? photos[0]; return photo ? fullOf(photo) : null; }
   const photo = theirs.get(userId);
   return photo ? toPicked(photo) : null;
+}
+
+/**
+ * Another player's photos, newest first: none when their bank isn't yours to see. `most`: how many pictures to fetch for now
+ * (a row of them on their profile; the page asks for all).
+ */
+export function usePlayerPhotos(userId: ID | null, most = 300) {
+  const { currentUserId, posts } = useApp();
+  belongsTo(currentUserId);
+  useSyncExternalStore(subscribe, () => version, () => version);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (!userId || !currentUserId || userId === currentUserId || !isSupabaseConfigured) return undefined;
+    const whose = owner;
+    let on = true;
+    setFailed(false);
+    void (async () => {
+      const list = await remote.photoBankOf(userId);
+      if (owner !== whose) return;
+      banks.set(userId, list);
+      emit();
+      const first = list.slice(0, most);
+      await sign(first.map((p) => smallBankPath(p.path)));
+      // No small copy (it is made on the way in, and may have failed): the photo itself.
+      if (owner === whose) await sign(first.filter((p) => !srcOf(smallBankPath(p.path))).map((p) => p.path));
+    })().catch(() => { if (on) setFailed(true); });
+    return () => { on = false; };
+  }, [userId, currentUserId, most, tries]);
+  // The demo's made-up players have no banks: the photos in their posts stand in.
+  const demo = useMemo(() => (isSupabaseConfigured || !userId ? [] : posts.filter((p) => p.authorId === userId && !p.groupId && !p.videoUrl && p.kind !== 'clip' && p.imageUrl)
+    .map((p): BankPhoto => ({ id: p.id, path: p.imageUrl!, width: 0, height: 0, focus: DEFAULT_FOCUS, match: false }))), [posts, userId]);
+  const photos = isSupabaseConfigured ? (userId ? banks.get(userId) : undefined) : demo;
+  return {
+    status: (photos ? 'ready' : failed ? 'failed' : 'loading') as Status,
+    photos: photos ?? [],
+    tileOf: (p: BankPhoto) => (p.path.includes(':') ? p.path : srcOf(smallBankPath(p.path)) ?? srcOf(p.path)),
+    fullOf: (p: BankPhoto) => toPicked(p),
+    /** Fetches the photo itself, for showing it whole. */
+    openFull: (p: BankPhoto) => { void sign([p.path]); },
+    failed: (p: BankPhoto) => !srcOf(p.path) && unopened.has(p.path),
+    retry: () => setTries((n) => n + 1),
+  };
+}
+
+/** Admins: takes one of a player's photos out of everyone else's sight, or puts it back. */
+export async function hidePlayerPhoto(userId: ID, photo: BankPhoto, hide: boolean): Promise<void> {
+  if (isSupabaseConfigured) await remote.hideBankPhoto(photo.id, hide);
+  banks.set(userId, (banks.get(userId) ?? []).map((p) => (p.id === photo.id ? { ...p, hidden: hide } : p)));
+  emit();
 }
 
 /** A picture's own size, for one that came from a post. */

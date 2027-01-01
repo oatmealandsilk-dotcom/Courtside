@@ -2677,7 +2677,7 @@ export interface MerchItem {
 /** The point of a photo to keep in sight when it is cut to a tall shape: 0 to 1 from its top left. */
 export interface PhotoFocus { x: number; y: number }
 
-/** One photo of a player's own photo bank (migration 312). Only they see it, apart from the one marked as their match photo. */
+/** One photo of a player's own photo bank (migration 312). Everyone who can see their posts sees it, unless they switched their bank off. */
 export interface BankPhoto {
   id: ID;
   /** Where it is kept on the private shelf; in the demo, the picture itself. */
@@ -2685,6 +2685,8 @@ export interface BankPhoto {
   width: number;
   height: number;
   focus: PhotoFocus;
-  /** Their half of a head to head: shown to people they have a confirmed match with. One at most. */
+  /** Their half of a head to head: shown to people they have a confirmed match with even when the bank is off. One at most. */
   match: boolean;
+  /** Taken out of everyone else's sight by an admin. */
+  hidden?: boolean;
 }
