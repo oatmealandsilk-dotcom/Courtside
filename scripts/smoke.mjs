@@ -2370,10 +2370,21 @@ const STEPS = [
     title: 'Settings',
     async run(page) {
       // The ☰ button opens a small menu (Groups, Theme, Settings) since the Tennis profile redesign.
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Settings' });
     },
     expect: [{ label: 'Account center' }, { label: 'Privacy center' }],
+  },
+  {
+    // Settings' own search box: what you typed takes the rows' place, and clearing it brings them back.
+    name: 'settings-search',
+    title: 'Settings: search for "blocked"',
+    async run(page) {
+      await page.tap({ label: 'Search settings' });
+      await page.type('blocked');
+    },
+    expect: [{ label: 'Blocked players. Settings, Privacy center' }],
+    after: async (page) => { await page.tap({ label: 'Clear search' }); await page.waitFor({ label: 'Account center' }); },
   },
   {
     // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): an are-you-sure question (#2) is a sheet
@@ -2409,7 +2420,7 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: /^Theme, / });
       await page.waitForStill({ label: 'Night theme' });
       if (await page.call(() => !!document.querySelector('[aria-label="Paris theme"]'))) throw new Error('the website offers a city court (want Clean and Night only)');
@@ -2745,6 +2756,24 @@ const STEPS = [
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
   },
   {
+    // Dec 31, owner: a first-time player "should be able to find everything": a page of the app's own, asked for in plain
+    // words, is found by Search (features/search/appPages), and the row opens it.
+    name: 'search-app-page',
+    title: 'Search: "how do I change my username" finds the page',
+    async run(page) {
+      await page.tap({ label: 'Search players' });
+      await page.tap({ label: 'Search CourtSide' });
+      await page.type('how do I change my username');
+      await page.tap({ label: 'Change username. Profile, Edit profile' });
+      await page.waitFor({ text: 'Username' });
+      await page.tap({ label: 'Go back' });
+      await page.tap({ label: 'Clear search' });
+      await page.type('dark mode');
+    },
+    expect: [{ label: 'Theme. Profile, menu' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
+  },
+  {
     name: 'open-to-hit',
     title: 'Up to hit: hold your ring',
     async run(page) {
@@ -3052,6 +3081,43 @@ const STEPS = [
     },
     expect: [{ label: /^When: / }, { text: /^Schedule$/ }, { label: '7 players needed' }, { label: /^Who can join: / }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule$/ }); await page.waitFor({ label: 'Community' }); },
+  },
+  {
+    // Dec 30, owner: "it needs to be in the + where u go to schedule a hit": + → Find a hit lists the hits near you, its filter
+    // counts what the choices leave, the players are its other half, and the free times are saved.
+    name: 'find-hit',
+    title: 'Create → Find a hit: the courts, filter, joining, players, free times',
+    async run(page) {
+      await page.tap({ label: 'Create' });
+      await page.waitFor({ label: 'Create a post' });
+      await page.tap({ label: 'Find a hit' });
+      await page.waitFor({ text: 'Join a hit near you' }, 20000);
+      await page.tap({ text: 'See who’s playing' });
+      await page.waitFor({ text: 'I’m in' });
+      await page.tap({ label: /Filter hits$/ });
+      await page.waitFor({ text: 'Filter hits' });
+      await sheetSettled(page);
+      await page.tap({ text: '50 mi' });
+      await page.tap({ text: /^Show \d+ hits?$/ });
+      await page.gone({ text: 'Filter hits' });
+      await page.waitFor({ text: 'Within 50 mi' });
+      await page.tap({ label: 'Next hit' });
+      await page.waitFor({ label: 'The hit before' });
+      await page.tap({ label: 'Go back' });
+      await page.tap({ text: 'See players near you' });
+      await page.waitFor({ text: 'Players near you' });
+      await page.waitFor({ text: 'Up to hit' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ text: 'Say when I’m free' });
+      await page.tap({ text: 'Say when I’m free' });
+      await page.waitFor({ text: 'When do you like to play?' });
+      await sheetSettled(page);
+      await page.tap({ label: 'Weekday evenings' });
+      await page.tap({ text: 'Find me a hit' });
+      await page.gone({ text: 'When do you like to play?' });
+    },
+    expect: [{ text: 'You’re free' }, { text: /^Weekday evenings\./ }, { text: 'Change my times' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Community' }); },
   },
   {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
@@ -3567,7 +3633,7 @@ const STEPS = [
       await openSignedIn(page, '/sign-in');
       await page.tap({ label: 'Profile' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Shop' });
       await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
       await page.tap({ label: 'Hoodie, Green, $67' });
