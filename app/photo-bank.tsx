@@ -35,7 +35,7 @@ export default function PhotoBank() {
     void setBankOpen(next).catch((e) => showToast({ title: next ? 'Couldn’t turn that on' : 'Couldn’t turn that off', body: e instanceof Error ? e.message : undefined, icon: 'cloud-offline-outline' }));
   };
   const all = bank.open ? bankAudience(currentUser, bank.friendsOnly) : null;
-  const seen = `${all ? `${all} can see these.` : 'Only you see these, apart from any you pick for head to heads.'}${bank.photos.some((p) => p.match) && all !== 'Everyone on CourtSide' ? ' Players you have a confirmed match with see your head to head photo.' : ''}${bank.open && bank.friendsOnly && !ageUnknown(currentUser) ? ' Turn it off and on again to show more players.' : ''}`;
+  const seen = `${all ? `${all} can see these` : 'Only you see these'}${all === 'Everyone on CourtSide' ? '.' : ', apart from any you pick for head to heads.'}${bank.open && bank.friendsOnly && !ageUnknown(currentUser) ? ' Turn it off and on again to show more players.' : ''}`;
   const fromPosts = useMyPostPhotos();
   const none = bank.status !== 'loading' && !bank.photos.length && !bank.adding;
   return (
