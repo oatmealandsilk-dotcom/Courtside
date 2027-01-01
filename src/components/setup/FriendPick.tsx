@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -8,6 +8,7 @@ import type { InviteMatch, InvitePreview } from '@/data/remote';
 import { AskInput } from '@/features/onboarding/ask/AskBits';
 import { handleFromText, isWaitlistCode } from '@/features/invite/referral';
 import * as haptics from '@/lib/haptics';
+import { useRevealOnFocus, type Measurable } from '@/lib/keyboardScroll';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, font, spacing } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
@@ -15,6 +16,9 @@ import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 const UNCHECKED = 'Couldn’t check that username. Check your signal and try again.';
+
+/** The air kept between all of this and the keyboard, in a browser. */
+const AIR = 16;
 
 /** The note for a name typed with nobody added, as the page's button was tapped (said below, with the button's own word). */
 export const NOBODY_ADDED = 'nobody-added';
@@ -51,6 +55,34 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, butto
   const asked = useRef(0);
   // Done on the keyboard asks again after a lookup that failed.
   const [again, setAgain] = useState(0);
+
+  // All of it stays in sight while it is typed in: the friend found under the box, and the words, not the box alone. They
+  // opened under the page's button and the keyboard, where nobody could be picked (Dec 31, seen on a simulated iPhone).
+  const whole = useRef<View>(null);
+  const reveal = useRevealOnFocus();
+  // A phone's browser covers the page's end with its keyboard and leaves the page as tall: as much room, to scroll into.
+  const [covered, setCovered] = useState(0);
+  const show = useCallback(() => {
+    const node = whole.current as unknown as Measurable | null;
+    if (!node || !inputRef?.current?.isFocused()) return;
+    if (Platform.OS !== 'web') { reveal(node, { want: () => 0, got: () => undefined }); return; }
+    const el = node as unknown as HTMLElement;
+    const seen = window.visualViewport;
+    el.style.scrollMarginTop = `${AIR}px`;
+    el.style.scrollMarginBottom = `${(seen ? Math.max(0, window.innerHeight - seen.height - seen.offsetTop) : 0) + AIR}px`;
+    el.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+  }, [inputRef, still]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !window.visualViewport) return undefined;
+    const seen = window.visualViewport;
+    const sized = () => setCovered(inputRef?.current?.isFocused() ? Math.max(0, Math.round(window.innerHeight - seen.height)) : 0);
+    seen.addEventListener('resize', sized);
+    return () => seen.removeEventListener('resize', sized);
+  }, [inputRef]);
+  useEffect(() => {
+    const t = setTimeout(show, 60);
+    return () => clearTimeout(t);
+  }, [matches, missed, note, covered, show]);
 
   // Asked a moment after typing stops; an older answer never overwrites a newer one.
   useEffect(() => {
@@ -101,9 +133,11 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, butto
     : missed ? `${missed === UNCHECKED ? 'Couldn’t check that username.' : 'No one with that username.'} Tap ${button} again to go on without.`
       : `Tap Add next to your friend, or tap ${button} again to go on without.`;
   return (
-    <View style={styles.box}>
+    <>
+    <View ref={whole} collapsable={false} style={styles.box}>
       <AskInput
         inputRef={inputRef}
+        onFocus={show}
         accessibilityLabel="Which friend"
         value={text}
         onChangeText={(t) => { onPick(null); onText(t.replace(/^@+/, '')); }}
@@ -121,6 +155,8 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, butto
       {wrong ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.hint, !!missed && styles.wrong]} accessibilityLiveRegion="polite">{wrong}</Text>
         : picked || matches.length ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>{hint}</Text>}
     </View>
+    {covered ? <View style={{ height: covered }} /> : null}
+    </>
   );
 }
 
