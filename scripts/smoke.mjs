@@ -3054,6 +3054,43 @@ const STEPS = [
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule$/ }); await page.waitFor({ label: 'Community' }); },
   },
   {
+    // Dec 30, owner: "it needs to be in the + where u go to schedule a hit": + → Find a hit lists the hits near you, its filter
+    // counts what the choices leave, the players are its other half, and the free times are saved.
+    name: 'find-hit',
+    title: 'Create → Find a hit: the courts, filter, joining, players, free times',
+    async run(page) {
+      await page.tap({ label: 'Create' });
+      await page.waitFor({ label: 'Create a post' });
+      await page.tap({ label: 'Find a hit' });
+      await page.waitFor({ text: 'Join a hit near you' }, 20000);
+      await page.tap({ text: 'See who’s playing' });
+      await page.waitFor({ text: 'I’m in' });
+      await page.tap({ label: /Filter hits$/ });
+      await page.waitFor({ text: 'Filter hits' });
+      await sheetSettled(page);
+      await page.tap({ text: '50 mi' });
+      await page.tap({ text: /^Show \d+ hits?$/ });
+      await page.gone({ text: 'Filter hits' });
+      await page.waitFor({ text: 'Within 50 mi' });
+      await page.tap({ label: 'Next hit' });
+      await page.waitFor({ label: 'The hit before' });
+      await page.tap({ label: 'Go back' });
+      await page.tap({ text: 'See players near you' });
+      await page.waitFor({ text: 'Players near you' });
+      await page.waitFor({ text: 'Up to hit' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ text: 'Say when I’m free' });
+      await page.tap({ text: 'Say when I’m free' });
+      await page.waitFor({ text: 'When do you like to play?' });
+      await sheetSettled(page);
+      await page.tap({ label: 'Weekday evenings' });
+      await page.tap({ text: 'Find me a hit' });
+      await page.gone({ text: 'When do you like to play?' });
+    },
+    expect: [{ text: 'You’re free' }, { text: /^Weekday evenings\./ }, { text: 'Change my times' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Community' }); },
+  },
+  {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
     // the demo's tracker sessions each with its Log it, and Log one yourself. Closed again, nothing logged,
     // so the next step still finds a session to post. Before it, since that one adds a post.
