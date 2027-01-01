@@ -39,7 +39,6 @@ import { UpToday, useUpToday } from '@/components/UpToday';
 import { PostHitField } from '@/components/PostHitField';
 import { StillComing } from '@/components/StillComing';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
-import { DayHeading } from '@/features/hits/DayHeading';
 import { byDay } from '@/features/hits/byDay';
 import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
 import { HitCard } from '@/components/HitCard';
@@ -480,8 +479,8 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   const nearLessons = useNearLessons(youAt);
   const moreHits = Math.max(0, listedHits.length - HITS_SHOWN);
   // Which ones show is picked in that order (yours first), then they are laid out under their days.
-  const { items: shownHits, starts: shownDays } = byDay(moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN), (x) => x.hit);
-  const { items: furtherShown, starts: furtherDays } = byDay(furtherOpen ? listedFurther : NO_HITS, (x) => x.hit);
+  const shownHits = byDay(moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN), (x) => x.hit);
+  const furtherShown = byDay(furtherOpen ? listedFurther : NO_HITS, (x) => x.hit);
   // The hit tips (Oct 7, audit item 3): one card in the list carries one, once it is in view, and
   // only while this page is on show with no tutorial or search over it (see HitCard's tip).
   // "On show" is asked by the tip itself (tipAt), not here: the address changes with every page
@@ -935,12 +934,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
         );
       })()}
       {/* Cards fold in and out (a hit posted or called off, More open hits) and the rest glide (Oct 22 sweep, item 7). */}
-      <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => (
-        <View style={styles.hitUnderDay}>
-          <DayHeading day={shownDays.get(hit.id)} />
-          <HitCard hit={hit} miles={miles} underDay {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />
-        </View>
-      )} />
+      <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />} />
       {moreHits ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreHitsOpen }} onPress={() => setMoreHitsOpen((o) => !o)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, MORE_HITS_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{moreHitsOpen ? 'Fewer open hits' : `More open hits (${moreHits})`}</Text>
@@ -953,12 +947,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>Further away ({listedFurther.length})</Text>
             <Ionicons name={furtherOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
           </Pressable>
-          <FoldList items={furtherShown} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => (
-            <View style={styles.hitUnderDay}>
-              <DayHeading day={furtherDays.get(hit.id)} />
-              <HitCard hit={hit} miles={miles} underDay />
-            </View>
-          )} />
+          <FoldList items={furtherShown} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} />} />
         </>
       ) : null}
       {nearLessons.length ? (
@@ -1003,11 +992,11 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   };
   const homeHitsRow = () => {
     // Yours under a title of their own, over everyone else's: a hit you're in is a plan, not one still open to you.
-    const { items: mineHits, starts: mineDays } = byDay(listedHits.filter((x) => leadsList(x.hit, currentUserId)), (x) => x.hit);
+    const mineHits = byDay(listedHits.filter((x) => leadsList(x.hit, currentUserId)), (x) => x.hit);
     const others = listedHits.filter((x) => !leadsList(x.hit, currentUserId));
-    const { items: near, starts: nearDays } = byDay(homeHitsOpen ? others : others.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    const near = byDay(homeHitsOpen ? others : others.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
-    const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : others.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    const far = byDay(homeHitsOpen ? listedFurther : others.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     const rest = others.length - near.length + listedFurther.length - far.length;
     const label = homeHitsOpen ? 'Show fewer' : others.length > HOME_HITS_SHOWN ? `See all ${others.length} open hits` : others.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
@@ -1034,15 +1023,15 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
         {mineHits.length ? (
           <View style={styles.homeMine}>
             <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Your hits</Text>
-            <View style={styles.homeHits}><FoldList items={mineHits} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={mineDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} /></View>
+            <View style={styles.homeHits}><FoldList items={mineHits} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>} /></View>
           </View>
         ) : null}
         {others.length || listedFurther.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text> : null}
         {/* The rest fold in and out under the first two, rather than the page jumping to its new length. */}
         <View style={styles.homeHits}>
-          <FoldList items={near} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={nearDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} />
+          <FoldList items={near} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>} />
           <Fold open={far.length > 0} appear={homeHitsOpen}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text></Fold>
-          <FoldList items={far} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={farDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} />
+          <FoldList items={far} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>} />
         </View>
         {rest > 0 || homeHitsOpen ? (
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={toggleHomeHits} style={({ pressed }) => [styles.homeMore, homeHitsOpen && styles.homeFewer, pressed && styles.playerPressed]}>
@@ -1643,8 +1632,6 @@ const styleDefinitions = StyleSheet.create({
   homeLessons: { paddingTop: spacing.xl },
   lessons: { gap: spacing.md, paddingTop: spacing.sm },
   lessonsTitle: { ...typography.bodyStrong, ...font('700'), fontSize: 17, lineHeight: 22, letterSpacing: -0.4, color: colors.text },
-  hitUnderDay: { gap: spacing.sm },
-  homeDay: { paddingTop: spacing.lg },
   // Edge to edge, so a row folding in is not cut at the sides.
   homeHits: { marginHorizontal: -spacing.lg },
   homeHit: { paddingHorizontal: spacing.lg },
