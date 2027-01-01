@@ -14,21 +14,19 @@ for p in PAGES:
     if p in ('messages/new', 'search', 'group-form'): back()   # the keyboard first
     back()
 step('back out of every page', ['Profile'])
-# Swiping a post's photos moves the photos, never the page or the tab: in each list that has such a post, and full screen.
-def photo_y():
-    """How far down a post with three photos is, once it stands well inside the page."""
-    for sel in (dict(descriptionMatches=r'(?i).*photo.* 1 of 3.*'), dict(text='1/3')):
-        e = d(**sel)
-        if e.exists:
-            x1, y1, x2, y2 = e[0].bounds(); y = (y1 + y2) / 2 / H
-            if .2 < y < .8: return y
-for tab in ('Discover', 'Community'):
-    tap(tab, pause=4); y = None
-    for _ in range(14):
-        y = photo_y()
-        if y: break
-        swipe(.5, .7, .5, .42, s=.4, p=1)
-    if not y: print('   no three-photo post seen in', tab, flush=True); continue
-    swipe(.8, y, .25, y, s=.2, p=2); step('photos swiped in ' + tab, [r'2 of 3|2/3'], wait=3)
-go('post/p-demo-carousel'); y = photo_y() or .45
-swipe(.8, y, .25, y, s=.2, p=2); step('photos swiped on the post', [r'2 of 3|2/3'], wait=3); back()
+# Swiping a post's photos moves the photos, never the page: back and forth, eight times, on a post with three. One flick on a
+# slow emulator proves nothing either way, so it counts. (The demo has no such post in Discover or Community.)
+def photo_at():
+    for w in words():
+        m = re.fullmatch(r'Photo (\d) of 3', w)
+        if m: return int(m[1])
+go('post/p-demo-carousel', pause=6); right = 0; tale = []
+for i in range(8):
+    was = photo_at(); ahead = was in (1, None) or (was == 2 and i % 4 == 1)
+    swipe(.8 if ahead else .2, .4, .2 if ahead else .8, .4, s=.3, p=2)
+    now = photo_at(); right += now == (was or 1) + (1 if ahead else -1); tale.append(f'{was}>{now}')
+print('photo swipes:', right, 'of 8', tale, flush=True)
+if right < 7: bad.append(f'photo swipes {right} of 8')
+step(f'photos swiped {right} of 8', [r'Photo \d of 3'], wait=3); back()
+# And the page's own swipe still goes from Posts to Discussions.
+go('messages'); back(); tap('Discover', pause=4); swipe(.85, .55, .15, .55, s=.3, p=3); step('swiped to Discussions', ['threads$'], wait=4)

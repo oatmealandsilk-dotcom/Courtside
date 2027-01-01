@@ -8,7 +8,7 @@ const SETS = [
   ['1-find-a-hit', 'open-hit', 'Find someone', 'to hit with.', 'Open hits near you. Tap “I’m in.”', '#faf8f1', '#cfdcc0', '#3f7249'],
   ['2-courts-near-you', 'map', 'See which courts', 'are busy.', 'And who’s playing, if they’re friends.', '#eef4e6', '#b9d3a0', '#3b7034'],
   ['3-schedule-a-hit', 'schedule', 'Set up a hit', 'in a minute.', 'Pick a court, a time and who can join.', '#eaf1fb', '#b4cdec', '#27609f'],
-  ['4-players-near-you', 'players', 'Players at', 'your level.', 'A green ring means they’re up to hit.', '#eef4e6', '#b9d3a0', '#3b7034'],
+  ['4-players-near-you', 'players', 'See who’s', 'up to hit.', 'A green ring means they’re ready to play.', '#eef4e6', '#b9d3a0', '#3b7034'],
   ['5-head-to-head', 'head-to-head', 'Know your record.', 'Ask for a rematch.', 'Against everyone you play.', '#f8e9df', '#eab79b', '#a34a2c'],
   ['6-messages', 'messages', 'Say when.', 'Go play.', 'Message players and your groups.', '#eef2fa', '#a9bfdc', '#2a4a80'],
   ['7-discussions', 'discussions', 'Ask people who', 'actually play.', 'Gear, technique, strategy and rules.', '#eaf1fb', '#b4cdec', '#27609f'],
