@@ -83,6 +83,7 @@ import { confirmUnfollow } from '@/lib/confirm';
 import { useHitsClock } from '@/features/hits/useHitsClock';
 import { useHitsStillOn } from '@/features/hits/useYourHits';
 import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
+import { leadsList } from '@/features/hits/order';
 import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
 import { labelOf, looksPublic } from '@/features/places/courtName';
@@ -1001,14 +1002,17 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     else from(0);
   };
   const homeHitsRow = () => {
-    const { items: near, starts: nearDays } = byDay(homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    // Yours under a title of their own, over everyone else's: a hit you're in is a plan, not one still open to you.
+    const { items: mineHits, starts: mineDays } = byDay(listedHits.filter((x) => leadsList(x.hit, currentUserId)), (x) => x.hit);
+    const others = listedHits.filter((x) => !leadsList(x.hit, currentUserId));
+    const { items: near, starts: nearDays } = byDay(homeHitsOpen ? others : others.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
-    const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
-    const rest = listedHits.length - near.length + listedFurther.length - far.length;
-    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length - stillOn.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
+    const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : others.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    const rest = others.length - near.length + listedFurther.length - far.length;
+    const label = homeHitsOpen ? 'Show fewer' : others.length > HOME_HITS_SHOWN ? `See all ${others.length} open hits` : others.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
     // "find a way to show the people in more"). Never you, nor anyone blocked either way.
-    const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
+    const behind = homeHitsOpen ? [] : [...others.slice(near.length), ...listedFurther.slice(far.length)];
     const inThem = [...new Set(behind.flatMap(({ hit }) => [hit.authorId, ...hit.joinedIds]))]
       .filter((id) => id !== currentUserId && !blockedIds.includes(id) && !blockedMeIds.includes(id))
       .flatMap((id) => { const u = byId(users).get(id); return u ? [u] : []; });
@@ -1017,17 +1021,23 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
     const lessonsRow = nearLessons.length ? (
-      <View style={listedHits.length || listedFurther.length ? styles.homeLessons : undefined}>
+      <View style={others.length || listedFurther.length ? styles.homeLessons : undefined}>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Lessons with a coach</Text>
         <View style={styles.homeHits}>{nearLessons.slice(0, LESSONS_SHOWN).map((l, i) => <View key={l.key} style={line(i)}><LessonCard flat open={l.open} lesson={l.lesson} miles={l.miles} /></View>)}</View>
         {allCoaches}
       </View>
     ) : null;
     // No hit anywhere, only lessons: they are the row.
-    if (!listedHits.length && !listedFurther.length) return lessonsRow;
+    if (!mineHits.length && !others.length && !listedFurther.length) return lessonsRow;
     return (
       <View ref={homeHitsRef} collapsable={false}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
+        {mineHits.length ? (
+          <View style={styles.homeMine}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Your hits</Text>
+            <View style={styles.homeHits}><FoldList items={mineHits} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={mineDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} /></View>
+          </View>
+        ) : null}
+        {others.length || listedFurther.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text> : null}
         {/* The rest fold in and out under the first two, rather than the page jumping to its new length. */}
         <View style={styles.homeHits}>
           <FoldList items={near} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={nearDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} />
@@ -1629,6 +1639,7 @@ const styleDefinitions = StyleSheet.create({
   // Open hits as a row among the activity (homeHitsRow): its title as People you may know's, the hits on hairlines
   // running to the screen's edges, the words in the page's margins, and one full-width row that opens the rest.
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  homeMine: { paddingBottom: spacing.xl },
   homeLessons: { paddingTop: spacing.xl },
   lessons: { gap: spacing.md, paddingTop: spacing.sm },
   lessonsTitle: { ...typography.bodyStrong, ...font('700'), fontSize: 17, lineHeight: 22, letterSpacing: -0.4, color: colors.text },
