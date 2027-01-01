@@ -3657,6 +3657,7 @@ const STEPS = [
       await page.type('6-4 3-6 10-7');
       await page.reveal({ text: 'Mira Okafor' });
       await page.tap({ text: 'Mira Okafor' });
+      await page.reveal({ text: 'Save' });
       await page.tap({ text: 'Save' });
       await page.waitFor({ label: 'You 3, Mira 0' }, 20000);
     },
