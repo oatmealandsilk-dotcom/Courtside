@@ -93,6 +93,8 @@ import { useMyCity } from '@/features/players/useMyCity';
 import { useTownPlayers } from '@/features/players/nearMe';
 import { useFindable } from '@/features/people/findable';
 import { isOpenToHit as isOpenToHitNow } from '@/features/players/openToHit';
+import { AppPageRows } from '@/features/search/AppPageRows';
+import { useAppPages } from '@/features/search/appPages';
 import { plain } from '@/features/search/words';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { START_SECTION, START_TAB } from '@/features/navigation/startTab';
@@ -646,6 +648,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     handPlace(p);
     router.push({ pathname: '/map', params: { place: '1' } });
   };
+  // CourtSide's own pages, when that is what was meant ("username", "dark mode"): under the players, over the courts.
+  const appPages = useAppPages(search);
+  const appPagesPanel = appPages.length ? (
+    <>
+      <View style={styles.playersHead}><Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.playersTitle}>In the app</Text></View>
+      <AppPageRows pages={appPages} />
+    </>
+  ) : null;
   const searchWords = useMemo(() => plain(search).split(' ').filter(Boolean), [search]);
   // Android's Back on the page the app opens on: out of a search first (the
   // keyboard goes on the first Back by itself, the search on the next, as
@@ -1156,7 +1166,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {/* Hits: someone wants a game, yours first, then near you. Posting one is right here. */}
         {!search && !home ? <FirstReveal order={openHits.length ? 1 : 3}>{hitsSection()}</FirstReveal> : null}
         {home ? null : courtsAt(false)}
-        {search && (foundPlayers.length || courtMatches.length || placeMatches.length) ? <SearchPanel on={frosted} gap={HEAD_GAP}><View style={styles.playersHead}>
+        {search && appPages.length && !foundPlayers.length ? <SearchPanel on={frosted} gap={HEAD_GAP}>{appPagesPanel}</SearchPanel> : null}
+        {search && (foundPlayers.length || (!appPages.length && (courtMatches.length || placeMatches.length))) ? <SearchPanel on={frosted} gap={HEAD_GAP}><View style={styles.playersHead}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Players</Text>
           {/* Players first (Oct 22 sweep, item 6): they are known the moment you type, so nothing that arrives later lands above them. A court matched but no one did: one quiet line, not a big empty state under the court that was found. */}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : `No players named “${search.trim()}”`}</Text>
@@ -1169,6 +1180,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
         </Pressable>)}</SearchPanel> : null}
+        {search && appPages.length && foundPlayers.length ? <SearchPanel on={frosted} gap={16}>{appPagesPanel}</SearchPanel> : null}
         {/* Courts by name, under the players, once two letters are typed. Courts from further away come a beat
             later: below the players, they only ever add rows under the one you were about to tap (Oct 22 sweep, item 6). */}
         <Fold open={!!search && courtMatches.length > 0} appear gap={16}>
@@ -1212,7 +1224,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             ))}
           </SearchPanel>
         </Fold>
-        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}><EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} /></SearchPanel> : null}
+        {search && !appPages.length && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}><EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} /></SearchPanel> : null}
         {/* Near you: friends checked in within 30 miles (only friends since migration 189), with how far, then the players
             whose profile town is yours (migration 190), by their town only: the same "near" as the map's Near me. */}
         {!search && !home && (nearPlayers.length || townNear.length) ? nearSection() : null}
