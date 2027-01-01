@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
@@ -55,7 +55,7 @@ function PlacesList({ cap, children }: { cap?: number; children: React.ReactNode
     </ScrollView>
   );
 }
-export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = false, big = false }: {
+export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = false, big = false, openAtOnce = false }: {
   value: string;
   onChange: (next: string, at: At | null) => void;
   /** The town is settled: the box was left, or "Use my location" was tapped (sign-up's live card shows a town only then). */
@@ -69,11 +69,20 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
   row?: boolean;
   /** The whole answer of its own page (sign-up, ASK_PAGES): large type on a line, the places as plain rows under it. */
   big?: boolean;
+  /** Opened to type in (sign-up's "Search for a town"): the keyboard comes with it. */
+  openAtOnce?: boolean;
 }) {
   const row = inRow || big;
   const styles = useThemedStyles(styleDefinitions);
   const { locationEnabled, detectedLocation, detectedCoords } = useApp();
   const [focused, setFocused] = useState(false);
+  // A box that comes in with its page can miss its own autoFocus (a browser gives the tap that opened it the focus back).
+  const field = useRef<TextInput>(null);
+  useEffect(() => {
+    if (!openAtOnce) return undefined;
+    const t = setTimeout(() => { if (!field.current?.isFocused()) field.current?.focus(); }, 120);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A finger on one of the places takes the focus from the box: the list stays until that tap is through, however slow
   // the phone or the finger. Closed on a timer alone, it could go from under the tap, leaving half a town's name.
   const pressing = useRef(false);
@@ -155,6 +164,8 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
         <View ref={head} collapsable={false}>
           {big ? (
             <AskInput
+              inputRef={field}
+              autoFocus={openAtOnce}
               accessibilityLabel="Town"
               placeholder="Search your town"
               value={value}
