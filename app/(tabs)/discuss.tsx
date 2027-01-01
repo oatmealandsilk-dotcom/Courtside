@@ -77,6 +77,7 @@ import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useHitsStillOn } from '@/features/hits/useYourHits';
 import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
+import { leadsList } from '@/features/hits/order';
 import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
 import { labelOf, looksPublic } from '@/features/places/courtName';
@@ -875,14 +876,17 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // map and the bar's + already post one. With no hit anywhere the row is left out.
   const [homeHitsOpen, setHomeHitsOpen] = useState(false);
   const homeHitsRow = () => {
-    const near = byDay(homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    // Yours under a title of their own, over everyone else's: a hit you're in is a plan, not one still open to you.
+    const mineHits = byDay(listedHits.filter((x) => leadsList(x.hit, currentUserId)), (x) => x.hit);
+    const others = listedHits.filter((x) => !leadsList(x.hit, currentUserId));
+    const near = byDay(homeHitsOpen ? others : others.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
-    const far = byDay(homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
-    const rest = listedHits.length - near.length + listedFurther.length - far.length;
-    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length - stillOn.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
+    const far = byDay(homeHitsOpen ? listedFurther : others.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    const rest = others.length - near.length + listedFurther.length - far.length;
+    const label = homeHitsOpen ? 'Show fewer' : others.length > HOME_HITS_SHOWN ? `See all ${others.length} open hits` : others.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
     // "find a way to show the people in more"). Never you, nor anyone blocked either way.
-    const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
+    const behind = homeHitsOpen ? [] : [...others.slice(near.length), ...listedFurther.slice(far.length)];
     const inThem = [...new Set(behind.flatMap(({ hit }) => [hit.authorId, ...hit.joinedIds]))]
       .filter((id) => id !== currentUserId && !blockedIds.includes(id) && !blockedMeIds.includes(id))
       .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
@@ -892,7 +896,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
     return (
       <View>
-        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
+        {mineHits.length ? (
+          <View style={styles.homeMine}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Your hits</Text>
+            {mineHits.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
+          </View>
+        ) : null}
+        {others.length || listedFurther.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text> : null}
         {near.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
         {far.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text> : null}
         {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
@@ -1426,6 +1436,7 @@ const styleDefinitions = StyleSheet.create({
   // Open hits as a row among the activity (homeHitsRow): its title as People you may know's, the hits on hairlines
   // running to the screen's edges, the words in the page's margins, and one full-width row that opens the rest.
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  homeMine: { paddingBottom: spacing.xl },
   homeHit: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
   homeHitLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   homeFurther: { ...typography.smallStrong, color: colors.textMuted, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },

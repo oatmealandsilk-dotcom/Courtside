@@ -11,6 +11,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { brandBoxShadow } from '@/theme/fillMode';
 import { GROUP_CAP, GroupAvatar, chatPhoto, chatLockNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
+import { chatHit, hitChatName } from '@/features/messages/hitChat';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { GrowRoom } from '@/features/messages/ChatBits';
 import { useRestKey } from '@/components/ui/restMotion';
@@ -104,7 +105,7 @@ export default function NewMessage() {
   const styles = useThemedStyles(styleDefinitions);
   const { isPhone } = useResponsive();
   const params = useLocalSearchParams<{ with?: string }>();
-  const { users, conversations, currentUserId, blockedIds, feedGroups, actions } = useApp();
+  const { users, conversations, currentUserId, blockedIds, feedGroups, hitRequests, actions } = useApp();
   // On a phone the button keeps clear of the home strip, and rides up on the keyboard (the To box opens it).
   const insets = useSafeAreaInsets();
   const footerBottom = Math.max(spacing.xl, insets.bottom + spacing.sm);
@@ -138,7 +139,8 @@ export default function NewMessage() {
   // would throw the picking away.
   const groups = picked.length || !currentUserId ? [] : conversations
     .filter((c) => isGroupChat(c) && c.participantIds.includes(currentUserId))
-    .map((c) => ({ conversation: c, name: groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }))
+    // A hit's chat goes by who it is with and when, as in the inbox.
+    .map((c) => { const hit = chatHit(c, hitRequests); return { conversation: c, name: hit ? hitChatName(c, hit, users, currentUserId) : groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }; })
     .filter(({ name, people }) => !term || `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase().includes(term))
     .sort((a, b) => Date.parse(b.conversation.updatedAt) - Date.parse(a.conversation.updatedAt))
     .slice(0, term ? 20 : 5);

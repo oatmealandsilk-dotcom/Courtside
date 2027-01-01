@@ -7,6 +7,7 @@ import { DragSheet } from '@/components/DragSheet';
 import { SheetTitle } from '@/components/sheet/SheetForm';
 import { Avatar, Field } from '@/components/ui';
 import { GROUP_CAP, GroupAvatar, chatPhoto, groupChatOnlyNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
+import { chatHit, hitChatName } from '@/features/messages/hitChat';
 import { LockNote } from '@/features/messages/LockNote';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
@@ -31,7 +32,7 @@ const SEARCH_FROM = 7;
 export default function PickGroup() {
   const styles = useThemedStyles(styleDefinitions);
   const { user: userId = '' } = useLocalSearchParams<{ user?: string }>();
-  const { users, conversations, currentUserId, blockedIds, feedGroups, actions } = useApp();
+  const { users, conversations, currentUserId, blockedIds, feedGroups, hitRequests, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const dismiss = () => setCloseSignal((n) => n + 1);
   const [search, setSearch] = useState('');
@@ -59,10 +60,12 @@ export default function PickGroup() {
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
       .map((c) => {
         const people = othersIn(c, users, currentUserId);
-        const name = groupName(c, users, currentUserId);
+        // A hit's chat goes by who it is with and when, as in the inbox.
+        const hit = chatHit(c, hitRequests);
+        const name = hit ? hitChatName(c, hit, users, currentUserId) : groupName(c, users, currentUserId);
         return { conversation: c, people, name, words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() };
       });
-  }, [conversations, users, currentUserId]);
+  }, [conversations, users, currentUserId, hitRequests]);
   const term = search.trim().replace(/^@/, '').toLowerCase();
   const shown = term ? groups.filter((g) => g.words.includes(term)) : groups;
 

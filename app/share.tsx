@@ -18,6 +18,7 @@ import { cropLayer } from '@/lib/crop';
 import type { ShareItem, User } from '@/data/types';
 import { isLocalMedia } from '@/data/remote';
 import { GroupAvatar, TEENS_JOIN_GROUP_CHATS, chatPhoto, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
+import { chatHit, hitChatName } from '@/features/messages/hitChat';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { isPastHitChat } from '@/features/hits/pastHits';
@@ -229,7 +230,9 @@ export default function ShareSheet() {
         // Listed above, as the group.
         if (c.feedGroupId && feedGroups.some((g) => g.id === c.feedGroupId)) continue;
         const people = othersIn(c, users, currentUserId);
-        const name = groupName(c, users, currentUserId);
+        // A hit's chat goes by who it is with and when, as in the inbox.
+        const hit = chatHit(c, hitRequests);
+        const name = hit ? hitChatName(c, hit, users, currentUserId) : groupName(c, users, currentUserId);
         list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
         continue;
       }
