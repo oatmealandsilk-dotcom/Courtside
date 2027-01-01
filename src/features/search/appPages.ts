@@ -31,12 +31,15 @@ export interface AppPage {
   when?: (can: Can) => boolean;
 }
 
-interface Can { shop: boolean; contacts: boolean; cityBoards: boolean; coach: boolean; mapChoice: boolean }
+interface Can { shop: boolean; contacts: boolean; cityBoards: boolean; coach: boolean; mapChoice: boolean; freeTimes: boolean }
 
 const PAGES: AppPage[] = [
   /* Playing */
   { key: 'schedule', label: 'Schedule a hit', where: '+ button', icon: 'calendar-outline', words: 'plan set up book game match post hit find partner invite someone play opponent', to: '/hit-request/new' },
-  { key: 'map', label: 'Map of courts and hits', where: 'Community', icon: 'map-outline', words: 'find courts near me open hits nearby players find a hit location', to: '/map' },
+  { key: 'find-hit', label: 'Find a hit', where: '+ button', icon: 'search-outline', words: 'open hits near me join games play partner opponent', to: '/find-hit' },
+  { key: 'free', label: 'When are you free?', where: '+ button, Find a hit', icon: 'time-outline', words: 'availability available days times hours week weekly schedule like to play', to: '/free-times', when: (c) => c.freeTimes },
+  { key: 'players', label: 'Players near you', where: '+ button, Find a hit', icon: 'people-outline', words: 'find people nearby partner opponent level someone to play', to: '/players-near' },
+  { key: 'map', label: 'Map of courts and hits', where: 'Community', icon: 'map-outline', words: 'find courts near me open hits nearby players location', to: '/map' },
   { key: 'up', label: 'Up to hit', where: 'Community, hold your own face', icon: 'radio-button-on-outline', words: 'free available availability today tonight status ring how far miles distance until', to: '/open-to-hit' },
   { key: 'log', label: 'Log a session', where: '+ button, Session', icon: 'stopwatch-outline', words: 'add record score result match practice played finish enter track hours', to: '/log-session' },
   { key: 'timer', label: 'Start a session timer', where: '+ button, Session', icon: 'timer-outline', words: 'clock stopwatch live play now record', to: '/start-session' },
@@ -122,10 +125,10 @@ function matching(typed: string, can: Can, most: number): AppPage[] {
 
 /** The app's own pages that answer `typed`, for this person on this device. None for a guest: they are an account's. */
 export function useAppPages(typed: string, most = 3): AppPage[] {
-  const { currentUser, mapLive, teenMap } = useApp();
+  const { currentUser, mapLive, teenMap, freeTimesReady } = useApp();
   const shop = useMerchKnown();
   if (!currentUser || !typed.trim()) return [];
-  return matching(typed, { shop, contacts: canReadContacts(), cityBoards: cityBoardOn(currentUser), coach: !!currentUser.isCoach, mapChoice: canChooseVisibility(mapLive, currentUser, teenMap) }, most);
+  return matching(typed, { shop, contacts: canReadContacts(), cityBoards: cityBoardOn(currentUser), coach: !!currentUser.isCoach, mapChoice: canChooseVisibility(mapLive, currentUser, teenMap), freeTimes: freeTimesReady !== false }, most);
 }
 
 export const openAppPage = (page: AppPage) => (page.open ? page.open() : router.push(page.to));

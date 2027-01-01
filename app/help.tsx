@@ -35,8 +35,8 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   return [
   {
     title: 'How do I find someone to hit with?',
-    body: `Open Community. Tap Up to hit on the map and friends who follow you back can see you’re up today. Open hits lists games you can join: tap I’m in. To set up your own, tap + and then Schedule a hit.`,
-    go: { label: 'Schedule a hit', to: '/hit-request/new' },
+    body: `Open Community. Tap Up to hit on the map and friends who follow you back can see you’re up today. To join a hit near you, or say when you’re free to play, tap + and then Find a hit. To set up your own, tap + and then Schedule a hit.`,
+    go: { label: 'Find a hit', to: '/find-hit' },
   },
   {
     title: 'Where are the hits I’m in?',
