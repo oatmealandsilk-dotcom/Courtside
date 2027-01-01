@@ -3,7 +3,7 @@ import { brandBoxShadow } from '@/theme/fillMode';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Reanimated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
-import { router, useIsFocused } from 'expo-router';
+import { Redirect, router, useIsFocused } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -93,6 +93,9 @@ export default function LiveSessionPage() {
     else if (next.current === 'start') router.replace('/start-session');
     else goBack();
   };
+
+  // A hit's clock has its own full screen (Dec 31): an older link here, or a session just tied to its hit, goes to it.
+  if (live?.hitId && !closeSignal) return <Redirect href="/hit-clock" />;
 
   // Opened cold (a reload on this page) before the phone's copy is read: a moment's wait.
   if (!s) {
