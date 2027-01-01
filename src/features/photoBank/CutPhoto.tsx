@@ -14,10 +14,10 @@ export function placeIn(photo: Pick<PickedPhoto, 'width' | 'height' | 'focus'>, 
 }
 
 /** A photo cut to a frame around its focus: one half of a head to head. */
-export function CutPhoto({ photo, width, height, style, onLoad }: { photo: PickedPhoto; width: number; height: number; style?: StyleProp<ViewStyle>; onLoad?: () => void }) {
+export function CutPhoto({ photo, width, height, style, onLoad, onError }: { photo: PickedPhoto; width: number; height: number; style?: StyleProp<ViewStyle>; onLoad?: () => void; onError?: () => void }) {
   return (
     <View style={[{ width, height }, styles.frame, style]}>
-      <ExpoImage accessibilityIgnoresInvertColors source={{ uri: photo.uri }} contentFit="cover" onLoad={onLoad} style={[styles.photo, placeIn(photo, width, height)]} />
+      <ExpoImage accessibilityIgnoresInvertColors source={{ uri: photo.uri }} contentFit="cover" onLoad={onLoad} onError={onError} style={[styles.photo, placeIn(photo, width, height)]} />
     </View>
   );
 }
