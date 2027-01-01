@@ -398,7 +398,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       </PaneFade>
       {canAsk ? (
         <InvitePlayersPage visible={asking} focus={false} onClose={closeList} picked={picked} onPicked={setPicked} first={NOBODY} today={daysAhead(dayMoment(hit.startsAt), new Date()) === 0} only={onlyIds}
-          asks={{ send: sendInvites, taken, text: isHitOpen(hit) && !hit.forGroup && currentUser ? (c) => { void textToHit(c, hit, currentUser.handle, notKnownAdult(currentUser)); } : undefined, line: !hit.forGroup && (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
+          asks={{ send: sendInvites, taken, text: isHitOpen(hit) && !hit.forGroup && hit.spots - total - saved > 0 && currentUser ? (c) => { void textToHit(c, hit, currentUser.handle, notKnownAdult(currentUser)); } : undefined, line: !hit.forGroup && (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
       ) : null}
     </View>
   );

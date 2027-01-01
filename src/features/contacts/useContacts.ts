@@ -17,14 +17,19 @@ const NOTHING: Result = { found: [], others: [], shared: null };
  * The last check's answer, while the app is open: opening the list again doesn't send them again (an account has ten
  * checks a day). Only ever in the phone's memory, never written down, and only for the account that checked.
  */
-let last: { me: string; result: Result } | null = null;
+let last: { me: string; at: number; result: Result } | null = null;
+/** Someone added to your phone since shows up again after this long. */
+const KEPT_MS = 10 * 60_000;
+
+/** A number however it is written in the phone: its last ten digits. */
+const digits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
 
 /**
  * Checking your contacts, for Find friends and for Invite players on a hit. On an iPhone Apple's own question comes first
  * (`ask`), and nothing is sent until `run`, the tap on the page that says what happens to them. The numbers and emails go
- * once and are not kept (migration 88); names never leave the phone.
+ * once and are not kept (migration 88); names never leave the phone. `showing`: its page is the one on screen.
  */
-export function useContacts(first: ContactsPhase) {
+export function useContacts(first: ContactsPhase, showing = true) {
   const { actions, currentUserId: me } = useApp();
   const [phase, setPhase] = useState<ContactsPhase>(first);
   const [result, setResult] = useState<Result>(NOTHING);
@@ -45,7 +50,8 @@ export function useContacts(first: ContactsPhase) {
       const matches = await actions.matchContacts(phones, emails);
       if (matches === 'limit' || !matches) { if (on.current) setPhase(matches === 'limit' ? 'limit' : 'failed'); return; }
       // Someone the app hasn't met yet: their level and picture, and whether they can be asked.
-      await actions.loadPeople(matches.map((m) => m.id));
+      // Not reached: said as a failed check, or a friend who is here would be in neither list.
+      if (matches.length && (await actions.loadPeople(matches.map((m) => m.id))) === 'failed') { if (on.current) setPhase('failed'); return; }
       // Which contact each player came from, so the row can say "Mum" as well as their name here.
       const byDetail = new Map<string, PhoneContact>();
       contacts.forEach((c) => { c.phones.forEach((p) => byDetail.set(p, c)); c.emails.forEach((e) => byDetail.set(e.trim().toLowerCase(), c)); });
@@ -55,9 +61,11 @@ export function useContacts(first: ContactsPhase) {
         if (contact) matched.add(contact.id);
         return { match, contactName: contact?.name };
       });
-      const others = contacts.filter((c) => !matched.has(c.id) && c.phones.length).sort((a, b) => a.name.localeCompare(b.name));
+      // The same person under a second card in the phone is here too, not someone to invite.
+      const theirs = new Set(contacts.filter((c) => matched.has(c.id)).flatMap((c) => [...c.phones.map(digits), ...c.emails.map((e) => e.trim().toLowerCase())]));
+      const others = contacts.filter((c) => !matched.has(c.id) && c.phones.length && !c.phones.some((p) => theirs.has(digits(p))) && !c.emails.some((e) => theirs.has(e.trim().toLowerCase()))).sort((a, b) => a.name.localeCompare(b.name));
       const answer = { found, others, shared: some ? contacts.length : null };
-      last = { me, result: answer };
+      last = { me, at: Date.now(), result: answer };
       if (!on.current) return;
       setResult(answer);
       setPhase('done');
@@ -77,21 +85,23 @@ export function useContacts(first: ContactsPhase) {
 
   /** This session's last answer, shown at once. False when there is none. */
   const recall = useCallback(() => {
-    if (!last || last.me !== me) return false;
+    if (!last || last.me !== me || Date.now() - last.at > KEPT_MS) return false;
+    void actions.loadPeople(last.result.found.map((f) => f.match.id));
     setResult(last.result);
     setPhase('done');
     return true;
-  }, [me]);
+  }, [actions, me]);
 
   /** An iPhone that shared only some: Apple's page to add people, then a new check. */
   const more = useCallback(async () => { if (await shareMoreContacts()) await run(); }, [run]);
 
   // Back from the phone's Settings with Contacts now allowed: carry straight on (Android; an iPhone opens the app anew).
+  // Only while the page that said so is still up: gone back from it, nothing is sent.
   useEffect(() => {
-    if (phase !== 'denied' || Platform.OS !== 'android') return undefined;
+    if (!showing || phase !== 'denied' || Platform.OS !== 'android') return undefined;
     const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void run(); });
     return () => sub.remove();
-  }, [phase, run]);
+  }, [phase, run, showing]);
 
   return { phase, ...result, run, ask, recall, more };
 }

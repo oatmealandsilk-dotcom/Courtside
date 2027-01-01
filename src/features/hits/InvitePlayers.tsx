@@ -245,8 +245,8 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
     );
   };
   // Your phone's contacts (ContactPanes): a phone only, and never for a hit that only one group can join.
-  const contacts = useContacts('start');
   const [pane, setPane] = useState<Pane>('list');
+  const contacts = useContacts('start', pane !== 'list');
   // A page is made as it first comes in, and stays while it slides away.
   const seen = useRef(new Set<Pane>());
   seen.current.add(pane);
@@ -359,8 +359,8 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
   return (
     <View style={styles.panes}>
       <PaneSlide of="list" now={pane}>{list}</PaneSlide>
-      <PaneSlide of="why" now={pane}>{!seen.current.has('why') ? null : <WhyPane contacts={contacts} onBack={back} />}</PaneSlide>
-      <PaneSlide of="found" now={pane}>{!seen.current.has('found') ? null : <FoundPane contacts={contacts} texts={textInvites} row={row} note={noteBox} foot={foot} onBack={back} onLeave={onClose} />}</PaneSlide>
+      {seen.current.has('why') ? <PaneSlide of="why" now={pane}><WhyPane contacts={contacts} onBack={back} /></PaneSlide> : null}
+      {seen.current.has('found') ? <PaneSlide of="found" now={pane}><FoundPane contacts={contacts} texts={textInvites} row={row} note={noteBox} foot={foot} onBack={back} onLeave={onClose} /></PaneSlide> : null}
     </View>
   );
 }

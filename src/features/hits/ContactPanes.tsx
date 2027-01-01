@@ -98,7 +98,7 @@ export function WhyPane({ contacts, onBack }: { contacts: Contacts; onBack: () =
 
 /**
  * Inviting someone who isn't on CourtSide, by a text you send. `picked` (a hit not up yet): who gets one, once it is.
- * `send` (a hit already up): your texts open at once. Neither (only people you invite can join): nobody new could get in.
+ * `send` (a hit already up): your texts open at once. Neither (invites only, one group's, or no spot left that isn't saved): nobody new could get in.
  */
 export type TextInvites = { picked: PhoneContact[]; toggle: (c: PhoneContact) => void } | { send: (c: PhoneContact) => void };
 
@@ -167,7 +167,7 @@ export function FoundPane({ contacts, texts, row, note, foot, onBack, onLeave }:
           : !term ? <Text style={styles.none}>{others.length && texts ? 'None of your contacts are on CourtSide yet. Bring one along:' : 'None of your contacts are on CourtSide yet.'}</Text> : null}
         {rest.length && texts ? <><Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.part, here.length > 0 && styles.partNext]}>Not on CourtSide yet</Text>{rest.slice(0, shown).map(other)}</> : null}
         {texts && rest.length > shown ? <InkButton tone="quiet" label={`Show more (${rest.length - shown})`} onPress={() => setShown((n) => n + SHOWN)} /> : null}
-        {!texts && rest.length ? <Text style={styles.none}>Only people you invite can join this hit, so it can’t be texted to someone who isn’t on CourtSide.</Text> : null}
+        {!texts && rest.length ? <Text style={styles.none}>Someone new to CourtSide couldn’t join this hit right now, so there’s no text to send them.</Text> : null}
         {term && !here.length && !(texts && rest.length) ? <Text style={styles.none}>{`Nobody matches “${query.trim()}”.`}</Text> : null}
         {mayLink && noPhone && !term ? <View style={styles.partNext}>{link('call-outline', 'Let friends find you too', 'Add your phone number', () => { onLeave(); setTimeout(() => router.push('/link-phone'), 350); })}</View> : null}
       </ScrollView>

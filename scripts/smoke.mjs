@@ -3029,7 +3029,7 @@ const STEPS = [
       await page.tap({ text: 'Done · 2 added' });
       await page.gone({ text: 'Done · 2 added' });
     },
-    expect: [{ text: 'Schedule and invite 2' }, { text: 'Your text to Ben opens next.' }, { label: 'Ben Holt, gets your text' }],
+    expect: [{ text: 'Schedule and invite 2' }, { text: 'The spot is saved. Tap + to add one for Ben.' }, { label: 'Ben Holt, gets your text' }],
     after: async (page) => {
       await page.tap({ label: 'Close' });
       await page.waitFor({ text: 'Discard this hit?' });
