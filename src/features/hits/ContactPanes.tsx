@@ -40,13 +40,16 @@ export function PaneSlide({ of, now, children }: { of: Pane; now: Pane; children
   const still = useReducedMotion();
   const away = Math.sign(ORDER.indexOf(of) - ORDER.indexOf(now));
   const at = useSharedValue(of === 'list' ? 0 : 1);
+  const shown = useSharedValue(1);
   const was = React.useRef(of === 'list' ? 0 : 1);
   useEffect(() => {
-    // Only the page leaving and the page coming are seen to move; one that was away and still is just changes sides.
-    at.value = still || (was.current !== 0 && away !== 0) ? away : withTiming(away, SLIDE);
+    // Only the page leaving and the page coming are seen to move; one that was away and still is just changes sides, unseen.
+    const jump = was.current !== 0 && away !== 0;
+    shown.value = jump ? 0 : 1;
+    at.value = still || jump ? away : withTiming(away, SLIDE);
     was.current = away;
-  }, [away, still, at]);
-  const move = useAnimatedStyle(() => ({ transform: [{ translateX: at.value > 0 ? at.value * width : at.value * width * 0.28 }] }));
+  }, [away, still, at, shown]);
+  const move = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: at.value > 0 ? at.value * width : at.value * width * 0.28 }] }));
   const hidden = away !== 0;
   return (
     <Animated.View pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} style={[styles.pane, { zIndex: ORDER.indexOf(of) }, move]}>

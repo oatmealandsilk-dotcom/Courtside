@@ -483,12 +483,12 @@ export default function NewHit() {
     if ((inviting || groupOnly) && to.length && took === null) return;
     // Up, but only this once: the one thing to know.
     if (noRepeat.current) { showToast({ title: 'Your hit is scheduled, but it won’t repeat', body: noRepeat.current, icon: 'alert-circle-outline', href: popUp.hitUp(id) }); return; }
-    // Gone before any of several texts was opened: where they are still a tap away.
-    if (texting.length > 1 && !anyTexted.current) { showToast({ title: 'Your hit is scheduled', body: 'Your texts haven’t been sent. Invite them from your hit.', icon: 'chatbubble-outline', href: popUp.hitUp(id) }); return; }
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
     const none = !!took && !took.length && to.length > 0;
     const body = none ? `${to.length === 1 ? `${namesOf(to)} can’t` : 'The people you picked can’t'} be invited.${audience === 'invite_only' && !groupsOn ? ' Nobody else can see it.' : ''}`
       : took && took.length < to.length ? `${took.length} of ${to.length} were invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
+    // Gone before any of several texts was opened: where they are still a tap away.
+    if (texting.length > 1 && !anyTexted.current) { showToast({ title: 'Your hit is scheduled', body: `${body ? `${body} ` : ''}Your texts haven’t been sent.`, icon: 'chatbubble-outline', href: popUp.hitUp(id) }); return; }
     // Back on a new player's first page, which says it itself (features/dayOne). Someone left out is still said.
     if (!body && firstDaySays()) return;
     if (forChat) { showToast({ title: `Sent to ${chatName}`, body, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
@@ -826,7 +826,7 @@ export default function NewHit() {
     const invites = picked.length + texting.length;
     // Every spot kept for someone ticked: whoever you text would be turned away, so say so before, not to them.
     const noRoom = texting.length > 0 && picked.length >= spots;
-    const textLine = noRoom ? `${spots === 1 ? 'The spot is' : 'Every spot is'} saved. Tap + to add one for ${texting.length === 1 ? firstName(texting[0]) : 'who you text'}.` : texting.length === 1 ? `Your text to ${firstName(texting[0])} opens next.` : texting.length ? 'You send each text yourself, right after.' : textPicks.length ? `Only people on CourtSide can join this one, so ${textPicks.length === 1 ? `${firstName(textPicks[0])} gets no text` : 'nobody gets a text'}.` : '';
+    const textLine = noRoom ? `${spots === 1 ? 'The spot is' : 'Every spot is'} saved${spots < MAX_SPOTS ? `. Tap + to add one for ${texting.length === 1 ? firstName(texting[0]) : 'who you text'}` : ', so who you text can’t join yet'}.` : texting.length === 1 ? `Your text to ${firstName(texting[0])} opens next.` : texting.length ? 'You send each text yourself, right after.' : textPicks.length ? `Only people on CourtSide can join this one, so ${textPicks.length === 1 ? `${firstName(textPicks[0])} gets no text` : 'nobody gets a text'}.` : '';
     const savedLine = audience === 'everyone' || audience === 'save_spot' ? (groupOnly ? `Everyone sees it. Only ${groupOnly.name} can join.` : kept ? `${kept === 1 ? 'A spot is' : `${kept} spots are`} saved for ${recipientNames} until ${savedText}.` : '') : fine;
     // How it reaches the people picked (a card in your chat with each), or the chat it was started from.
     const fine1 = textLine ? textLine : forChat ? alsoSent : groupOnlyChat ? 'It goes in the group’s chat too.' : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')

@@ -30,7 +30,9 @@ const digits = (phone: string) => phone.replace(/\D/g, '').slice(-10);
  * once and are not kept (migration 88); names never leave the phone. `showing`: its page is the one on screen.
  */
 export function useContacts(first: ContactsPhase, showing = true) {
-  const { actions, currentUserId: me } = useApp();
+  const { actions, currentUserId: me, users } = useApp();
+  const known = useRef(users);
+  known.current = users;
   const [phase, setPhase] = useState<ContactsPhase>(first);
   const [result, setResult] = useState<Result>(NOTHING);
   const on = useRef(true);
@@ -51,7 +53,10 @@ export function useContacts(first: ContactsPhase, showing = true) {
       if (matches === 'limit' || !matches) { if (on.current) setPhase(matches === 'limit' ? 'limit' : 'failed'); return; }
       // Someone the app hasn't met yet: their level and picture, and whether they can be asked.
       // Not reached: said as a failed check, or a friend who is here would be in neither list.
-      if (matches.length && (await actions.loadPeople(matches.map((m) => m.id))) === 'failed') { if (on.current) setPhase('failed'); return; }
+      // (Asked only about the ones not here yet: one already here would answer for all of them.)
+      const here = new Set(known.current.map((u) => u.id));
+      const fresh = matches.map((m) => m.id).filter((id) => !here.has(id));
+      if (fresh.length && (await actions.loadPeople(fresh)) === 'failed') { if (on.current) setPhase('failed'); return; }
       // Which contact each player came from, so the row can say "Mum" as well as their name here.
       const byDetail = new Map<string, PhoneContact>();
       contacts.forEach((c) => { c.phones.forEach((p) => byDetail.set(p, c)); c.emails.forEach((e) => byDetail.set(e.trim().toLowerCase(), c)); });
@@ -61,8 +66,9 @@ export function useContacts(first: ContactsPhase, showing = true) {
         if (contact) matched.add(contact.id);
         return { match, contactName: contact?.name };
       });
-      // The same person under a second card in the phone is here too, not someone to invite.
-      const theirs = new Set(contacts.filter((c) => matched.has(c.id)).flatMap((c) => [...c.phones.map(digits), ...c.emails.map((e) => e.trim().toLowerCase())]));
+      // The same person under a second card in the phone is here too, not someone to invite. By the very number or email
+      // that found them: a home phone two people share says nothing.
+      const theirs = new Set(matches.flatMap((m) => [...(m.phone ? [digits(m.phone)] : []), ...(m.email ? [m.email.trim().toLowerCase()] : [])]));
       const others = contacts.filter((c) => !matched.has(c.id) && c.phones.length && !c.phones.some((p) => theirs.has(digits(p))) && !c.emails.some((e) => theirs.has(e.trim().toLowerCase()))).sort((a, b) => a.name.localeCompare(b.name));
       const answer = { found, others, shared: some ? contacts.length : null };
       last = { me, at: Date.now(), result: answer };
