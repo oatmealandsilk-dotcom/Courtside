@@ -19,7 +19,10 @@ import { DemoPhoto } from '@/features/messages/DemoPhoto';
 import { chatPhotoFailed, isDemoPhoto, photoCacheKey, useChatPhotoSource } from '@/features/messages/chatPhotos';
 import { show as showToast } from '@/lib/toast';
 import { PICTURE_BUTTON } from '@/lib/spoken';
+import { useSoundMuted } from '@/features/feed/sound';
+import { ViewerVideo, type VideoFrom } from '@/features/messages/ViewerVideo';
 import { useStandsAside } from '@/lib/modalOpen';
+import { allowTurning, stayUpright } from '@/lib/orientation';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -246,7 +249,7 @@ async function sharePhoto(source: string) {
  * full screen in Activities (Nov 28), there without the share button: their
  * "paths" are the posts' own links, shown as they are.
  */
-export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption, who, share: shareOn = true, onIndex, videos, onClose }: {
+export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption, who, share: shareOn = true, onIndex, videos, videoFrom, onClose }: {
   photos: ChatPhoto[];
   start: number;
   /** Where each photo sits in the chat, by its place in the message: the tapped one grows out of its spot, and any of them goes back into its own. */
@@ -260,9 +263,12 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
   share?: boolean;
   /** Hears which photo is showing as it changes (Activities turns the card's own photos to it, so the one put back lands on itself). */
   onIndex?: (i: number) => void;
-  /** Which of them are a video's still (a post of photos and videos): it has a play mark, and a tap puts the viewer away on it, to play on the post's own card. */
-  videos?: boolean[];
-  onClose: () => void;
+  /** The videos among them, by place ('' for a photo; a post of photos and videos): each plays here, with a speaker button, its photo being its still. */
+  videos?: string[];
+  /** Where the video it opens on stood on the page. */
+  videoFrom?: VideoFrom;
+  /** `video`: closed on a video, which had got to there (seconds). */
+  onClose: (video?: { index: number; at: number }) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
@@ -288,6 +294,20 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
   // An iPhone opens the row at the tapped photo itself; elsewhere it is moved there once laid out, and hidden until then.
   const [placed, setPlaced] = useState(first === 0 || Platform.OS === 'ios');
   const photo = photos[index];
+  const [soundOff, setSoundOff] = useSoundMuted();
+  // Turned to another page, the video it opened on is one like the others: back to it, it plays by the swipe rule (clipResume).
+  const [opening, setOpening] = useState(true);
+  useEffect(() => { if (index !== first) setOpening(false); }, [index, first]);
+  const videoAt = useRef<{ index: number; at: number } | undefined>(undefined);
+  const closed = () => onClose(videoAt.current?.index === at.current ? videoAt.current : undefined);
+  // A video full screen turns with the phone; turned, its spot on the page no longer applies (as PostVideo).
+  const turns = Platform.OS !== 'web' && !!videos?.some(Boolean);
+  useEffect(() => {
+    if (!turns) return undefined;
+    void allowTurning();
+    return () => { void stayUpright(); };
+  }, [turns]);
+  const sideways = turns && W > H;
   const source = useChatPhotoSource(photo?.path ?? '');
   // Worked out once, so each page keeps the same spot to go back to however often the viewer re-draws.
   const homeRects = useMemo(() => photos.map((p, i): HomeRect | undefined => {
@@ -311,7 +331,7 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
     }
     if (i !== at.current) setIndex(i);
   };
-  const close = () => { const zoom = zooms.current[at.current]; if (zoom) zoom.close(); else onClose(); };
+  const close = () => { const zoom = zooms.current[at.current]; if (zoom) zoom.close(); else closed(); };
   useStandsAside(true, close);
   useEffect(() => () => { if (headingTimer.current) clearTimeout(headingTimer.current); }, []);
   useEffect(() => {
@@ -330,7 +350,7 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
     return () => window.removeEventListener('keydown', onKey, { capture: true });
   }, [onClose, photos.length, W]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!photo) return null;
-  const homeOf = (i: number): HomeRect | undefined => homeRects[i];
+  const homeOf = (i: number): HomeRect | undefined => (sideways ? undefined : homeRects[i]);
   const canShare = shareOn && !!source && source !== 'unavailable' && !isDemoPhoto(photo.path);
   const share = async () => {
     if (!source || !canShare) return;
@@ -361,12 +381,16 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
           {photos.map((p, i) => (
             // By place: the same page stays put, so the opening growth plays once, for the tapped photo only.
             <View key={i} style={{ width: W, height: H }}>
-              <ZoomableMedia ref={(z) => { zooms.current[i] = z; }} home={homeOf(i)} grow={i === first} dismissOn="down" onDismiss={onClose} chrome={chrome}>
+              <ZoomableMedia ref={(z) => { zooms.current[i] = z; }} home={homeOf(i)} grow={i === first} dismissOn="down" onDismiss={closed} chrome={chrome}>
                 <ChatPhotoImage photo={p} fit="contain" instant={i === first && !!homeOf(i)} />
-                {videos?.[i] ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Video ${i + 1} of ${photos.length}. Play it`} onPress={close} style={[StyleSheet.absoluteFill, styles.video]}>
-                    <View style={styles.videoPlay}><Ionicons name="play" size={26} color="white" /></View>
-                  </Pressable>
+                {videos?.[i] && i === index ? (
+                  <ViewerVideo
+                    uri={videos[i]}
+                    label={`Video ${i + 1} of ${photos.length}`}
+                    still={<ChatPhotoImage photo={p} fit="contain" instant />}
+                    from={opening && i === first ? videoFrom : undefined}
+                    onTime={(seconds) => { videoAt.current = { index: i, at: seconds }; }}
+                  />
                 ) : null}
               </ZoomableMedia>
             </View>
@@ -384,6 +408,10 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
           {canShare ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Share this photo" hitSlop={8} onPress={() => { void share(); }} style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}>
               <Ionicons name="share-outline" size={20} color="white" />
+            </Pressable>
+          ) : videos?.[index] ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={soundOff ? 'Turn sound on' : 'Turn sound off'} hitSlop={8} onPress={() => setSoundOff((v) => !v)} style={({ pressed }) => [styles.round, pressed && styles.roundPressed]}>
+              <Ionicons name={soundOff ? 'volume-mute' : 'volume-high'} size={20} color="white" />
             </Pressable>
           ) : <View style={styles.roundSpace} />}
         </Reanimated.View>
@@ -461,9 +489,6 @@ const styleDefinitions = StyleSheet.create({
   failedMark: { position: 'absolute', top: 8, right: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.bg },
   viewer: { flex: 1, backgroundColor: 'transparent' },
   hidden: { opacity: 0 },
-  // The play mark a post's own card has on a video waiting for a tap (ActivitiesList's pagePlay).
-  video: { alignItems: 'center', justifyContent: 'center' },
-  videoPlay: { width: 56, height: 56, borderRadius: 28, paddingLeft: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   top: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.lg, gap: spacing.md },
   topMiddle: { flex: 1, alignItems: 'center', gap: 1 },
   who: { ...typography.smallStrong, color: 'white', textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },

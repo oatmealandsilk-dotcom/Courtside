@@ -231,8 +231,9 @@ function RootStack() {
       <Stack.Screen name="new-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="live-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="hit-sheet" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
-      <Stack.Screen name="good-hit" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
-      <Stack.Screen name="hit-clock" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+      {/* A hit's clock and "Good hit": ordinary pages that fade in. As fullScreenModal an iPhone lost taps on Back to app (Jan 1). */}
+      <Stack.Screen name="good-hit" options={{ animation: 'fade', gestureEnabled: false }} />
+      <Stack.Screen name="hit-clock" options={{ animation: 'fade', gestureEnabled: false }} />
       {/* "Let your watch log it", before a session page for a player with no watch connected (features/activity/sessionNudge):
           a whole page that fades in, as setup's pages do. No swipe back: on an iPhone Apple's Health sheet comes next, and
           nothing may close the page before it (Apple 5.1.1(iv)); elsewhere its Not now is the way on. */}
@@ -328,6 +329,17 @@ function ThemedStatusBar() {
       // Not in this build: the window keeps its launch colour.
     }
   }, [theme]);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    // The three buttons some Android phones keep along the bottom (back, home, recents): dark on a light
+    // page, white on a dark one, like the clock at the top. White on beige could not be seen. Android only.
+    try {
+      const { NavigationBar } = require('expo-navigation-bar') as typeof import('expo-navigation-bar');
+      NavigationBar.setStyle(style);
+    } catch {
+      // Not in this build: the buttons follow the phone's own light or dark mode.
+    }
+  }, [style]);
   useEffect(() => {
     // iPhone builds with the green launch look (Nov 27): the root behind the app is the launch screen's
     // dark green (app.config.js backgroundColor) only for the launch; once the app is up it goes back to

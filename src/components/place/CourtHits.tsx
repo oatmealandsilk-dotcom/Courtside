@@ -6,7 +6,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { FoldList } from '@/components/ui/Fold';
 import { FoldChevron } from '@/components/ui/FoldChevron';
 import { HitCard } from '@/components/HitCard';
-import { DayHeading } from '@/features/hits/DayHeading';
 import { byDay } from '@/features/hits/byDay';
 import { hitListOrder } from '@/features/hits/order';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
@@ -39,7 +38,7 @@ export function CourtHits({ place, atCourt = false }: {
   const all = useMemo(() => hitListOrder(found, (h) => h, currentUserId), [found, currentUserId]);
   const [moreOpen, setMoreOpen] = useState(false);
   const more = Math.max(0, all.length - HITS_SHOWN);
-  const { items: hits, starts } = byDay(moreOpen ? all : all.slice(0, HITS_SHOWN), (h) => h);
+  const hits = byDay(moreOpen ? all : all.slice(0, HITS_SHOWN), (h) => h);
   const forFriends = !!currentUser && notKnownAdult(currentUser);
   // The hit tips, as on Find Players: one card here carries one, once it is in view (see HitCard's tip).
   const justPosted = useJustPosted();
@@ -49,12 +48,7 @@ export function CourtHits({ place, atCourt = false }: {
   if (!hits.length) return null;
   return (
     <View style={styles.wrap}>
-      <FoldList items={hits} keyOf={(h) => h.id} gap={spacing.md} render={(h) => (
-        <View style={styles.dayed}>
-          <DayHeading day={starts.get(h.id)} />
-          <HitCard hit={h} underDay atCourt={atCourt} {...(hitTip?.hitId === h.id ? { tip: hitTip.tip, tipReady: focused && !tourOpen } : {})} />
-        </View>
-      )} />
+      <FoldList items={hits} keyOf={(h) => h.id} gap={spacing.md} render={(h) => <HitCard hit={h} atCourt={atCourt} {...(hitTip?.hitId === h.id ? { tip: hitTip.tip, tipReady: focused && !tourOpen } : {})} />} />
       {more ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} onPress={() => setMoreOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
           <Text style={styles.moreText}>{moreOpen ? 'Fewer open hits' : `More open hits (${more})`}</Text>
@@ -70,7 +64,6 @@ const HITS_SHOWN = 3;
 
 const styleDefinitions = StyleSheet.create({
   wrap: { gap: spacing.md },
-  dayed: { gap: spacing.sm },
   pressed: { opacity: PRESS_DIM },
   // The same "More open hits" row as Find Players.
   more: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: 4 },
