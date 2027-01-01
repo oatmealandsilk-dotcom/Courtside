@@ -4,7 +4,7 @@
 -- activity and turning on Up to hit more; "who is interacting the most you're gonna get paid a bonus"; "Only affiliates").
 --
 -- NOT APPLIED: needs the owner's OK. Run it in the Supabase SQL editor as one piece. Safe to run more than once.
--- Undo: supabase/rollback/278_undo.sql. Needs 43, 58, 62, 80, 147, 185, 189, 242 and 309.
+-- Undo: supabase/rollback/278_undo.sql. Needs 43, 58, 62, 80, 147, 185, 189, 242 and 309. (Its number is older than 309's, its file name's date newer: it runs after.)
 --
 -- In plain words:
 --   1. affiliate_up_days: one row for each day an affiliate turned on Up to hit. The app only ever kept "up until when",
@@ -205,8 +205,8 @@ begin
      where a.user_id = new.user_id and a.sport = 'tennis' and a.started_at >= yes
        -- A heart rate means it was worn. A copy counts too (logged by hand first, or a second tracker), unless what it copies was "not tennis".
        and a.avg_hr >= 80 and a.ended_at - a.started_at >= interval '30 minutes'
-       -- One the tracker was unsure of (Fitbit's "Sport") counts once they logged it as tennis.
-       and ((a.status = 'logged' and (not a.unsure or exists (select 1 from public.practice_sessions s where s.id = a.session_id and s.kind <> 'fitness')))
+       -- One the tracker was unsure of (Fitbit's "Sport") counts once they logged it as tennis, never on someone else's word (309).
+       and ((a.status = 'logged' and (not a.unsure or exists (select 1 from public.practice_sessions s where s.id = a.session_id and s.kind <> 'fitness' and not s.hit_auto)))
             or (a.status = 'new' and not a.unsure)
             or (a.status = 'duplicate' and not a.unsure and coalesce(first.status, '') not in ('dismissed', 'withdrawn')))
   loop
@@ -229,6 +229,22 @@ revoke all on function public.affiliate_tracked_noted() from public, anon, authe
 drop trigger if exists affiliate_tracked_noted on public.detected_activities;
 create trigger affiliate_tracked_noted after insert or update of status, avg_hr, started_at, ended_at, unsure on public.detected_activities
   for each row when (new.sport = 'tennis') execute function public.affiliate_tracked_noted();
+
+-- A session that was there on someone else's word is now their own ("Yes, I played", or they changed it): looked at again.
+create or replace function public.affiliate_own_word()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.affiliate_tracker_ok where user_id = new.user_id) then
+    update public.detected_activities set status = status where id = new.activity_id and user_id = new.user_id;
+  end if;
+  return null;
+exception when others then
+  return null;
+end $$;
+revoke all on function public.affiliate_own_word() from public, anon, authenticated;
+drop trigger if exists affiliate_own_word on public.practice_sessions;
+create trigger affiliate_own_word after update on public.practice_sessions
+  for each row when (old.hit_auto and not new.hit_auto and new.activity_id is not null) execute function public.affiliate_own_word();
 
 -- -------------------------------------------------------------- 3. what each is worth
 create or replace function public.affiliate_point_values()
@@ -283,8 +299,11 @@ begin
      where not exists (
        select 1 from public.device_sightings a join public.device_sightings b on b.token_hash = a.token_hash
         where a.user_id = w.id and b.user_id = o.user_id)
-       -- Either of them said it didn't happen, or that one of them didn't come (migration 309).
-       and not exists (select 1 from public.hit_plays y where y.hit_id = me.hit_id and y.user_id in (w.id, o.user_id) and y.said in ('no', 'out'))
+       -- Either of them said it didn't happen, or that one of them didn't come (migration 309). Deleting the session says no
+       -- too, so not when they took it out only to log it again themselves.
+       and not exists (select 1 from public.hit_plays y where y.hit_id = me.hit_id and y.user_id in (w.id, o.user_id) and y.said in ('no', 'out')
+         and not (y.said = 'no' and exists (select 1 from public.practice_sessions s where s.user_id = y.user_id and s.day = me.day and s.kind <> 'fitness'
+           and not s.auto_logged and not s.hit_auto and coalesce(s.hit_id, me.hit_id) = me.hit_id and s.created_at >= y.at)))
   ),
   proven as (
     select p.* from pairs p join public.affiliate_tracked_hits k on k.user_id = p.id and k.hit_id = p.hit_id

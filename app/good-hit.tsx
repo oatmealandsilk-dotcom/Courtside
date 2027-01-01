@@ -79,6 +79,12 @@ export default function GoodHit() {
     : mates.length ? `With ${mates.length > 3 ? `${mates.length} others` : namesInWords(mates.map((u) => u.name.split(' ')[0]))}` : hit?.place.name ?? '';
   const sessionDay = session?.day;
   const byThem = play?.said === 'logged';
+  // Logged on someone else's word: going on is your own yes to it (affiliate points need both players' word). Only for you, so
+  // nobody else is logged; if it doesn't save, you still go on.
+  const goOn = () => {
+    if (byThem && session) void actions.playHit(hitId!, { minutes: session.minutes, alone: true });
+    router.replace(hitSheet(hitId!, 'after'));
+  };
   const wasnt = () => confirm({
     title: 'You weren’t there?', message: 'It comes out of your log. Nobody is told.', confirmLabel: 'Take it out', destructive: true,
     onConfirm: () => { void actions.hitDidntHappen(hitId!).then((said) => { if (said.ok) goBack(); else showToast({ title: 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }); },
@@ -125,7 +131,7 @@ export default function GoodHit() {
             </Reanimated.View>
           </ScrollView>
           <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-            <Submit label="Continue" onPress={() => router.replace(hitSheet(hitId!, 'after'))} />
+            <Submit label={byThem ? 'Yes, I played' : 'Continue'} onPress={goOn} />
             {byThem ? <Pressable accessibilityRole="button" onPress={wasnt} style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietText, { color: ink.words }]}>I wasn’t there</Text></Pressable> : null}
           </View>
         </>

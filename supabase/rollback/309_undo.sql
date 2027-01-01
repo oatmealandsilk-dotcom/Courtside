@@ -2,6 +2,12 @@
 -- ones; what was said about each hit and its clock are lost. The app that uses it copes: it asks "How was the hit?" as before.
 begin;
 do $$
+begin
+  if to_regprocedure('public.admin_affiliate_points(date)') is not null then
+    raise exception 'Undo 278 first (supabase/rollback/278_undo.sql): the affiliate points page reads what this takes away.';
+  end if;
+end $$;
+do $$
 declare
   edits constant text[][] := array[
     ['public.invite_first_action(uuid, uuid)', ' and not auto_logged and not hit_auto', ' and not auto_logged'],
