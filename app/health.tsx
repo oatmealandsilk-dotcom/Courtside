@@ -1,7 +1,7 @@
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { goBack } from '@/lib/goBack';
 import { router } from 'expo-router';
@@ -14,7 +14,10 @@ import { Fold } from '@/components/ui/Fold';
 import { GlideHeight } from '@/components/ui/GlideHeight';
 import * as haptics from '@/lib/haptics';
 import { StillComing } from '@/components/StillComing';
+import { InkButton } from '@/components/plain/Plain';
 import { Screen } from '@/components/ui';
+import { useBarInset } from '@/features/navigation/barInset';
+import { LAYOUT } from '@/lib/useResponsive';
 import { appleHealthAvailable, inExpoGo } from '@/features/health/appleHealth';
 import { FoodSection } from '@/features/health/FoodSection';
 import { HealthNumbers } from '@/features/health/HealthNumbers';
@@ -113,6 +116,9 @@ const foodCardCovers = (i: Integration) => (i.provider === 'cronometer' || i.pro
 export default function Health() {
   const styles = useThemedStyles(styleDefinitions);
   const monthLook = useMonthLook();
+  const barInset = useBarInset();
+  const scroller = useRef<ScrollView | null>(null);
+  const trackersY = useRef(0);
   const { healthHistory, actions, currentUserId, currentUser, ready, healthIsReal, autoLogSharing, prefs, integrations: held } = useApp();
   // Your numbers and trackers come down by their own request, after the rest of the account. Until it has answered (or
   // 6 seconds have passed: it may never), the wheel: the page used to say "Connect a tracker", then push it all down 500 px.
@@ -437,7 +443,13 @@ export default function Health() {
   if (!answered && !waitedOut) return <Screen title="Health" compactTitle onBack={() => goBack()}><StillComing /></Screen>;
 
   return (
-    <Screen title="Health" compactTitle onBack={() => goBack()}>
+    <View style={styles.root}>
+    <Screen title="Health" compactTitle onBack={() => goBack()} scrollRef={scroller}
+      right={healthHistory.length ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Go to your trackers" hitSlop={12} onPress={() => scroller.current?.scrollTo({ y: Math.max(0, trackersY.current - spacing.sm), animated: true })} style={({ pressed }) => pressed && styles.pressedDim}>
+          <Text style={styles.link}>Trackers</Text>
+        </Pressable>
+      ) : undefined}>
       {healthHistory.length ? <HealthNumbers history={healthHistory} /> : (
         <Text style={styles.lead}>{connected ? 'Your sleep and recovery show here after the next sync.'
           : coachOn ? 'Connect a tracker to see your sleep and recovery here. If you use the AI coach, it plans around them.'
@@ -448,7 +460,7 @@ export default function Health() {
           list of trackers and food, where nobody would find it. With no numbers yet, the trackers come first: they are the way to some. */}
       {healthHistory.length ? limits : null}
 
-      <Text accessibilityRole="header" style={[styles.sectionTitle, styles.sectionGap]}>Trackers</Text>
+      <Text accessibilityRole="header" onLayout={(e) => { trackersY.current = e.nativeEvent.layout.y; }} style={[styles.sectionTitle, styles.sectionGap]}>Trackers</Text>
       {/* Rows there on arrival just show; what changes afterwards fades and glides. */}
       <LayoutAnimationConfig skipEntering>
       <View>
@@ -484,7 +496,16 @@ export default function Health() {
             ? `${seenBy !== 'private' ? sharing : 'Tennis sessions stay private until you post one.'} Disconnecting stops new numbers; what was already read stays until you delete your account.`
             : 'Disconnecting stops new numbers; what was already read stays until you delete your account.'}
       </Text>
+      {healthHistory.length ? <View style={styles.dockRoom} /> : null}
     </Screen>
+      {/* One thing to do with it (Dec 31, owner: "There should always be a clear objective and a clear button to click"), always in
+          sight. With no numbers yet, the thing to do is connect a tracker, and each has its own button. */}
+      {healthHistory.length ? (
+        <View style={[styles.dock, { paddingBottom: barInset + spacing.sm }]}>
+          <View style={styles.dockColumn}><InkButton tone="brand" label="Find a hit" onPress={() => router.push('/find-hit')} style={styles.dockButton} /></View>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -531,6 +552,12 @@ function Words({ style, contentStyle, children }: { style: StyleProp<ViewStyle>;
 }
 
 const styleDefinitions = StyleSheet.create({
+  root: { flex: 1 },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: spacing.md, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  dockColumn: { width: '100%', maxWidth: LAYOUT.soloColumn - spacing.lg * 2, alignSelf: 'center' },
+  dockButton: { alignSelf: 'stretch' },
+  // The page's last words end above it.
+  dockRoom: { height: 72 },
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 22, paddingTop: spacing.sm },
   sectionTitle: { ...typography.heading, color: colors.text, paddingBottom: spacing.xs },
   sectionGap: { paddingTop: spacing.xxl },
