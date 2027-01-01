@@ -229,7 +229,6 @@ function RootStack() {
       <Stack.Screen name="auto-log-ask" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* Holding your own ring in Community's Open to hit row: until when, and how far (DragSheet). */}
       <Stack.Screen name="hit-note" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
-      <Stack.Screen name="hit-filter" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="open-to-hit" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* The Tennis profile's small sheets: an injury or limit, a goal, every achievement (DragSheet). */}
       <Stack.Screen name="tennis-sheet" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
