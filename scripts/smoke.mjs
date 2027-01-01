@@ -1408,6 +1408,27 @@ const STEPS = [
     },
     expect: [{ text: 'Create your account' }],
   },
+  {
+    // A friend's group link there (Dec 31, owner: "We can show the invite two friends to a group page"): the App Store tells
+    // the app nothing about the link, so the page has the group's short code, for "Who invited you?".
+    name: 'group-link-on-iphone',
+    title: 'A group’s link on an iPhone: its code, then the app',
+    async run(page) {
+      await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
+      try {
+        await page.goto('/g/g-silverlake?ref=samhits&gc=k7q2m');
+        await page.waitFor({ text: 'Join Sam’s hitting group' }, 45000);
+        await page.waitFor({ label: 'Copy K7Q2M' });
+        await page.waitFor({ label: 'Get the iPhone app' });
+        await page.tap({ label: 'Use the website instead' });
+        await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'the website’s sign-up');
+      } finally {
+        await page.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
+        await page.eval("['courtside-ref', 'courtside-ref-court', 'courtside-campaign', 'courtside-share-target'].forEach((k) => localStorage.removeItem(k)); true");
+      }
+    },
+    expect: [{ text: 'Create your account' }],
+  },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).
   {
@@ -3364,11 +3385,14 @@ const STEPS = [
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
       // The camera comes down to the scoreboard with the name on it first (Dec 31, features/onboarding/ask/NamePage), about 5 seconds.
-      await page.waitFor({ text: /Where do you play\?$/ }, 20000);
+      await page.waitFor({ text: /Where do you play\?$|^Your town$/ }, 20000);
       await sleep(600);
-      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
-      // Its courts are counted under the question.
-      await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
+      // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
+      await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
+      await page.waitFor({ label: 'Town' });
+      await sleep(400);
+      await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' });
+      await page.waitFor({ text: /places to play nearby/ }, 15000);
       await sleep(600);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your level?' });
@@ -3796,6 +3820,58 @@ const STEPS = [
     },
     expect: [{ label: 'Community' }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-three'); localStorage.removeItem('courtside-ref'); true"); },
+  },
+  {
+    // The same page as the phone apps have it (Dec 31, ?three=phone): always with Skip, shown once as the app opens, and
+    // never in the way. A group's code in setup ("Who invited you?") puts them in that group, and the page says so.
+    name: 'three-on-phones',
+    title: 'Setup on a phone: a group’s code, then one more friend or Skip',
+    async run(page) {
+      const forget = "['courtside-ref', 'courtside-three-in-u-you', 'courtside-three-sent-u-you', 'courtside-three-asked-u-you'].forEach((k) => localStorage.removeItem(k)); true";
+      await page.goto('/onboarding?as=you&three=phone');
+      await page.waitFor({ text: 'Pick your court' }, 45000);
+      await page.eval(forget);
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'the page to show as the app opens');
+      await page.waitFor({ text: 'Invite two friends to your group' });
+      await page.waitFor({ label: 'Send my link' });
+      await page.tap({ label: 'Skip for now' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after Skip');
+      // Asked once: never again on the next open.
+      await page.eval("localStorage.removeItem('courtside-three-in-u-you'); true");
+      await page.goto('/coaches');
+      await page.waitFor({ label: 'Profile' }, 30000);
+      await sleep(2500);
+      if (await page.call(() => location.pathname === '/three')) throw new Error('the phone page came up a second time');
+      await page.eval(forget);
+      await page.goto('/onboarding?as=you&three=phone&invite=1');
+      await page.waitFor({ text: 'Who invited you?' }, 45000);
+      await sleep(700);
+      await page.tap({ label: 'Who invited you' });
+      await page.type('https://share.courtsidebase.com/g/g-silverlake?ref=miraplays&gc=k7q2m');
+      await page.waitFor({ text: 'Invited you to Silver Lake sunrise' }, 15000);
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'Your invite to Silver Lake sunrise is saved.' }, 10000);
+      await page.waitFor({ text: 'Pick your court' }, 15000);
+      // Through setup to its last page, tapping what each page offers (a page that moved on first is simply looked at again).
+      const until = Date.now() + 40000;
+      while (!(await page.call(() => location.pathname === '/three'))) {
+        if (Date.now() > until) throw new Error('setup did not end on the invite page');
+        await sleep(900);
+        const next = await page.call(() => (/What’s your level/.test(document.body.innerText) ? 'Casual' : /How do you play/.test(document.body.innerText) ? 'Finish' : /Search your town/.test(document.body.innerText) ? 'Skip for now' : 'Continue'));
+        await page.tap({ text: next }, 3000).catch(() => undefined);
+      }
+      await page.waitFor({ text: 'You’re in Silver Lake sunrise' }, 15000);
+      await page.eval("navigator.share = async (d) => { window.__shared = d; }; true");
+    },
+    expect: [{ text: 'You’re in Silver Lake sunrise' }, { label: 'Send my link' }, { label: 'Skip for now' }],
+    after: async (page) => {
+      await page.tap({ label: 'Send my link' });
+      await page.waitUntil(() => page.eval("/gc=k7q2m/.test(JSON.stringify(window.__shared || ''))"), 10000, 'the code to be on the link');
+      await page.tap({ label: 'Enter CourtSide' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
+      await page.eval("['courtside-three', 'courtside-demo-invite'].forEach((k) => sessionStorage.removeItem(k)); ['courtside-ref', 'courtside-three-in-u-you', 'courtside-three-sent-u-you', 'courtside-three-asked-u-you'].forEach((k) => localStorage.removeItem(k)); true");
+    },
   },
   {
     // Practice groups (features/practiceGroup; Dec 25, owner: "group streaks"): from Groups to the week, a day added.
