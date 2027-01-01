@@ -7,8 +7,9 @@
 --     which leaves behind where it was taken.
 --   * One of them can be marked as the owner's match photo: their half of the head to head picture. That one photo, and no
 --     other, can also be opened by someone they have a confirmed match with a score against (head_to_head, so never anyone
---     blocked either way), and not by an adult and a teen who don't follow each other. Admins can open it too, as it is
---     shown to others. Unmarked or deleted, it is the owner's alone again.
+--     blocked either way), and not by an adult and a teen who don't follow each other. Admins can open it too, and
+--     unmark it (admin_unmark_match_photo), as it is shown to others. Unmarked, no new link to it is given to anyone else;
+--     a link already given lasts until it runs out, or until the photo is deleted.
 --   * At most 300 photos each, 100 new ones a day (each is two files: the photo, and a small copy for the grid, which only
 --     its owner can open), and none while an account is suspended.
 --   * Nobody can change a row by hand: marking goes through set_match_photo.
@@ -57,6 +58,21 @@ create policy "owners add to their bank" on public.photo_bank for insert to auth
 drop policy if exists "owners take from their bank" on public.photo_bank;
 create policy "owners take from their bank" on public.photo_bank for delete to authenticated using (user_id = auth.uid());
 
+-- 300 at most, counted row by row, so one big insert can't pass it either.
+create or replace function public.guard_photo_bank()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- One at a time for one person, so two at once can't both take the last place.
+  perform pg_advisory_xact_lock(hashtextextended('photo_bank:' || new.user_id::text, 0));
+  if (select count(*) from public.photo_bank where user_id = new.user_id) >= 300 then
+    raise exception 'photo bank is full';
+  end if;
+  return new;
+end $$;
+revoke all on function public.guard_photo_bank() from public, anon, authenticated;
+drop trigger if exists guard_photo_bank on public.photo_bank;
+create trigger guard_photo_bank before insert on public.photo_bank for each row execute function public.guard_photo_bank();
+
 -- ------------------------------------------------------------------ 2. who else may see a match photo
 -- Whether the person asking may see this player's match photo.
 create or replace function public.match_photo_shown_to_me(p_owner uuid)
@@ -93,7 +109,7 @@ create or replace function public.match_photo(p_user uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('path', b.path, 'w', b.w, 'h', b.h, 'focus_x', b.focus_x, 'focus_y', b.focus_y)
   from public.photo_bank b
-  where b.user_id = p_user and b.is_match and public.match_photo_shown_to_me(p_user);
+  where b.user_id = p_user and b.is_match and (public.is_admin() or public.match_photo_shown_to_me(p_user));
 $$;
 revoke all on function public.match_photo(uuid) from public, anon;
 grant execute on function public.match_photo(uuid) to authenticated;
@@ -118,6 +134,16 @@ begin
 end $$;
 revoke all on function public.set_match_photo(uuid, real, real) from public, anon;
 grant execute on function public.set_match_photo(uuid, real, real) to authenticated;
+
+-- An admin takes a match photo out of sight, after a report. It stays in its owner's bank.
+create or replace function public.admin_unmark_match_photo(p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'admins only'; end if;
+  update public.photo_bank set is_match = false where user_id = p_user and is_match;
+end $$;
+revoke all on function public.admin_unmark_match_photo(uuid) from public, anon;
+grant execute on function public.admin_unmark_match_photo(uuid) to authenticated;
 
 -- ------------------------------------------------------------------ 3. the private shelf
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

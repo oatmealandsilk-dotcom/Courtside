@@ -35,6 +35,8 @@ interface Bank { status: Status; photos: BankPhoto[]; adding: number }
 let owner: ID | null = null;
 let bank: Bank = { status: 'loading', photos: [], adding: 0 };
 const links = new Map<string, { url: string; until: number }>();
+/** Photos whose link was asked for and did not come. */
+const unopened = new Set<string>();
 /** Other players' match photos, as last answered. */
 const theirs = new Map<ID, Omit<BankPhoto, 'id' | 'match'> | null>();
 let version = 0;
@@ -51,20 +53,27 @@ async function sign(paths: string[]) {
   if (!want.length) return;
   const whose = owner;
   const got = await remote.signBankPhotos(want).catch(() => null);
-  if (!got || owner !== whose) return;
+  if (owner !== whose) return;
+  for (const path of want) if (!got?.[path]) unopened.add(path); else unopened.delete(path);
+  if (!got) { emit(); return; }
   for (const [path, url] of Object.entries(got)) links.set(path, { url, until: now + LINK_MS });
   emit();
 }
 /** What to show for a path now: the picture itself in the demo and straight after adding, else its link once it is in. */
 const srcOf = (path: string): string | null => (path.includes(':') ? path : links.get(path)?.url ?? null);
 
+/** Counts what was added, taken out or marked here. */
+let changes = 0;
 let asking: Promise<void> | null = null;
 function load(me: ID): Promise<void> {
   if (asking) return asking;
   const run = (async () => {
     try {
+      const asked = changes;
       const photos = await remote.photoBank(me);
       if (owner !== me) return;
+      // Changed here while the answer was on its way: this answer is the older one.
+      if (changes !== asked && bank.status === 'ready') return;
       if (!photos) { set({ status: 'off', photos: [] }); return; }
       set({ status: 'ready', photos });
       await sign(photos.flatMap((p) => [p.path, smallBankPath(p.path)]));
@@ -82,6 +91,7 @@ function belongsTo(me: ID | null) {
   owner = me;
   asking = null;
   links.clear();
+  unopened.clear();
   theirs.clear();
   bank = { status: isSupabaseConfigured ? 'loading' : 'ready', photos: [], adding: 0 };
 }
@@ -111,6 +121,7 @@ export async function addToBank(uris: string[]): Promise<{ added: BankPhoto[]; p
         // Shown from here at once; its link takes over on the next visit.
         for (const p of [photo.path, smallBankPath(photo.path)]) if (!p.includes(':')) links.set(p, { url: drawn.uri, until: Date.now() + LINK_MS });
         added.push(photo);
+        changes += 1;
         set({ photos: [photo, ...bank.photos], adding: bank.adding - 1 });
       } catch (e) {
         problem = e instanceof Error ? e.message : 'Couldn’t add that photo.';
@@ -123,6 +134,7 @@ export async function addToBank(uris: string[]): Promise<{ added: BankPhoto[]; p
 
 export async function removeFromBank(photo: BankPhoto): Promise<void> {
   if (isSupabaseConfigured) await remote.removeBankPhoto(photo);
+  changes += 1;
   set({ photos: bank.photos.filter((p) => p.id !== photo.id) });
 }
 
@@ -138,6 +150,7 @@ export async function setMatchPhoto(photo: PickedPhoto | null): Promise<void> {
     id = added[0].id;
   }
   if (isSupabaseConfigured) await remote.setMatchPhoto(id, photo?.focus);
+  changes += 1;
   set({ photos: bank.photos.map((p) => (p.id === id ? { ...p, match: true, focus: photo?.focus ?? p.focus } : p.match ? { ...p, match: false } : p)) });
 }
 
@@ -154,13 +167,15 @@ export function usePhotoBank() {
   // Asked as a page that shows it opens, and its links renewed if they have run out since.
   useEffect(() => {
     if (!currentUserId || !isSupabaseConfigured) return;
-    if (bank.status === 'ready') void sign(bank.photos.flatMap((p) => [p.path, smallBankPath(p.path)]));
-    else void load(currentUserId);
+    // Every time: a photo may have been added or taken out on another device since. What is here stays up meanwhile.
+    void load(currentUserId);
   }, [currentUserId]);
   return {
     ...bank,
     /** The picture for the grid: its small copy, else the photo itself. */
     tileOf: (p: BankPhoto) => (p.path.includes(':') ? p.path : srcOf(smallBankPath(p.path)) ?? srcOf(p.path)),
+    /** Its link didn't come: it can't be shown just now. */
+    failed: (p: BankPhoto) => !srcOf(p.path) && unopened.has(p.path),
     fullOf: (p: BankPhoto) => toPicked(p, p.id),
     retry: () => { if (currentUserId) { set({ status: 'loading' }); void load(currentUserId); } },
   };

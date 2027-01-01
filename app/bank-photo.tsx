@@ -91,7 +91,7 @@ export default function BankPhotoSheet() {
     }
   };
   const stopUsing = async () => {
-    try { await setMatchPhoto(null); showToast({ title: 'Only you see this photo again', icon: 'lock-closed-outline' }); } catch (e) { showToast({ title: 'Couldn’t save that', body: e instanceof Error ? e.message : undefined, icon: 'alert-circle-outline' }); }
+    try { await setMatchPhoto(null); showToast({ title: 'No longer your head to head photo', icon: 'lock-closed-outline' }); } catch (e) { showToast({ title: 'Couldn’t save that', body: e instanceof Error ? e.message : undefined, icon: 'alert-circle-outline' }); }
   };
   const remove = () => kept && confirm({
     title: 'Delete photo?', message: 'It leaves your photo bank for good. Pictures you already shared stay.', confirmLabel: 'Delete', destructive: true,
@@ -110,6 +110,11 @@ export default function BankPhotoSheet() {
       header={<SheetTitle title={framing ? 'Slide until you’re in it' : kept?.match ? 'Your head to head photo' : 'Photo'} onClose={close} />}>
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setBodyH(Math.ceil(h))}>
         {missing ? <Text style={styles.note}>This photo isn’t here any more.</Text>
+          : !photo && kept && bank.failed(kept) ? <>
+            <Text style={styles.note}>Couldn’t load this photo. Check your connection and try again.</Text>
+            <View style={styles.main}><Submit label="Try again" onPress={bank.retry} /></View>
+            <Press accessibilityRole="button" accessibilityLabel="Delete photo" onPress={remove} style={styles.quiet}><Text style={[styles.quietText, styles.danger]}>Delete</Text></Press>
+          </>
           : !photo ? <View style={styles.wait}><CourtSpinner size={28} /></View>
           : framing ? <>
             <View style={[styles.pair, { width: half * 2 + 4, height: frameH }]}>
@@ -125,7 +130,7 @@ export default function BankPhotoSheet() {
             <Press accessibilityRole="button" onPress={() => { setFraming(false); setX(null); }} disabled={saving} style={styles.quiet}><Text style={styles.quietText}>Back</Text></Press>
           </> : <>
             <ExpoImage accessible accessibilityLabel="Your photo" source={{ uri: photo.uri }} contentFit="contain" style={{ width: wholeW, height: wholeW / shape, borderRadius: radius.md }} />
-            <View style={styles.main}><Submit label={kept?.match ? 'Change how it fits' : 'Use for head to heads'} onPress={() => setFraming(true)} /></View>
+            {bank.status === 'ready' ? <View style={styles.main}><Submit label={kept?.match ? 'Change how it fits' : 'Use for head to heads'} onPress={() => setFraming(true)} /></View> : null}
             {kept ? <View style={styles.row}>
               {kept.match ? <Press accessibilityRole="button" onPress={() => void stopUsing()} style={styles.quiet}><Text style={styles.quietText}>Stop using it</Text></Press> : null}
               <Press accessibilityRole="button" accessibilityLabel="Delete photo" onPress={remove} style={styles.quiet}><Text style={[styles.quietText, styles.danger]}>Delete</Text></Press>

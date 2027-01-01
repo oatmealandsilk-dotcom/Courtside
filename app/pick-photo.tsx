@@ -41,7 +41,7 @@ export default function PickPhoto() {
     <DragSheet fitContent peekFraction={0.86} contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => { goBack(); ask?.done(chosen.current); }}
       header={<SheetTitle title={ask?.title ?? 'Pick a photo'} onClose={() => setCloseSignal((n) => n + 1)} />}>
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))}>
-        <PhotoGrid photos={bank.photos} tileOf={bank.tileOf} adding={bank.adding} fromPosts={fromPosts} onPhoto={(p) => choose(bank.fullOf(p))} onPost={(uri) => void fromPost(uri)} onAdd={() => void add()} />
+        <PhotoGrid photos={bank.photos} tileOf={bank.tileOf} adding={bank.adding} fromPosts={fromPosts} onPhoto={(p) => { const photo = bank.fullOf(p); if (photo) choose(photo); else if (bank.failed(p)) { showToast({ title: 'Couldn’t load that photo', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }); bank.retry(); } }} onPost={(uri) => void fromPost(uri)} onAdd={() => void add()} />
       </ScrollView>
     </DragSheet>
   );

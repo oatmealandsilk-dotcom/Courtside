@@ -7518,10 +7518,11 @@ export async function uploadBankPhoto(me: ID, drawn: { uri: string; width: numbe
     if (error) throw error;
     return toBankPhoto(data as BankPhotoRow);
   } catch (error) {
-    void db.storage.from(PHOTO_BANK).remove([path, smallBankPath(path)]);
+    // The row too: it may have gone in with only its answer lost, and would be a blank tile without its files.
+    void db.from('photo_bank').delete().eq('path', path).then(() => db.storage.from(PHOTO_BANK).remove([path, smallBankPath(path)]));
     fail('bank photo upload')(error);
     const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? '');
-    throw new Error(/row-level security/i.test(message) ? 'Your bank is full, or you’ve added a lot today. Delete some, or try again tomorrow.' : 'Couldn’t add that photo. Check your connection and try again.');
+    throw new Error(/row-level security|bank is full/i.test(message) ? 'Your bank is full, or you’ve added a lot today. Delete some, or try again tomorrow.' : 'Couldn’t add that photo. Check your connection and try again.');
   }
 }
 

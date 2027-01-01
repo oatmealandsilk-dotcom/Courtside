@@ -10,5 +10,7 @@ drop function if exists public.set_match_photo(uuid, real, real);
 drop function if exists public.bank_file_shown_to_me(text);
 drop function if exists public.match_photo_shown_to_me(uuid);
 drop function if exists public.photo_bank_has_room();
+drop function if exists public.admin_unmark_match_photo(uuid);
 drop table if exists public.photo_bank;
+drop function if exists public.guard_photo_bank();
 commit;
