@@ -82,7 +82,7 @@ export default function GoodHit() {
   // Logged on someone else's word: going on is your own yes to it (affiliate points need both players' word). Only for you, so
   // nobody else is logged; if it doesn't save, you still go on.
   const goOn = () => {
-    if (byThem && session) void actions.playHit(hitId!, { minutes: session.minutes, alone: true });
+    if (byThem && session) void actions.playHit(hitId!, { minutes: session.minutes, alone: true }).then((said) => { if (!said.ok) showToast({ title: 'Your “I played” didn’t save. Open this hit to try again.', icon: 'alert-circle-outline' }); });
     router.replace(hitSheet(hitId!, 'after'));
   };
   const wasnt = () => confirm({

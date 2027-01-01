@@ -300,10 +300,8 @@ begin
        select 1 from public.device_sightings a join public.device_sightings b on b.token_hash = a.token_hash
         where a.user_id = w.id and b.user_id = o.user_id)
        -- Either of them said it didn't happen, or that one of them didn't come (migration 309). Deleting the session says no
-       -- too, so not when they took it out only to log it again themselves.
-       and not exists (select 1 from public.hit_plays y where y.hit_id = me.hit_id and y.user_id in (w.id, o.user_id) and y.said in ('no', 'out')
-         and not (y.said = 'no' and exists (select 1 from public.practice_sessions s where s.user_id = y.user_id and s.day = me.day and s.kind <> 'fitness'
-           and not s.auto_logged and not s.hit_auto and coalesce(s.hit_id, me.hit_id) = me.hit_id and s.created_at >= y.at)))
+       -- too; "I played too" on the hit's page puts it right.
+       and not exists (select 1 from public.hit_plays y where y.hit_id = me.hit_id and y.user_id in (w.id, o.user_id) and y.said in ('no', 'out'))
   ),
   proven as (
     select p.* from pairs p join public.affiliate_tracked_hits k on k.user_id = p.id and k.hit_id = p.hit_id
