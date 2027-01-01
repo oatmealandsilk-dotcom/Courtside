@@ -35,6 +35,11 @@ import { TextScale } from '@/theme/textScale';
 
 /** How long the button waits for the group before it sends their own invite link instead. */
 const GROUP_WAIT_MS = 6000;
+/**
+ * How long a tap waits for the share sheet to answer. An iPhone never answers when something picked in the sheet was
+ * given up, and the button must not stay shut for that: a tap that reaches the page means no sheet is over it.
+ */
+const SHEET_MS = 5000;
 /** A place in the group. */
 const SEAT = 64;
 
@@ -97,11 +102,15 @@ export default function ThreePage() {
 
   const link = !currentUser ? null : group ? (coded || late ? shareLink('group', group.id, currentUser.handle, coded?.code) : null) : late || feedGroupsOn === false ? inviteLink(currentUser.handle) : null;
   const busy = useRef(false);
+  const sends = useRef(0);
   const send = async () => {
     if (!link || busy.current) return;
     busy.current = true;
     haptics.tap();
     setSharing(true);
+    const turn = ++sends.current;
+    const free = () => { if (turn === sends.current) { busy.current = false; setSharing(false); } };
+    const wait = setTimeout(free, SHEET_MS);
     try {
       const said = await shareOutside('Join my hitting group on CourtSide', link);
       // Null: the share sheet was closed without sending.
@@ -110,7 +119,7 @@ export default function ThreePage() {
       // No share sheet and nothing may be copied: the link is written on the page, to send by hand.
       setWritten(link);
       noteSent(currentUserId);
-    } finally { busy.current = false; setSharing(false); }
+    } finally { clearTimeout(wait); free(); }
   };
 
   const left = useRef(false);
