@@ -13,7 +13,7 @@ const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString(
  * Mira's hit that is over, six and a half hours ago. Just after midnight that is yesterday evening, before the match logged
  * then at 8:10 PM (sessions.ts), which would stand for it, and nobody was asked how it was: from 8:15 PM then.
  */
-const overHit = () => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(20, 15, 0, 0); return new Date(Math.max(Date.now() - 390 * 60_000, d.getTime())).toISOString(); };
+const overHit = () => { const d = new Date(); d.setDate(d.getDate() - 1); d.setHours(20, 15, 0, 0); return new Date(Math.max(Math.floor(Date.now() / 60_000 - 390) * 60_000, d.getTime())).toISOString(); };
 const at = (n: number) => { const c = DEMO_PARK(n); return { id: c.id, name: c.name ?? 'Public courts', lat: c.lat, lng: c.lng }; };
 
 /**
