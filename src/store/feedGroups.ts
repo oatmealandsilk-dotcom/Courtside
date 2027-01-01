@@ -5,10 +5,10 @@ import { isLocalMedia, remote, uploadMedia } from '@/data/remote';
 import { demoDiscoverGroups, demoGroups } from '@/data/mock/groups';
 import { demoGroupInvites } from '@/data/mock/groupInvites';
 import { demoNewPlayer } from '@/data/api';
-import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupInviteAnswer, GroupLook, ID, Notification, Post, PracticeGroup, PracticeSession } from '@/data/types';
+import type { Comment, Conversation, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Message, Notification, Post, PracticeGroup, PracticeSession } from '@/data/types';
 import { plainLook, sameLook } from '@/features/groups/look';
 import { weekKey } from '@/features/commit/week';
-import { demoPickDays, demoPracticeGroup } from '@/features/practiceGroup/demo';
+import { demoGroupHours, demoPickDays, demoPracticeGroup, demoSetGroupHours } from '@/features/practiceGroup/demo';
 import { popUp } from '@/features/notifications/whereTo';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -70,14 +70,16 @@ export interface FeedGroupsState {
    * without practice groups, and then nothing about them shows.
    */
   practiceGroup: PracticeGroup | null | 'off' | undefined;
+  /** Its hours between you (migration 272), the same way. */
+  groupHours: GroupHours | null | 'off' | undefined;
 }
 
-export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined };
+export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined, groupHours: undefined };
 
 /** How Join or Not now on an invite went: what happened, or the server's word and its sentence. */
 export type InviteAnswerResult = { ok: true; outcome: GroupInviteAnswer } | { ok: false; word: string; error: string };
 
-interface Reads { currentUserId: ID | null; posts: Post[]; comments: Comment[]; notifications: Notification[]; sessions: PracticeSession[] }
+interface Reads { conversations: Conversation[]; messages: Message[]; currentUserId: ID | null; posts: Post[]; comments: Comment[]; notifications: Notification[]; sessions: PracticeSession[] }
 
 export interface FeedGroupsActions {
   /** Your groups, their members and (for an admin) their requests. */
@@ -133,6 +135,10 @@ export interface FeedGroupsActions {
   answerFeedGroupInvite: (id: ID, accept: boolean) => Promise<InviteAnswerResult>;
   /** Your practice group's week, read again. False when it could not be read (what was there stays). */
   loadPracticeGroup: () => Promise<boolean>;
+  /** Reads your practice group's hours; false when it could not be asked. */
+  loadGroupHours: () => Promise<boolean>;
+  /** Your hours in or out of its number, and its phone alerts. Throws a sentence when it didn't save. */
+  setGroupHours: (id: ID, set: { on?: boolean; alerts?: boolean }) => Promise<void>;
   /**
    * Makes a group you are in your practice group, with how many days you will play, or changes the number. Whether it
    * is for this week or starts next Monday. Throws a plain sentence when it cannot.
@@ -163,6 +169,20 @@ export function groupSentence(word: string): string {
     // A suspended account (migrations 124, 181): the app's own words for it, never "try again".
     case 'suspended': return 'Your account is suspended, so you can’t do that right now.';
     default: return 'That didn’t go through. Check your connection and try again.';
+  }
+}
+
+/** Why you can't join a group's chat (migration 273). A block or anyone else's age is never said. */
+export function groupChatSentence(word: string): string {
+  switch (word) {
+    case 'not_member': return 'Join the group first, then its chat.';
+    // Never "follow them to get in": following is also what lets an adult write to a teen.
+    case 'teen_closed': return 'This chat isn’t open to you right now.';
+    case 'age_rule_limit': return 'That’s a lot of new people for one day. Try again tomorrow.';
+    case 'blocked': return 'You can’t join this chat right now.';
+    case 'group_full': return 'This chat is full. It holds 16 people.';
+    case 'not_ready': return 'Group chats aren’t switched on yet.';
+    default: return groupSentence(word);
   }
 }
 
@@ -344,6 +364,9 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const at = was.feedGroups.findIndex((g) => g.id === id);
     const group = was.feedGroups[at];
     const asked = was.feedGroupsAsked.find((a) => a.id === id);
+    // Its own chat goes with it (migration 273: the server takes you out of both).
+    const chat = was.conversations.find((c) => c.feedGroupId === id);
+    const itsMessages = chat ? was.messages.filter((m) => m.conversationId === chat.id) : [];
     const itsPosts = was.posts.filter((p) => p.groupId === id && p.authorId !== you);
     // Gone from the row at once; the server's answer follows.
     // Its posts go too (other than your own): they are only for its members.
@@ -352,6 +375,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       feedGroups: prev.feedGroups.filter((g) => g.id !== id),
       feedGroupsAsked: prev.feedGroupsAsked.filter((a) => a.id !== id),
       posts: prev.posts.filter((p) => p.groupId !== id || p.authorId === you),
+      ...(chat ? { conversations: prev.conversations.filter((c) => c.id !== chat.id), messages: prev.messages.filter((m) => m.conversationId !== chat.id) } : {}),
     });
     setState(without);
     if (!live(you)) return;
@@ -369,6 +393,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
           feedGroups,
           feedGroupsAsked: asked && !prev.feedGroupsAsked.some((a) => a.id === id) ? [...prev.feedGroupsAsked, asked] : prev.feedGroupsAsked,
           posts: [...prev.posts, ...itsPosts.filter((p) => !have.has(p.id))],
+          ...(chat && !prev.conversations.some((c) => c.id === chat.id) ? { conversations: [chat, ...prev.conversations], messages: [...prev.messages, ...itsMessages] } : {}),
         };
       });
       // Only its answer may have been lost: what the server says now settles it, and its posts go if you are out after all.
@@ -543,6 +568,34 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     } catch { return false; }
   }, [stateRef, setState, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const loadGroupHours = useCallback(async (): Promise<boolean> => {
+    const you = me();
+    if (!you) return false;
+    if (!live(you)) {
+      setState((prev) => ({ ...prev, groupHours: demoGroupHours(you, prev.feedGroups, prev.sessions) }));
+      return true;
+    }
+    try {
+      const got = await remote.groupHours(weekKey());
+      if (stateRef.current.currentUserId !== you) return false;
+      setState((prev) => ({ ...prev, groupHours: got }));
+      return true;
+    } catch { return false; }
+  }, [stateRef, setState, live]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setGroupHours = useCallback(async (id: ID, set: { on?: boolean; alerts?: boolean }): Promise<void> => {
+    const you = me();
+    if (!you) throw new Error('Log in first.');
+    if (!live(you)) demoSetGroupHours(set);
+    else {
+      try { await remote.setGroupHours(id, set); } catch (e) {
+        throw new Error(e instanceof Error && e.message === 'not_member' ? 'This isn’t your practice group anymore.' : 'That didn’t save. Check your connection and try again.');
+      }
+    }
+    haptics.commit();
+    await loadGroupHours();
+  }, [live, loadGroupHours]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const setPracticeDays = useCallback(async (id: ID, days: number): Promise<'now' | 'next'> => {
     const you = me();
     if (!you) throw new Error('Log in to pick your days.');
@@ -559,7 +612,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   }, [live, loadPracticeGroup]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return useMemo(
-    () => ({ loadPracticeGroup, setPracticeDays, loadFeedGroups: reload, createFeedGroup, discoverFeedGroups, groupInviteCode, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
-    [loadPracticeGroup, setPracticeDays, reload, createFeedGroup, discoverFeedGroups, groupInviteCode, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
+    () => ({ loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups: reload, createFeedGroup, discoverFeedGroups, groupInviteCode, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
+    [loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, reload, createFeedGroup, discoverFeedGroups, groupInviteCode, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
   );
 }

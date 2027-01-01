@@ -1,4 +1,5 @@
 import type { FeedGroup, Post } from '../types';
+import { BALLS_BY_THE_NET, COURT_FROM_ABOVE, MORNING_COURT } from './feed';
 import { CURRENT_USER_ID } from './users';
 
 /*
@@ -15,7 +16,7 @@ export const demoGroups: FeedGroup[] = [
     description: 'Saturday mornings at Wakefield. Doubles, then coffee.',
     ask: false,
     look: { emoji: '🎾' },
-    createdAt: isoHoursAgo(24 * 20),
+    createdAt: isoHoursAgo(24 * 104),
     members: [
       { id: CURRENT_USER_ID, admin: true },
       { id: 'u-mira', admin: false },
@@ -80,6 +81,10 @@ export const demoGroupPosts: Post[] = [
     tags: [],
     groupId: 'g-wakefield',
   },
+  // Older photos, so the group's line (features/practiceGroup) has memories along it.
+  ...([['u-june', 13, MORNING_COURT, 'Fog all morning, then this.'], ['u-mira', 27, COURT_FROM_ABOVE, 'Our court from the hill.'], ['u-dev', 40, BALLS_BY_THE_NET, 'First practice of the winter.']] as const).map(([authorId, days, picture, body], i): Post => ({
+    id: `p-group-wake-photo-${i + 1}`, authorId, kind: 'note', createdAt: isoHoursAgo(24 * days), body, imageUrl: picture, thumbnailUrl: picture, likedBy: [], commentIds: [], tags: [], groupId: 'g-wakefield',
+  })),
   {
     id: 'p-group-jv-1',
     authorId: 'u-sam',

@@ -27,7 +27,7 @@ import { noteStep } from '@/lib/crashReporting';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
-import type { AutoLogAudience, FreeTimes, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, HitPlay, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { AutoLogAudience, FreeTimes, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, HitPlay, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -1103,7 +1103,7 @@ const toCoachApplication = (r: CoachApplicationRow): CoachApplication => ({
 
 /** A chat member's row. `role` came with migration 54 (admin or member); a database without it leaves it out. */
 interface MemberRow { user_id: string; last_read_at: string | null; role?: string | null; read_receipts?: boolean | null }
-interface ConversationRow { id: string; updated_at: string; feed_group_id?: string | null; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[] }
+interface ConversationRow { id: string; updated_at: string; feed_group_id?: string | null; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[]; hit_requests?: { starts_at: string; cancelled: boolean | null; place: HitRow['place'] }[] }
 interface MessageRow { id: string; conversation_id: string; sender_id: string; body: string; kind: string; shared_id: string | null; reactions: Record<string, string> | null; created_at: string; edited_at?: string | null; place?: { id?: string; name: string; lat: number; lng: number; count?: unknown } | null; audio_url?: string | null; audio_ms?: number | null; event?: { type?: string; targets?: unknown; title?: string | null; on?: boolean | null; hit?: unknown } | null; photos?: unknown; reply_to_id?: string | null }
 
 /**
@@ -1122,7 +1122,7 @@ function toChatPhotos(raw: unknown): ChatPhoto[] | undefined {
   return out.length ? out.slice(0, 10) : undefined;
 }
 
-const EVENT_TYPES: ChatEvent['type'][] = ['created', 'added', 'removed', 'left', 'renamed', 'photo', 'admin', 'joined', 'called-off', 'hit-changed'];
+const EVENT_TYPES: ChatEvent['type'][] = ['created', 'added', 'removed', 'left', 'renamed', 'photo', 'admin', 'joined', 'joined-chat', 'called-off', 'hit-changed'];
 /** An event line's `event` as the server wrote it ({type, targets, title, on}, and `hit` on a called-off hit's line), in the app's shape. Anything unexpected is left out, and the line shows its plain sentence. */
 function toChatEvent(raw: MessageRow['event']): ChatEvent | undefined {
   if (!raw || typeof raw !== 'object' || !EVENT_TYPES.includes(raw.type as ChatEvent['type'])) return undefined;
@@ -1198,6 +1198,7 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
       pinnedAt: pref?.pinnedAt,
       markedUnread: pref?.markedUnread || undefined,
       hiddenAt: pref?.hiddenAt,
+      hits: c.hit_requests?.length ? c.hit_requests.map((h) => ({ startsAt: h.starts_at, cancelled: h.cancelled || undefined, place: toHitPlace(h.place) })) : undefined,
       messageIds: mine.map((m) => m.id),
       updatedAt: c.updated_at,
       // Never one your Hidden words hid (migration 117): like Instagram's hidden requests, it raises no badge.
@@ -1213,6 +1214,8 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
  * again without it (and still load).
  */
 const MEMBERS_NOW = 'conversation_members(user_id, last_read_at, role, read_receipts)';
+/** The same, with the hit a hit's chat is for (its time: features/hits/pastHits). Refused for any reason, the chats load without it. */
+const MEMBERS_AND_HITS = `${MEMBERS_NOW}, hit_requests(starts_at, cancelled, place)`;
 const MEMBERS_BEFORE_141 = 'conversation_members(user_id, last_read_at, role)';
 const MEMBERS_BEFORE_54 = 'conversation_members(user_id, last_read_at)';
 
@@ -1533,6 +1536,8 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     .order('created_at', { referencedTable: 'messages', ascending: false })
     .limit(MESSAGE_PAGE, { referencedTable: 'messages' });
   const chatsLoad = (async () => {
+    const withHits = await chatList(MEMBERS_AND_HITS);
+    if (!withHits.error || withHits.status === 0) return withHits;
     const now = await chatList(MEMBERS_NOW);
     // (No answer at all says nothing about what the database has: asking again in older words would only wait as long again.)
     if (!now.error || now.status === 0) return now;
@@ -1922,10 +1927,12 @@ export type HiddenWordsRefusal = 'too_many_words' | 'word_too_long' | 'not_ready
  * (migration 54; 42's older wording for a full group too). Null for anything
  * else, which the app treats as "didn't go through".
  */
-export type GroupRefusal = 'blocked' | 'teen' | 'full' | 'not-admin' | 'words';
+export type GroupRefusal = 'blocked' | 'teen' | 'full' | 'not-admin' | 'words' | 'linked';
 function groupRefusal(message: string): GroupRefusal | null {
   // A group name with words CourtSide refuses (migration 117); checked first, as it says "blocked" too.
   if (/blocked_words/.test(message)) return 'words';
+  // A group's own chat (migration 287) takes only people in the group.
+  if (/linked_group/.test(message)) return 'linked';
   if (/teen_closed/.test(message)) return 'teen';
   if (/group_full|up to 16 people/.test(message)) return 'full';
   if (/not_admin/.test(message)) return 'not-admin';
@@ -2551,6 +2558,19 @@ export const remote = {
     return false;
   },
 
+  /**
+   * Your way into a group's own chat, starting it if there is none (migration 273); its id. `teenOk`: the page this was
+   * tapped on said that everyone in the group can message you there, which lets a teen in with people they don't follow
+   * (migration 283; before it, the older function and its rule). Throws the server's word:
+   * 'not_member', 'suspended', 'teen_closed', 'blocked', 'group_full', or 'not_ready' before 273.
+   */
+  async openGroupChat(groupId: ID, teenOk: boolean): Promise<ID> {
+    let { data, error } = await need().rpc('join_feed_group_chat', { g: groupId, teen_ok: teenOk });
+    if (error && missingFunction(error)) ({ data, error } = await need().rpc('open_feed_group_chat', { g: groupId }));
+    if (error) throw new Error(missingFunction(error) ? 'not_ready' : /not_member|suspended|teen_closed|blocked|group_full|age_rule_limit/.exec(error.message)?.[0] ?? 'failed');
+    return data as string;
+  },
+
   /** Leaving a group. True when it took (false: you are still in it). */
   async leaveGroup(conversationId: ID): Promise<boolean> {
     const { error } = await need().rpc('leave_group', { conv: conversationId });
@@ -2882,11 +2902,12 @@ export const remote = {
   async fetchConversationState(me: ID, conversationId: ID): Promise<{ conversation: Conversation; messages: Message[]; page: { ids: Set<ID>; since: string | null } } | 'gone' | null> {
     const db = need();
     const chat = (members: string) => db.from('conversations').select(`*, ${members}`).eq('id', conversationId).maybeSingle();
-    const [first, msgs, pref] = await Promise.all([
-      chat(MEMBERS_NOW),
+    const [withHits, msgs, pref] = await Promise.all([
+      chat(MEMBERS_AND_HITS),
       db.from('messages').select('*').eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(MESSAGE_PAGE),
       db.from('conversation_prefs').select('*').eq('conversation_id', conversationId),
     ]);
+    const first = withHits.error ? await chat(MEMBERS_NOW) : withHits;
     // A database without member roles (migration 54) is asked again without them.
     const second = first.error ? await chat(MEMBERS_BEFORE_141) : first;
     const conv = second.error ? await chat(MEMBERS_BEFORE_54) : second;
@@ -4721,6 +4742,18 @@ export const remote = {
     const { data, error } = await need().rpc('my_practice_group', { monday });
     if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }
     return data ? { ...(data as Omit<PracticeGroup, 'week'>), week: monday } : null;
+  },
+  /** Your practice group's hours (migration 272), null when you have none; 'off' on a database without them. Throws when it could not be asked. */
+  async groupHours(monday: string): Promise<GroupHours | null | 'off'> {
+    const { data, error } = await need().rpc('group_hours', { monday });
+    if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }
+    return (data as GroupHours | null) ?? null;
+  },
+  /** Your hours in or out of that group's number, and its phone alerts on or off; undefined leaves one as it is. Throws when it didn't save. */
+  async setGroupHours(id: ID, set: { on?: boolean; alerts?: boolean }): Promise<void> {
+    const { data, error } = await need().rpc('set_group_hours', { g: id, share: set.on ?? null, tell: set.alerts ?? null });
+    if (error) throw new Error(groupWord(error));
+    if (data !== true) throw new Error('not_member');
   },
   /** Your days a week, in the group that is your practice group: from this week, or from next Monday. Throws with the server's word. */
   async setPracticeDays(id: ID, monday: string, days: number): Promise<'now' | 'next'> {

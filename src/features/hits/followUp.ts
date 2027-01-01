@@ -23,7 +23,7 @@ export const HIT_MINUTES = 90;
 /** Past this, a hit is old news and is not asked about (an older one can still be logged by hand, on its day). */
 const STALE_MS = 36 * 3_600_000;
 
-export const hitEnd = (h: HitRequest) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : HIT_MINUTES * 60_000);
+export const hitEnd = (h: Pick<HitRequest, 'startsAt'>) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : HIT_MINUTES * 60_000);
 /** How long after its start a hit may still be going: three hours, or not past its day when set for Anytime. */
 const latest = (h: HitRequest) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3 * 3_600_000);
 

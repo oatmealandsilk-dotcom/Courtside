@@ -54,6 +54,8 @@ export const demoHits: HitRequest[] = [
   { id: 'hit-demo-15', authorId: 'u-priya', startsAt: daysFromNowAt(-8, 18), place: at(5), format: 'singles', spots: 1, createdAt: hoursFromNow(-220), joinedIds: [] },
   // Nadia's morning for the Silver Lake group, which you are not in: you see it and who's going, and join the group to play.
   { id: 'hit-demo-17', authorId: 'u-nadia', startsAt: daysFromNowAt(4, 9), place: { name: 'Silver Lake Courts' }, format: 'hit', spots: 3, note: 'Club practice, 9 to 11. All levels.', createdAt: hoursFromNow(-10), joinedIds: ['u-tomas', 'u-leo'], forGroup: { id: 'g-silverlake', name: 'Silver Lake sunrise', look: { color: 'gold', emoji: '☀️' }, member: false } },
+  // Mira's hit for the Wakefield crew only, sent in their chat: it is pinned there, on the group's card and on its page.
+  { id: 'hit-demo-16', authorId: 'u-mira', startsAt: daysFromNowAt(5, 9), place: { name: 'Wakefield Courts' }, format: 'doubles', spots: 3, note: 'Doubles, then coffee.', createdAt: minutesAgo(74), joinedIds: ['u-dev'], audience: 'invite_only', invitedIds: [CURRENT_USER_ID, 'u-dev', 'u-june'] },
   // Rosa's hit with no court yet: its town and a town-sized area (0.05°), the way the server keeps one (migration 187).
   { id: 'hit-demo-9', authorId: 'u-rosa', startsAt: tomorrowAt(17), place: { flexible: true, name: 'Court flexible · near Glendale', near: 'Glendale', area: { lat: 34.15, lng: -118.25 } }, levelMin: 3.0, levelMax: 4.0, format: 'hit', spots: 1, note: 'New to LA and still finding courts. Happy to play wherever suits you.', createdAt: hoursFromNow(-3), joinedIds: [] },
 ];
@@ -85,6 +87,24 @@ export const demoHitNotifications: Notification[] = [
   { id: 'n-hit-called-off', userId: CURRENT_USER_ID, actorId: 'u-sam', kind: 'hit-called-off', targetId: calledOff.id, targetKind: 'hit-request', createdAt: minutesAgo(12), read: false, preview: `${serverWhen(calledOff.startsAt)} · ${calledOff.place.name}` },
   { id: 'n-hit-left', userId: CURRENT_USER_ID, actorId: 'u-priya', kind: 'hit-left', targetId: freedUp.id, targetKind: 'hit-request', createdAt: minutesAgo(48), read: false, preview: `${serverWhen(freedUp.startsAt)} · 1 spot open again` },
 ];
+
+/**
+ * The chat of a hit you played with Priya four days ago: a hit's chat leaves the main Messages list a day after the hit,
+ * so it is under Past hits (features/hits/pastHits).
+ */
+export const demoPastHitChat: { conversation: Conversation; messages: Message[] } = {
+  conversation: {
+    id: 'cv-hit-past', participantIds: ['u-priya', CURRENT_USER_ID], isGroup: true, title: `Hit · ${at(4).name}`,
+    createdBy: 'u-priya', adminIds: ['u-priya'], hits: [{ startsAt: daysFromNowAt(-4, 17) }],
+    messageIds: ['m-past-1', 'm-past-2', 'm-past-3'],
+    updatedAt: daysFromNowAt(-4, 19), unreadCount: 0,
+  },
+  messages: [
+    { id: 'm-past-1', conversationId: 'cv-hit-past', senderId: CURRENT_USER_ID, body: 'You’re in for the hit', createdAt: daysFromNowAt(-5, 12), kind: 'system', event: { type: 'joined' } },
+    { id: 'm-past-2', conversationId: 'cv-hit-past', senderId: CURRENT_USER_ID, body: 'On court 2, by the gate.', createdAt: daysFromNowAt(-4, 16), kind: 'text' },
+    { id: 'm-past-3', conversationId: 'cv-hit-past', senderId: 'u-priya', body: 'Good hit today. Your backhand is getting mean.', createdAt: daysFromNowAt(-4, 19), kind: 'text' },
+  ],
+};
 
 /**
  * The chat Sam's hit made when you joined it ("Hit · <court>", migration

@@ -11,7 +11,7 @@ import { FullWindowOverlay } from 'react-native-screens';
 
 import { Avatar } from '@/components/ui/Avatar';
 import { Glass } from '@/components/ui/Glass';
-import { GroupAvatar, groupName, isGroupChat, isMutedFor, messageSummary, named, nameList, othersIn } from '@/features/messages/groups';
+import { GroupAvatar, chatPhoto, groupName, isGroupChat, isMutedFor, messageSummary, named, nameList, othersIn } from '@/features/messages/groups';
 import { bannerReducer, emptyQueue, keepNews, newsCount, type ChatNews, type Keep, type News } from '@/features/messages/bannerQueue';
 import { setBannerReach } from '@/features/messages/bannerSpace';
 import { judgeIncoming, subscribeIncoming } from '@/features/messages/incoming';
@@ -104,7 +104,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
   const { id: routeId } = useGlobalSearchParams<{ id?: string }>();
   const tourBusy = useTourBusy();
   const curtainDown = useCurtainDown();
-  const { conversations, users, posts, currentUserId, currentUser, blockedIds, actions } = useApp();
+  const { conversations, users, posts, currentUserId, currentUser, blockedIds, feedGroups, actions } = useApp();
   const [q, dispatch] = useReducer(bannerReducer, emptyQueue);
 
   // The chat on screen: its thread, or its details page, or the thread under a sheet opened from it (the court
@@ -355,7 +355,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
       const title = news.alert?.title || 'New message';
       const body = news.alert?.body ?? '';
       const other = chat ? othersIn(chat, users, currentUserId) : [];
-      const face: Face = group && chat ? { kind: 'people', people: other, photoUrl: chat.photoUrl, name: chatName }
+      const face: Face = group && chat ? { kind: 'people', people: other, photoUrl: chatPhoto(chat, feedGroups), name: chatName }
         : other[0] ? { kind: 'person', user: other[0] } : { kind: 'none' };
       return { title, body, count, label: body ? `${title}: ${body}` : title, face, href };
     }
