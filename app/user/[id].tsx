@@ -277,6 +277,8 @@ function UserProfile() {
     : [
         { icon: following ? 'person-remove-outline' : 'person-add-outline', label: following ? 'Unfollow' : requested ? 'Cancel request' : followLabel, onPress: following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id), true) : () => actions.toggleFollow(user.id) },
         { icon: alerts ? 'notifications-off-outline' : 'notifications-outline', label: alerts ? 'Turn off notifications' : 'Turn on notifications', onPress: () => actions.toggleAlerts(user.id) },
+        // The place people look for it (Dec 31): it was only on an empty Posts tab, so anyone with a post could not be asked from here.
+        ...(mayAsk ? [{ icon: 'tennisball-outline' as const, label: 'Ask to hit…', onPress: () => afterMenu(() => askToHit([user.id])) }] : []),
         // Instagram's two: their profile into any of your chats, or them into one of your groups. Each opens its sheet once this menu has gone.
         { icon: 'paper-plane-outline', label: 'Send profile…', onPress: () => afterMenu(() => router.push({ pathname: '/share', params: { kind: 'profile', id: user.id } })) },
         { icon: 'people-outline', label: 'Add to group…', onPress: () => afterMenu(() => router.push({ pathname: '/pick-group', params: { user: user.id } })) },

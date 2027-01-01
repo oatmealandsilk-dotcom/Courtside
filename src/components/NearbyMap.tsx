@@ -1,6 +1,6 @@
 import * as haptics from '@/lib/haptics';
 import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { AppState, PixelRatio, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image as PhotoImage } from 'expo-image';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
@@ -121,7 +121,7 @@ export function nearbyMapSettled(): Promise<void> { return Promise.resolve(); }
  * by side, Snap Map's way (Oct 9), pulled up into the full list.
  */
 export function NearbyMap(props: NearbyMapProps) {
-  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, foot: cardFoot, onCityless, onCardTown, tapOk, holdCurtain = true } = props;
+  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, cardTop = 0, foot: cardFoot, onCityless, onCardTown, tapOk, holdCurtain = true } = props;
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   // The still card takes the place names off: it sets your city's name in the middle itself.
@@ -652,9 +652,13 @@ export function NearbyMap(props: NearbyMapProps) {
   const { home, start } = model;
   // The iPhone's Community map (edge, COMMUNITY_MAP_LOOK 'overlay'): its foot covered by Open to hit and the bar (cardCover),
   // the still card is centred a little south, so the city sits in the middle of the map that shows, not of the whole card.
-  const cardCity = model.city && cardCover ? liftedCenter(model.city, cardCover / 2) : model.city;
+  const cardBase = model.city && cardCover ? liftedCenter(model.city, cardCover / 2) : model.city;
+  // The map slid a little under the town's name, so a court with a hit comes out from under it (mapAlive's clearSlide; the
+  // name itself never moves). Set below from the list the card draws; last time's until that is known.
+  const [slide, setSlide] = useState(() => (edge && MAP_OLD_MIDDLE ? hint.current?.slide ?? 0 : 0));
+  const cardCity = cardBase && slide ? liftedCenter(cardBase, -slide) : cardBase;
   // Up to hit's zoom (v7) starts from the map that shows: that part of the card, its middle on the city itself.
-  const v7Center = cardCover && model.city ? model.city : null;
+  const v7Center = cardCover && model.city ? liftedCenter(model.city, -slide) : null;
   const v7Cut = (r: Rect): Rect => (cardCover ? { ...r, h: r.h - cardCover } : r);
   // The full map opens where you are; the still card on your town (location on) or your profile's city.
   // Opened by the card growing into it (mapGrow): exactly where the grown card shows, so the hand-over cannot be seen.
@@ -665,6 +669,7 @@ export function NearbyMap(props: NearbyMapProps) {
   // The still card's "N players around" counts only the faces on it (onCard), so the number and the map agree.
   const [cardW, setCardW] = useState(0);
   // With its foot covered (cardCover), the faces in the map that shows: its middle is the city, its height the card's less the cover.
+  // (Never the slid middle: the count is in the town's words, whose size the slide is found from.)
   const cardCenter = model.city ?? start.center;
   const cardPlayers = model.inCity;
   const onCardCount = useMemo(
@@ -932,14 +937,18 @@ export function NearbyMap(props: NearbyMapProps) {
   // until it is out of view, so nothing comes in on the card under anyone's eyes.
   const alive = useCardAlive(model, cardPlayers, { on: !!aliveLook, today: aliveLook === 'C', seen: () => inViewNow() });
   const aliveW = cardW || Math.round(windowW - 2 * spacing.lg);
-  const aliveMiddle = cardCity ?? model.city ?? start.center;
+  const aliveMiddle = cardBase ?? start.center;
+  // Found once the courts' answers are in; until the first ones, last time's slide, and while newer ones come, the one it has.
+  const slideFound = useRef(false);
+  if (alive.settled) slideFound.current = true;
+  const slideHint = alive.settled ? null : slideFound.current ? slide : hint.current?.slide ?? 0;
   // The town's name block as the card measured it (PreviewOverlay; it sits exactly in the card's middle, never moved), so
   // the courts with an open hit, flags and quiet courts placed round it keep clear of the real one.
   const [nameRoom, setNameRoom] = useState<{ w: number; h: number } | null>(null);
   const takeNameRoom = useCallback((r: { w: number; h: number }) => setNameRoom((was) => (was && was.w === r.w && was.h === r.h ? was : r)), []);
   const aliveRaw = useMemo(
-    () => (aliveLook ? { ...aliveCardList({ look: aliveLook, model, me, shown: cardPlayers, glow: alive.glow, today: alive.today, center: aliveMiddle, w: aliveW, h: cardHeight ?? HEIGHT, name: MAP_OLD_MIDDLE ? nameRoom ?? NAME_ROOM : null, label: !MAP_OLD_MIDDLE, pinClock }), theme } : null),
-    [aliveLook, model.courts, model.ringed, model.hits, cardPlayers, me, theme, pinClock, alive.key, aliveMiddle.lat, aliveMiddle.lng, aliveW, cardHeight, nameRoom], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (aliveLook ? { ...aliveCardList({ look: aliveLook, model, me, shown: cardPlayers, glow: alive.glow, today: alive.today, center: aliveMiddle, w: aliveW, h: cardHeight ?? HEIGHT, name: MAP_OLD_MIDDLE ? nameRoom ?? NAME_ROOM : null, label: !MAP_OLD_MIDDLE, top: cardTop, slide: MAP_OLD_MIDDLE && edge && model.city ? slideHint : 0, pinClock }), theme } : null),
+    [aliveLook, model.courts, model.ringed, model.hits, cardPlayers, me, theme, pinClock, alive.key, aliveMiddle.lat, aliveMiddle.lng, aliveW, cardHeight, cardTop, nameRoom, slideHint, edge, !model.city], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const aliveSig = useMemo(() => (aliveRaw ? hashText(JSON.stringify(aliveRaw)) : ''), [aliveRaw]);
   // New things wait while any of the card is on show (its map or its picture) and in view; they are taken while it is
@@ -948,6 +957,10 @@ export function NearbyMap(props: NearbyMapProps) {
   const aliveHold = useRef<() => boolean>(() => false);
   aliveHold.current = () => (cardUp || photoIn) && !(onScreen && props.visible !== false && AppState.currentState === 'active' && !inViewNow());
   const aliveHeld = useHeldCardList(aliveRaw, aliveSig, () => aliveHold.current(), (a, b) => !!a && !!b && (a.theme !== b.theme || aliveLost(a.facts, b.facts)));
+  // The slide goes with that list, but the map never moves under anyone's eyes: a list taken in view because something on it
+  // is gone leaves the map where it is until the card is out of view.
+  const slideNow = useHeldCardList(aliveHeld?.slide ?? 0, String(aliveHeld?.slide ?? 0), () => aliveHold.current(), () => false);
+  useLayoutEffect(() => { setSlide(slideNow); if (SIM_DRIVER && growsHere) simLog(`[alive] slide ${slideNow}`); }, [slideNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // Everything drawn on the map, the same list the browser's map draws (pinList).
   const markers = useMemo<CanvasMarker[]>(
     () => {
@@ -1044,7 +1057,7 @@ export function NearbyMap(props: NearbyMapProps) {
   const markerHash = useMemo(() => (expanded ? '' : hashText(JSON.stringify({ items: markers, tpl }))), [expanded, markers, tpl]);
   // The loading look's extras (MAP_LOADING): your face with Location on ('B'); any picture kept of this place, softened ('D').
   const loadingMe = MAP_LOADING === 'B' && !expanded && place.locationOn && model.mePos ? me : null;
-  const loadingSoft = MAP_LOADING === 'D' && softShotAllowed(me) && !expanded && model.city && !model.cityExact ? peekPlaceShot(me.id, model.city.lat, model.city.lng, theme) : null;
+  const loadingSoft = MAP_LOADING === 'D' && softShotAllowed(me) && !expanded && model.city && !model.cityExact ? peekPlaceShot(me.id, (cardCity ?? model.city).lat, (cardCity ?? model.city).lng, theme) : null;
   const keyNow = useRef(key);
   const keepNoneNow = useRef(keepNone);
   keepNoneNow.current = keepNone;
@@ -1257,7 +1270,7 @@ export function NearbyMap(props: NearbyMapProps) {
   }, [expanded, growsHere, mapZoom, keptCard, cardUp, drawn, coverGone, memSig, shownNow]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where the card was, for next time (mapModel's hint): only a centre from a real fix.
   useEffect(() => {
-    if (!expanded && !keepNone && cardUp && place.locationOn && place.at && model.city && !model.cityExact) setCardHint(me.id, { lat: model.city.lat, lng: model.city.lng, name: cityName });
+    if (!expanded && !keepNone && cardUp && place.locationOn && place.at && model.city && !model.cityExact) setCardHint(me.id, { lat: model.city.lat, lng: model.city.lng, name: cityName, slide });
   }, [expanded, keepNone, cardUp, cityKey, cityName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mapView = (
@@ -1326,7 +1339,7 @@ export function NearbyMap(props: NearbyMapProps) {
   }, expanded);
 
   // What sits on the card (its words, Up to hit, the weather): one set of props, the card's and (v7) the zoom layer's copy.
-  const overlayProps = { onNameRoom: aliveLook && MAP_OLD_MIDDLE ? takeNameRoom : undefined, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };
+  const overlayProps = { onNameRoom: aliveLook && MAP_OLD_MIDDLE ? takeNameRoom : undefined, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge, topInset: cardTop };
   useEffect(() => { if (v7Warm) v7SetOverlay({ ...overlayProps, uthTip: false, reask: false }); });
   // v8: the full map's buttons as they will be when it opens, for the copies over the layer (and the full map itself until it
   // has taken over); held still from the tap. The Up to hit control is the card's own, live.
@@ -1693,8 +1706,8 @@ function tempPicture(dataUrl: string): string | null {
 
 const styleDefinitions = StyleSheet.create({
   card: { height: HEIGHT, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border },
-  // The iPhone's Community map (edge): out to the screen's edges (past the page's side margins), square, a hairline above and below.
-  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  // The iPhone's Community map (edge): out to the screen's edges (past the page's side margins), square, no line above or below: it fades into the page there (PreviewOverlay).
+  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomWidth: 0 },
   // The card's own colour, solid, over the map while it loads.
   cover: { backgroundColor: colors.bgElevated },
   fill: { flex: 1, backgroundColor: colors.bgElevated, overflow: 'hidden' },
