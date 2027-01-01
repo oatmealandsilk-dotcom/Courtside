@@ -1,6 +1,6 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
-import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree, useThreeOnOpen } from '@/features/three/three';
+import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
 import { needGroupOn, openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
 import { NeedGroupNotice } from './NeedGroupNotice';
 import { PracticeDaysAsk } from './PracticeDaysAsk';
@@ -535,14 +535,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Asked on every draw, not only once the wait is known: the link is used up before then.
   const linkFirst = groupLinkWaiting(pathname);
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
-  // The phone apps never hold anyone there: once, with Skip, as the app opens (useThreeOnOpen).
-  const showsThree = useThreeOnOpen(!mustSignIn && !needsBirthday && !needsTerms && !!currentUserId && !isGuest && onboardingComplete && !onSplash && !dayOneComing && !tourOpen && !linkFirst, three.waiting, pathname, isTabPage(pathname));
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
   // Setup not done, on one of the tabs (a swipe out of setup before Dec 31, with the app's pages under it): back to setup, by the
   // very rule the start page goes by. Only the server's own answer counts, never a saved copy, and only over the tabs.
   const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree || showsThree ? '/three' : lacksGroup ? '/need-group' : null;
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
   // Signed up from a shared link: once in, the app opens on what they were looking at.
   useShareLanding({ pathname, held: !!detour });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
