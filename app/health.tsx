@@ -39,6 +39,7 @@ import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import type { Integration, User } from '@/data/types';
 import { PaneFade } from '@/components/PickEase';
+import { openLegal } from '@/lib/legal';
 import { buttonShape, font, colors, radius, spacing, typography } from '@/theme';
 
 /** What each source is, in a line, and how it connects. */
@@ -335,6 +336,10 @@ export default function Health() {
               {blocked ? null : <Text style={styles.line}>{about.line}</Text>}
               {needsBuild ? <Text style={styles.line}>{inExpoGo() ? 'Available in the App Store version of CourtSide.' : 'Coming in the next app update.'}</Text>
                 : !blocked && !SIGNS_IN.has(i.provider) ? <Text style={styles.how}>{about.how}</Text> : null}
+              {/* The terms' "If you connect Garmin" part, agreed to by connecting. */}
+              {i.provider === 'garmin' && garminDirect ? (
+                <Text style={styles.how}>By connecting, you agree to our <Text accessibilityRole="link" onPress={() => openLegal('terms')} style={styles.link}>Terms</Text>.</Text>
+              ) : null}
             </View>
             {spinner ? <CourtSpinner size={26} />
               // Not something to press: quiet words in the button's place.
