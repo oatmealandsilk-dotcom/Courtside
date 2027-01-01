@@ -458,14 +458,18 @@ function OnboardingSteps() {
     if (foundVia === 'friend') void dropFriend();
     if (value === 'friend' && foundVia !== 'friend' && inviter?.canSet) setTimeout(() => friendInput.current?.focus(), 280);
   };
-  // "A friend": which one (Dec 30, FriendPick), while who invited them can still be said. Only while that is the answer.
+  // "A friend": which one (Dec 30, FriendPick), while who invited them can still be said. Only while that is the answer, and
+  // only for someone who has not said it earlier in sign-up (Dec 31, owner: "it only shows up if you didn’t enter it earlier"),
+  // a name still waiting for its answer included.
   const [friendText, setFriendText] = useState('');
+  /** "Who invited you?" found one saved already, or that it is too late to save one. */
+  const [whoClosed, setWhoClosed] = useState(false);
   const [friend, setFriend] = useState<InviteMatch | null>(null);
   const [friendNote, setFriendNote] = useState<string | undefined>();
   const friendInput = useRef<TextInput>(null);
   // Finish stops once for a name typed and nobody picked; the next one goes on without.
   const friendAsked = useRef(false);
-  const asksFriend = asksFoundVia && asksInviter && foundVia === 'friend' && !!inviter?.canSet;
+  const asksFriend = asksFoundVia && asksInviter && foundVia === 'friend' && !!inviter?.canSet && !whoClosed && !handleFromText(inviteCode);
   // The last one Finish tried to save: let go if they are taken out again before setup is over.
   const friendTried = useRef<string | null>(null);
   /** Taken out again after a save that got no answer: not saved behind their back as the app next opens. */
@@ -534,7 +538,12 @@ function OnboardingSteps() {
     const lateAnswer = (r: InviteCodeResult | null) => {
       if (r?.ok) setInviter({ id: r.id, handle: r.handle, canSet: false });
       // Nobody by that name: said in a note, as setup has gone on and the box may be behind you (it was dropped without a word).
-      else sayNobodyInvited(r?.error, code);
+      else {
+        sayNobodyInvited(r?.error, code);
+        if (r?.error === 'already' || r?.error === 'too-late') setInviter({ canSet: false });
+        // Nobody by that name: as if none had been given, so "A friend" can still ask.
+        else if (r && r.error !== 'offline' && given === undefined && handleFromText(inviteNow.current) === code) setInviteCode('');
+      }
     };
     setClaiming(true);
     if (!inviter) {
@@ -622,7 +631,6 @@ function OnboardingSteps() {
   // Back to it from the court, while a name can still be given (Dec 30, owner: "Should be small button to go back to
   // previous page for the code thing"). Once one is saved it can't be changed, so there is no way back to it.
   const [whoReturned, setWhoReturned] = useState(false);
-  const [whoClosed, setWhoClosed] = useState(false);
   const canReturnToWho = onePage && asksInviter && !!inviter?.canSet && whoAnswered && !whoClosed;
   // When Back last led to the court: the second tap of a quick double tap stays there.
   const cameToCourtAt = useRef(0);
