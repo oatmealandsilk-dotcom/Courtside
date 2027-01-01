@@ -1,6 +1,6 @@
 -- CourtSide · migration 313: saying yes to a match tag fills in the session the hit had already logged for you.
 --
--- NOT APPLIED: needs the owner's OK.
+-- RAN LIVE Dec 31, 2026, 9:58 PM Eastern (the owner's OK, 9:57 PM). Don't run it again.
 --
 -- HOW TO RUN IT: Supabase, SQL Editor, paste the whole file, Run, as one piece. All-or-nothing, and safe to run more than
 -- once. Needs 309 and 285. No app change goes with it. Undo: supabase/rollback/313_undo.sql.
