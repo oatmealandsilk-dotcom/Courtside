@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type TextInput } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type TextInput } from 'react-native';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { FoldChevron } from '@/components/ui/FoldChevron';
@@ -451,11 +451,15 @@ export default function NewHit() {
 
   // Away first, then the note: its "Send to a chat" opens the Send-to sheet over the page, never over this sheet on its way out.
   // Closed while Post was still saving: the note comes once it has (or, if it didn't post, the words the sheet would have said).
+  const navigation = useNavigation();
   const done = () => {
     if (finished.current) return;
     finished.current = true;
     clearTimeout(scheduledTimer.current);
-    goBack();
+    // From the Create box on a phone, its page is still under this one, clear (compose's openSheet): the two go as one.
+    const { routes, index } = navigation.getState() as { routes: { name: string }[]; index: number };
+    if (Platform.OS !== 'web' && routes[index]?.name === 'hit-request/new' && routes[index - 1]?.name === 'compose') router.dismiss(2);
+    else goBack();
     const then = afterClose.current;
     afterClose.current = null;
     if (then) { then(); return; }
