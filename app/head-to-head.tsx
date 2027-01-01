@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeInUp, FadeOutUp, ZoomIn } from 'react-native-reanimated';
@@ -291,36 +292,49 @@ function Half({ person, isMe, photo, waiting, also, place, above, lost, bare, to
     const { photo: p, box: b } = now.current;
     return p && p.width && p.height ? { whole: p.width * Math.max(b.w / p.width, b.h / p.height), half: b.w } : null;
   };
-  const slide = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => { const s = spare(); return !!now.current.onSlid && !!s && s.whole > s.half + 2 && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy); },
-    onPanResponderGrant: () => {
-      const s = spare();
-      if (!s) return;
-      // From where it is drawn: past an edge, the saved point can be further out than the photo can go.
-      const edge = s.half / 2 / s.whole;
-      from.current = Math.min(1 - edge, Math.max(edge, now.current.x));
-    },
-    onPanResponderMove: (_, g) => {
-      const s = spare();
-      if (!s || !now.current.photo) return;
-      const edge = s.half / 2 / s.whole;
-      setMoved({ uri: now.current.photo.uri, x: Math.min(1 - edge, Math.max(edge, from.current - g.dx / s.whole)) });
-    },
-    onPanResponderRelease: () => { const { photo: p, onSlid: done, x: at } = now.current; if (p && done) done({ ...p, focus: { ...p.focus, x: at } }); },
+  // On a phone its own gesture: beside a PanResponder the button under it kept the finger, and the photo never moved on
+  // an iPhone. In a browser it is the other way round: a mouse never started the gesture.
+  const slidNow = useRef(false);
+  const begin = () => {
+    slidNow.current = false;
+    const s = spare();
+    if (!s || !now.current.onSlid || s.whole <= s.half + 2) return false;
+    slidNow.current = true;
+    // From where it is drawn: past an edge, the saved point can be further out than the photo can go.
+    const edge = s.half / 2 / s.whole;
+    from.current = Math.min(1 - edge, Math.max(edge, now.current.x));
+    return true;
+  };
+  const move = (dx: number) => {
+    const s = spare();
+    if (!slidNow.current || !s || !now.current.photo) return;
+    const edge = s.half / 2 / s.whole;
+    setMoved({ uri: now.current.photo.uri, x: Math.min(1 - edge, Math.max(edge, from.current - dx / s.whole)) });
+  };
+  const finish = () => { const { photo: p, onSlid: done, x: at } = now.current; if (!slidNow.current) return; if (p && done) done({ ...p, focus: { ...p.focus, x: at } }); setTimeout(() => { slidNow.current = false; }, 60); };
+  const doing = useRef({ begin, move, finish });
+  doing.current = { begin, move, finish };
+  const slide = useMemo(() => Gesture.Pan().runOnJS(true).maxPointers(1).activeOffsetX([-8, 8]).failOffsetY([-16, 16])
+    .onStart(() => doing.current.begin()).onUpdate((e) => doing.current.move(e.translationX)).onFinalize(() => doing.current.finish()), []);
+  const webSlide = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) && doing.current.begin(),
+    onPanResponderMove: (_, g) => doing.current.move(g.dx),
+    onPanResponderRelease: () => doing.current.finish(),
     onPanResponderTerminationRequest: () => false,
   }), []);
   const tag = (name: string) => <View style={styles.tag}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.tagText}>{name}</Text></View>;
-  return (
-    <View {...slide.panHandlers} style={styles.cell}>
+  const inside = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={also ? `${person.name} and ${also.name}. ${above ? 'Their' : 'Change your'} photo together` : `${person.name}. ${photo ? 'Change' : 'Add'} ${isMe ? 'your photo' : 'their photo'}`}
-      onPress={onPress}
+      // The end of a slide is never a tap.
+      onPressIn={() => { slidNow.current = false; }}
+      onPress={() => { if (!slidNow.current) onPress(); }}
       onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w !== box.w || h !== box.h) setBox({ w, h }); }}
       style={styles.inside}
     >
       {photo && box.w ? (
-        <CutPhoto photo={{ ...photo, focus: { ...photo.focus, x } }} width={box.w} height={box.h} style={StyleSheet.absoluteFill} onError={() => onBroken(photo.uri)} />
+        <CutPhoto photo={{ ...photo, focus: { ...photo.focus, x } }} width={box.w} height={box.h} style={styles.photo} onError={() => onBroken(photo.uri)} />
       ) : waiting || photo ? null : (
         <View style={[styles.face, place ? styles.facePair : bare ? styles.faceBare : null]}>
           <Avatar name={person.user?.name ?? person.name} seed={person.user?.avatarSeed ?? person.name} uri={person.user?.avatarUrl} size={place ? 88 : 116} />
@@ -331,8 +345,9 @@ function Half({ person, isMe, photo, waiting, also, place, above, lost, bare, to
       <View style={[styles.camera, also && above && styles.noCamera, place === 'right' ? styles.cameraRight : styles.cameraLeft, { top: top + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
       {bare ? null : <View style={[styles.tagRow, also ? styles.tagsBoth : place === 'left' ? styles.tagLeft : place && styles.tagRight, above && styles.tagAbove]}>{tag(person.name)}{also ? tag(also.name) : null}</View>}
     </Pressable>
-    </View>
   );
+  return Platform.OS === 'web' ? <View {...webSlide.panHandlers} style={styles.cell}>{inside}</View>
+    : <GestureDetector gesture={slide}><View collapsable={false} style={styles.cell}>{inside}</View></GestureDetector>;
 }
 
 /** One side of the record: the old number leaves upward as the new one comes up under it. */
@@ -371,6 +386,8 @@ const styles = StyleSheet.create({
   pair: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 5 },
   half: { flex: 1, minWidth: 0, gap: 5 },
   inside: { flex: 1 },
+  // Not for the mouse: a browser would pick the picture up instead of sliding it.
+  photo: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   cell: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' },
   // Just over the number, which is in the middle; lower when there are no photos, so the faces and it sit together.
   face: { position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 58, alignItems: 'center', gap: spacing.md },
