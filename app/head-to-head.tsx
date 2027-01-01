@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Reanimated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeOutUp, ZoomIn } from 'react-native-reanimated';
+import Reanimated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeInUp, FadeOutUp, ZoomIn } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui';
@@ -41,7 +42,7 @@ type Person = { key: string; name: string; user?: User };
  * over to count the match you just logged. Opened by headToHeadAfter (features/headToHead/record) with ?session=, and from
  * the Head to head card on a player's page with ?with=, where its button is Rematch.
  *
- * Doubles has both pairs, and the match's own score in the middle: the record is kept between two players, not two pairs.
+ * Doubles has each pair side by side on its own side of the net (Jan 1, Robert), you two on the near side, and the match's own score in the middle: the record is kept between two players, not two pairs.
  * Which pair won is seen before anything is read (Jan 1, Robert: "doubles need to specify who won a bit better"): their names turn
  * green with a trophy, the other pair's photos faded, and each set's games on its own pair's side.
  * Only you see this page.
@@ -114,8 +115,8 @@ export default function HeadToHead() {
     // A photo they chose themselves: it can be reported from where it is seen.
     ...(!menuHalf.h.mine && menuHalf.p.user ? [{ icon: 'flag-outline' as const, label: 'Report this photo', danger: true, onPress: () => { const u = menuHalf.p.user!; confirmReport('photo', () => afterReport(actions.reportUser(u.id, `profile:${u.id}`, 'Their match photo, on the head to head screen'), u, actions), true); } }] : []),
   ] : [];
-  const half = (p: Person, h: ReturnType<typeof useHalfPhoto>, stacked: boolean, side: 'left' | 'right') => (
-    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} stacked={stacked} side={side} result={single || !settled ? undefined : winner === (side === 'left') ? 'won' : 'lost'} bare={bare} top={insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => slid(p, h, photo) : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
+  const half = (p: Person, h: ReturnType<typeof useHalfPhoto>, pair?: { us: boolean; at: number }) => (
+    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} place={pair ? (pair.at ? 'right' : 'left') : undefined} result={!pair || !settled ? undefined : winner === pair.us ? 'won' : 'lost'} bare={bare} top={pair?.us ? 0 : insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => slid(p, h, photo) : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
   );
 
   // What they have both confirmed, from the server; "failed" when it can't be had.
@@ -193,13 +194,19 @@ export default function HeadToHead() {
     <View style={[styles.page, { backgroundColor: ink.base }]}>
       <SoftGround dark={dark} strength={0.5} />
       <View style={[styles.column, column ? { width: column } : styles.full]}>
-        <View style={styles.photos}>
-          <Reanimated.View entering={FadeInLeft.duration(360).easing(EASE_OUT)} style={styles.half}>
-            {us.map((p, i) => half(p, own[i], us.length > 1, 'left'))}
-          </Reanimated.View>
-          <Reanimated.View entering={FadeInRight.duration(360).easing(EASE_OUT)} style={styles.half}>
-            {them.map((p, i) => half(p, theirs[i], them.length > 1, 'right'))}
-          </Reanimated.View>
+        <View style={[styles.photos, !single && styles.court]}>
+          {single ? (
+            <>
+              <Reanimated.View entering={FadeInLeft.duration(360).easing(EASE_OUT)} style={styles.half}>{half(us[0]!, own[0]!)}</Reanimated.View>
+              <Reanimated.View entering={FadeInRight.duration(360).easing(EASE_OUT)} style={styles.half}>{half(them[0]!, theirs[0]!)}</Reanimated.View>
+            </>
+          ) : (
+            <>
+              <Reanimated.View entering={FadeInUp.duration(360).easing(EASE_OUT)} style={styles.pair}>{them.map((p, i) => half(p, theirs[i], { us: false, at: i }))}</Reanimated.View>
+              <Net color={ink.words} />
+              <Reanimated.View entering={FadeInDown.duration(360).easing(EASE_OUT)} style={styles.pair}>{us.map((p, i) => half(p, own[i], { us: true, at: i }))}</Reanimated.View>
+            </>
+          )}
           {shown || (!answering && score) ? (
             <View pointerEvents="none" style={[styles.middle, bare && styles.middleBare]}>
               <Reanimated.View entering={ZoomIn.delay(220).duration(300).easing(EASE_OUT)} accessible accessibilityLabel={spoken} style={[styles.pill, pairs && styles.board]}>
@@ -209,10 +216,9 @@ export default function HeadToHead() {
                     <Text maxFontSizeMultiplier={1} style={styles.number}>–</Text>
                     <Turning value={shown.losses} />
                   </>
-                ) : pairs ? session!.sets!.map(([a, b], i) => (
-                  <View key={i} style={styles.set}>
-                    <Text maxFontSizeMultiplier={1} style={[styles.games, b > a && styles.fewer]}>{a}</Text>
-                    <Text maxFontSizeMultiplier={1} style={[styles.games, a > b && styles.fewer]}>{b}</Text>
+                ) : pairs ? [1, 0].map((side) => (
+                  <View key={side} style={styles.row}>
+                    {session!.sets!.map((set, i) => <Text key={i} maxFontSizeMultiplier={1} style={[styles.games, set[side ? 1 : 0] < set[side ? 0 : 1] && styles.fewer]}>{set[side]}</Text>)}
                   </View>
                 )) : <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.score}>{score}</Text>}
               </Reanimated.View>
@@ -246,7 +252,7 @@ export default function HeadToHead() {
 const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** One player's half: their match photo, or their profile picture on a soft ground. */
-function Half({ person, isMe, photo, waiting, stacked, side, result, bare, top, onPress, onSlid, onBroken }: { person: Person; isMe: boolean; photo: PickedPhoto | null; waiting: boolean; stacked: boolean; side: 'left' | 'right'; /** Doubles: how this half's pair did, once it shows. */ result?: 'won' | 'lost'; bare: boolean; top: number; onPress: () => void; /** Yours to move: where it was slid to. */ onSlid?: (photo: PickedPhoto) => void; onBroken: (uri: string) => void }) {
+function Half({ person, isMe, photo, waiting, place, result, bare, top, onPress, onSlid, onBroken }: { person: Person; isMe: boolean; photo: PickedPhoto | null; waiting: boolean; /** Doubles: which of the two partners. */ place?: 'left' | 'right'; /** Doubles: how this half's pair did, once it shows. */ result?: 'won' | 'lost'; bare: boolean; top: number; onPress: () => void; /** Yours to move: where it was slid to. */ onSlid?: (photo: PickedPhoto) => void; onBroken: (uri: string) => void }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   // A sideways slide moves the photo inside its half, and is kept as the finger lifts.
   const [moved, setMoved] = useState<{ uri: string; x: number } | null>(null);
@@ -295,15 +301,29 @@ function Half({ person, isMe, photo, waiting, stacked, side, result, bare, top, 
       {photo && box.w ? (
         <CutPhoto photo={{ ...photo, focus: { ...photo.focus, x } }} width={box.w} height={box.h} style={StyleSheet.absoluteFill} onError={() => onBroken(photo.uri)} />
       ) : waiting || photo ? null : (
-        <View style={[styles.face, stacked ? styles.faceStacked : bare ? styles.faceBare : null]}>
-          <Avatar name={person.user?.name ?? person.name} seed={person.user?.avatarSeed ?? person.name} uri={person.user?.avatarUrl} size={stacked ? 88 : 116} />
+        <View style={[styles.face, place ? styles.facePair : bare ? styles.faceBare : null]}>
+          <Avatar name={person.user?.name ?? person.name} seed={person.user?.avatarSeed ?? person.name} uri={person.user?.avatarUrl} size={place ? 88 : 116} />
           {bare ? name : null}
         </View>
       )}
       {result === 'lost' ? <Reanimated.View pointerEvents="none" entering={FadeIn.duration(360)} style={[StyleSheet.absoluteFill, styles.faded]} /> : null}
-      <View style={[styles.camera, stacked && side === 'right' ? styles.cameraRight : styles.cameraLeft, { top: (stacked ? 0 : top) + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
-      {bare ? null : <View style={[styles.tagRow, stacked && (side === 'left' ? styles.tagLeft : styles.tagRight)]}>{name}</View>}
+      <View style={[styles.camera, place === 'right' ? styles.cameraRight : styles.cameraLeft, { top: top + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
+      {bare ? null : <View style={[styles.tagRow, place && (place === 'left' ? styles.tagLeft : styles.tagRight)]}>{name}</View>}
     </Pressable>
+    </View>
+  );
+}
+
+/** The net between the two pairs: its white tape, and the mesh under it. */
+function Net({ color }: { color: string }) {
+  const [w, setW] = useState(0);
+  const step = 9;
+  const down = Array.from({ length: Math.ceil(w / step) }, (_, i) => `M${i * step + 4} 6V38`).join('');
+  const over = [15, 24, 33].map((y) => `M0 ${y}H${w}`).join('');
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" onLayout={(e) => setW(Math.ceil(e.nativeEvent.layout.width))} style={styles.net}>
+      {w ? <Svg width={w} height={38} style={StyleSheet.absoluteFill}><Path d={down + over} stroke={color} strokeOpacity={0.7} strokeWidth={1.1} /></Svg> : null}
+      <View style={styles.tape} />
     </View>
   );
 }
@@ -339,13 +359,18 @@ const styles = StyleSheet.create({
   column: { flex: 1, alignSelf: 'center' },
   full: { width: '100%' },
   photos: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 5 },
+  // Them across the net, you two on your own side of it, as it looks from your end of the court.
+  court: { flexDirection: 'column', gap: 0 },
+  pair: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 5 },
+  net: { height: 38, overflow: 'hidden', backgroundColor: 'rgba(15, 20, 25, 0.16)' },
+  tape: { height: 6, borderRadius: 1, backgroundColor: '#FFFFFF', boxShadow: '0px 1px 3px rgba(0, 0, 0, 0.3)' },
   half: { flex: 1, minWidth: 0, gap: 5 },
   inside: { flex: 1 },
-  cell: { flex: 1, minHeight: 0, overflow: 'hidden' },
+  cell: { flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' },
   // Just over the number, which is in the middle; lower when there are no photos, so the faces and it sit together.
   face: { position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 58, alignItems: 'center', gap: spacing.md },
   faceBare: { bottom: '42%' },
-  faceStacked: { top: 0, bottom: 0, marginBottom: 0, justifyContent: 'center', paddingBottom: spacing.xl },
+  facePair: { top: 0, bottom: 0, marginBottom: 0, justifyContent: 'center', paddingBottom: spacing.xl },
   // The names sit low on each half, as on 98, clear of the number in the middle.
   // Says the half can be tapped for another photo.
   cameraLeft: { left: 12 },
@@ -363,10 +388,10 @@ const styles = StyleSheet.create({
   turning: { overflow: 'visible' },
   number: { ...font('500'), fontSize: 48, lineHeight: 56, letterSpacing: -2, color: SOFT.ink, fontVariant: ['tabular-nums'] },
   score: { ...font('500'), fontSize: 26, letterSpacing: -0.8, color: SOFT.ink, fontVariant: ['tabular-nums'] },
-  // Each set a line, each pair's games on its own side.
-  board: { flexDirection: 'column', minWidth: 116, height: 'auto', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 26 },
-  set: { flexDirection: 'row' },
-  games: { ...font('600'), width: 44, fontSize: 32, lineHeight: 40, letterSpacing: -1, textAlign: 'center', color: SOFT.ink, fontVariant: ['tabular-nums'] },
+  // Each pair's games on its own side of the net, a set a column.
+  board: { flexDirection: 'column', minWidth: 0, height: 'auto', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 26 },
+  row: { flexDirection: 'row' },
+  games: { ...font('600'), width: 38, fontSize: 32, lineHeight: 40, letterSpacing: -1, textAlign: 'center', color: SOFT.ink, fontVariant: ['tabular-nums'] },
   fewer: { ...font('400'), color: SOFT.words, opacity: 0.6 },
   tagWon: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: SOFT.green },
   tagWonText: { flexShrink: 1, color: SOFT.base },

@@ -3694,6 +3694,8 @@ const STEPS = [
       await page.tap({ text: 'Match' });
       await page.tap({ label: /^Score, your games first/ });
       await page.type('6-4 3-6 10-7');
+      // The box being typed in is brought back into view a moment after: the list is scrolled to once that is done.
+      await sleep(700);
       await page.reveal({ text: 'Mira Okafor' });
       await page.tap({ text: 'Mira Okafor' });
       await page.reveal({ text: 'Save' });
