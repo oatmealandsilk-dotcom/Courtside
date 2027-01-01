@@ -119,7 +119,7 @@ import { emptyCourtLife, useCourtLife, type CourtLifeActions, type CourtLifeStat
 import { forgetLinkPreviews } from '@/features/messages/linkPreview';
 import { groupInviteText } from '@/features/groups/inviteMessage';
 import { KIND_WORD } from '@/features/moderation/reasons';
-import { DEMO_GROUP_CODE, emptyFeedGroups, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
+import { DEMO_GROUP_CODE, emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
 import { emptyHitPlays, useHitPlays, type HitPlaysActions, type HitPlaysState } from '@/store/hitPlays';
 import type {
@@ -251,7 +251,7 @@ export type CoachApplicationInput = Omit<CoachApplication, 'id' | 'userId' | 'st
  * 'teen', the picked people who don't follow you, re-checked just now; for
  * 'blocked', the one person being added. Empty when it can't tell.
  */
-export type GroupOutcome = { ok: true; id: ID } | { ok: false; why: 'teen' | 'blocked' | 'full' | 'words' | 'failed'; who: ID[] };
+export type GroupOutcome = { ok: true; id: ID } | { ok: false; why: 'teen' | 'blocked' | 'full' | 'words' | 'linked' | 'failed'; who: ID[] };
 
 interface NewQuestionInput {
   title: string;
@@ -1795,6 +1795,12 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   setGroupAdmin: (conversationId: ID, memberId: ID, admin: boolean) => void;
   leaveGroup: (conversationId: ID) => void;
   /**
+   * Your way into a group's own chat: its id, joining it (or starting it) first when you are not in it. Joining a group
+   * puts an adult in its chat (migration 283); a teen is never put in, and joins only by tapping Join chat on the group's
+   * page, which says who can message them there (`teenOk`). Throws a plain sentence when it cannot.
+   */
+  openGroupChat: (groupId: ID, teenOk?: boolean) => Promise<ID>;
+  /**
    * A group someone took you out of, as it stood when you last had it (its
    * messages too), so a chat open on screen can stay readable with "You're
    * no longer in this group" instead of vanishing. Undefined for any other chat.
@@ -2049,6 +2055,8 @@ function inOrder(ids: ID[], byId: Map<ID, Message>): Message[] {
 const chatDetails = (c: Conversation) => ({
   participantIds: c.participantIds, isGroup: c.isGroup, title: c.title, createdBy: c.createdBy,
   adminIds: c.adminIds, photoUrl: c.photoUrl, mutedUntil: c.mutedUntil,
+  // Only when the answer has them: one that came without them says nothing about its hit.
+  ...(c.hits ? { hits: c.hits } : {}),
 });
 
 /**
@@ -2141,7 +2149,7 @@ function withHitNote(notes: Record<ID, string>, who: ID, note: string | null): R
   return note ? { ...rest, [who]: note } : rest;
 }
 
-const isRefusal = (result: string): result is GroupRefusal | 'failed' => ['blocked', 'teen', 'full', 'not-admin', 'words', 'failed'].includes(result);
+const isRefusal = (result: string): result is GroupRefusal | 'failed' => ['blocked', 'teen', 'full', 'not-admin', 'words', 'linked', 'failed'].includes(result);
 
 // In a browser, WHOOP's tennis sign-in (and Fitbit's, Oura's or Polar's) comes
 // back in its own small window (?whoop=pending, ?tracker=…): that window
@@ -8921,7 +8929,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     const direct = open.filter((c) => !isGroupChat(c));
     const groups = open.filter((c) => isGroupChat(c));
-    // In a group, the reply comes from its last-listed member (June, in the demo's Saturday hitters).
+    // In a group, the reply comes from its last-listed member (June, in the demo's Wakefield crew).
     const sender = (c: Conversation) => c.participantIds.filter((id) => id !== me).pop()!;
     type Reply = { chat?: Conversation; body: string; court?: { name: string; lat: number; lng: number } };
     const plan: Reply[] = kind === 'group'
@@ -9229,7 +9237,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * on them in the pickers. For 'blocked' it can only name the one person
    * being added (who they are blocked with stays private).
    */
-  const whoCantJoin = useCallback(async (why: 'teen' | 'blocked' | 'full' | 'words' | 'failed', ids: ID[]): Promise<ID[]> => {
+  const whoCantJoin = useCallback(async (why: 'teen' | 'blocked' | 'full' | 'words' | 'linked' | 'failed', ids: ID[]): Promise<ID[]> => {
     const me = stateRef.current.currentUserId;
     if (!me) return [];
     if (why === 'blocked') return ids.length === 1 ? ids : [];
@@ -9541,6 +9549,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showToast({ title: 'You’re still in the group', body: 'Leaving didn’t go through. Try again.', icon: 'alert-circle-outline' });
     });
   }, [requireUser]);
+
+  /** See AppActions.openGroupChat. */
+  const openGroupChat = useCallback(async (groupId: ID, teenOk = false): Promise<ID> => {
+    // Handed back once the chat is really here, so what is sent to it straight after finds it.
+    const here = async (id: ID) => {
+      for (let i = 0; i < 40 && !stateRef.current.conversations.some((c) => c.id === id); i += 1) await new Promise((r) => setTimeout(r, 25));
+      return id;
+    };
+    const me = requireUser();
+    const had = stateRef.current.conversations.find((c) => c.feedGroupId === groupId && c.participantIds.includes(me));
+    if (had) return had.id;
+    const group = stateRef.current.feedGroups.find((g) => g.id === groupId);
+    if (!live(me)) {
+      const id = nextId('cv');
+      const line: Message = { ...makeMessage(id, me, 'You started the chat', 'system'), event: { type: 'joined-chat', on: true } };
+      // The demo's grown-ups are in it from the start, as on a real account.
+      const others = (group?.members ?? []).map((m) => m.id).filter((x) => x !== me && !notKnownAdult(stateRef.current.users.find((u) => u.id === x) ?? {}));
+      setState((prev) => appendMessage({ ...prev, conversations: [{ id, feedGroupId: groupId, participantIds: [me, ...others], isGroup: true, title: group?.name, createdBy: me, adminIds: [me], messageIds: [], updatedAt: line.createdAt, unreadCount: 0 }, ...prev.conversations] }, line));
+      return here(id);
+    }
+    let id: ID;
+    try { id = await remote.openGroupChat(groupId, teenOk); } catch (e) { throw new Error(groupChatSentence(e instanceof Error ? e.message : '')); }
+    // The chat, with who is in it and what has been said, before its page opens.
+    if ((await refreshChat(id)) !== 'ok') throw new Error(groupChatSentence(''));
+    return here(id);
+  }, [requireUser, makeMessage, appendMessage, refreshChat]);
 
   /** A group someone took you out of, as it last stood here (see refreshChat), for the chat screen to keep showing read-only. */
   const removedChat = useCallback((conversationId: ID) => {
@@ -12322,6 +12356,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setGroupPhoto,
       setGroupAdmin,
       leaveGroup,
+      openGroupChat,
       removedChat,
       muteChat,
       setChatReadReceipts,
@@ -12612,6 +12647,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setGroupPhoto,
       setGroupAdmin,
       leaveGroup,
+      openGroupChat,
       removedChat,
       muteChat,
       setChatReadReceipts,

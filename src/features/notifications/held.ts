@@ -1,4 +1,4 @@
-import type { Conversation, Post } from '@/data/types';
+import type { Conversation, HitRequest, Post } from '@/data/types';
 import { mapPeopleOn } from '@/features/players/mapPeople';
 import type { Facts } from './whereTo';
 
@@ -10,6 +10,7 @@ import type { Facts } from './whereTo';
  */
 export interface Held extends Facts {
   posts?: Post[];
+  hitRequests?: HitRequest[];
   conversations?: Conversation[];
   followedCourts?: { courtId: string; name?: string; lat: number; lng: number }[] | null;
   courtRings?: { courtId: string; name?: string; lat: number; lng: number }[];

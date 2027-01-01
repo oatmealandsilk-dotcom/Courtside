@@ -21,3 +21,6 @@ export function applyMention(text: string, start: number, caret: number, handle:
   const inserted = `@${handle} `;
   return { text: `${before}${inserted}${after}`, caret: before.length + inserted.length };
 }
+
+/** Everyone written as @handle in some words, lower-cased, each once; not in the middle of an address ("info@carytennis.com"). */
+export const handlesIn = (text: string): string[] => [...new Set([...text.matchAll(/(?:^|[^a-z0-9_-])@([a-z0-9_]+)/gi)].map((m) => m[1].toLowerCase()))];
