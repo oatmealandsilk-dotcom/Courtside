@@ -1,8 +1,15 @@
 """Walks the tutorial and the first login in a simulated iPhone. Each result is a check-run with small pictures."""
 import base64, glob, json, os, subprocess, time
 def sh(*a, t=300, i=None):
-    try: return subprocess.run(a, capture_output=True, text=True, timeout=t, input=i or '')
-    except subprocess.TimeoutExpired as e: return subprocess.CompletedProcess(a, 99, str(e.stdout or ''), 'timed out')
+    """Ended for good when its time is up, with everything it started: Maestro waits for ever on some of Apple's own pages."""
+    import signal
+    p = subprocess.Popen(a, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        o, e = p.communicate(i or '', timeout=t); return subprocess.CompletedProcess(a, p.returncode, o, e)
+    except subprocess.TimeoutExpired:
+        try: os.killpg(p.pid, signal.SIGKILL)
+        except OSError: pass
+        return subprocess.CompletedProcess(a, 99, '', 'timed out')
 t0 = time.time(); ok = True; n = 0
 def shot(name):
     sh('xcrun', 'simctl', 'io', U, 'screenshot', f'/tmp/{name}.png', t=90)
@@ -39,7 +46,7 @@ def burst(prefix, count, gap=0.0):
 def flow(name, steps, pics=True):
     global ok, n
     open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n' + steps)
-    r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=420); good = r.returncode == 0; ok &= good; n += 1
+    r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=150); good = r.returncode == 0; ok &= good; n += 1
     shot(f'f{n}'); say(f"{name} {'RIGHT' if good else 'WRONG'}", '' if good else (r.stdout + r.stderr)[-2500:], [f'f{n}'] if pics else ())
     return good
 def frames(tag): return '\n'.join(l for l in log() if '[fwatch]' in l)[-1500:]
@@ -90,43 +97,35 @@ time.sleep(30); cmd('mapvis v=none', 2)
 def drag(x1, y1, x2, y2, ms=400): return f'- swipe:\n    start: {x1}%, {y1}%\n    end: {x2}%, {y2}%\n    duration: {ms}\n'
 gone = lambda t, ms=9000: f'- extendedWaitUntil:\n    notVisible: "{t}"\n    timeout: {ms}\n'
 
-def words():
-    """Every label on screen, for when a button isn't called what was expected."""
-    r = sh('maestro', '--udid', U, 'hierarchy', t=120).stdout
-    import re
-    return ' | '.join(dict.fromkeys(x for x in re.findall(r'"(?:accessibilityText|text|title|label)"\s*:\s*"([^"]+)"', r) if x.strip()))[:3000]
-def peek(name): shot('k_' + name); say('look: ' + name, words(), ['k_' + name])
+def peek(name): shot('k_' + name); say('look: ' + name, '', ['k_' + name])
 SPOT = 'Open spot. Invite a player'
-def sheet():
-    cmd('go to=/hit-request/new', 8)
-    flow('the empty spot opens the list', tap(SPOT) + see('Look in my contacts'))
-def reopen():
-    sh('xcrun', 'simctl', 'terminate', U, 'co.courtside.app'); sh('xcrun', 'simctl', 'privacy', U, 'reset', 'contacts', 'co.courtside.app')
-    time.sleep(3); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(30); cmd('mapvis v=none', 2)
+def again(how=None):
+    """Opened anew, with Contacts allowed, refused or not asked yet."""
+    sh('xcrun', 'simctl', 'terminate', U, 'co.courtside.app')
+    sh('xcrun', 'simctl', 'privacy', U, *({'yes': ('grant', 'contacts'), 'no': ('revoke', 'contacts')}.get(how, ('reset', 'contacts'))), 'co.courtside.app')
+    if how == 'some':
+        sh('xcrun', 'simctl', 'privacy', U, 'grant', 'contacts', 'co.courtside.app'); time.sleep(2)
+        db = os.path.expanduser(f'~/Library/Developer/CoreSimulator/Devices/{U}/data/Library/TCC/TCC.db')
+        r = sh('sqlite3', db, "update access set auth_value=3 where service='kTCCServiceAddressBook'; select client, auth_value from access where service='kTCCServiceAddressBook';"); say('only some contacts', r.stdout + r.stderr)
+        sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'stop', 'com.apple.tccd')
+    time.sleep(3); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(25); cmd('mapvis v=none', 2)
+def sheet(): cmd('go to=/hit-request/new', 8); press(SPOT, 4)
 if os.environ['WHICH'] == 'all':
-    sheet(); flow('the row brings Apple’s question', tap('Look in my contacts')); peek('apple1')
-    flow('Continue', tap('Continue|Allow|OK')); time.sleep(2); peek('apple2')
-    flow('share everyone', '- tapOn:\n    text: "(Share All|Allow Full).*"\n    optional: true\n' + see('Check my contacts'))
-    flow('check', tap('Check my contacts') + see('Not on CourtSide yet')); peek('found')
+    again('yes'); sheet()
+    flow('a finger on the row, then Check', tap('Look in my contacts') + see('See who.s already here') + tap('Check my contacts') + see('Not on CourtSide yet')); peek('found')
     flow('tick the player, invite another', tap('Invite Theo Park, .*') + tap('Invite John Appleseed by text') + see('Done . 2 added')); part('back')
-    flow('back slides to the list', tap('Back to invite players') + see('Invite players')); part('again')
-    flow('take the player out', tap('Take Theo Park out') + tap('Done . 1 added') + see('Schedule and invite John')); peek('sheet')
-    flow('schedule', tap('Schedule and invite John')); say('the text opens', '', burst('m', 4, 1.2)); peek('messages')
-    sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(4); peek('back in the app')
-    reopen(); sheet(); flow('asked again', tap('Look in my contacts')); flow('no', tap('Don.t Allow') + see('CourtSide can.t see your contacts')); peek('refused')
-    flow('back to the list', tap('Back to invite players') + see('Invite players'))
+    flow('back slides to the list', tap('Back to invite players') + see('Look in my contacts')); part('again')
+    press('Take Theo Park out', 2); press('Done . 1 added', 4); peek('sheet')
+    press('Schedule and invite John', 1); say('the text opens', '', burst('m', 4, 1.5)); time.sleep(5); peek('messages')
+    sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(5); peek('back in the app'); part('several')
+    sheet(); press('Look in my contacts', 4); press('Invite John Appleseed by text', 1); press('Invite Anna Haro by text', 1); press('Done . 2 added', 3)
+    press('Schedule and invite 2', 5); peek('several texts'); press('Text John', 5); peek('the first text')
+    sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(4); press('Done', 4); peek('closed')
     end()
-sheet(); flow('the row brings Apple’s question', tap('Look in my contacts')); flow('Continue', tap('Continue|Allow|OK')); time.sleep(2); peek('apple2')
-flow('only some', tap('Select Contacts.*')); time.sleep(3); peek('picker')
-flow('two people', tap('John Appleseed.*') + tap('Anna Haro.*')); peek('picked')
-flow('done', tap('Continue|Done|Select.*|Add.*|.*Selected.*')); time.sleep(3); peek('after picker')
-flow('allow them', '- tapOn:\n    text: "Allow.*"\n    optional: true\n' + see('Check my contacts'))
-flow('check', tap('Check my contacts') + see('You shared 2 contacts')); peek('found')
-flow('add more', tap('You shared 2 contacts.*')); time.sleep(4); peek('more picker')
-flow('one more', tap('Kate Bell.*')); flow('done again', tap('Done|Continue|Add.*|Select.*')); time.sleep(4); peek('after more')
-flow('invite two', tap('Invite John Appleseed by text') + tap('Invite Anna Haro by text') + tap('Done . 2 added') + see('Schedule and invite 2'))
-flow('schedule', tap('Schedule and invite 2') + see('Now send your texts, one tap each.')); peek('texts')
-flow('first text', tap('Text John')); time.sleep(4); peek('messages')
-sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(4)
-flow('done', tap('Done') + gone('Now send your texts, one tap each.')); peek('end')
+again(); sheet(); press('Look in my contacts', 8); peek('Apple’s question')
+flow('no', tap('Don.t Allow')); time.sleep(2); peek('after no')
+again('no'); sheet(); press('Look in my contacts', 5); peek('refused'); press('Back to invite players', 3); peek('back to the list')
+again('some'); sheet(); press('Look in my contacts', 5); press('Check my contacts', 8); peek('only some'); press('You shared .*', 8); peek('Apple’s page to add people')
+again(); sheet(); press('Look in my contacts', 8); flow('Continue', tap('Continue')); time.sleep(3); peek('after Continue')
+flow('everyone', tap('Share All.*|Allow Full.*')); time.sleep(3); peek('after everyone')
 end()

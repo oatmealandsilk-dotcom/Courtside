@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mac: macos-26, what: all, ref: 8df84dfa5d79df98e04b63cf45f1469483cc8250, phone: iPhone 17 Pro, in: '1', tag: '' }
-          - { mac: macos-26, what: some, ref: 8df84dfa5d79df98e04b63cf45f1469483cc8250, phone: iPhone 17 Pro, in: '1', tag: '' }
+          - { mac: macos-26, what: all, ref: 7a8e139452e9aed9c5907113a4c938739c28e4b1, phone: iPhone 17 Pro, in: '1', tag: '' }
+          - { mac: macos-26, what: some, ref: 7a8e139452e9aed9c5907113a4c938739c28e4b1, phone: iPhone 17 Pro, in: '1', tag: '' }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 150
     env:

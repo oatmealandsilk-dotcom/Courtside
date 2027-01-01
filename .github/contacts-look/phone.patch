@@ -247,7 +247,7 @@ index 38683843..e5673545 100644
      );
    }
 diff --git a/app/link-phone.tsx b/app/link-phone.tsx
-index bd87b04d..ad75a7c5 100644
+index bd87b04d..003adb42 100644
 --- a/app/link-phone.tsx
 +++ b/app/link-phone.tsx
 @@ -7,6 +7,7 @@ import { Redirect, router } from 'expo-router';
@@ -266,7 +266,7 @@ index bd87b04d..ad75a7c5 100644
 +  return <AdultsOnly />;
 +}
 +
-+/** Only for someone known to be 18 or over: a number is how someone outside CourtSide finds you. On the server, a number finds only someone known to be an adult (migration 311). */
++/** Only for someone known to be 18 or over: a number is how someone outside CourtSide finds you. On the server, a number finds only someone known to be an adult (migration 313). */
 +function AdultsOnly() {
 +  const { currentUser } = useApp();
 +  if (!currentUser) return <Screen title="Phone number" compactTitle onBack={() => goBack()}><View /></Screen>;
