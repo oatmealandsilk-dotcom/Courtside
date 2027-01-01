@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { foldOpened } from '@/lib/keyboardScroll';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -37,6 +37,18 @@ export type FoldTogether = {
 const TOGETHER_WAIT = 250;
 /** The longest an opening waits for its contents' height, should it never come: it then opens without it. */
 const MEASURE_WAIT = 600;
+
+/**
+ * How far open a fold is and how tall what it holds, for something else on the page that moves with it in the very same
+ * frame (Schedule a hit's court gives a line exactly the room it takes, HitCourt's useCourtRoom). Now it takes
+ * `progress * max(0, height)`.
+ */
+export type FoldTrack = { progress: SharedValue<number>; height: SharedValue<number> };
+export function useFoldTrack(): FoldTrack {
+  const progress = useSharedValue(0);
+  const height = useSharedValue(-1);
+  return useMemo(() => ({ progress, height }), [progress, height]);
+}
 
 export function useFoldTogether(): FoldTogether {
   const [group] = useState<FoldTogether>(() => {
@@ -100,7 +112,7 @@ export function useFoldTogether(): FoldTogether {
  * is still more than half there: so it never shows cut, never lies over its neighbours, and the parts under it glide.
  * Shutting, it keeps its own height (lifted, as an opening is). With Reduce Motion on, a plain fade.
  */
-export function Fold({ open, children, appear = false, gap = 0, room = 0, duration = 240, closeDuration, together, bloom = false, style, onClosed }: {
+export function Fold({ open, children, appear = false, gap = 0, room = 0, duration = 240, closeDuration, together, track, bloom = false, style, onClosed }: {
   open: boolean;
   children: React.ReactNode;
   appear?: boolean;
@@ -118,6 +130,8 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   closeDuration?: number;
   /** Starts in the same frame as the other folds given this (useFoldTogether). */
   together?: FoldTogether;
+  /** Its progress and height, kept where something else can read them (useFoldTrack). One fold each, shut when first drawn. */
+  track?: FoldTrack;
   style?: StyleProp<ViewStyle>;
   /** Called once it has folded shut and taken its contents down. */
   onClosed?: () => void;
@@ -139,9 +153,11 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   const liftedNow = opening || lifted;
   // 1 while it opens or closes: its height follows the fold; 0 at rest: its own height.
   const moving = useSharedValue(animateFirst ? 1 : 0);
-  const progress = useSharedValue(open && !animateFirst ? 1 : 0);
+  const ownProgress = useSharedValue(open && !animateFirst ? 1 : 0);
+  const progress = track?.progress ?? ownProgress;
   // Its contents' own height; -1 until first measured.
-  const height = useSharedValue(-1);
+  const ownHeight = useSharedValue(-1);
+  const height = track?.height ?? ownHeight;
   // 1 while its contents are lifted: the box is exactly as tall as the fold (they no longer give it height).
   const lift = useSharedValue(animateFirst ? 1 : 0);
   // Opening, built but not yet measured: the unfold starts on the first measure.
@@ -256,7 +272,8 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   }, [animateFirst, height, run, together, who]);
 
   const animated = useAnimatedStyle(() => {
-    const p = opening ? 0 : progress.value;
+    // (Held to 0 and 1: a browser's first frame can be from just before the move began, and steps it the wrong way.)
+    const p = opening ? 0 : Math.min(1, Math.max(0, progress.value));
     // Shutting, it takes its gap with it; empty (nothing to show), it takes none at all.
     const top = (!gap ? 0 : height.value === 0 ? -gap : -gap * (1 - p)) - roomTop * p;
     const full = Math.max(0, height.value);

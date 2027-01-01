@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Collapse } from '@/components/ui/Collapse';
-import type { FoldTogether } from '@/components/ui/Fold';
+import type { FoldTogether, FoldTrack } from '@/components/ui/Fold';
 import { confirmStopRepeating, repeatTitle, type HitRepeat, type MyRepeat } from '@/features/hits/repeat';
 import { dayMoment } from '@/features/hits/anytime';
 import { useApp } from '@/store/AppContext';
@@ -29,9 +29,9 @@ export const repeatWords = (v: HitRepeat | null, start: Date) => optionsFor(star
  * it also has the ones you have going, each with Stop: the one place that has them all, also between two hits or after one
  * was called off.
  */
-export function RepeatPanel({ value, start, onChange, open, together, onDone }: {
+export function RepeatPanel({ value, start, onChange, open, together, tracks, onDone }: {
   value: HitRepeat | null; /** When the first one starts. */ start: Date; onChange: (v: HitRepeat | null) => void;
-  open: boolean; together?: FoldTogether; onDone: () => void;
+  open: boolean; together?: FoldTogether; /** Its three folds', in order. */ tracks?: [FoldTrack, FoldTrack, FoldTrack]; onDone: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
@@ -40,13 +40,13 @@ export function RepeatPanel({ value, start, onChange, open, together, onDone }: 
   useEffect(() => { let on = true; void load().then((l) => { if (on) setMine(l); }).catch(() => undefined); return () => { on = false; }; }, [load]);
   return (
     <View>
-      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={tracks?.[0]}>
         <Options label="Repeat" options={optionsFor(start)} value={value ? (`${value}` as Choice) : 'never'} onChange={(v) => onChange(v === 'never' ? null : (Number(v) as HitRepeat))} onDone={onDone} />
       </Collapse>
-      <Collapse open={!!value} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+      <Collapse open={!!value} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={tracks?.[1]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>After each hit, the next one goes up for you, with the same invites, until you stop it or nobody joins {value === 1 ? 'seven' : 'four'} in a row.{value === 1 ? ' Only the first one alerts the people you invite.' : ''}</Text>
       </Collapse>
-      <Collapse open={open && mine.length > 0} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+      <Collapse open={open && mine.length > 0} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={tracks?.[2]}>
         <View style={styles.mine}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Repeating now</Text>
           {mine.map((m) => (

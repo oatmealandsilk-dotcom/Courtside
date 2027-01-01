@@ -21,6 +21,9 @@ export interface WheelItem {
 export const WHEEL_ROW = 46;
 export const WHEEL_ROWS = 3;
 const PAD = WHEEL_ROW * Math.floor(WHEEL_ROWS / 2);
+/** As the phone's twin: the rows round the middle first, the rest a moment after it has opened. */
+const NEAR = 4;
+const REST_MS = 420;
 
 /** The scrollbar a browser would draw down the wheel's side: never (one sheet of style, added once). */
 let styled = false;
@@ -43,6 +46,10 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
   const box = useRef<HTMLDivElement>(null);
   const rows = useRef<(HTMLDivElement | null)[]>([]);
   const n = items.length;
+  const first = useRef(index).current;
+  const [all, setAll] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setAll(true), REST_MS); return () => clearTimeout(t); }, []);
+  useLayoutEffect(() => { if (all) draw(); }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
   const told = useRef(index);
   const latest = useRef({ onIndex, min, n });
   latest.current = { onIndex, min, n };
@@ -211,7 +218,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
       }}
     >
       <div style={{ height: PAD }} />
-      {items.map((it, i) => (
+      {items.map((it, i) => (!all && Math.abs(i - first) > NEAR ? <div key={it.key} style={{ height: WHEEL_ROW, scrollSnapAlign: i < min ? 'none' : 'center' }} /> : (
         <div
           key={it.key}
           ref={(el) => { rows.current[i] = el; }}
@@ -226,7 +233,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
         >
           {it.label}
         </div>
-      ))}
+      )))}
       <div style={{ height: PAD }} />
     </div>
   );
