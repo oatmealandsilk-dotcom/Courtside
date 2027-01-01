@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { mac: macos-26, what: h2h, ref: '', phone: iPhone 17 Pro, in: '1', tag: '' }
+          - { mac: macos-26, what: h2h, ref: claude/project-thread-23w8ze, phone: iPhone 17 Pro, in: '1', tag: '' }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 150
     env:
