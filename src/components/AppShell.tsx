@@ -1,7 +1,7 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import { WELCOME_PATH, useGroupsWelcome } from '@/features/groupsWelcome/groupsWelcome';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
-import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
+import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree, useThreeOnOpen } from '@/features/three/three';
 import { needGroupOn, openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
 import { NeedGroupNotice } from './NeedGroupNotice';
 import { PracticeDaysAsk } from './PracticeDaysAsk';
@@ -580,6 +580,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Asked on every draw, not only once the wait is known: the link is used up before then.
   const linkFirst = groupLinkWaiting(pathname);
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
+  // The phone apps never hold anyone there: once, with Skip, as the app opens (useThreeOnOpen).
+  const showsThree = useThreeOnOpen(!mustSignIn && !needsBirthday && !needsTerms && !!currentUserId && !isGuest && onboardingComplete && !onSplash && !dayOneComing && !tourOpen && !linkFirst, three.waiting, pathname, isTabPage(pathname));
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
   // Setup not done, on one of the tabs (the browser's Back out of setup, a tab's address opened): back to setup, by the very
@@ -587,7 +589,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
   // The welcome to Groups, once, as the app opens (features/groupsWelcome): after everything that has to be answered, never over a link.
   const welcoming = useGroupsWelcome(!mustSignIn && !needsBirthday && !needsTerms && !needsSetup && !needsThree && !lacksGroup && !!currentUserId && !isGuest && onboardingComplete && three.waiting === false && !linkFirst && !onSplash, pathname);
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : welcoming ? WELCOME_PATH : null;
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree || showsThree ? '/three' : lacksGroup ? '/need-group' : welcoming ? WELCOME_PATH : null;
   // Signed in, with nothing of the account here yet: a page opened from a link or an alert, or reloaded, on a device with no
   // saved copy. Every page would read as empty ("No messages yet", "No sessions yet") about things not read yet, so the wheel
   // stands over it, or "Couldn't load this" with Try again (sweep, Dec 29). Not over sign-up and the pages kept to themselves,

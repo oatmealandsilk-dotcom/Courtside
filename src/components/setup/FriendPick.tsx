@@ -82,7 +82,7 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, butto
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ selected: on }}
-        accessibilityLabel={on ? `${m.name || `@${m.handle}`}, @${m.handle}, picked. Tap to change` : `Pick ${m.name || `@${m.handle}`}, @${m.handle}`}
+        accessibilityLabel={`${on ? '' : 'Pick '}${m.name || `@${m.handle}`}, @${m.handle}${m.group ? `, invited you to ${m.group}` : ''}${on ? ', picked. Tap to change' : ''}`}
         disabled={busy}
         onPress={() => { haptics.tap(); inputRef?.current?.blur(); onPick(on ? null : m); }}
         style={({ pressed }) => [styles.row, pressed && { opacity: PRESS_DIM }]}
@@ -90,7 +90,7 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, butto
         <Avatar uri={m.avatarUrl} name={m.name || m.handle} seed={m.id} size={40} quiet />
         <View style={styles.words}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{m.name || `@${m.handle}`}</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.handle} numberOfLines={1}>@{m.handle}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.handle} numberOfLines={m.group ? 2 : 1}>{m.group ? `Invited you to ${m.group}` : `@${m.handle}`}</Text>
         </View>
         {on ? <View style={styles.tick}><Ionicons name="checkmark" size={14} color={colors.brandInk} /></View> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.add}>Add</Text>}
       </Pressable>
