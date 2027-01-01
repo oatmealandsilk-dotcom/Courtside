@@ -58,7 +58,7 @@ import { goTo as openPlace } from '@/features/notifications/goTo';
  *
  * What is behind the words is one choice for every design (Dec 26, owner: "All of these should be the same showing
  * background and then option to switch it off"), one thing at a time: your photo, with the Photo background switch
- * on and no dot picked, or one of the dots under it, with the switch off: a court's colour (these pictures only,
+ * on and no dot picked, or one of the dots under it, with the switch off: Light or Dark (these pictures only,
  * never the app), or Clear, nothing at all, a see-through sticker previewed on a checkerboard. And Send, to someone
  * on CourtSide, since a post's share arrow opens here.
  *
@@ -109,14 +109,14 @@ const CHIP_H = 30;
 /** Six designs' names at their normal size, without the space between them: what they need to stay on one line (Story). */
 const SIX_NAMES_W = 262;
 
-/** What is behind the words: your photo (the switch), or a dot: a court's colour, or Clear, nothing at all. */
+/** What is behind the words: your photo (the switch), or a dot: Light, Dark, or Clear, nothing at all. */
 type Paint = ThemeName | 'clear' | 'photo';
 
 /**
  * The dots under the pictures (Oct 15, owner: "do the color changing for the
  * cards"): Clear first (owner, the same night: "make clear also a dot, and
- * make it the first one"), then one per court, named for its city, never the
- * tournament (trademarks). Clean only when it is the court you use. None is
+ * make it the first one"), then Light and Dark. The cities' colours and Clean went
+ * on Dec 31 (owner: "remove every theme but the first 3"). None is
  * picked while the photo is behind the words, one always is when it is not
  * (Dec 26, owner).
  */
@@ -124,10 +124,6 @@ const PAINTS: { name: Exclude<Paint, 'photo'>; label: string }[] = [
   { name: 'clear', label: 'Clear' },
   { name: 'default', label: 'Light' },
   { name: 'night', label: 'Dark' },
-  { name: 'ao', label: 'Melbourne' },
-  { name: 'roland-garros', label: 'Paris' },
-  { name: 'wimbledon', label: 'London' },
-  { name: 'us-open', label: 'New York' },
 ];
 
 /**
@@ -261,7 +257,6 @@ export default function ShareSession() {
   // What is behind the words, the same for every design as you swipe: your photo to start with, or a dot's
   // colour or nothing. One value, so the switch and the dots always agree. Only these pictures change, never the app.
   const [paint, setPaint] = useState<Paint>('photo');
-  const paints = theme === 'clean' ? [...PAINTS, { name: 'clean' as const, label: 'Clean' }] : PAINTS;
   const ground: StoryGround = paint === 'photo' ? 'photo' : paint === 'clear' ? 'none' : 'color';
   const court: ThemeName = paint === 'photo' || paint === 'clear' ? theme : paint;
 
@@ -618,9 +613,9 @@ export default function ShareSession() {
                 />
               </View>
 
-              {/* What is there instead of the photo: nothing (Clear) or a court's colour. A tap turns the photo off. */}
+              {/* What is there instead of the photo: nothing (Clear), Light or Dark. A tap turns the photo off. */}
               <View style={styles.paints} onLayout={aroundOf('paints')} accessibilityRole="radiogroup" accessibilityLabel="Background color">
-                {paints.map((p) => {
+                {PAINTS.map((p) => {
                   const on = p.name === paint;
                   const dot = p.name === 'clear' ? null : themes[p.name];
                   return (
