@@ -16,6 +16,7 @@ import { colors, font, pageIsDark, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { CourtTint, TINT_LEAD } from './CourtTint';
 
 const BAR_H = 52;
 /** On a wide screen the court is a picture on the page, no wider than this. */
@@ -49,6 +50,12 @@ export function CourtScreen({ name, edit, top, courtHeight, children }: {
   // The name is over the photo from the start, white; the page's own ink takes over with the solid bar.
   const over = useAnimatedStyle(() => ({ opacity: interpolate(offsetY.value, [0, 40], [1, 0], 'clamp') }));
 
+  // The tint starts where the court ends, and stays at the top of the screen once the court has gone up. The bar has a copy
+  // of it, in the same place, as the page passes under the bar.
+  const foot = useSharedValue(courtHeight);
+  const tint = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(foot.value, offsetY.value) - TINT_LEAD }] }));
+  const barTint = useAnimatedStyle(() => ({ transform: [{ translateY: Math.max(foot.value - offsetY.value, 0) - TINT_LEAD }] }));
+
   if (!isPhone) {
     return (
       <Screen title="Tennis profile" compactTitle onBack={() => goBack()} right={edit ? <HeaderWord label="Edit" spoken={edit.spoken} onPress={edit.onPress} /> : undefined}>
@@ -61,11 +68,12 @@ export function CourtScreen({ name, edit, top, courtHeight, children }: {
     <View style={styles.root}>
       {focused ? <StatusBar style={!past || pageIsDark() ? 'light' : 'dark'} animated /> : null}
       <Screen bleedTop wash={false} padded={false} offsetY={offsetY}>
-        {top({ width, inset: insets.top })}
+        <View onLayout={(e) => { foot.value = e.nativeEvent.layout.height; }}>{top({ width, inset: insets.top })}</View>
+        <CourtTint style={tint} />
         <View style={styles.body}>{children}</View>
       </Screen>
       <View pointerEvents="box-none" style={[styles.bar, { height: insets.top + BAR_H }]}>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.barGround, ground]} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.barGround, ground]}><CourtTint style={barTint} /></Animated.View>
         <View pointerEvents="box-none" style={[styles.barRow, { marginTop: insets.top }]}>
           <View pointerEvents="none" style={styles.names}>
             <Animated.Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.name, styles.nameOver, over]}>{name}</Animated.Text>
@@ -90,7 +98,7 @@ const styleDefinitions = StyleSheet.create({
   body: { paddingHorizontal: spacing.lg },
   wide: { width: WIDE, maxWidth: '100%', alignSelf: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden', marginTop: spacing.sm },
   bar: { position: 'absolute', left: 0, right: 0, top: 0 },
-  barGround: { backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  barGround: { overflow: 'hidden', backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   barRow: { height: BAR_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
   names: { position: 'absolute', left: 84, right: 84, top: 0, bottom: 0, justifyContent: 'center' },
   name: { ...typography.heading, textAlign: 'center' },

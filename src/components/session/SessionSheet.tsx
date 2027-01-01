@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React from 'react';
+import React, { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -117,6 +117,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
   const styles = useThemedStyles(styleDefinitions);
   const s = post.session;
   const mine = !!me && post.authorId === me;
+  // The first three people show; a tap on "and 2 more" shows the rest.
+  const [everyone, setEveryone] = useState(false);
   // Tip (features/tips): the first time your own stats are open, share them like Strava.
   // Asked before the return below: a hook must run every time, also when the post loses its session while this is open.
   const shareTip = useTip('share-session', !!s && mine && !!onShare && (BETTER || !shareInHeader(POPUP_LOOK)));
@@ -150,7 +152,8 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
       if (u) people.push({ id: u.id, handle: u.handle, name: u.name, opponent: t.role === 'opponent' && log.kind === 'match', pending: true });
     }
   }
-  const shown = people.slice(0, 3);
+  const shown = everyone ? people : people.slice(0, 3);
+  const more = people.length - shown.length;
   const score = scoreLine(s);
   // Who a rematch is with: the author's first opponent (waiting ones too: the hit invite has its own rules),
   // or, for an opponent on someone else's post, the author, the score turned round to their side.
@@ -201,6 +204,12 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
             ) : null}
           </View>
         ))}
+        {more > 0 ? (
+          <Press accessibilityRole="button" accessibilityLabel={`Show ${more} more ${more === 1 ? 'person' : 'people'} who ${more === 1 ? 'was' : 'were'} there`} hitSlop={8} onPress={() => setEveryone(true)} style={styles.person}>
+            <Text style={styles.vs} maxFontSizeMultiplier={1.2}>and</Text>
+            <Text style={styles.handle} maxFontSizeMultiplier={1.2}>{more} more</Text>
+          </Press>
+        ) : null}
       </View>}
       {court && !sparse ? (
         <Press accessibilityRole="link" accessibilityLabel={`${court.name}, see posts from here`} hitSlop={8} onPress={() => openCourt(court)} style={[styles.court, BETTER && styles.courtBetter]}>
