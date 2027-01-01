@@ -34,8 +34,6 @@ const BAR_OUT = FadeOutDown.duration(200);
  * bar on every page that has one, with the clock ticking, what and where,
  * and Finish. Pause sits beside it; a tap anywhere else opens the full live
  * page. Stopped at Finish and not logged yet, it says so, with "Log it".
- * A hit's clock (Dec 31) has one button instead, Back to timer: it is ended on
- * its own full screen (app/hit-clock), for you or for everyone.
  * On a computer it floats at the foot of the page instead. It tells the
  * pages how much room it takes (setLiveBarSpace), so nothing hides under it.
  */
@@ -53,11 +51,10 @@ export function LiveBar({ phone }: { phone: boolean }) {
   }, [phone, !!s]); // eslint-disable-line react-hooks/exhaustive-deps
   // A tap on the bar opens its own page, which the bar is not on: it goes at once, without fading down under the page
   // rising (drawn once without its way out first, then the page opens). Its way out is back if it is still here.
-  const hitClock = !!s?.hitId;
   const [opening, setOpening] = useState(false);
   useLayoutEffect(() => {
     if (!opening) return undefined;
-    router.push(hitClock ? '/hit-clock' : '/live-session');
+    router.push('/live-session');
     const back = setTimeout(() => setOpening(false), 800);
     return () => clearTimeout(back);
   }, [opening]);
@@ -70,7 +67,7 @@ export function LiveBar({ phone }: { phone: boolean }) {
 
   const ms = elapsedMs(s, now);
   const where = livePlace(s);
-  const what = state === 'finished' ? 'Finished' : state === 'paused' ? 'Paused' : hitClock ? 'Your hit' : KIND_LABEL[s.kind];
+  const what = state === 'finished' ? 'Finished' : state === 'paused' ? 'Paused' : KIND_LABEL[s.kind];
   const line = where ? `${what} · ${where}` : what;
   // Finish (Log it, once finished) opens the "Log it" composer; under five minutes it asks first (finishLive).
   const finish = () => finishLive(s, actions);
@@ -101,7 +98,7 @@ export function LiveBar({ phone }: { phone: boolean }) {
             <Text style={styles.line} numberOfLines={1}>{line}</Text>
           </View>
         </Pressable>
-        {state === 'finished' || hitClock ? null : (
+        {state === 'finished' ? null : (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={state === 'paused' ? 'Resume session' : 'Pause session'}
@@ -114,13 +111,13 @@ export function LiveBar({ phone }: { phone: boolean }) {
         )}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={hitClock ? 'Back to timer' : state === 'finished' ? 'Log this session' : 'Finish session'}
+          accessibilityLabel={state === 'finished' ? 'Log this session' : 'Finish session'}
           // The bar's whole height, and its edge on the right: a 38-point button.
           hitSlop={{ top: 9, bottom: 9, left: 4, right: 8 }}
-          onPress={hitClock ? () => setOpening(true) : finish}
+          onPress={finish}
           style={({ pressed }) => [styles.finish, pressed && styles.pressed]}
         >
-          <Text style={styles.finishText}>{hitClock ? 'Back to timer' : state === 'finished' ? 'Log it' : 'Finish'}</Text>
+          <Text style={styles.finishText}>{state === 'finished' ? 'Log it' : 'Finish'}</Text>
         </Pressable>
       </View>
       </Reanimated.View>

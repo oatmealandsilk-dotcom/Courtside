@@ -16,13 +16,11 @@ import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexi
 import { FORMAT_LABEL, hitCalled, hitDay, hitTimeParts, levelText } from '@/features/hits/format';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import type { HitTip } from '@/features/hits/hitTips';
-import { FINISH_FROM, finishWay, finishable, lateIn } from '@/features/hits/plays';
 import { repeatWords } from '@/features/hits/repeat';
 import { useJoinHere } from '@/features/hits/useJoinHere';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { usePaneRested } from '@/features/navigation/usePaneRested';
 import { notKnownAdult } from '@/features/players/age';
-import { useOpenClock } from '@/features/players/useOpenClock';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
 import { tipWaiting, useTip } from '@/features/tips/tips';
@@ -40,7 +38,7 @@ import { TextScale } from '@/theme/textScale';
  * An open hit in a list (Dec 29, owner's pick of the layouts drawn: the time on the left, "but put the pfp of person under
  * the time"). Down the left: the time, large, and the poster's picture under it, big enough to know them by. On the right: what the hit
  * is called, its court, the game, level and distance in one line, then who is in, how much room is left and the ONE
- * thing to do: I'm in, or Chat once you are in it (Finish hit from half an hour after its start), or Edit on your own with nobody in it yet.
+ * thing to do: I'm in, or Chat once you are in it, or Edit on your own with nobody in it yet.
  *
  * Everything else is on the hit's own page, which a tap opens (HitSeats, HitDetailCard): the note, sending it to a chat,
  * reporting it, who was invited, Can't make it and Call off. Your own hit with no court yet has Set court where its place is.
@@ -133,11 +131,7 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   // Opened from that chat (its Details' link to the hit): back to it, never a second copy on top.
   const chat = hit.conversationId;
   const openChat = () => { if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); };
-  // Half an hour into one of yours, Finish hit takes the button (its page has the chat).
-  useOpenClock(mine || inIt ? [lateIn(hit, FINISH_FROM)] : []);
-  const finish = !!app.hitPlaysOn && finishable(hit, app.hitPlays, currentUserId);
-  const action = finish ? button('Finish hit', () => router.push(finishWay(hit.id, app.liveSession)), { ink: true })
-    : mine
+  const action = mine
     ? myChat ? button('Chat', openChat, { a11y: 'Chat with who’s in' })
       : canEditHit(hit, currentUserId) ? button('Edit', () => router.push({ pathname: '/edit-hit', params: { id: hit.id } }), { a11y: 'Edit this hit' }) : null
     : inIt ? (chat ? button('Chat', openChat, { a11y: 'You’re in. Open the hit’s chat' }) : null)

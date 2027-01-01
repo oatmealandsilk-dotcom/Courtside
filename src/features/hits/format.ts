@@ -50,9 +50,6 @@ export function hitWhen(startsAt: string, now = new Date()): string {
   return `${inWords(d, SHORT_DATE)} ${time(d)}`;
 }
 
-/** The clock at the end of hitWhen, to say "at" before it in a sentence: replace(CLOCK, ' at $1'). */
-export const CLOCK = / (\d{1,2}:\d{2}\S*)$/;
-
 export const FORMAT_LABEL: Record<HitRequest['format'], string> = { singles: 'Singles', doubles: 'Doubles', hit: 'Just hitting' };
 
 /**
