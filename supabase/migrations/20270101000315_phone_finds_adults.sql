@@ -1,4 +1,4 @@
--- CourtSide · migration 313: a linked phone number only finds someone known to be 18 or over.
+-- CourtSide · migration 315: a linked phone number only finds someone known to be 18 or over.
 --
 -- Linking a number is offered only to adults (app/link-phone), and is off until texting codes are switched on
 -- (src/lib/phoneLinking). This holds the same line on the server, before that switch: match_contacts leaves out a number

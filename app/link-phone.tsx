@@ -29,7 +29,7 @@ export default function LinkPhone() {
   return <AdultsOnly />;
 }
 
-/** Only for someone known to be 18 or over: a number is how someone outside CourtSide finds you. On the server, a number finds only someone known to be an adult (migration 313). */
+/** Only for someone known to be 18 or over: a number is how someone outside CourtSide finds you. On the server, a number finds only someone known to be an adult (migration 315). */
 function AdultsOnly() {
   const { currentUser } = useApp();
   if (!currentUser) return <Screen title="Phone number" compactTitle onBack={() => goBack()}><View /></Screen>;

@@ -1,4 +1,4 @@
--- Undo 313: a confirmed phone number finds its player whatever their age, as before. Safe to run more than once.
+-- Undo 315: a confirmed phone number finds its player whatever their age, as before. Safe to run more than once.
 begin;
 set local lock_timeout = '5s';
 do $$
