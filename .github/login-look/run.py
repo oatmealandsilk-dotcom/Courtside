@@ -92,6 +92,8 @@ gone = lambda t, ms=9000: f'- extendedWaitUntil:\n    notVisible: "{t}"\n    tim
 def fresh(what):
     part(what); sh('xcrun', 'simctl', 'terminate', U, 'co.courtside.app'); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(25); cmd('mapvis v=none', 2)
 def down(t): return f'- scrollUntilVisible:\n    element: "{t}"\n    direction: DOWN\n    timeout: 30000\n    centerElement: true\n'
+# The app splits a command at & and =, so a page's own are written out.
+def go(page, wait=6): cmd('go to=' + quote(page), wait)
 SCORE = 'Score, your games first.*'
 pic = lambda k: f'- takeScreenshot: /tmp/{k}\n'
 def whole(name, steps, pics):
@@ -106,17 +108,17 @@ ME, HER = 'Alex.* your photo', 'Mira.* their photo'
 def typed(score): return tap(SCORE) + f'- inputText: "{score}"\n'
 WITH = down('Mira Okafor') + tap('Mira Okafor') + tap('Save')
 if os.environ['WHICH'] == 'h2h-one':
-    cmd('go to=' + LOG, 6)
+    go(LOG)
     whole('a match by hand', see('Match') + tap('Match') + typed('6-4 7-5') + WITH + see('You won 6.4 7.5') + pic('a0')
         + tap(ME) + see('Photo 1 of 2.*') + pic('a1') + tap('Photo 1 of 2.*') + see('Slide the photo sideways to fit.*') + pic('a2') + drag(38, 40, 8, 40, 500) + gone('Slide the photo.*') + pic('a3')
         + tap(HER) + tap('Photo 2 of 2.*') + see('Slide the photo.*') + tap(HER) + see('Take my photo off') + pic('a4') + tap('Use one of my photos.*') + tap('Photo 1 of 2.*') + see('Slide the photo.*') + pic('a5'), [f'a{k}' for k in range(6)])
     whole('a new photo from the phone', tap(ME) + tap('Add a photo from your phone') + '- waitForAnimationToEnd:\n    timeout: 8000\n' + pic('b0') + '- tapOn:\n    point: "17%,45%"\n' + '- runFlow:\n    when:\n      visible: "Add|Done"\n    commands:\n      - tapOn: "Add|Done"\n' + see('Slide the photo.*', 30000) + pic('b1') + tap('Continue') + see('Post session') + pic('b2'), ['b0', 'b1', 'b2'])
-    fresh('no score'); cmd('go to=' + LOG, 6)
+    fresh('no score'); go(LOG)
     whole('no score, then added', see('Match') + tap('Match') + WITH + see('What was the score.*') + tap('Add the score') + see(SCORE) + pic('c0') + typed('6-4 7-5') + tap('Save') + see('You won 6.4 7.5') + pic('c1'), ['c0', 'c1'])
     end()
-cmd('go to=/hit-sheet?hit=hit-demo-6&step=ask', 6)
+go('/hit-sheet?hit=hit-demo-6&step=ask', 6)
 whole('a doubles hit', see('Yes, we played') + tap('Yes, we played') + see('Continue') + tap('Continue') + see('How was it.*') + typed('6-1 6-2') + pic('d0') + down('Dev') + tap('Dev') + down('Next') + tap('Next') + see('You two won.*') + '- waitForAnimationToEnd:\n    timeout: 3000\n' + pic('d1')
     + tap(ME) + see('One photo of you and Dev.*') + pic('d2') + tap('One photo of you and Dev.*') + tap('Photo 2 of 2.*') + see('Slide the photo.*') + pic('d3') + tap('Continue') + see('Post session') + pic('d4'), [f'd{k}' for k in range(5)])
-fresh('from a player'); cmd('go to=/user/u-dev', 7); say('the pair photo on the partner page', '', burst('i', 1))
-cmd('go to=/head-to-head?with=u-mira', 6); say('from a player', '', burst('j', 1))
+fresh('from a player'); go('/user/u-dev', 7); say('the pair photo on the partner page', '', burst('i', 1))
+go('/head-to-head?with=u-mira', 6); say('from a player', '', burst('j', 1))
 end()
