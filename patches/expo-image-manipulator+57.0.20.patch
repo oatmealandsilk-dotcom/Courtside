@@ -1,0 +1,31 @@
+diff --git a/node_modules/expo-image-manipulator/android/src/main/java/expo/modules/imagemanipulator/ImageManipulatorModule.kt b/node_modules/expo-image-manipulator/android/src/main/java/expo/modules/imagemanipulator/ImageManipulatorModule.kt
+index a080c8a..c151519 100644
+--- a/node_modules/expo-image-manipulator/android/src/main/java/expo/modules/imagemanipulator/ImageManipulatorModule.kt
++++ b/node_modules/expo-image-manipulator/android/src/main/java/expo/modules/imagemanipulator/ImageManipulatorModule.kt
+@@ -1,6 +1,8 @@
+ package expo.modules.imagemanipulator
+ 
+ import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
+ import android.graphics.drawable.BitmapDrawable
+ import android.graphics.drawable.Drawable
+ import android.net.Uri
+@@ -114,7 +116,16 @@ class ImageManipulatorModule : Module() {
+         val options = options ?: ManipulateOptions()
+         val path = FileUtils.generateRandomOutputPath(appContext.cacheDirectory, options.format)
+         val compression = (options.compress * 100).toInt()
+-        val resultBitmap = image.ref
++        // CourtSide: a JPEG has no see-through parts and Android fills them with black; laid on white first, as an iPhone does.
++        val resultBitmap = if (options.format.compressFormat == Bitmap.CompressFormat.JPEG && image.ref.hasAlpha()) {
++          Bitmap.createBitmap(image.ref.width, image.ref.height, Bitmap.Config.ARGB_8888).also {
++            val canvas = Canvas(it)
++            canvas.drawColor(Color.WHITE)
++            canvas.drawBitmap(image.ref, 0f, 0f, null)
++          }
++        } else {
++          image.ref
++        }
+ 
+         var base64String: String? = null
+         appContext.backgroundCoroutineScope.async {
