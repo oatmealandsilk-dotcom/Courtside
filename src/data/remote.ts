@@ -27,7 +27,7 @@ import { noteStep } from '@/lib/crashReporting';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
-import type { AutoLogAudience, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { AutoLogAudience, FreeTimes, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, HitPlay, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -41,6 +41,7 @@ import type { HitChanges } from '@/features/hits/editHit';
 import type { Openness } from '@/features/players/age';
 import type { RewardPick, RewardPickInput, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow } from './types';
 import type { HitNoteSaved } from '@/features/players/hitNote';
+import { asFreeTimes } from '@/features/hits/freeTimes';
 import { asHitMiles } from '@/features/players/openToHit';
 import { lookFrom } from '@/features/groups/look';
 import { asKind, asReason } from '@/features/moderation/reasons';
@@ -123,7 +124,7 @@ export type InviteCodeResult =
  * account can no longer pick (an inviter already set, or joined over a day ago). null: the server has no preview yet.
  */
 /** One player the typed letters could mean, to tap ("Who invited you?", migration 262). `code`: their short code, when that is what matched. */
-export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string }
+export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string; /** The group a group's code (migration 311) is for. */ group?: string }
 export type InvitePreview =
   | { ok: true; id: ID; handle: string; name?: string; avatarUrl?: string }
   | { ok?: undefined; error: 'not-found' | 'self' | 'closed' | 'offline' };
@@ -689,7 +690,7 @@ function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
   return missingTable(error) || missingColumn(error) || error.code === 'PGRST200' ? [] : undefined;
 }
 
-interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null; tracker_minutes?: number | null }
+interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null; tracker_minutes?: number | null; hit_id?: string | null; hit_auto?: boolean | null }
 const toSession = (r: SessionRow): PracticeSession => {
   // A tennis session's score (migration 91 for a match, 136 for a practice or drills; absent before they run), kept only when it is a good one,
   // with its tiebreak points put back on (migration 158; absent before it runs).
@@ -710,9 +711,29 @@ const toSession = (r: SessionRow): PracticeSession => {
     // Calories and average heart rate typed in by hand (migration 154; absent before it runs), never on a tracker's.
     ...(!r.activity_id && keptKcal(r.kcal) ? { kcal: keptKcal(r.kcal) } : {}),
     ...(!r.activity_id && keptAvgHr(r.avg_hr) ? { avgHr: keptAvgHr(r.avg_hr) } : {}),
+    // The hit it was (migration 309; absent before it runs).
+    ...(r.hit_id ? { hitId: r.hit_id } : {}), ...(r.hit_auto ? { hitAuto: true } : {}),
     createdAt: r.created_at,
   };
 };
+
+/** A row of my_hit_plays() (migration 309). */
+interface HitPlayRow { hit: string; said?: HitPlay['said']; by?: string; session?: string; finished?: boolean; clock?: { at: string; minutes?: number; ended?: string; by?: string } }
+const toHitPlay = (r: HitPlayRow): HitPlay => ({
+  hitId: r.hit, finished: !!r.finished, ...(r.said ? { said: r.said } : {}), ...(r.by ? { by: r.by } : {}), ...(r.session ? { sessionId: r.session } : {}),
+  ...(r.clock ? { clock: { startedAt: r.clock.at, ...(r.clock.minutes ? { minutes: r.clock.minutes } : {}), ...(r.clock.ended ? { endedAt: r.clock.ended } : {}), ...(r.clock.by ? { by: r.clock.by } : {}) } } : {}),
+});
+/** Why a hit's clock or its log was refused, as the server says it (migration 309); 'other' for no signal and the rest. */
+export type HitPlayRefusal = 'called_off' | 'nobody_joined' | 'not_yet' | 'too_late' | 'not_in_hit' | 'finished' | 'suspended' | 'off' | 'other';
+const HIT_PLAY_REFUSALS: readonly string[] = ['called_off', 'nobody_joined', 'not_yet', 'too_late', 'not_in_hit', 'finished', 'suspended'];
+async function hitPlayCall(name: string, args: Record<string, unknown>): Promise<HitPlay | HitPlayRefusal> {
+  const { data, error } = await need().rpc(name, args);
+  if (!error && data) return toHitPlay(data as HitPlayRow);
+  if (error && missingFunction(error)) return 'off';
+  const word = HIT_PLAY_REFUSALS.find((w) => error?.message === w);
+  if (!word && error) fail(name)(error);
+  return (word as HitPlayRefusal | undefined) ?? 'other';
+}
 
 /** A row of my_session_tags() (migration 62): a tag and what the tagged person may see of the session. */
 interface SessionTagRow {
@@ -1996,6 +2017,8 @@ let userStateLacksContactsFindable = false;
 let lacksOpenToHitMiles = false;
 /** This database has no notes while up to hit (migration 270). */
 let lacksHitNotes = false;
+/** This database has no "When are you free?" (migration 307). */
+let lacksFreeTimes = false;
 /** A database without where a session was played (migration 130): not sent again this session. */
 let sessionsLackCourt = false;
 /** The database has no practice_sessions.lights_court yet (before migration 260). */
@@ -3304,8 +3327,8 @@ export const remote = {
   async searchInviteCodes(q: string): Promise<InviteMatch[] | null> {
     const { data, error } = await need().rpc('invite_code_search', { p_q: q });
     if (error) return missingFunction(error) ? null : [];
-    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
+    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string; group?: string }[])
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined, group: r.group || undefined }));
   },
 
   /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. */
@@ -4302,6 +4325,43 @@ export const remote = {
     if (error) return [];
     return (data as HitRow[]).map(toHit);
   },
+  /** Your hits of one year that have begun, posted or joined, for Your year in tennis. Empty when they could not be read. */
+  async fetchMyHitsOf(me: ID, year: number): Promise<HitRequest[]> {
+    if (!UUID_RE.test(me)) return [];
+    const db = need();
+    const from = new Date(year, 0, 1).toISOString();
+    const to = new Date(Math.min(Date.now(), new Date(year + 1, 0, 1).getTime())).toISOString();
+    const [mine, joined] = await Promise.all([
+      allRows<HitRow>((a, b) => db.from('hit_requests').select('*, hit_joins(user_id)').eq('author_id', me).eq('cancelled', false).gte('starts_at', from).lt('starts_at', to).order('starts_at').order('id').range(a, b), 3000),
+      // Asked by who joined it (you), so no long list of ids is sent.
+      allRows<HitRow>((a, b) => db.from('hit_requests').select('*, hit_joins(user_id), me:hit_joins!inner(user_id)').eq('me.user_id', me).eq('cancelled', false).gte('starts_at', from).lt('starts_at', to).order('starts_at').order('id').range(a, b), 3000),
+    ]);
+    if (mine.error || joined.error) fail('your hits this year')(mine.error ?? joined.error);
+    return [...new Map([...mine.data, ...joined.data].map((r) => [r.id, toHit(r)])).values()];
+  },
+  /** What became of your hits this last week, and their clocks (migration 309). 'off' before it runs; null when it could not be read. */
+  async fetchMyHitPlays(): Promise<HitPlay[] | 'off' | null> {
+    const { data, error } = await need().rpc('my_hit_plays');
+    if (error) return missingFunction(error) ? 'off' : null;
+    return ((data ?? []) as HitPlayRow[]).map(toHitPlay);
+  },
+  /** "Yes, we played", Finish hit and the clock's Finish: logs it for you and everyone in it but `absent`. */
+  /** `alone`: End, for you only; the clock runs on for the others. */
+  hitPlayed: (hit: ID, minutes: number, day: string, absent: ID[], alone = false) => hitPlayCall('hit_played', { hit, mins: minutes, on_day: day, absent, just_me: alone }),
+  hitNotPlayed: (hit: ID) => hitPlayCall('hit_not_played', { hit }),
+  /** Starts the hit's clock, or answers with the one already going. */
+  startHitClock: (hit: ID, minutes: number | null) => hitPlayCall('start_hit_clock', { hit, mins: minutes }),
+  setHitClock: (hit: ID, minutes: number | null) => hitPlayCall('set_hit_clock', { hit, mins: minutes }),
+  async dropHitClock(hit: ID): Promise<void> {
+    const { error } = await need().rpc('drop_hit_clock', { hit });
+    if (error) fail('drop hit clock')(error);
+  },
+  /** The private note on a session of yours. Throws a plain sentence. */
+  async updateSessionNote(id: ID, note: string) {
+    const { error } = await need().from('practice_sessions').update({ note: note || null }).eq('id', id);
+    if (error) { fail('session note')(error); throw new Error('That didn’t save. Try again.'); }
+  
+  },
   /** A hit posted, changed, joined or left anywhere (migration 53): the caller asks for the list again. Also once on connecting, to catch up. */
   onHits(changed: () => void): () => void {
     const db = need();
@@ -4641,6 +4701,12 @@ export const remote = {
     if (error) throw new Error(groupWord(error));
     return data as GroupInviteAnswer;
   },
+  /** Your short code for a group you are in (migration 311), which "Who invited you?" takes. Null when there is none to give (an older database, no connection). */
+  async groupInviteCode(id: ID): Promise<string | null> {
+    if (!UUID_RE.test(id)) return null;
+    const { data, error } = await need().rpc('group_invite_code', { g: id });
+    return error || typeof data !== 'string' ? null : data;
+  },
   /** Joins, or asks to. Throws with the server's word ('group_limit', 'not_found', 'slow_down'). */
   async joinFeedGroup(id: ID): Promise<'joined' | 'requested' | 'already'> {
     const { data, error } = await need().rpc('join_feed_group', { g: id });
@@ -4952,6 +5018,31 @@ export const remote = {
     const { data, error } = await need().rpc('hit_notes', { ids: [...new Set(ids)].slice(0, 200) });
     if (error) { if (missingFunction(error)) { lacksHitNotes = true; return 'missing'; } fail('hit notes')(error); return null; }
     return Object.fromEntries(((data ?? []) as { user_id: ID; note: string }[]).map((r) => [r.user_id, r.note]));
+  },
+  /**
+   * When you are free to hit (migration 307): yours alone, with till when your ring is on. `times` null: none saved.
+   * 'missing' on a database without it (the page is not offered then); null when the ask failed.
+   */
+  async fetchFreeTimes(): Promise<{ times: FreeTimes | null } | 'missing' | null> {
+    if (lacksFreeTimes) return 'missing';
+    const { data, error } = await need().rpc('my_free_times');
+    if (error) { if (missingFunction(error)) { lacksFreeTimes = true; return 'missing'; } fail('free times')(error); return null; }
+    return { times: asFreeTimes(data) };
+  },
+  /**
+   * Saves them, on this phone's clock (none at all takes them away). `ring`: till when your ring is on now, as picking a time
+   * that is going on turns it on, and taking off the one it was on for turns it off. False when it did not save.
+   */
+  async saveFreeTimes(slots: number[], everyWeek: boolean, miles: number): Promise<{ times: FreeTimes | null; ring: string | undefined } | false> {
+    const { data, error } = await need().rpc('set_free_times', { p_slots: slots, p_every_week: everyWeek, p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone, p_miles: miles });
+    if (error) { fail('free times')(error); return false; }
+    return { times: asFreeTimes(data), ring: (data as { ring?: string | null } | null)?.ring ?? undefined };
+  },
+  /** How far you'd go for a hit, for the alerts at those times: the filter's own distance. Does nothing for someone with none saved. */
+  async saveFreeMiles(miles: number): Promise<void> {
+    if (lacksFreeTimes) return;
+    const { error } = await need().rpc('set_free_times', { p_slots: null, p_every_week: true, p_tz: null, p_miles: miles });
+    if (error) { if (missingFunction(error)) lacksFreeTimes = true; else fail('free times distance')(error); }
   },
   /** Saves your note, or takes it off (null). The server keeps it only while you are up to hit. */
   async setHitNote(note: string | null): Promise<HitNoteSaved> {
