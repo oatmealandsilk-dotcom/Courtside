@@ -648,7 +648,7 @@ function LogSession() {
     : nextLogged.current ? router.replace({ pathname: '/compose', params: { session: nextLogged.current } }) : goBack());
 
   return (
-    <DragSheet fitContent slideOpen closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} onSettled={() => setLanded(true)} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
+    <DragSheet fitContent slideOpen closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} onSettled={() => setLanded(true)} peekFraction={edit && !lengthEditable ? 0.6 : 0.7} header={header}>
       <KeyboardScrollContext.Provider value={reveal}>
       {edit ? (
         <>
