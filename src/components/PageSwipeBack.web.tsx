@@ -25,11 +25,13 @@ const EASE = 'cubic-bezier(.2,.8,.25,1)';
  * never its opacity), so the glass over it stays glass. The page it came from
  * shows underneath as it goes (showUnder), as it does in the phone app.
  */
-export function PageSwipeBack({ children, onBack }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number; within?: number; sideways?: unknown }) {
+export function PageSwipeBack({ children, onBack, standDown }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number; within?: number; sideways?: unknown }) {
   const wrap = useRef<View>(null);
   const taking = useRef(false);
   const latest = useRef(onBack);
   latest.current = onBack;
+  const stand = useRef(standDown);
+  stand.current = standDown;
 
   useEffect(() => {
     const el = wrap.current as unknown as HTMLElement | null;
@@ -74,7 +76,8 @@ export function PageSwipeBack({ children, onBack }: { children: React.ReactNode;
         // A row sliding (an open one closing) has this drag already.
         if (e.defaultPrevented) { drag = null; return; }
         // Locked since the finger went down: something under it wants the drag (a message to answer, the chat's box).
-        if (isPageSwipeLocked()) { drag = null; return; }
+        // Or a menu opened over the page while the finger stayed down (a held message): the finger picks from it.
+        if (isPageSwipeLocked() || stand.current?.value) { drag = null; return; }
         if (dx > SLOP && dx > Math.abs(dy) * 1.4) {
           // The keyboard goes down as the page moves, as in the phone app.
           if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();

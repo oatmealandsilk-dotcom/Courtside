@@ -47,7 +47,7 @@ export const messages: Message[] = [
     reactions: { 'u-mira': '🔥' },
   },
   {
-    // A reply: swiped from the link above, it carries a quote of it.
+    // A reply to the link above: it carries a quote of it.
     id: 'm-mira-2c',
     conversationId: 'cv-mira',
     senderId: 'u-mira',
