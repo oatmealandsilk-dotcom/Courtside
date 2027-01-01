@@ -59,3 +59,4 @@ jobs:
         run: |
           (python3 /tmp/test/files.py >/dev/null 2>&1 &)
           python3 /tmp/test/run.py
+# second try on the faded pair
