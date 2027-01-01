@@ -45,9 +45,12 @@ def step(title, want=(), no=(), wait=10):
     if not ok: bad.append(title)
     msg = (f'NOT THERE: {miss}\n' if miss else '') + (f'SHOULD NOT BE: {wrong}\n' if wrong else '') + ('THE APP CLOSED\n' if dead else '') + (t[-6000:] + '\n' if t else '') + 'ON SCREEN: ' + ' | '.join(w)[:5000]
     post(title, msg, d.screenshot(), ok)
-    if dead: launch(); time.sleep(8)
+    if dead: launch(); time.sleep(9); enter()
     return ok
 def launch(): shell('monkey', '-p', APP, '-c', 'android.intent.category.LAUNCHER', '1')
+def enter():
+    """Signs in to the demo from the first page (it forgets you when the app closes)."""
+    if tap('Log in', wait=15, pause=3, must=False): tap('Enter', pause=8, must=False)
 def find(t):
     for sel in (dict(textMatches=f'(?i){t}'), dict(descriptionMatches=f'(?i){t}')):
         e = d(**sel)

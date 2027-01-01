@@ -78,8 +78,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 36, target: google_apis, profile: pixel_7, name: Android 16 }
-          - { api: 29, target: google_apis, profile: pixel_3a, name: Android 10 }
+          - { api: 36, target: google_apis, profile: pixel_7, name: Android 16, gpu: swangle_indirect -feature -Vulkan }
+          - { api: 29, target: google_apis, profile: pixel_3a, name: Android 10, gpu: swiftshader_indirect }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -100,6 +100,8 @@ jobs:
           profile: ${{ matrix.profile }}
           cores: 4
           ram-size: 4096M
+          # What a real phone gives one app; the emulator's own is 16 MB, and the map alone is more.
+          heap-size: 512M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -camera-back emulated
           script: python3 .github/android-look/run.py
