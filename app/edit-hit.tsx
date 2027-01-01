@@ -7,13 +7,14 @@ import { DragSheet } from '@/components/DragSheet';
 import { useToday } from '@/components/tennis/month/useDays';
 import { HitCourt, useCourtRoom } from '@/components/hits/HitCourt';
 import { otherClockLine } from '@/features/hits/courtClock';
-import { Cells, CourtClock, GameTabs, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { Cells, GameTabs, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitNameField } from '@/components/hits/HitNameField';
 import type { DayItem } from '@/components/hits/DayStrip';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { StillComing } from '@/components/StillComing';
 import { EmptyState, Field } from '@/components/ui';
 import { Collapse } from '@/components/ui/Collapse';
+import { Fold, useFoldTogether, useFoldTrack } from '@/components/ui/Fold';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HIT_FRIENDS, joinedCount, opensAtFor, savedSpots } from '@/features/hits/audience';
@@ -37,6 +38,7 @@ import { useStillLoading } from '@/lib/useStillLoading';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
+import { useKeysUp } from '@/lib/useKeysUp';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -324,11 +326,18 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
     setTyped('');
     const opening = openLine !== l;
     setOpenLine(opening ? l : null);
-    if (opening && l === 'note') setTimeout(() => (hitTitle.trim() ? noteRef : nameRef).current?.focus(), 300);
   };
   const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
+  // The keyboard comes up with the line, and the button waits behind Done while it is up, as on Schedule a hit.
+  useEffect(() => { if (openLine === 'note') (hitTitle.trim() ? noteRef : nameRef).current?.focus(); }, [openLine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keysUp = useKeysUp();
+  const clockLine = otherClockLine(start.toISOString(), place);
+  // What changes in one tap moves as one, and the court gives the lines their room (HitCourt's useCourtRoom).
+  const together = useFoldTogether();
+  const whenT = useFoldTrack(); const whereT = useFoldTrack(); const levelT = useFoldTrack(); const noteT = useFoldTrack();
+  const tracks = useMemo(() => [whenT, whereT, levelT, noteT], [whenT, whereT, levelT, noteT]);
   // Under the button: one line always, up to three. The court has the room that is left.
-  const room = useCourtRoom(LINES + (error || past ? 34 : 0) + (opensNow ? 24 : 0) + (otherClockLine(start.toISOString(), place) ? 20 : 0) + (hit.repeats ? 44 : 0), !!openLine);
+  const room = useCourtRoom(LINES + (error || past ? 34 : 0) + (opensNow ? 24 : 0) + (clockLine ? 20 : 0) + (hit.repeats ? 44 : 0), tracks, !openLine ? 0 : openLine === 'level' ? 104 : 400, keysUp);
   // Never someone blocked either way, as in HitSeats: their spot reads as taken, without a face or a name.
   const inHit = (live ?? hit).joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id)).flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const levelWords = mineRange ? levelText(mineRange, scale).replace('–', ' to ') : '';
@@ -348,14 +357,13 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={() => keyboard.contentChanged()}>
-            <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big
+            <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big together={together} track={whenT} hint={clockLine}
               title={anytime ? `${dayWord}, anytime` : `${dayWord}, ${clockWords(atMinutes(shown, mins))}`}>
               <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
                 times={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }))} time={Math.max(0, times.indexOf(mins))}
                 onTime={(i) => setMins(times[Math.min(times.length - 1, Math.max(timeMin, i))])} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
             </Line>
-            <CourtClock startsAt={start.toISOString()} place={place} />
-            <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')}
+            <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} together={together} track={whereT}
               title={place.flexible ? FLEXIBLE_TITLE : place.name} hint={openLine === 'where' && !typed.trim() ? lost : null}>
               <CourtSearch pillOnly pillOnSurface home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
               {typed.trim() ? null : <WhereList rows={whereRows} chosen={keyOf(place)} onPick={pickWhere} />}
@@ -365,13 +373,13 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
               {mineRange ? (
                 <>
                   <Cells items={[{ key: 'level' as const, label: 'Level', value: level === 'mine' ? levelWords : 'Any level' }]} open={openLine === 'level' ? 'level' : null} onToggle={toggle} />
-                  <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS}>
+                  <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={levelT}>
                     <Options label="Level" options={levelOptions(levelWords)} value={level} onChange={(v) => { haptics.untap(); setLevel(v); }} onDone={fold} />
                   </Collapse>
                 </>
               ) : null}
-              <WordsRow title={hitTitle} note={note} open={openLine === 'note'} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))}>
-                <HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />
+              <WordsRow title={hitTitle} note={note} open={openLine === 'note'} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} together={together} track={noteT}
+                name={<HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />}>
                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
               </WordsRow>
             </View>
@@ -380,6 +388,7 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
             </Pressable>
           </ScrollView>
         </KeyboardScrollContext.Provider>
+        <Fold open={!keysUp} duration={LINE_MS} closeDuration={LINE_MS}>
         <View style={styles.footer}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
@@ -387,6 +396,7 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
           {hit.repeats ? <Fine>It repeats, and changes are for this one only. A new name or note stays for the next ones too.</Fine> : null}
           <Fine>{fine}</Fine>
         </View>
+        </Fold>
       </View>
     </DragSheet>
   );

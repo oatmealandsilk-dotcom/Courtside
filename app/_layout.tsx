@@ -192,10 +192,11 @@ function RootStack() {
           when a tab was tapped, and slid when Back or Save was used). */}
       <Stack.Screen name="edit-profile" options={{ animation: 'slide_from_right' }} />
       {/* Every see-through sheet below (transparentModal) is also listed in SEE_THROUGH in src/lib/goBack.ts, so the Feed keeps the bottom bar as it was under it. */}
-      {/* The Create box brings its own entrance (see compose.tsx); the page itself just fades. A sheet handing over to a
+      {/* The Create box brings its own entrance and dim (see compose.tsx), so its page comes at once: a fade of the page on top
+          of them only made the box late. Opened straight on a form, the page just fades. A sheet handing over to a
           session's "Log it" page (the Session sheet, Oct 16) has its dim and surface up already, so then the page shows at
           once and the sheet growing into it is the whole motion (sheetHandOver); a fade there would dip it. */}
-      <Stack.Screen name="compose" options={() => ({ presentation: 'transparentModal', animation: arrivingHeight() ? 'none' : 'fade', contentStyle: { backgroundColor: 'transparent' } })} />
+      <Stack.Screen name="compose" options={({ route }) => ({ presentation: 'transparentModal', animation: arrivingHeight() || !Object.keys(route.params ?? {}).length ? 'none' : 'fade', contentStyle: { backgroundColor: 'transparent' } })} />
       <Stack.Screen name="ask" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="comments" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* A session's stats: the comments' stage from a clip's pill, the plain sheet from a post (session-stats.tsx). */}

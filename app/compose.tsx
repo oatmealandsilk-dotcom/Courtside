@@ -11,7 +11,7 @@ import { livePage } from '@/features/hits/plays';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
@@ -23,7 +23,7 @@ import { firstFrameAt } from '@/features/compose/firstFrame';
 import { takePendingShot } from '@/features/compose/pendingShot';
 import { markCreateLeaving, registerCreateClose } from '@/features/compose/createMenu';
 import { SheetBackdrop } from '@/components/SheetBackdrop';
-import { HAND_IN_FROM, arrivingHeight, takeHandOver } from '@/components/sheetHandOver';
+import { HAND_IN_FROM, arrivingHeight, handOverDim, takeHandOver } from '@/components/sheetHandOver';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { Button, Chip, Field, Screen, Toggle } from '@/components/ui';
 import { alsoShowsIn } from '@/features/groups/groupFeed';
@@ -76,7 +76,7 @@ import { getPosition } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
 import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
-import { goHome, useBrowserBack } from '@/lib/goBack';
+import { goHome, useBrowserBack, useOnceInFront } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
@@ -84,6 +84,7 @@ import { requestSection } from '@/features/navigation/swipeOrder';
 import { askActivity } from '@/features/community/activityAsk';
 import { goToTab } from '@/features/navigation/startTab';
 import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
+import { CourtAhead } from '@/components/hits/HitCourt';
 import { LengthPicker } from '@/components/session/LengthPicker';
 import { DayPicker } from '@/components/session/DayPicker';
 import { localDay } from '@/features/practice/stats';
@@ -94,7 +95,8 @@ import { isOwnAutoPostOf, seenByLine, shownTo } from '@/features/activity/autoLo
 import { knownTennisFlags, tennisFlags } from '@/features/activity/flags';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useAndroidBack } from '@/lib/androidBack';
-import { EASE_OUT, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
+import { useKeysUp } from '@/lib/useKeysUp';
+import { EASE_OUT, SHEET_CLOSE_MS, SHEET_DIM_IN_MS, SHEET_SPRING } from '@/theme/motion';
 import { corner } from '@/theme/look';
 import { useNewPostPage } from '@/features/compose/newPostPage';
 import { usePostSteps } from '@/features/compose/postFlow';
@@ -161,8 +163,17 @@ const goBackNow = () => { if (router.canGoBack()) router.back(); else landOnFeed
  * sits just above the fade. The dock keeps the home strip under it too, so that part is already the Screen's.
  */
 const SHARE_DOCK_ROOM = 26 + 54 + 8 - spacing.xxxl;
-/** Each choice in the Create box arrives a moment after the one above it. */
-const arrive = (index: number) => FadeInDown.delay(90 + index * 55).duration(260).easing(EASE_OUT);
+const BOX_OUT_MS = 130;
+/** The Create box on its way out as a sheet opens from it: played by the phone or the browser itself, so building the sheet never holds it up. */
+const BoxOut = React.forwardRef<{ go: () => void }, { children: React.ReactNode }>(function BoxOut({ children }, ref) {
+  const [out, setOut] = useState(false);
+  React.useImperativeHandle(ref, () => ({ go: () => setOut(true) }), []);
+  return (
+    <Reanimated.View pointerEvents={out ? 'none' : 'box-none'} style={{ width: '100%', alignItems: 'center', opacity: out ? 0 : 1, transform: [{ scale: out ? 0.97 : 1 }], transitionProperty: ['opacity', 'transform'], transitionDuration: BOX_OUT_MS, transitionTimingFunction: 'ease-out' }}>
+      {children}
+    </Reanimated.View>
+  );
+});
 /** choose → library → form, with back always stepping one page left. */
 type Stage = 'choose' | 'library' | 'edit' | 'form';
 /**
@@ -421,13 +432,16 @@ function Compose() {
   // and the dimmed page behind it fades with it, so everything leaves as one.
   const leave = useSharedValue(0);
   const popStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, pop.value * 1.6) * (1 - leave.value),
+    // (Solid almost at once: half see-through, the page's own words showed between the box's.)
+    opacity: Math.min(1, pop.value * 4) * (1 - leave.value),
     transform: [
       { translateY: (1 - pop.value) * 28 + leave.value * 16 },
       { scale: (0.94 + 0.06 * pop.value) * (1 - 0.05 * leave.value) },
     ],
   }));
-  const dimStyle = useAnimatedStyle(() => ({ opacity: 1 - leave.value }));
+  // The dim alone, as the sheet a choice opened brings its own (openSheet).
+  const undim = useSharedValue(0);
+  const dimStyle = useAnimatedStyle(() => ({ opacity: (1 - leave.value) * (1 - undim.value) }));
   // The Create box never runs off a short screen: it is held to the screen's
   // height (inside the notch and home bar), its title and × stay put, and
   // the choices under them scroll if they still don't fit. Each choice is one
@@ -438,6 +452,7 @@ function Compose() {
   const menuMaxH = Math.max(320, windowH - insets.top - insets.bottom - 40);
   const navigation = useNavigation();
   const closing = useRef(false);
+  const leaveOnce = useOnceInFront(goBackNow);
   const closeMenu = () => {
     if (closing.current) return;
     closing.current = true;
@@ -449,6 +464,41 @@ function Compose() {
     navigation.setOptions({ animation: 'none' });
     leave.value = withTiming(1, { duration: 210, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(goBackNow)(); });
   };
+  /*
+   * A choice that opens a sheet (Schedule a hit, Session, a thread): one movement (Jan 1, owner: "The animations from
+   * clicking + to open to clicking a hit ... have to be optimized way more"). The box goes as it is tapped and the page
+   * behind stays dim until the sheet has its own; before, the box and the dim were cut in one frame, the page flashed
+   * bright, and the sheet dimmed it again. On a phone this page stays under Schedule a hit, clear, and leaves with it: an
+   * iPhone cannot swap one see-through page for another without a moment of neither. (Not under the others: they go on to
+   * ordinary pages, and a page opened over this one would come up as a sheet.)
+   */
+  const boxOut = useRef<{ go: () => void }>(null);
+  const openSheet = (href: Href) => {
+    if (closing.current) return;
+    closing.current = true;
+    if (Platform.OS !== 'web' && href !== '/hit-request/new') { router.replace(href); return; }
+    markCreateLeaving();
+    boxOut.current?.go();
+    if (Platform.OS === 'web') {
+      // Two frames, so the box is on its way (by the browser itself) before the sheet is built.
+      requestAnimationFrame(() => requestAnimationFrame(() => { handOverDim(); router.replace(href); }));
+      return;
+    }
+    navigation.setOptions({ animation: 'none' });
+    requestAnimationFrame(() => router.push(href));
+    // Should the sheet never come, this page still goes.
+    sheetLate.current = setTimeout(leaveOnce, 1500);
+  };
+  const sheetLate = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(sheetLate.current), []);
+  // The sheet is up: its dim takes over from this one, and this page leaves as soon as it is in front again.
+  useEffect(() => navigation.addListener('blur' as never, (() => {
+    if (Platform.OS === 'web' || !closing.current) return;
+    undim.value = withTiming(1, { duration: SHEET_DIM_IN_MS });
+    leaveOnce();
+  }) as never), [navigation, undim, leaveOnce]);
+  // The box comes at once (app/_layout), and what opens from it, a post's own pages, leaves with the page's fade as ever.
+  useEffect(() => { if (Platform.OS !== 'web' && stage !== 'choose' && !closing.current) navigation.setOptions({ animation: 'fade' }); }, [stage, navigation]);
   // While the box is up, the + in the tab bar can close it the same way.
   const closeRef = useRef(closeMenu);
   closeRef.current = closeMenu;
@@ -1719,27 +1769,28 @@ function Compose() {
   if (stage === 'choose') return <View style={styles.choiceBackdrop}>
     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}><SheetBackdrop /></Reanimated.View>
     <Pressable accessibilityRole="button" accessibilityLabel="Close create menu" onPress={closeMenu} style={StyleSheet.absoluteFill}/>
-    <Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
+    {entering || fromGroup ? null : <CourtAhead />}
+    <BoxOut ref={boxOut}><Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
       <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
       <ScrollView style={styles.choiceScroll} contentContainerStyle={styles.choiceList} bounces={false} showsVerticalScrollIndicator={false}>
       {/* Find a hit (Dec 30, owner: "it needs to be in the + where u go to schedule a hit"): join a hit near you, or see who plays near you. */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Pressable accessibilityRole="button" accessibilityLabel="Find a hit" onPress={() => router.replace('/find-hit')} style={styles.choiceOption}>
+      {entering || fromGroup ? null : <Pressable accessibilityRole="button" accessibilityLabel="Find a hit" onPress={() => router.replace('/find-hit')} style={styles.choiceOption}>
         {choiceTile(<Ionicons name="search" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Find a hit', 'Hits and players near you.')}
-      </Pressable></Reanimated.View>}
+      </Pressable>}
       {/* Schedule a hit (Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or
           schedule a hit"): the same sheet Community opens. Not from a group: its page has its own "Set up a hit". */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(1)}><Pressable accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={styles.choiceOption}>
+      {entering || fromGroup ? null : <Pressable accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => openSheet('/hit-request/new')} style={styles.choiceOption}>
         {choiceTile(<Ionicons name="calendar-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Schedule a hit', 'Pick a time and find a player.')}
-      </Pressable></Reanimated.View>}
+      </Pressable>}
       {/* Session (Oct 6, owner chose "A": one card for both, so the menu stays five cards): a card like the
           others. Tapped, it opens the Session sheet (new-session.tsx; Oct 16, owner: "do a with week strip"):
           your week, Start a session, your tracker's sessions waiting to log, and Log one yourself. It took the
           place of a small two-row menu (Start now / Log a past one). While one is going the card opens that
           one instead, never the sheet; finished and not logged yet, its log. */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(2)}><Pressable
+      {entering || fromGroup ? null : <Pressable
         accessibilityRole="button"
         accessibilityLabel={!liveSession ? 'Session. Start one now, or log one you’ve played' : liveState(liveSession) === 'finished' ? 'Log your finished session' : 'Session in progress. Open it'}
-        onPress={() => (!liveSession ? router.replace('/new-session') : liveState(liveSession) === 'finished' && !liveSession.hitId ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace(livePage(liveSession)))}
+        onPress={() => (!liveSession ? openSheet('/new-session') : liveState(liveSession) === 'finished' && !liveSession.hitId ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace(livePage(liveSession)))}
         style={styles.choiceOption}
       >
         {choiceTile(<Ionicons name={liveSession ? 'radio-button-on' : 'stopwatch-outline'} size={CHOICE_ICON} color={liveSession ? colors.open : colors.text}/>, !!liveSession)}
@@ -1747,30 +1798,30 @@ function Compose() {
           const status = liveSession ? [liveState(liveSession) === 'finished' ? 'Finished' : `Started ${startClock(liveSession)}`, livePlace(liveSession)].filter(Boolean).join(' · ') : null;
           return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log a past one.');
         })()}
-      </Pressable></Reanimated.View>}
+      </Pressable>}
       {/* Clip is gone from the menu (Dec 19, owner: "maybe we just get rid of clip and we just only make a post and you can
           do both pictures and videos on post"): Post takes a photo or a video. Entering a challenge, which wants a video,
           keeps it as its one way in. */}
-      {!entering ? null : <Reanimated.View entering={arrive(0)}><Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[styles.choiceOption, entering && styles.choiceChallenge]}>
+      {!entering ? null : <Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[styles.choiceOption, entering && styles.choiceChallenge]}>
         {choiceTile(preparing === 'video' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={CHOICE_ICON} color={entering ? colors.brand : colors.text}/>)}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.')}
-      </Pressable></Reanimated.View>}
+      </Pressable>}
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 3)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={styles.choiceOption}>
+      {entering ? null : <Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={styles.choiceOption}>
         {choiceTile(preparing === 'all' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name="images-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'Share a photo or a video.')}
-      </Pressable></Reanimated.View>}
+      </Pressable>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
       {/* Order (Dec 28, owner: "Maybe orient the order better too"): plan it, play it, share it, talk about it — a hit, a
           session, a post, a thread, then an Instant. */}
       {/* From a group: no Thread or Instant either (they post to everyone; fromGroup above). */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(4)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={styles.choiceOption}>
+      {entering || fromGroup ? null : <Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => openSheet('/ask')} style={styles.choiceOption}>
         {choiceTile(<Ionicons name="chatbubbles-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Thread or question', 'Ask the community anything.')}
-      </Pressable></Reanimated.View>}
+      </Pressable>}
       {/* Instants are held back until the server's flag:instants says so (features/stories/instantsSwitch, owner Oct 8): no card, and no gap where it was. */}
-      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(5)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={styles.choiceOption}>
+      {entering || fromGroup || !flagsOn.instants ? null : <Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={styles.choiceOption}>
         {choiceTile(<Ionicons name="camera-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Instant', 'A photo that stays up for a day.')}
-      </Pressable></Reanimated.View>}
+      </Pressable>}
       </ScrollView>
-    </Reanimated.View>
+    </Reanimated.View></BoxOut>
   </View>;
 
   if (stage === 'edit' && media) {
@@ -2671,19 +2722,6 @@ const styleDefinitions = StyleSheet.create({
   tile: { width: '32.5%', aspectRatio: 9 / 12, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   tileBadge: { position: 'absolute', right: 6, bottom: 6, textShadowColor: '#0008', textShadowRadius: 3 },
 });
-
-/** Whether the phone's keyboard is up (never, in a browser): the composer's dock steps aside for it. */
-function useKeysUp(): boolean {
-  const [up, setUp] = useState(false);
-  useEffect(() => {
-    if (Platform.OS === 'web') return undefined;
-    const ios = Platform.OS === 'ios';
-    const a = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setUp(true));
-    const b = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setUp(false));
-    return () => { a.remove(); b.remove(); };
-  }, []);
-  return up;
-}
 
 /** A carousel page's picture: a photo itself, or a video's still. */
 function pagePicture(m: PickedMedia): string | undefined {

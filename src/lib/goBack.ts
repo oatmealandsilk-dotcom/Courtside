@@ -450,3 +450,30 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
 
 /** The tutorial's way back in a browser. Nothing on an iPhone or Android, which have their own (this version is only for phones). */
 export function useWindowBack(_open: boolean, _close: () => void): void {}
+
+/**
+ * For what a page does to itself once an answer is in (its step back, the page that takes its place): run at once when the
+ * page is the one in front, else as soon as it is again. Another page opened over it meanwhile (an alert tapped, a page
+ * picked in the side menu) was closed or replaced in its place (sweep Dec 30). A page that has gone by then does nothing.
+ */
+export function useOnceInFront(run: () => void): () => void {
+  const navigation = useNavigation();
+  const latest = useRef(run);
+  latest.current = run;
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => { stop.current?.(); }, []);
+  return useCallback(function once() {
+    stop.current?.();
+    stop.current = null;
+    if (navigation.isFocused()) { latest.current(); return; }
+    stop.current = navigation.addListener('focus', () => {
+      if (Platform.OS !== 'web') { once(); return; }
+      // Back on it by the browser's own Back, the page hears so before the router has written that step down: moved right
+      // there, the router took the two for one, and the browser went a place too far, past a page or off the website (sweep
+      // Dec 30). The router is done by the next turn, well within the same frame or the one after.
+      stop.current?.();
+      const next = setTimeout(once, 0);
+      stop.current = () => clearTimeout(next);
+    });
+  }, [navigation]);
+}
