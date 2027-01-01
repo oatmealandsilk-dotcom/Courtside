@@ -3379,11 +3379,14 @@ const STEPS = [
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
       // The camera comes down to the scoreboard with the name on it first (Dec 31, features/onboarding/ask/NamePage), about 5 seconds.
-      await page.waitFor({ text: /Where do you play\?$/ }, 20000);
+      await page.waitFor({ text: /Where do you play\?$|^Your town$/ }, 20000);
       await sleep(600);
-      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
-      // Its courts are counted under the question.
-      await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
+      // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
+      await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
+      await page.waitFor({ label: 'Town' });
+      await sleep(400);
+      await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' });
+      await page.waitFor({ text: /places to play nearby/ }, 15000);
       await sleep(600);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your level?' });
