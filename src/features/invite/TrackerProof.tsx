@@ -48,7 +48,7 @@ export function TrackerProof() {
         <Toggle value={on} onChange={(v) => { void flip(v); }} disabled={busy} accessibilityLabel="Prove hits with my tracker" />
       </View>
       <Text style={styles.text}>
-        Hits you play earn affiliate points. With this on, CourtSide keeps which days your watch or band recorded tennis, with a heart rate, and which hits it was during. It backs up your hits, session posts and Up to hit days. Our admins never see your heart rate or times. Turn it off and we delete it, and those points go. Without it, a hit still counts for fewer points when you and the other player both log it.
+        Hits you play earn affiliate points. With this on, CourtSide keeps which days your watch or band recorded tennis, with a heart rate, and which hits it was during. It backs up your hits, session posts and Up to hit days. Our admins never see your heart rate or times. Turn it off and we delete it, and those points go. Without it, a hit still counts for fewer points when you and the other player both say you played.
       </Text>
     </View>
   );

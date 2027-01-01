@@ -44,6 +44,11 @@ export function PickFill({ on, style }: { on: boolean } & Pick<ViewProps, 'style
   return <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, style, { opacity: on ? 1 : 0 }, fadeEase]} />;
 }
 
+/** The whole look of a chosen one (a face marked here, its tick), laid over the plain one: it fades in as it is picked and out again. */
+export function PickOver({ on, children }: { on: boolean; children: React.ReactNode }) {
+  return <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: on ? 1 : 0 }, fadeEase]}>{children}</Reanimated.View>;
+}
+
 const GLYPHS = {
   radio: { on: 'radio-button-on', off: 'radio-button-off' },
   check: { on: 'checkbox', off: 'square-outline' },

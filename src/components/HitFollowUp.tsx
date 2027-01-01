@@ -11,9 +11,12 @@ import { useFeedSwiped } from '@/features/feed/firstSwipe';
 import { isTabPage } from '@/features/navigation/startTab';
 import { useOpenSettled } from '@/features/feed/warmup';
 import { dueHits, keepHitPrefill, markAsked, nextHitEnd, prefillFor, readAsked, shortPlace, trackerFor, type HitPrefill } from '@/features/hits/followUp';
+import { clockGoing, hitSheet } from '@/features/hits/plays';
 import { localDay } from '@/features/practice/stats';
 import { useTourBusy } from '@/features/tour/tourStore';
 import { isShowing as toastShowing, show as showToast, withdraw as withdrawToast } from '@/lib/toast';
+import { demoHitsOf } from '@/data/mock/hitPlays';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useAnyUploading } from '@/lib/uploads';
 import { useApp } from '@/store/AppContext';
 
@@ -21,7 +24,7 @@ import { useApp } from '@/store/AppContext';
  * Pages where someone is writing or posting: the question waits until they are done. Sharing a session
  * too, which opens by itself straight after posting one (Oct 15): the note would sit over its title and Done.
  */
-const BUSY = new Set(['/compose', '/edit-post', '/post-photos', '/group-memory', '/group-week', '/ask', '/ask-coach', '/log-session', '/start-session', '/live-session', '/pick-session', '/session-tag', '/pick-location', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/hit-request/new', '/set-court', '/edit-hit', '/hit', '/comments', '/session-stats', '/who-played', '/health-share', '/tennis-sheet', '/share-session', '/new-session', '/watch-nudge', '/shop-item']);
+const BUSY = new Set(['/compose', '/edit-post', '/post-photos', '/group-memory', '/group-week', '/book-lesson', '/lesson-hours', '/add-lesson', '/ask', '/ask-coach', '/log-session', '/start-session', '/live-session', '/hit-clock', '/hit-sheet', '/good-hit', '/pick-session', '/session-tag', '/pick-location', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hits-near', '/hit-filter', '/free-times', '/hit-note', '/hit-request/new', '/set-court', '/edit-hit', '/hit', '/comments', '/session-stats', '/who-played', '/health-share', '/tennis-sheet', '/share-session', '/new-session', '/watch-nudge', '/shop-item', '/schedule-practice']);
 /**
  * The inbox and every chat: the note would sit over a chat's header and the inbox's title, mid-conversation. (Still playing? waits the same way.)
  * The clip player too (/reel, a court's reels): its Back and sound buttons sit where the note drops in, so a tap on Back
@@ -73,7 +76,7 @@ function whereWhen(place: string, { day, time }: Pick<HitPrefill, 'day' | 'time'
  * .web twin.
  */
 export function HitFollowUp({ enabled }: { enabled: boolean }) {
-  const { currentUserId, hitRequests, sessions, detectedActivities, users, actions, liveSession } = useApp();
+  const { hitPlays, hitPlaysOn, currentUserId, hitRequests, sessions, detectedActivities, users, actions, liveSession } = useApp();
   const pathname = usePathname();
   const touring = useTourBusy();
   const uploading = useAnyUploading();
@@ -132,7 +135,9 @@ export function HitFollowUp({ enabled }: { enabled: boolean }) {
   }, [known, enabled, currentUserId, now]);
 
   // A hit timed by a live session of yours (Start to Finish) is that session's to log: never asked about as well.
-  const due = enabled && currentUserId && asked && flags ? dueHits(recent, { me: currentUserId, sessions, activities: detectedActivities, flags, asked, live: liveSession, now }) : [];
+  // Asked by the hit's own sheet once the server can log it for everyone (migration 309); not one already answered, by you or
+  // for you, nor one whose clock is going.
+  const due = enabled && currentUserId && asked && flags && hitPlaysOn !== null ? dueHits(recent.filter((h) => !hitPlays[h.id]?.said && !clockGoing(hitPlays[h.id])), { me: currentUserId, sessions, activities: detectedActivities, flags, asked, live: liveSession, now }) : [];
   const clear = enabled && curtainDown && !touring && !uploading && !waitsOut(pathname) && !waitOnFeed;
   const first = due[0];
 
@@ -148,6 +153,13 @@ export function HitFollowUp({ enabled }: { enabled: boolean }) {
       // Another note is up (such as "You're open to hit · Off the map until
       // Location is on"): it is not pushed away; asked again a little later.
       if (toastShowing()) { setRetry((n) => n + 1); return; }
+      if (hitPlaysOn && (isSupabaseConfigured || demoHitsOf())) {
+        // Opened once: put away without an answer, the hit's page still has Finish hit.
+        setAsked((prev) => new Set([...(prev ?? []), ...ids]));
+        void markAsked(currentUserId, ids);
+        router.push(hitSheet(first.id, 'ask'));
+        return;
+      }
       showing.current = true;
       const prefill = prefillFor(first, currentUserId, users);
       keepHitPrefill(prefill);
@@ -157,7 +169,7 @@ export function HitFollowUp({ enabled }: { enabled: boolean }) {
       const log = tracked ? sessions.find((s) => s.id === tracked.sessionId) : undefined;
       const params = tracked ? { activity: tracked.id, hit: first.id } : { hit: first.id };
       // With your tracker's copy, the composer (post it, or just log it); without, the log sheet.
-      const open = () => router.push({ pathname: tracked ? '/compose' : '/log-session', params });
+      const open = () => router.push(hitPlaysOn && !tracked ? hitSheet(first.id, 'ask') : { pathname: tracked ? '/compose' : '/log-session', params });
       // The one it was with (the hit's host, or the first who joined): their picture leads the card.
       const withId = prefill.playerIds[0];
       const other = withId ? users.find((u) => u.id === withId) : undefined;
@@ -187,7 +199,7 @@ export function HitFollowUp({ enabled }: { enabled: boolean }) {
       });
     }, retry ? RETRY_MS : SETTLE_MS);
     return () => clearTimeout(t);
-  }, [clear, first?.id, currentUserId, !!flags, retry]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [clear, first?.id, currentUserId, !!flags, hitPlaysOn, retry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
 }

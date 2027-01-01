@@ -30,8 +30,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
+import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useBrowserBack } from '@/lib/goBack';
+import { NAME_NOT_EMAIL, badName, hasEmail } from '@/lib/shownName';
 import { looksEmpty } from '@/lib/looksEmpty';
 import { authErrorKept, forgetAuthError } from '@/lib/authError';
 import { StatusShade } from '@/components/StatusShade';
@@ -251,7 +253,7 @@ export default function SignIn() {
     : handleStatus === 'words' ? BLOCKED_WORDS_NOTE
     : null;
   const ready = isSupabaseConfigured
-    ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (!looksEmpty(name) && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
+    ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (!badName(name) && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
     : demoHandle.trim().length > 0;
 
   // What a new account still needs, said on the grey button itself once something has been typed, in the form's own
@@ -267,6 +269,7 @@ export default function SignIn() {
   const anyTyped = !!name || handleTyped || !birthBlank || over13 || !!email || !!password || agreed;
   const missing = !isSupabaseConfigured || mode !== 'sign-up' || ageBlocked || !anyTyped ? undefined
     : looksEmpty(name) ? 'Add your name'
+    : hasEmail(name) ? 'Use your name, not your email'
     : !cleanHandle ? 'Pick a username'
     : cleanHandle.length < 3 ? 'Username needs 3 characters'
     : !handleFits || handleGone ? 'Pick another username'
@@ -615,6 +618,11 @@ export default function SignIn() {
     if (sent) backToForm(); else goBackHere();
     return true;
   });
+  // An iPhone's swipe: the arrow's step back, what was typed kept. Opened over a shared page, the form's first page is still
+  // closed by the phone's own swipe, back to that page.
+  const overShared = !!asked && !sent && !secondHalf;
+  useStaysPut(!overShared);
+  const swipeBack = busy || resetting || via || switching || overShared ? undefined : sent ? backToForm : showBack ? goBackHere : undefined;
   // Autofill hints for Android's password manager (an iPhone keeps its own way; see Field).
   const fill = (hint: NonNullable<React.ComponentProps<typeof Field>['autoComplete']>) => (Platform.OS === 'android' ? hint : undefined);
   const begin = (next: Mode) => {
@@ -701,6 +709,7 @@ export default function SignIn() {
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
   // Each is a layer of its own, so one fades out while the other fades in.
   return (
+    <StepSwipe onBack={swipeBack}>
     <View style={styles.root}>
       {welcome || (WEB && leaving) ? (
         <Animated.View
@@ -941,7 +950,7 @@ export default function SignIn() {
                       )}
               {secondHalf ? (
                 <Animated.View key="new" entering={BOXES_IN} exiting={BOXES_OUT} style={styles.form}>
-                  <Field soft edged value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" autoComplete={fill('name')} />
+                  <Field soft edged value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" autoComplete={fill('name')} hint={hasEmail(name) ? NAME_NOT_EMAIL : undefined} />
                   <Field
                     soft
                     edged
@@ -1045,6 +1054,7 @@ export default function SignIn() {
       <Lingering value={switchingAccount}>{(a) => <SigningInAs name={a.name} handle={a.handle} avatarUrl={a.avatarUrl} seed={a.id} />}</Lingering>
       {curtain}
     </View>
+    </StepSwipe>
   );
 }
 

@@ -4,7 +4,7 @@
 -- activity and turning on Up to hit more; "who is interacting the most you're gonna get paid a bonus"; "Only affiliates").
 --
 -- NOT APPLIED: needs the owner's OK. Run it in the Supabase SQL editor as one piece. Safe to run more than once.
--- Undo: supabase/rollback/278_undo.sql. Needs 43, 58, 62, 80, 147, 185, 189 and 242.
+-- Undo: supabase/rollback/278_undo.sql. Needs 43, 58, 62, 80, 147, 185, 189, 242 and 309.
 --
 -- In plain words:
 --   1. affiliate_up_days: one row for each day an affiliate turned on Up to hit. The app only ever kept "up until when",
@@ -24,9 +24,11 @@
 --     the affiliate's own tracker recorded at least 30 minutes of tennis, with a heart rate, around that time. The same
 --     person counts on 4 days a month. It can't tell who they played: the page says so;
 --   * a CONFIRMED hit (fewer points, for anyone without a tracker or who said no: Apple 5.1.2(i) does not let a phone
---     permission be the only way to be paid): both of them logged it, or the other said yes to being tagged in it. The same
+--     permission be the only way to be paid): both of them said they played or
+--     logged it themselves, or the other said yes to being tagged in it. One person's word for everyone (309) isn't enough. The same
 --     person counts once a month, and 2 a week at most;
 --   * hosting, a posted session and Up to hit count only beside tennis the tracker recorded;
+--   * a "No, it didn't happen" from either of them, or "they didn't come", ends it, tracker or not;
 --   * a second account on a phone that allowed alerts never counts as the other player;
 --   * what is only taps (likes, messages, comments, other posts) stops at about 20 points a week in all;
 --   * nothing on their own posts or threads counts, nor anything called off, archived, deleted or taken down.
@@ -38,10 +40,12 @@ begin
   if to_regprocedure('public.affiliate_ids()') is null or to_regprocedure('public.is_affiliate(uuid)') is null
      or to_regclass('public.hit_joins') is null or to_regclass('public.practice_sessions') is null
      or to_regclass('public.device_sightings') is null or to_regclass('public.session_tags') is null
+     or to_regclass('public.hit_plays') is null
+     or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'practice_sessions' and column_name = 'hit_auto')
      or to_regclass('public.detected_activities') is null or to_regprocedure('public.known_adult(uuid)') is null
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'detected_activities' and column_name = 'unsure')
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'last_seen' and column_name = 'until') then
-    raise exception 'Migration 278 stopped before changing anything: an earlier step it needs (43, 58, 62, 80, 147, 185, 189 or 242) has not run.';
+    raise exception 'Migration 278 stopped before changing anything: an earlier step it needs (43, 58, 62, 80, 147, 185, 189, 242 or 309) has not run.';
   end if;
 end $$;
 
@@ -279,6 +283,8 @@ begin
      where not exists (
        select 1 from public.device_sightings a join public.device_sightings b on b.token_hash = a.token_hash
         where a.user_id = w.id and b.user_id = o.user_id)
+       -- Either of them said it didn't happen, or that one of them didn't come (migration 309).
+       and not exists (select 1 from public.hit_plays y where y.hit_id = me.hit_id and y.user_id in (w.id, o.user_id) and y.said in ('no', 'out'))
   ),
   proven as (
     select p.* from pairs p join public.affiliate_tracked_hits k on k.user_id = p.id and k.hit_id = p.hit_id
@@ -293,13 +299,14 @@ begin
            count(distinct day) filter (where hosted and nth <= (v->>'samePersonPerMonth')::int)::int as hosted
       from proven_days group by id
   ),
-  -- No tracker: we both logged it ourselves (one that logged itself from a tracker is nobody's word), or one of us tagged
-  -- the other in it and they said yes.
+  -- No tracker: we both said "Yes, we played" (migration 309), or both logged it ourselves (one that logged itself from a
+  -- tracker, or on the other's word, is nobody's own word), or one of us tagged the other in it and they said yes.
   agreed as (
     select p.id, p.other, min(p.day) as day from pairs p
      where not exists (select 1 from proven x where x.id = p.id and x.day = p.day)
-       and ((exists (select 1 from public.practice_sessions s where s.user_id = p.id and s.day = p.day and s.kind <> 'fitness' and not s.auto_logged and s.created_at >= p.soonest)
-             and exists (select 1 from public.practice_sessions s where s.user_id = p.other and s.day = p.day and s.kind <> 'fitness' and not s.auto_logged and s.created_at >= p.soonest))
+       and ((select count(*) from public.hit_plays y where y.hit_id = p.hit_id and y.user_id in (p.id, p.other) and y.said = 'yes') = 2
+         or (exists (select 1 from public.practice_sessions s where s.user_id = p.id and s.day = p.day and s.kind <> 'fitness' and not s.auto_logged and not s.hit_auto and s.created_at >= p.soonest)
+             and exists (select 1 from public.practice_sessions s where s.user_id = p.other and s.day = p.day and s.kind <> 'fitness' and not s.auto_logged and not s.hit_auto and s.created_at >= p.soonest))
          or exists (select 1 from public.session_tags g join public.practice_sessions s on s.id = g.session_id
                      where g.status = 'accepted' and s.day = p.day and s.created_at >= p.soonest
                        and ((g.tagger_id = p.id and g.tagged_id = p.other) or (g.tagger_id = p.other and g.tagged_id = p.id))))
