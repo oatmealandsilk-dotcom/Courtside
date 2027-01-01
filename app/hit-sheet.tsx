@@ -233,7 +233,7 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
     leave(headToHeadAfter({ sessionId: session.id, kind: session.kind, players: sides, text: sides.length ? '' : session.opponent, after: { to: 'post', hit: hitId } }) ?? { pathname: '/compose', params: { session: session.id, hit: hitId } });
   };
   return (
-    <Sheet title="How was it?" line="Only you see this until you share it.">
+    <Sheet title="How was it?" line="Only you see this for now.">
       {(leave) => (
         <>
           {match ? (

@@ -99,6 +99,8 @@ export default function HeadToHead() {
     if (p.user?.id === me && h.shared) void share(photo); else if (me) setHalfHere(me, p.key, photo);
   };
   const tapped = (p: Person, h: ReturnType<typeof useHalfPhoto>) => {
+    // A moment, until it is known whether a photo of yours is marked already: that one would win over this pick.
+    if (p.user?.id === me && bankStatus === 'loading') return;
     if (p.user?.id === me || !good(h.photo)) { void change(p); return; }
     setMenuFor(p);
     setMenuUp(true);
@@ -156,11 +158,13 @@ export default function HeadToHead() {
     : !scored ? 'What was the score?'
     : winner === undefined ? score
     : winner ? `${won} ${score}` : `${they} won ${scoreText(flipSets(session.sets!))}`;
+  // From a hit, they are asked from the post page that Continue opens, not before.
+  const asked = params.next !== 'post' || sessionTags.some((t) => t.sessionId === session?.id);
   const first = !!record && counted && record.was.wins + record.was.losses === 0;
   const line = !session ? (last ? `Last: ${last.won ? 'Won' : 'Lost'} ${scoreText(last.sets)}, ${dayWords(last.day)}` : ' ')
     : !scored ? (single ? `Add it and this match counts against ${they}.` : 'Add it and it goes with this match.')
     : winner === undefined ? 'Nobody won this one, so your record stays as it is.'
-    : [first ? (record?.waiting ? 'Your first match.' : `Your first match against ${they}.`) : '', record?.waiting ? `${they} will be asked to confirm it.` : ''].filter(Boolean).join(' ') || (single && record ? recordLine(record, they) ?? ' ' : ' ');
+    : [first ? (record?.waiting ? 'Your first match.' : `Your first match against ${they}.`) : '', record?.waiting ? `${they} will be asked to confirm it${asked ? '' : ' once you finish'}.` : ''].filter(Boolean).join(' ') || (single && record ? recordLine(record, they) ?? ' ' : ' ');
 
   const note = justPicked ? 'Slide the photo sideways to fit.' : line;
   const go = () => {
