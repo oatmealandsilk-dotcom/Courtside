@@ -2370,10 +2370,21 @@ const STEPS = [
     title: 'Settings',
     async run(page) {
       // The ☰ button opens a small menu (Groups, Theme, Settings) since the Tennis profile redesign.
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Settings' });
     },
     expect: [{ label: 'Account center' }, { label: 'Privacy center' }],
+  },
+  {
+    // Settings' own search box: what you typed takes the rows' place, and clearing it brings them back.
+    name: 'settings-search',
+    title: 'Settings: search for "blocked"',
+    async run(page) {
+      await page.tap({ label: 'Search settings' });
+      await page.type('blocked');
+    },
+    expect: [{ label: 'Blocked players. Settings, Privacy center' }],
+    after: async (page) => { await page.tap({ label: 'Clear search' }); await page.waitFor({ label: 'Account center' }); },
   },
   {
     // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): an are-you-sure question (#2) is a sheet
@@ -2409,7 +2420,7 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: /^Theme, / });
       await page.waitForStill({ label: 'Night theme' });
       if (await page.call(() => !!document.querySelector('[aria-label="Paris theme"]'))) throw new Error('the website offers a city court (want Clean and Night only)');
@@ -2742,6 +2753,24 @@ const STEPS = [
       await page.type('serve');
     },
     expect: [{ label: /@\w*serve/ }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
+  },
+  {
+    // Dec 31, owner: a first-time player "should be able to find everything": a page of the app's own, asked for in plain
+    // words, is found by Search (features/search/appPages), and the row opens it.
+    name: 'search-app-page',
+    title: 'Search: "how do I change my username" finds the page',
+    async run(page) {
+      await page.tap({ label: 'Search players' });
+      await page.tap({ label: 'Search CourtSide' });
+      await page.type('how do I change my username');
+      await page.tap({ label: 'Change username. Profile, Edit profile' });
+      await page.waitFor({ text: 'Username' });
+      await page.tap({ label: 'Go back' });
+      await page.tap({ label: 'Clear search' });
+      await page.type('dark mode');
+    },
+    expect: [{ label: 'Theme. Profile, menu' }],
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
   },
   {
@@ -3482,6 +3511,13 @@ const STEPS = [
       await page.waitFor({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
+      // On court (Dec 31): 1st plays 2nd, your city waits on the sideline, and one button; the whole ranking is behind All cities.
+      await page.waitFor({ text: /^\d+ sessions? to pass Austin$/ }, 20000);
+      await page.waitFor({ label: /^New York, 1st · \d+ sessions$/ });
+      await page.waitFor({ label: /^Austin, 2nd · \d+ sessions$/ });
+      await page.waitFor({ label: /^Los Angeles, your city, 3rd, \d+ sessions$/ });
+      await page.waitFor({ text: 'Log a session' });
+      await page.tap({ label: 'All cities' });
       // Every city the boards know, the ones not ranked at 0 under the ranked ones (owner, Oct 28: "Also add the
       // other cities on the list. You can just put them at 0"): "214 cities · 15 ranked".
       await page.waitFor({ text: /^\d+ cities · \d+ ranked$/ }, 20000);
@@ -3525,6 +3561,9 @@ const STEPS = [
       await page.waitFor({ label: /Not ranked, Los Angeles, your city\. Not ranked, New York, 0 sessions\. Not ranked, Chicago, 0 sessions\..* See all cities$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
+      await page.waitFor({ text: 'Get Los Angeles on the board' }, 20000);
+      await page.waitFor({ text: 'Invite a hitting partner' });
+      await page.tap({ label: 'All cities' });
       await page.waitFor({ text: /^\d+ cities · 0 ranked$/ }, 20000);
       await page.waitFor({ label: /^Not ranked, Los Angeles, your city\. Needs / }, 20000);
     },
@@ -3533,6 +3572,22 @@ const STEPS = [
       // The full month again for anything after this.
       await page.eval("sessionStorage.removeItem('courtside-demo-board')");
     },
+  },
+  {
+    // Health, words first (Dec 31, owner: "don't make stuff look like a spreadsheet"): what happened in a sentence, a tile
+    // brings another number up, a day shows that day, and Find a hit stays in sight.
+    name: 'health',
+    title: 'Health: the night in words, a tile brought up, another day',
+    async run(page) {
+      await page.goto('/health?as=you');
+      await page.waitFor({ text: 'You slept less than usual' }, 20000);
+      await page.waitFor({ text: 'Find a hit' });
+      await page.tap({ label: /^Recovery: 58%, lower than usual/ });
+      await page.waitFor({ text: 'Your recovery is lower than usual' });
+      await page.tap({ label: /^Sleep: 6h 6m, less than usual/ });
+      await page.tap({ label: /: 8h 24m$/ });
+    },
+    expect: [{ text: 'You slept more than usual' }, { text: 'Find a hit' }],
   },
   {
     // The Shop (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; Dec 18: "Put the shop in
@@ -3546,7 +3601,7 @@ const STEPS = [
       await openSignedIn(page, '/sign-in');
       await page.tap({ label: 'Profile' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Shop' });
       await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
       await page.tap({ label: 'Hoodie, Green, $67' });
