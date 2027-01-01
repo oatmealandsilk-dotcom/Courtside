@@ -477,6 +477,7 @@ export function pillPieces(s: SessionDetail, hidden: ID[] = []): { time: string;
     // The pill on clips stays as it was (owner, Oct 5: leave it): a match's result and score, otherwise
     // what it was. A practice's score (Oct 6) is on its card and in its stats, not on the pill.
     result: (s.kind === 'match' ? resultWithScore(s) : null) ?? kindWord(s),
-    third: s.maxHr ? `${s.maxHr} bpm` : lead ? `${opponents.length ? 'vs' : 'with'} ${first}` : null,
+    // (A Garmin's heart rate goes with its name, or not at all: Garmin's brand guide.)
+    third: s.maxHr ? [headSource(s), `${s.maxHr} bpm`].filter(Boolean).join(' ') : lead ? `${opponents.length ? 'vs' : 'with'} ${first}` : null,
   };
 }
