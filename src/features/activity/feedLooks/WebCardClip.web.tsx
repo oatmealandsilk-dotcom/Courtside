@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 import type { Post } from '@/data/types';
 import { CLIPS_TAKE_TURNS, comesBack, goesFirst, takesWhatIsLeft } from '@/features/feed/clipRoom';
 import { notePlayRefused } from '@/features/feed/clipsPlay';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { setSoundMuted, useCardSoundMuted } from '@/features/feed/sound';
+import type { WebClipHandle } from './WebCardClip';
 import { cardCropCss } from '@/lib/crop';
 import { noteClipLoad } from '@/lib/netSpeed';
 import { useIsFocusedNow } from '@/lib/useIsFocused';
@@ -26,11 +27,15 @@ const NEAR_S = 0.05;
  * frame it stands on and carries on from there. One the browser cannot load (its file gone, a format it has no player for)
  * says so (`onFailed`): the list passes it over.
  */
-export function WebCardClip({ post, live: chosen, ahead, onShown, onFailed }: { post: Post; live: boolean; ahead: boolean; onShown: () => void; onFailed: () => void }) {
+export function WebCardClip({ handle, post, live: chosen, ahead, onShown, onFailed }: { handle?: React.MutableRefObject<WebClipHandle | null>; post: Post; live: boolean; ahead: boolean; onShown: () => void; onFailed: () => void }) {
   // Covered, it stops in the same go as the page opening over it, sound and all (as ClipVideo); its list hears it a
   // moment later, as background work (tabFocus's OffScreenLater).
   const live = useIsFocusedNow() && chosen;
   const video = useRef<HTMLVideoElement>(null);
+  useImperativeHandle(handle, () => ({
+    time: () => video.current?.currentTime ?? 0,
+    seek: (seconds) => { if (video.current) video.current.currentTime = seconds; },
+  }), []);
   const uri = post.videoUrl;
   const from = post.trimStart ?? 0;
   const to = post.trimEnd;
