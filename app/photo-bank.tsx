@@ -7,6 +7,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, EmptyState, Screen, Toggle } from '@/components/ui';
 import { usePhotoBank } from '@/features/photoBank';
 import { addFromPhone } from '@/features/photoBank/addFromPhone';
+import { ageUnknown } from '@/features/players/age';
 import { bankAudience } from '@/features/photoBank/audience';
 import { setBankOpen } from '@/features/photoBank/bank';
 import { PhotoGrid, useMyPostPhotos } from '@/features/photoBank/PhotoGrid';
@@ -34,7 +35,7 @@ export default function PhotoBank() {
     void setBankOpen(next).catch((e) => showToast({ title: next ? 'Couldn’t turn that on' : 'Couldn’t turn that off', body: e instanceof Error ? e.message : undefined, icon: 'cloud-offline-outline' }));
   };
   const all = bank.open ? bankAudience(currentUser, bank.friendsOnly) : null;
-  const seen = `${all ? `${all} can see these.` : 'Only you see these.'}${bank.photos.some((p) => p.match) && all !== 'Everyone on CourtSide' ? ' Players you have a confirmed match with see your head to head photo.' : ''}`;
+  const seen = `${all ? `${all} can see these.` : 'Only you see these.'}${bank.photos.some((p) => p.match) && all !== 'Everyone on CourtSide' ? ' Players you have a confirmed match with see your head to head photo.' : ''}${bank.open && bank.friendsOnly && !ageUnknown(currentUser) ? ' Turn it off and on again to show more players.' : ''}`;
   const fromPosts = useMyPostPhotos();
   const none = bank.status !== 'loading' && !bank.photos.length && !bank.adding;
   return (
