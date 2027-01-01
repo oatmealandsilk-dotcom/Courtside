@@ -5185,13 +5185,40 @@ export const remote = {
   },
   /** Your photo bank, newest first. Null before the database has one (migration 312); throws when it could not be read. */
   async photoBank(me: ID): Promise<BankPhoto[] | null> {
-    const { data, error } = await need().from('photo_bank').select('id, path, w, h, focus_x, focus_y, is_match').eq('user_id', me).order('created_at', { ascending: false }).limit(300);
+    const { data, error } = await need().from('photo_bank').select('id, path, w, h, focus_x, focus_y, is_match, hidden_at').eq('user_id', me).order('created_at', { ascending: false }).limit(300);
     if (error) {
       if (missingTable(error)) return null;
       fail('photo bank')(error);
       throw new Error('Couldn’t load your photo bank.');
     }
     return (data ?? []).map((r) => toBankPhoto(r as BankPhotoRow));
+  },
+  /** Whether others may see your bank, and whether that is only mutual friends until you turn it on again (your age group changed). Throws when it could not be read: it is never guessed. */
+  async myPhotoBankOpen(): Promise<{ open: boolean; friendsOnly: boolean }> {
+    const { data, error } = await need().rpc('my_photo_bank_open');
+    if (error) { fail('photo bank switch')(error); throw new Error('Couldn’t load your photo bank.'); }
+    const r = data as { open?: boolean; friends_only?: boolean } | null;
+    return { open: r?.open === true, friendsOnly: r?.friends_only === true };
+  },
+  async setPhotoBankOpen(open: boolean) {
+    const { error } = await need().rpc('set_photo_bank_open', { p_open: open });
+    if (error) { fail('photo bank switch')(error); throw new Error('Check your connection and try again.'); }
+  },
+  /** Another player's bank, newest first: empty when it isn't yours to see, or before migration 312. Throws when it could not be asked. */
+  async photoBankOf(userId: ID): Promise<BankPhoto[]> {
+    if (!UUID_RE.test(userId)) return [];
+    const { data, error } = await need().rpc('photo_bank_of', { p_user: userId });
+    if (error) {
+      if (missingFunction(error)) return [];
+      fail('their photo bank')(error);
+      throw new Error('Couldn’t load their photos.');
+    }
+    return ((data ?? []) as BankPhotoRow[]).map(toBankPhoto);
+  },
+  /** Admins: one photo out of everyone else's sight, or back. */
+  async hideBankPhoto(id: ID, hide: boolean) {
+    const { error } = await need().rpc('admin_hide_bank_photo', { p_id: id, p_hide: hide });
+    if (error) { fail('hide bank photo')(error); throw new Error('Check your connection and try again.'); }
   },
   /** Takes a photo out of your bank for good: its files first, so a failure never leaves one behind unseen. */
   async removeBankPhoto(photo: BankPhoto) {
@@ -7495,8 +7522,8 @@ const BANK_PHOTO_EDGE = 2160;
 /** Where a photo's small copy for the grid is kept, beside it. */
 export const smallBankPath = (path: string) => path.replace(/\.jpg$/, '-s.jpg');
 
-interface BankPhotoRow { id: string; path: string; w: number; h: number; focus_x: number; focus_y: number; is_match?: boolean }
-const toBankPhoto = (r: BankPhotoRow): BankPhoto => ({ id: r.id, path: r.path, width: r.w, height: r.h, focus: { x: Number(r.focus_x), y: Number(r.focus_y) }, match: !!r.is_match });
+interface BankPhotoRow { id: string; path: string; w: number; h: number; focus_x: number; focus_y: number; is_match?: boolean; hidden_at?: string | null; hidden?: boolean }
+const toBankPhoto = (r: BankPhotoRow): BankPhoto => ({ id: r.id, path: r.path, width: r.w, height: r.h, focus: { x: Number(r.focus_x), y: Number(r.focus_y) }, match: !!r.is_match, ...(r.hidden || r.hidden_at ? { hidden: true } : {}) });
 
 /** A photo drawn afresh for the bank, which leaves behind what the camera wrote into it (where it was taken). Throws if it can't be. */
 export async function drawBankPhoto(original: string): Promise<{ uri: string; width: number; height: number }> {

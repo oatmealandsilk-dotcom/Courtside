@@ -52,9 +52,9 @@ export function PhotoGrid({ photos, tileOf, adding = 0, fromPosts, onPhoto, onPo
           {photos.map((p, i) => {
             const uri = tileOf(p);
             return (
-              <Press key={p.id} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1} of ${photos.length}${p.match ? ', your head to head photo' : ''}`} onPress={() => onPhoto(p)} style={[styles.tile, tile]}>
+              <Press key={p.id} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1} of ${photos.length}${p.match ? ', your head to head photo' : ''}${p.hidden ? ', hidden from others' : ''}`} onPress={() => onPhoto(p)} style={[styles.tile, tile]}>
                 {uri ? <ExpoImage accessibilityIgnoresInvertColors source={{ uri }} contentFit="cover" contentPosition="top" recyclingKey={p.id} transition={120} style={StyleSheet.absoluteFill} /> : null}
-                {p.match ? <View style={styles.mark}><Text maxFontSizeMultiplier={1.2} style={styles.markText}>Head to head</Text></View> : null}
+                {p.hidden || p.match ? <View style={styles.mark}><Text maxFontSizeMultiplier={1.2} style={styles.markText}>{p.hidden ? 'Hidden' : 'Head to head'}</Text></View> : null}
               </Press>
             );
           })}

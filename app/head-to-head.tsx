@@ -83,7 +83,7 @@ export default function HeadToHead() {
   const [menuUp, setMenuUp] = useState(false);
   // Just picked: says it can be slid until it has been (most photos are wide, and a half is tall).
   const [justPicked, setJustPicked] = useState(false);
-  const { status: bankStatus } = usePhotoBank();
+  const { status: bankStatus, open: bankOpen } = usePhotoBank();
   const share = async (photo: PickedPhoto) => {
     try { await setMatchPhoto(photo); } catch (e) { showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
   };
@@ -91,7 +91,7 @@ export default function HeadToHead() {
     const mine = p.user?.id === me;
     // With a bank, your own pick is your match photo, which other players can see: said before it is picked.
     const shares = mine && bankStatus === 'ready';
-    const photo = await pickFromBank({ title: mine ? 'Your photo' : `Photo for ${p.name}`, line: shares ? 'Players you have a confirmed match with see it too.' : 'Only you see it here.' });
+    const photo = await pickFromBank({ title: mine ? 'Your photo' : `Photo for ${p.name}`, line: shares ? (bankOpen ? 'It joins your photo bank, and players you have a confirmed match with see it here.' : 'Players you have a confirmed match with see it too.') : 'Only you see it here.' });
     if (!photo || !me) return;
     setJustPicked(true);
     if (shares) await share(photo); else setHalfHere(me, p.key, photo);

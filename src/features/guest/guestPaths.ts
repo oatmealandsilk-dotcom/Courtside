@@ -20,7 +20,7 @@ const OPEN = new Set([
 ]);
 
 const ASK: [RegExp, string][] = [
-  [/^\/(compose|edit-post|log-session|auto-log-ask|pick-session|pick-photo|bank-photo|photo-bank|start-session|new-session|watch-nudge|live-session|hit-sheet|good-hit|head-to-head|hit-clock|share-session|share-card|health-share|pick-court|pick-location|pick-group|session-tag)$/, 'post'],
+  [/^\/(compose|edit-post|log-session|auto-log-ask|pick-session|pick-photo|bank-photo|photo-bank|player-photos|player-photo|start-session|new-session|watch-nudge|live-session|hit-sheet|good-hit|head-to-head|hit-clock|share-session|share-card|health-share|pick-court|pick-location|pick-group|session-tag)$/, 'post'],
   [/^\/(ask|ask-coach)$/, 'ask a question'],
   [/^\/hit-request\/new$/, 'post a hit'],
   [/^\/(messages|share)(\/|$)/, 'message players'],

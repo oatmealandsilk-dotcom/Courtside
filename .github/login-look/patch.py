@@ -2,7 +2,7 @@
 def ed(p, a, b):
     s = open(p).read(); assert s.count(a) == 1, (p, a, s.count(a)); open(p, 'w').write(s.replace(a, b))
 ed('src/data/mock/hitPlays.ts', "if (isSupabaseConfigured || Platform.OS !== 'web') return null;", "if (!isSupabaseConfigured && Platform.OS !== 'web') return 'group';\n  if (isSupabaseConfigured || Platform.OS !== 'web') return null;")
-ed('src/features/photoBank/bank.ts', "  bank = { status: isSupabaseConfigured ? 'loading' : 'ready', photos: [], adding: 0 };", "  bank = { status: 'ready', photos: [['car-a', SIZES[0]], ['car-b', SIZES[1]]].map(([n, z]: any) => ({ id: n, path: `http://127.0.0.1:8123/${n}.jpg`, width: z[0], height: z[1], focus: DEFAULT_FOCUS, match: false })), adding: 0 };")
+ed('src/features/photoBank/bank.ts', "  bank = { status: isSupabaseConfigured ? 'loading' : 'ready', photos: [], adding: 0, open: !isSupabaseConfigured, friendsOnly: false };", "  bank = { status: 'ready', photos: [['car-a', SIZES[0]], ['car-b', SIZES[1]]].map(([n, z]: any) => ({ id: n, path: `http://127.0.0.1:8123/${n}.jpg`, width: z[0], height: z[1], focus: DEFAULT_FOCUS, match: false })), adding: 0, open: true, friendsOnly: false };")
 import struct, subprocess
 def size(f):
     o = subprocess.run(['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', f], capture_output=True, text=True).stdout.split()

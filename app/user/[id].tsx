@@ -24,6 +24,7 @@ import { shownStreak } from '@/features/practice/streakFlame';
 import { Tappable } from '@/components/Tappable';
 import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
 import { Button, EmptyState, Screen, quietTintFor, selfTint } from '@/components/ui';
+import { PlayerPhotosRow } from '@/features/photoBank/PlayerPhotosRow';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { useProfileLook } from '@/features/profile/profileQuiet';
 import { tennisCardEdge, useOldTennisCard, useTennisProfileWash } from '@/features/players/makeover/tennisProfileLook';
@@ -407,6 +408,8 @@ function UserProfile() {
       {blocked ? null : locked ? (
         <>
           <EmptyState icon="lock-closed-outline" title="This account is private" body={requested ? `Requested. You’ll see their posts once ${user.name.split(' ')[0]} accepts.` : 'Follow to see their posts.'} />
+          {/* An admin reaches a reported photo here, follower or not. */}
+          {currentUser?.isAdmin ? <PlayerPhotosRow userId={user.id} name={user.name.split(' ')[0]} /> : null}
           {/* Players you might know, so a private account's page is never just a lock. */}
           <SuggestedPlayers near={user.location} exclude={[user.id]} />
         </>
@@ -414,6 +417,9 @@ function UserProfile() {
         <>
           {/* Their tennis, as the player card's banner: the whole of it opens their Tennis profile. */}
           <PlayerCard user={user} variant="banner" quiet={quiet} between={between} wash={tennisWash} edge={tennisEdge} onPress={() => router.push(isMe ? { pathname: '/profile-details' } : { pathname: '/profile-details', params: { userId: user.id } })} />
+
+          {/* Their photo bank (migration 312), unless they have switched it off. */}
+          {!isMe ? <PlayerPhotosRow userId={user.id} name={user.name.split(' ')[0]} /> : null}
 
           {PROFILE_TABS_LOOK !== 'now' ? (
             <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map((t) => ({ key: t, label: t, count: counts[t] }))} selected={tab} onPress={(k) => setTab(k as (typeof TABS)[number])} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={underline.style} />
