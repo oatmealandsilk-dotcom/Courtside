@@ -70,7 +70,7 @@ export default function StreakPage() {
           ) : null}
           <FlameArt width={size.w} height={size.h} top={top} flame={flame} photo={streak.photo} days={streak.days} lit={lit} dark={dark} />
           <View style={[styles.words, { top: top + flameHeight(flame) + 30 }]}>
-            <Text accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.title, { color: ink.ink }]}>{streakTitle(streak.days)}</Text>
+            <Text accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.title, { color: ink.ink, fontSize: Math.min(42, (size.w - 32) / 8.3) }]}>{streakTitle(streak.days)}</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.line, { color: ink.words }]}>{streakLine(streak)}</Text>
           </View>
           <View style={[styles.foot, { paddingBottom: foot }]}>

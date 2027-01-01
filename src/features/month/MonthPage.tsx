@@ -81,7 +81,7 @@ export default function MonthPage() {
           <View style={[styles.body, { width: W, top: insets.top + 56 + Math.max(0, (room - markHeight(mark)) / 2) }]}>
             <View accessible accessibilityRole="image" accessibilityLabel={`The CourtSide logo with ${photos.length} of ${PLACES} photos in it`}><MonthMark photos={photos} width={mark} next={!past} /></View>
             <View style={{ width: Math.max(mark, W - 72) }}>
-              <Text accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.1} style={styles.title}>{title}</Text>
+              <Text accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.1} style={[styles.title, { fontSize: Math.min(42, (W - 72) / 7.8) }]}>{title}</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text>
             </View>
           </View>
