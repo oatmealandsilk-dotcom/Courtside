@@ -81,6 +81,7 @@ import { IN_TOWN_MILES, measureFrom } from '@/features/players/mapModel';
 import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useHitsClock } from '@/features/hits/useHitsClock';
+import { useHitsStillOn } from '@/features/hits/useYourHits';
 import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
 import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
@@ -466,10 +467,12 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // first, wherever they are (one far off no longer waits folded under "Further away"), then the
   // ones with a spot, then the full ones. Only the order: which hits show, and the map's count of
   // them, are worked out above as before.
+  // Yours still being played, over an hour in, lead it until they are finished (useHitsStillOn): in the list, never in a count of open hits.
+  const stillOn = useHitsStillOn();
   const { listedHits, listedFurther } = useMemo(() => {
     const { listed, further } = inListOrder({ near: openHits, further: furtherHits }, currentUserId);
-    return { listedHits: listed, listedFurther: further };
-  }, [openHits, furtherHits, currentUserId]);
+    return { listedHits: stillOn.length ? [...stillOn.map((hit) => ({ hit, miles: undefined })), ...listed] : listed, listedFurther: further };
+  }, [openHits, furtherHits, currentUserId, stillOn]);
   const [furtherOpen, setFurtherOpen] = useState(false);
   const [moreHitsOpen, setMoreHitsOpen] = useState(false);
   // Lessons among them (migration 290): yours this week, then coaches near you with a free time.
@@ -1002,7 +1005,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
     const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     const rest = listedHits.length - near.length + listedFurther.length - far.length;
-    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
+    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length - stillOn.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
     // "find a way to show the people in more"). Never you, nor anyone blocked either way.
     const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
