@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
@@ -148,7 +149,7 @@ export default function Follows() {
                 {({ pressed }) => (<>
                 {/* Held, the row tints edge to edge (PersonRow's way), its line under it still showing. */}
                 {pressed ? <View pointerEvents="none" style={styles.pressedTint} /> : null}
-                <Avatar name={user.name} seed={user.avatarSeed} size={48} ring={user.isCoach} />
+                <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} size={48} ring={user.isCoach} /></HoldFace>
                 {/* Dec 22 polish: the words and Follow own the hairline, so it starts at the name, not the picture (PersonRow's way). */}
                 <View style={styles.rowBody}>
                 <View style={{ flex: 1, gap: 3 }}>

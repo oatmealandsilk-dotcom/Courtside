@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -120,7 +121,7 @@ export default function Likes() {
                   {({ pressed }) => (<>
                   {/* Held, the row tints edge to edge (PersonRow's way), its hairline still showing over the tint. */}
                   {pressed ? <View pointerEvents="none" style={styles.pressedTint} /> : null}
-                  <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={48} ring={user.isCoach} />
+                  <HoldFace nested onPress={() => openPlayer(user.id, currentUserId)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={48} ring={user.isCoach} /></HoldFace>
                   {/* The words own the hairline (PersonRow's way): it runs from them, above every row but the first. */}
                   <View style={[styles.body, i > 0 && styles.rule]}>
                     <View style={{ flex: 1, minWidth: 0, gap: 3 }}>

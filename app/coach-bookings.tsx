@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { plainList } from '@/components/plain/settingsCard';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
+import { StyleSheet, Text, View } from 'react-native';
 import { PaneFade } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -57,17 +57,18 @@ export function BookingsPanel() {
             const service = coach?.services.find((s) => s.id === r.serviceId);
             const late = isOverdue(r);
             return (
-              <Pressable key={r.id} accessibilityRole="link" onPress={() => router.push(`/coach-request/${r.id}`)} style={({ pressed }) => [styles.row, index > 0 && styles.line, pressed && { backgroundColor: colors.surfaceAlt }]}>
+              <Press key={r.id} accessibilityRole="link" onPress={() => router.push(`/coach-request/${r.id}`)} style={[styles.row, index > 0 && styles.line]}>
                 {/* The picture opens the player; the rest of the row still opens the booking (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
-                <FaceLink userId={r.userId} name={player?.name}><Avatar name={player?.name ?? '?'} seed={player?.avatarSeed ?? r.id} uri={player?.avatarUrl} size={40} /></FaceLink>
+                <FaceLink userId={r.userId} name={player?.name}><Avatar name={player?.name ?? '?'} seed={player?.avatarSeed ?? r.id} uri={player?.avatarUrl} size={44} /></FaceLink>
                 <View style={styles.words}>
                   <Text style={styles.title} numberOfLines={2}>{r.question}</Text>
                   <Text style={[styles.meta, late && { color: colors.danger }]} numberOfLines={2}>
                     {player?.name ?? 'Player'} · {service?.title ?? 'Booking'} · {isOpen(r) && r.dueAt ? (late ? 'late' : `due ${dueText(r.dueAt)}`) : `${statusLabel(r, true)} ${relativeTime(r.respondedAt ?? r.refundedAt ?? r.createdAt)}`}
                   </Text>
                 </View>
-                {r.status === 'submitted' ? <View style={styles.dot} accessibilityLabel="New" /> : <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />}
-              </Pressable>
+                {r.status === 'submitted' ? <View style={styles.dot} accessibilityLabel="New" /> : null}
+                <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+              </Press>
             );
           })}
         </View>
@@ -79,11 +80,12 @@ export function BookingsPanel() {
 
 const styleDefinitions = StyleSheet.create({
   earned: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
-  group: { ...plainList, marginTop: spacing.lg },
+  group: { marginTop: spacing.sm },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
-  words: { flex: 1, gap: 3, minWidth: 0 },
-  title: { ...typography.body, ...font('500'), color: colors.text, lineHeight: 21 },
-  meta: { ...typography.small, color: colors.textMuted },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 66, paddingVertical: spacing.md },
+  words: { flex: 1, gap: 1, minWidth: 0 },
+  // A lesson's own row (features/lessons/LessonRow), so the studio's tabs read as one page.
+  title: { ...font('600'), fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.text },
+  meta: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted },
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.brand },
 });

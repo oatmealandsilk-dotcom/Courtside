@@ -1,18 +1,29 @@
-import type { Coach, CoachingRequest, CoachQuestion, ID } from '@/data/types';
+import type { Coach, CoachingRequest, CoachQuestion, ID, Lesson, LessonSetup } from '@/data/types';
+import { dayKey, dayWords, isAhead, timeIn } from '@/features/lessons/times';
 import { isOpen } from './bookings';
 
+/** What the steps depend on besides the coach's own row. */
+export interface StudioReach {
+  /** Paid booking is open to this account (usePaidBooking): until it is, services and payouts are no step, as no player sees them. */
+  paid: boolean;
+  /** Their lesson hours: set, or null when not yet. 'off': lessons aren't on here. Undefined: not read yet. */
+  hours: LessonSetup | null | 'off' | undefined;
+}
+
 /**
- * The studio's four steps to being bookable (your page, services, payouts,
- * listed), worked out one way for the studio's checklist and for the ways
- * into the studio (the Coaching tab's card, the Profile row).
+ * The studio's steps to being booked (your page, your lesson hours, services and payouts once paid booking is open, then
+ * listed), worked out one way for the studio's checklist and for the ways into the studio (the Coaching tab's card, the
+ * Profile row).
  */
-export function studioSetup(coach: Coach) {
+export function studioSetup(coach: Coach, { paid, hours }: StudioReach) {
   const offered = coach.services.filter((s) => (s as { active?: boolean }).active !== false);
   const page = !!coach.headline.trim() && coach.specialties.length > 0;
   const services = offered.length > 0;
   const payouts = !!coach.payoutsReady;
   const listed = !!coach.listed;
-  return { offered, page, services, payouts, listed, doneCount: [page, services, payouts, listed].filter(Boolean).length };
+  const lessons = !!hours && hours !== 'off';
+  const steps = [page, ...(hours === 'off' ? [] : [lessons]), ...(paid ? [services, payouts] : []), listed];
+  return { offered, page, lessons, services, payouts, listed, doneCount: steps.filter(Boolean).length, total: steps.length };
 }
 
 /** Paid (or free) bookings for this coach that still need an answer. */
@@ -26,18 +37,22 @@ export function waitingQuestionCount(questions: CoachQuestion[], currentUserId: 
 }
 
 /**
- * One short line on where the studio stands, for the ways into it:
- * "2 bookings waiting · 1 question", "Setup 2 of 4 done", or "All caught up".
+ * One short line on where the studio stands, for the ways into it: the next lesson and what waits ("Next lesson tomorrow at
+ * 4:00pm · 1 question"), how far setup has got ("2 of 3 steps done"), or "All caught up".
  */
-export function studioLine(coach: Coach, requests: CoachingRequest[], questions: CoachQuestion[], currentUserId: ID | null) {
+export function studioLine(coach: Coach, requests: CoachingRequest[], questions: CoachQuestion[], currentUserId: ID | null, reach: StudioReach, lessons: Lesson[] = []) {
   const bookings = openBookingCount(coach, requests, currentUserId);
   const asked = waitingQuestionCount(questions, currentUserId);
-  const { doneCount } = studioSetup(coach);
+  const { doneCount, total } = studioSetup(coach, reach);
+  const next = lessons.filter((l) => l.yours && !l.cancelledBy && isAhead(l)).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
   const parts: string[] = [];
+  if (next) parts.push(`Next lesson ${dayWords(dayKey(next.startsAt, next.tz), next.tz).replace(/^To/, 'to')} at ${timeIn(next.startsAt, next.tz)}`);
   if (bookings) parts.push(`${bookings} ${bookings === 1 ? 'booking' : 'bookings'} waiting`);
   if (asked) parts.push(`${asked} ${asked === 1 ? 'question' : 'questions'}`);
-  if (doneCount < 4) parts.push(`Setup ${doneCount} of 4 done`);
-  return { line: parts.length ? parts.join(' · ') : 'All caught up', waiting: bookings + asked, doneCount };
+  // Hours not read yet: nothing said about setup, rather than a count that changes a moment later.
+  const steps = reach.hours !== undefined && doneCount < total ? `${doneCount} of ${total}` : null;
+  if (steps) parts.push(`${steps} steps done`);
+  return { line: parts.length ? parts.join(' · ') : reach.hours === undefined ? 'Your lessons, questions and page' : 'All caught up', waiting: bookings + asked, steps, doneCount, total };
 }
 
 /** Rows of players' questions on the Coaching tab, and how many of your own it keeps at most. */

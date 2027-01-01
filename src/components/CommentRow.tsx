@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
@@ -175,9 +176,9 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   const holdHint = deleteOwn ? 'Hold to delete it' : moderate ? (comment.removed ? 'Hold to restore it' : 'Hold to take it down') : deleteTheirs ? 'Hold to delete or report it' : report ? 'Hold to report' : undefined;
   return (
     <View style={[styles.row, reply && { marginLeft: replyIndent(big, plain) }]} onLayout={onLayout ? (e) => onLayout(e.nativeEvent.layout.y) : undefined}>
-      <Press accessibilityRole="link" accessibilityLabel={who ? `Open ${who.name}'s profile` : undefined} onPress={openProfile}>
+      <HoldFace accessibilityRole="link" accessibilityLabel={who ? `Open ${who.name}'s profile` : undefined} onPress={openProfile}>
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? comment.authorId} uri={who?.avatarUrl} size={plain ? (reply ? PLAIN_REPLY_FACE : PLAIN_FACE) : reply ? (big ? 30 : 24) : big ? 40 : 32} />
-      </Press>
+      </HoldFace>
       <View style={styles.body}>
         <Pressable accessibilityRole={onPressBody || hold ? 'button' : undefined} accessibilityHint={holdHint} onPress={onPressBody ?? byKey} onLongPress={hold} delayLongPress={400} disabled={!onPressBody && !hold} style={({ pressed }) => [styles.bodyPress, pressed && !!hold && styles.bodyHeld]}>
           {/* Who, their streak's flame (3 days or more), when: one line, the name giving way first. */}

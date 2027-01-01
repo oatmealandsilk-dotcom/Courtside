@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { useIsFocused } from '@/lib/useIsFocused';
@@ -140,7 +141,7 @@ function HitThread() {
 
       <View style={styles.authorRow}>
         <Press accessibilityRole="link" onPress={() => openPlayer(author.id, currentUserId)} style={styles.author}>
-          <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} />
+          <HoldFace nested onPress={() => openPlayer(author.id, currentUserId)}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} /></HoldFace>
           <View style={{ flex: 1 }}>
             <PlayerName userId={author.id} style={styles.name}>{shownName(author)}</PlayerName>
             <Text style={styles.meta}>{relativeTime(story.createdAt)}</Text>

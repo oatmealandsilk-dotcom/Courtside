@@ -4,6 +4,7 @@ import Reanimated, { Easing, LayoutAnimationConfig, runOnJS, useAnimatedStyle, u
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { HoldFace } from '@/components/HoldFace';
 import { Press } from '@/components/Press';
 import { Avatar, Button } from '@/components/ui';
 import type { ID, User } from '@/data/types';
@@ -248,7 +249,7 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
             <CardSlot key={user.id} width={inFeed ? cardW : CARD} going={!!going || narrowing.has(user.id)} onGone={() => (going ? left(user.id) : narrowed(user.id))}>
             <View style={[styles.card, styles.cardInSlot, inFeed && { width: cardW }]}>
               <Press accessibilityRole="link" accessibilityLabel={[shownName(user), line, second].filter(Boolean).join(', ')} onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
-                <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={68} ring={user.isCoach} />
+                <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={68} ring={user.isCoach} /></HoldFace>
                 {/* The name, then one short line of why (Oct 30, owner: "add a short line under their name between that and follow
                     which says smth"; Oct 28 took out the longer explanation). One line only, so the card stays as short. */}
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, inFeed && { maxWidth: cardW - spacing.md * 2 }]} numberOfLines={1}>{shownName(user)}</Text>

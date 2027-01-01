@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { HoldFace } from '@/components/HoldFace';
 import { SwipePressable } from '@/components/SwipePressable';
 
 import { Highlighted } from '@/components/CourtSearch';
@@ -71,7 +72,7 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={44} ring={user.isCoach} />
+      <HoldFace nested onPress={onPress}><Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={44} ring={user.isCoach} /></HoldFace>
       <View style={[styles.body, !first && styles.rule]}>
         <View style={styles.words}>
           <View style={styles.nameLine}>

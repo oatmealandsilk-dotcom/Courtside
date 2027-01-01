@@ -1,14 +1,10 @@
 import type { HitRequest, ID, Post, PracticeSession, SessionTag, Story } from '@/data/types';
 import { activeDays, localDay, matchRecord } from '@/features/practice/stats';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
 export interface YearInTennis {
   year: number;
   /** Days you logged a session or posted anything. */
   days: number;
-  /** The month with the most sessions on court, as Personal records counts it. */
-  busiestMonth?: string;
   hours: number;
   /** Sessions on court, the ones the hours are from: never the gym. */
   sessions: number;
@@ -21,8 +17,31 @@ export interface YearInTennis {
   /** A match with no result is played, but neither won nor lost. */
   matchesLost: number;
   longestStreak: number;
-  /** The people you played with most: tagged in your posts, in the same hits, or on the same logged sessions. */
-  partners: ID[];
+  /** The people you played with most, and on how many days: tagged in your posts, in the same hits, or on the same logged sessions. */
+  partners: { id: ID; days: number }[];
+  /** Each month, January first: the days with tennis in them, and the hours on court. */
+  months: { days: number; hours: number }[];
+  /** The photos the year is told with, first to last, twelve at most (picked). */
+  photos: YearPhoto[];
+}
+
+/** One of your own photos (a clip's cover is one too), and the words that stand with it. */
+export interface YearPhoto { post: Post; uri: string; /** 0 to 11. */ month: number; day: string }
+
+const MOST = 12;
+/** With photos in fewer months than this, the best of them all are shown rather than one a month. */
+const MONTHS_ENOUGH = 4;
+
+/** The most-liked photo of each month; from only a few months, the most-liked of them all. In the order they were taken. */
+function picked(posts: Post[]): YearPhoto[] {
+  const all = posts.flatMap((post): YearPhoto[] => {
+    // What was shared to one group only stays there: these go on the picture you share.
+    if (post.groupId) return [];
+    const uri = post.videoUrl || post.kind === 'clip' ? post.thumbnailUrl : post.imageUrl || post.thumbnailUrl;
+    return uri ? [{ post, uri, month: new Date(post.createdAt).getMonth(), day: localDay(post.createdAt) }] : [];
+  }).sort((a, b) => b.post.likedBy.length - a.post.likedBy.length || a.post.createdAt.localeCompare(b.post.createdAt));
+  const best = all.filter((p, i) => all.findIndex((q) => q.month === p.month) === i);
+  return (best.length >= MONTHS_ENOUGH ? best : all.slice(0, MOST)).sort((a, b) => a.post.createdAt.localeCompare(b.post.createdAt));
 }
 
 /**
@@ -37,7 +56,7 @@ export function wrappedYear(now = new Date()): number | null {
 }
 
 /** Your year in tennis, worked out from what you logged and posted in it. */
-export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSession[]; posts: Post[]; stories: Story[]; hitRequests: HitRequest[]; sessionTags?: SessionTag[] }, now = Date.now()): YearInTennis {
+export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSession[]; posts: Post[]; stories: Story[]; hitRequests: HitRequest[]; sessionTags?: SessionTag[]; /** Never named: people you blocked. */ leaveOut?: ID[] }, now = Date.now()): YearInTennis {
   const inYear = (at: string) => new Date(at).getFullYear() === year;
   const sessions = data.sessions.filter((s) => s.userId === me && s.day.startsWith(`${year}-`));
   const posts = data.posts.filter((p) => p.authorId === me && !p.archived && inYear(p.createdAt));
@@ -45,9 +64,6 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   const days = [...activeDays(me, sessions, posts, stories)].filter((d) => d.startsWith(`${year}-`)).sort();
 
   const onCourt = sessions.filter((s) => s.kind !== 'fitness');
-  const perMonth = new Array(12).fill(0) as number[];
-  for (const s of onCourt) perMonth[Number(s.day.slice(5, 7)) - 1] += 1;
-  const peak = Math.max(...perMonth);
 
   // The longest run of days in a row with something tennis in it.
   let longest = 0;
@@ -67,21 +83,25 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   const loggedDays = new Set(loggedMatches.map((s) => s.day));
   const postedMatches = posts.filter((p) => p.match && !loggedDays.has(localDay(p.createdAt)));
 
-  const partnerCount = new Map<ID, number>();
-  const bump = (id: ID) => { if (id !== me) partnerCount.set(id, (partnerCount.get(id) ?? 0) + 1); };
-  for (const p of posts) p.taggedUserIds?.forEach(bump);
+  // By the day: a hit you also logged, and posted, is one day with them, not three.
+  const partnerDays = new Map<ID, Set<string>>();
+  const bump = (id: ID, day: string) => {
+    if (id === me || data.leaveOut?.includes(id)) return;
+    partnerDays.set(id, (partnerDays.get(id) ?? new Set()).add(day));
+  };
+  for (const p of posts) p.taggedUserIds?.forEach((id) => bump(id, localDay(p.createdAt)));
   for (const h of data.hitRequests) {
     // Only a hit that has begun: one still ahead has not been played with anyone.
     if (h.cancelled || !inYear(h.startsAt) || Date.parse(h.startsAt) > now) continue;
     const people = [h.authorId, ...h.joinedIds];
-    if (people.includes(me)) people.forEach(bump);
+    if (people.includes(me)) people.forEach((id) => bump(id, localDay(h.startsAt)));
   }
   // And each session played together this year (sweep Dec 15): a tag on it they accepted, yours of them or theirs of
   // you. Only posts' tags and hits counted, so a partner you logged sessions with every week could be left out.
   for (const t of data.sessionTags ?? []) {
     if (t.status !== 'accepted' || t.dropped || !t.day.startsWith(`${year}-`)) continue;
-    if (t.taggerId === me) bump(t.taggedId);
-    else if (t.taggedId === me) bump(t.taggerId);
+    if (t.taggerId === me) bump(t.taggedId, t.day);
+    else if (t.taggedId === me) bump(t.taggerId, t.day);
   }
 
   const clips = posts.filter((p) => p.kind === 'clip' || !!p.videoUrl);
@@ -89,7 +109,6 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   return {
     year,
     days: days.length,
-    busiestMonth: peak > 0 ? MONTHS[perMonth.indexOf(peak)] : undefined,
     hours: Math.round(onCourt.reduce((sum, s) => sum + s.minutes, 0) / 60),
     sessions: onCourt.length,
     clips: clips.length,
@@ -100,6 +119,11 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
     matchesWon: record.won + postedMatches.filter((p) => p.match?.won === true).length,
     matchesLost: record.lost + postedMatches.filter((p) => p.match?.won === false).length,
     longestStreak: longest,
-    partners: [...partnerCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id),
+    months: Array.from({ length: 12 }, (_, m) => {
+      const inMonth = (d: string) => Number(d.slice(5, 7)) - 1 === m;
+      return { days: days.filter(inMonth).length, hours: Math.round(onCourt.filter((x) => inMonth(x.day)).reduce((sum, x) => sum + x.minutes, 0) / 60) };
+    }),
+    photos: picked(posts),
+    partners: [...partnerDays].map(([id, on]) => ({ id, days: on.size })).sort((a, b) => b.days - a.days).slice(0, 3),
   };
 }

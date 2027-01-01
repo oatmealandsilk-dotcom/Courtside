@@ -15,6 +15,7 @@ import { CURRENT_USER_ID } from './users';
  *   many       thirty coaches, some with long names, and a hundred questions
  *   applied    you have applied to be a coach
  *   coach      you are a listed coach nobody has rated yet
+ *   starting   you were approved as a coach a moment ago: an empty page, no lesson hours, not listed
  *
  * &clip=1: the question with a clip has a picture saved beside it.
  */
@@ -66,6 +67,11 @@ export function coachingDemo<T extends Demo>(all: T): T {
     case 'none': return { ...base, coaches: [], coachReplies: [], coachQuestions: mine.filter((q) => q.authorId === CURRENT_USER_ID).map((q) => ({ ...q, replyIds: [] })) };
     case 'bare': return { ...base, coaches: [], coachReplies: [], coachQuestions: [] };
     case 'applied': return { ...base, coachApplications: [{ userId: CURRENT_USER_ID, id: 'ca-1', status: 'in-review', createdAt: hoursAgo(20), specialties: ['serve'] } as unknown as CoachApplication] };
+    case 'starting': return {
+      ...base,
+      users: base.users.map((u) => (u.id === CURRENT_USER_ID ? { ...u, isCoach: true } : u)),
+      coaches: [...base.coaches, { ...base.coaches[0], id: 'co-you', userId: CURRENT_USER_ID, headline: '', credentials: [], specialties: [], services: [], yearsCoaching: 0, ratingAvg: 0, ratingCount: 0, responseTimeHours: 48, listed: false, payoutsReady: false }],
+    };
     case 'coach': return {
       ...base,
       users: base.users.map((u) => (u.id === CURRENT_USER_ID ? { ...u, isCoach: true } : u)),

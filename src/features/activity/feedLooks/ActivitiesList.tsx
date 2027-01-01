@@ -1,5 +1,7 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { GroupWeekCard } from '@/features/groupWeek/GroupWeekCard';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type ViewToken } from 'react-native';
+import { HoldFace } from '@/components/HoldFace';
 import { PickBox } from '@/components/PickEase';
 import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -83,7 +85,8 @@ import { PRIME_LIMITS } from '@/features/feed/preloadMore';
 import { noteOpeningCached, openingCached } from '@/features/feed/quickStart';
 import { useCardWatch, type CardWatch } from './cardWatch';
 import { placeExtras, runsOf, type SpacedExtra } from './photoSpacing';
-import { WebCardClip } from './WebCardClip';
+import { WebCardClip, type WebClipHandle } from './WebCardClip';
+import type { VideoFrom } from '@/features/messages/ViewerVideo';
 import { shownName } from '@/features/people/shownName';
 import { CardFollow } from '@/features/people/CardFollow';
 import { discoverPeopleFor } from '@/features/people/discoverPeople';
@@ -119,6 +122,11 @@ const GLANCE_MS = 300;
  * ground parts two cards.
  */
 
+/** A carousel opened full screen: where its video on show stood, and the way to send the card's own on to where the viewer left it. */
+type OpenedVideo = { from?: VideoFrom; resume: (index: number, at: number) => void };
+/** A card's side of that. */
+type SlideHere = { from: () => VideoFrom | undefined; resume: (index: number, at: number) => void };
+
 type CardProps = {
   /** The New post page's improved preview (features/compose/newPostPage): the picture alone, its words drawn by the page. */
   pictureOnly?: boolean;
@@ -143,7 +151,7 @@ type CardProps = {
    * A photo tapped once: full screen, on the photo on show, growing out of where the picture sits (`home`). `turnTo`
    * turns the card's own photos to the one the viewer shows, so the one put back lands on itself.
    */
-  onOpenPhoto: (post: Post, at: number, home: TileRect | undefined, turnTo?: (i: number) => void) => void;
+  onOpenPhoto: (post: Post, at: number, home: TileRect | undefined, turnTo?: (i: number) => void, video?: OpenedVideo) => void;
   /** A "near you" player you don't follow yet: the "Near you" line with Follow under the name, as before. */
   near?: boolean;
   /**
@@ -352,27 +360,25 @@ const openCommentsWords = (words: string) => `${asSentence(words)} Open comments
  * gliding there (`glide`: the arrows over them on a computer, PhotoArrows).
  * `initial` is the photo they open on (step 2's preview, back from editing that photo).
  */
-function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: TurnRef; initial?: number;
+function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, slides }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: TurnRef; initial?: number;
   /**
    * On a phone: what a tap on a photo does, the card's own (GalleryCard's tapPicture), taken by the photo itself. With
    * the tap on the card round the photos instead, an iPhone holds the photos still once the card has the finger, so a
    * swipe often turned nothing and opened the photo as a tap (Dec 28). A photo inside its scroller never holds it still.
    */
   onTap?: () => void;
-  /** A mixed carousel's videos by page, '' for a photo (Dec 22): a video page is its still with a play mark until tapped. */
+  /** A mixed carousel's videos by page, '' for a photo (Dec 22). */
   videos?: string[];
-  /** Its videos play by themselves (the list's chooser, in GalleryCard): no play mark, and a tap is the card's. */
-  auto?: AutoSlides }) {
+  /** Its videos on their pages (GalleryCard). */
+  slides?: VideoSlides }) {
   const styles = useThemedStyles(styleDefinitions);
   const [box, setBox] = useState({ w: 0, h: 0 });
-  // The video page playing here, if any: started by a tap, with its sound (as a reply's video), stopped by a swipe away.
-  const [playing, setPlaying] = useState<number | null>(null);
   const opensOn = useRef(initial > 0 && initial < urls.length ? initial : 0).current;
   const atRef = useRef(opensOn);
   const listRef = useRef<FlatList<string>>(null);
   // The page they came to rest on: a video's player is made only then, never under the moving finger.
-  const autoRest = useRef(auto?.onRest);
-  autoRest.current = auto?.onRest;
+  const autoRest = useRef(slides?.onRest);
+  autoRest.current = slides?.onRest;
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // An arrow's glide under way: the photos it passes are not the one on show.
   const gliding = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -386,7 +392,7 @@ function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!box.w) return;
     const i = Math.max(0, Math.min(urls.length - 1, Math.round(e.nativeEvent.contentOffset.x / box.w)));
-    if (!gliding.current && i !== atRef.current) { atRef.current = i; onPage(i); setPlaying(null); }
+    if (!gliding.current && i !== atRef.current) { atRef.current = i; onPage(i); }
     if (restTimer.current) clearTimeout(restTimer.current);
     restTimer.current = setTimeout(() => autoRest.current?.(atRef.current), PAGE_REST_MS);
   };
@@ -399,7 +405,6 @@ function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto
       listRef.current?.scrollToOffset({ offset: i * box.w, animated: glide });
       onPage(i);
       if (!glide) { autoRest.current?.(i); return; }
-      setPlaying(null);
       if (gliding.current) clearTimeout(gliding.current);
       // There by now, or put there (a busy browser may never finish the glide): as PhotoCarousel's.
       gliding.current = setTimeout(() => { gliding.current = null; listRef.current?.scrollToOffset({ offset: i * box.w, animated: false }); }, GLIDE_MS);
@@ -424,20 +429,12 @@ function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto
           pagingEnabled
           data={urls}
           keyExtractor={(_, i) => `${i}`}
-          extraData={auto ?? playing}
-          renderItem={({ item, index }) => videos?.[index] && auto ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`${label}, video ${index + 1} of ${urls.length}`} accessibilityHint="Turns its sound on or off" accessibilityActions={LIKE_ACTION} onAccessibilityAction={auto.onAction} onPress={auto.onTap} style={{ width: box.w, height: box.h }}>
+          extraData={slides}
+          renderItem={({ item, index }) => videos?.[index] && slides ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`${label}, video ${index + 1} of ${urls.length}`} accessibilityHint={slides.plays ? 'Turns its sound on or off' : 'Plays it full screen'} accessibilityActions={LIKE_ACTION} onAccessibilityAction={slides.onAction} onPress={slides.onTap} style={{ width: box.w, height: box.h }}>
               <ExpoImage source={{ uri: item }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />
-              {auto.at === index ? auto.player : null}
-            </Pressable>
-          ) : videos?.[index] ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`${label}, video ${index + 1} of ${urls.length}. ${playing === index ? 'Pause it' : 'Play it'}`} onPress={() => setPlaying((p) => (p === index ? null : index))} style={{ width: box.w, height: box.h }}>
-              {playing === index ? <ClipVideo uri={videos[index]} poster={item} active muted={false} fit="cover" /> : (
-                <>
-                  <ExpoImage source={{ uri: item }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />
-                  <View pointerEvents="none" style={styles.pagePlay}><Ionicons name="play" size={26} color={colors.onMedia} /></View>
-                </>
-              )}
+              {slides.at === index ? slides.player : null}
+              {slides.plays ? null : <View pointerEvents="none" style={styles.pagePlay}><Ionicons name="play" size={26} color={colors.onMedia} /></View>}
             </Pressable>
           ) : onTap ? (
             // (The card round it is what a screen reader hears and presses, as before.)
@@ -460,8 +457,8 @@ function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto
   );
 }
 
-/** A carousel's videos playing by themselves: the page whose player is up and that player, and what a tap on a video does. */
-interface AutoSlides { at: number; player: React.ReactNode; onRest: (i: number) => void; onTap: () => void; onAction: (e: AccessibilityActionEvent) => void }
+/** A carousel's videos: whether they play by themselves (else a play mark), the page whose player is up and that player, and what a tap on a video does. */
+interface VideoSlides { plays: boolean; at: number; player: React.ReactNode; onRest: (i: number) => void; onTap: () => void; onAction: (e: AccessibilityActionEvent) => void }
 /** Turns a card's photos to one, at once or gliding there (see Photos). */
 type TurnRef = React.MutableRefObject<((i: number, glide?: boolean) => void) | null>;
 /** An arrow's glide has long finished by now. */
@@ -490,7 +487,7 @@ function Dots({ n, at, inline = false }: { n: number; at: number; inline?: boole
 }
 
 /** The picture, a clip's first frame (startPicture), or (demo, or none yet) the tinted court card; several photos swipe sideways. */
-function Media({ post, stand, onPage, onTap, turnRef, auto, bare = false, plays = false, onAspect }: { post: Post; stand?: string; /** A carousel's videos playing by themselves. */ auto?: AutoSlides; onPage?: (i: number) => void; /** A tap on one of several photos, on a phone (Photos). */ onTap?: () => void; turnRef?: TurnRef; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
+function Media({ post, stand, onPage, onTap, turnRef, slides, bare = false, plays = false, onAspect }: { post: Post; stand?: string; /** A carousel's videos. */ slides?: VideoSlides; onPage?: (i: number) => void; /** A tap on one of several photos, on a phone (Photos). */ onTap?: () => void; turnRef?: TurnRef; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
   /** A clip that plays by itself here (useClipsPlay): no play mark, nothing to press. */ plays?: boolean;
   /** A clip's cover in: its own width over height (the clip's shape), for where the reel's picture lines up with it as it moves in. */ onAspect?: (aspect: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -499,7 +496,7 @@ function Media({ post, stand, onPage, onTap, turnRef, auto, bare = false, plays 
   const uri = clip ? startPicture(post) : (post.imageUrl ?? post.thumbnailUrl);
   const length = clipLength(post);
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
-  if (many && onPage) return <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={onPage} onTap={onTap} turnRef={turnRef} videos={slidesOf(post).some((p) => p.video) ? slidesOf(post).map((p) => p.video ?? '') : undefined} auto={auto} /></View>;
+  if (many && onPage) return <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={onPage} onTap={onTap} turnRef={turnRef} videos={slidesOf(post).some((p) => p.video) ? slidesOf(post).map((p) => p.video ?? '') : undefined} slides={slides} /></View>;
   // Not swiped (a grid, the New post page's preview): a mixed carousel whose cover is a video says so with its mark.
   const coverIsVideo = !clip && !!post.slideVideos?.[0];
   const label = post.mediaLabel ?? stand ?? 'Session';
@@ -580,7 +577,7 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
       {/* Their real name, on every card (Dec 15, owner: one name everywhere, the @handle on their profile): the card and
           its reel read as one person, and the words on screen are the words a screen reader says. */}
       <Press onPress={toProfile} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" {...courtAction} style={[styles.who, menu && styles.whoScore]}>
-        <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} />
+        <HoldFace nested onPress={toProfile}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} /></HoldFace>
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, menu && styles.nameScore]}>{shownName(author)}</Text>
@@ -823,6 +820,8 @@ const PLAY_MAKE_SPEED = 150;
 /** (INSTANT) How many rows past those on screen a clip may be and still have its player made ahead. */
 const AHEAD_ROWS = 2;
 const PLAY_REST_MS = 2000;
+/** A video put back from full screen stays over its card this long, while the card's own player gets to the same moment. */
+const RESUME_MS = 120;
 /** (INSTANT) An iPhone's card whose turn is over is held on its frame while this much of its row is on screen: less, and it is its words and an edge of picture, and the next clip's player takes its place. */
 const KEPT_SHOWN = 25;
 /** (INSTANT) A list not on show yet (another section, a tab behind) fetches its first clip's opening this long after its posts are in: the one in front goes first. */
@@ -1040,6 +1039,16 @@ function CardSound() {
   return (
     <Press accessibilityRole="button" accessibilityLabel={soundOff ? 'Unmute video' : 'Mute video'} hitSlop={10} onPress={() => setSoundOff((v) => !v)} style={styles.cardSound}>
       <Ionicons name={soundOff ? 'volume-mute' : 'volume-high'} size={14} color={colors.onMedia} />
+    </Press>
+  );
+}
+
+/** A carousel's video full screen: beside its sound button, since a tap on the video itself is the sound's (as on Instagram). */
+function CardFull({ onPress }: { onPress: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <Press accessibilityRole="button" accessibilityLabel="Watch full screen" hitSlop={{ top: 10, bottom: 10, left: 10, right: 4 }} onPress={onPress} style={[styles.cardSound, styles.cardFull]}>
+      <Ionicons name="expand" size={14} color={colors.onMedia} />
     </Press>
   );
 }
@@ -1268,12 +1277,20 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     if (!likedNow.current) sendLike(() => true, () => actions.toggleLike(post.id, true));
     setBloom((b) => b + 1);
   }, [actions, post.id, sendLike]);
+  const slideHere = useRef<SlideHere | null>(null);
+  const slideClip = useRef<ClipVideoHandle>(null);
+  const webClip = useRef<WebClipHandle | null>(null);
   const openPhoto = useCallback(() => {
     const at = pageNow.current;
     const node = frameRef.current;
     const turn = photos ? turnTo : undefined;
-    if (!node) { onOpenPhoto(post, at, undefined, turn); return; }
-    node.measureInWindow((x, y, w, h) => onOpenPhoto(post, at, w > 0 && h > 0 ? { x, y, w, h } : undefined, turn));
+    // On a video: where it stands, and the way to send it on to where the viewer leaves it.
+    const open = (home?: TileRect) => {
+      const here = slideHere.current;
+      onOpenPhoto(post, at, home, turn, here ? { from: slidesOf(post)[at]?.video ? here.from() : undefined, resume: (i, to) => slideHere.current?.resume(i, to) } : undefined);
+    };
+    if (!node) { open(); return; }
+    node.measureInWindow((x, y, w, h) => open(w > 0 && h > 0 ? { x, y, w, h } : undefined));
   }, [onOpenPhoto, post, photos, turnTo]);
   const tapPicture = () => {
     const now = Date.now();
@@ -1330,11 +1347,13 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     ...post, videoUrl: slide.video, thumbnailUrl: slide.picture, firstFrameUrl: undefined,
     trimStart: undefined, trimEnd: undefined, speed: undefined, volume: undefined, muted: undefined, crop: undefined,
   } : null), [post, slide?.video, slide?.picture]);
+  // Instagram's (Dec 31, owner: "Everything exactly like Instagram"): a tap turns the sound on or off (two quick ones like
+  // it, and leave the sound as it was); on a video waiting its turn, a tap plays it. One that does not play by itself here
+  // (autoplay off) opens full screen, where it plays.
   const [, setSoundOff] = useCardSoundMuted();
   const lastSlideTap = useRef(0);
-  // Instagram's: a tap turns the sound on or off (two quick ones like it, and leave the sound as it was); on a video
-  // waiting its turn, a tap plays it.
   const tapSlide = () => {
+    if (!plays) { tapPicture(); return; }
     const now = Date.now();
     const second = now - lastSlideTap.current < GALLERY.doubleTap;
     lastSlideTap.current = second ? 0 : now;
@@ -1342,11 +1361,25 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     if (playNow.current === 2) setSoundOff((v) => !v);
     else if (!second) { lastSlideTap.current = 0; cardPlay?.ask(post.id); }
   };
-  const auto: AutoSlides | undefined = slideCard && plays ? {
+  // Full screen is the button beside the speaker (CardFull; owner, the same day: "Should be a way to view this in full
+  // screen without muting the clip"): it plays on there from here, with its sound as it is.
+  slideHere.current = !slideCard ? null : {
+    from: () => {
+      if (!slide?.video || (playNow.current !== 2 && playNow.current !== 1)) return undefined;
+      const player = slideClip.current?.player ?? null;
+      let at = webClip.current?.time() ?? 0;
+      try { if (player) { player.pause(); at = player.currentTime; } } catch { return undefined; }
+      noteLeft(slide.video, at, CARRY_MS);
+      return { at, player };
+    },
+    resume: (index, at) => { if (index === lastVideo.current) { slideClip.current?.seek(at); webClip.current?.seek(at); } },
+  };
+  const videoSlides: VideoSlides | undefined = slideCard ? {
+    plays,
     at: slideAt,
     player: !play || !slidePost ? null
-      : WEB ? <WebCardClip key={slideAt} post={slidePost} live={play === 2} ahead={play === 3} onShown={() => cardPlay?.shown(post.id)} onFailed={() => cardPlay?.failed(post.id)} />
-        : <CardClip key={slideAt} post={slidePost} live={play === 2} ahead={play === 3} />,
+      : WEB ? <WebCardClip key={slideAt} handle={webClip} post={slidePost} live={play === 2} ahead={play === 3} onShown={() => cardPlay?.shown(post.id)} onFailed={() => cardPlay?.failed(post.id)} />
+        : <CardClip key={slideAt} ref={slideClip} post={slidePost} live={play === 2} ahead={play === 3} />,
     onRest: setRestAt,
     onTap: tapSlide,
     onAction: (e) => { if (e.nativeEvent.actionName === 'like') likeIt(); else tapSlide(); },
@@ -1449,12 +1482,12 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
           style={StyleSheet.absoluteFill}
         >
           {/* (The New post page's preview is never swiped: there the cover stays one still picture, so it does not blink as photos are added.) */}
-          <Media post={post} stand={stand} onPage={photos && !onPictureLayout ? setPage : undefined} onTap={WEB ? undefined : tapPicture} turnRef={photos ? turnRef : undefined} auto={auto} />
+          <Media post={post} stand={stand} onPage={photos && !onPictureLayout ? setPage : undefined} onTap={WEB ? undefined : tapPicture} turnRef={photos ? turnRef : undefined} slides={videoSlides} />
           <Bloom token={bloom} />
         </Pressable>
       )}
       {photos && !onPictureLayout ? <PhotoArrows index={photoAt} count={photos} onTurn={(i) => turnRef.current?.(i, true)} /> : null}
-      {auto && play === 2 && slides[photoAt]?.video ? <CardSound /> : null}
+      {videoSlides && play === 2 && slides[photoAt]?.video ? <><CardFull onPress={openPhoto} /><CardSound /></> : null}
     </View>
   );
   // Discover (ig): Instagram's order, the picture right under the header so every picture starts at the same height,
@@ -1807,9 +1840,9 @@ const FACE_WEB = webHitArea(FACE_REACH);
 const faceWords = (u: User, me: string | null) => (u.id === me ? 'Open your profile' : `Open ${u.name?.trim() || firstName(u)}'s profile`);
 function RowFace({ user: u, me }: { user: User; me: string | null }) {
   return (
-    <Pressable onPress={() => openPlayer(u.id, me)} hitSlop={FACE_REACH} accessibilityRole="link" accessibilityLabel={faceWords(u, me)} style={({ pressed }) => [FACE_WEB, pressed && DIMMED]}>
+    <HoldFace onPress={() => openPlayer(u.id, me)} hitSlop={FACE_REACH} accessibilityRole="link" accessibilityLabel={faceWords(u, me)} style={FACE_WEB}>
       <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
-    </Pressable>
+    </HoldFace>
   );
 }
 /** A screen reader on a phone hears a session row as one button, the face inside it not on its own: the face is its second action. */
@@ -2659,11 +2692,11 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     onShow.current = true;
     return () => { onShow.current = false; };
   }, []));
-  const [viewer, setViewer] = useState<{ post: Post; at: number; home?: TileRect; turnTo?: (i: number) => void } | null>(null);
+  const [viewer, setViewer] = useState<{ post: Post; at: number; home?: TileRect; turnTo?: (i: number) => void; video?: OpenedVideo } | null>(null);
   useHoldTour(!!viewer);
-  const openPhoto = useCallback((post: Post, at: number, home: TileRect | undefined, turnTo?: (i: number) => void) => {
+  const openPhoto = useCallback((post: Post, at: number, home: TileRect | undefined, turnTo?: (i: number) => void, video?: OpenedVideo) => {
     if (!onShow.current || !lookingRef.current) return;
-    if (photoUrls(post).length) setViewer({ post, at, home, turnTo });
+    if (photoUrls(post).length) setViewer({ post, at, home, turnTo, video });
   }, []);
   const closePhoto = useCallback(() => setViewer(null), []);
   const viewerNode = viewer ? (() => {
@@ -2679,13 +2712,19 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         // photo opened goes back; another drops away down the screen.
         homes={urls.map((_, i) => (i === viewer.at || viewer.turnTo ? viewer.home : undefined))}
         onIndex={viewer.turnTo}
-        // A video among them is only its still here: marked, and a tap goes back to it on the card, where it plays.
-        videos={viewer.post.slideVideos ? slidesOf(viewer.post).map((s) => !!s.video) : undefined}
+        // A video among them plays there too, on from where the card's was; closed, the card's goes on from there.
+        videos={viewer.post.slideVideos ? slidesOf(viewer.post).map((s) => s.video ?? '') : undefined}
+        videoFrom={viewer.video?.from}
         homeRadius={0}
         caption={caption || undefined}
         who={author ? `${firstName(author)} · ${agoInWords(viewer.post.createdAt)}` : undefined}
         share={false}
-        onClose={closePhoto}
+        onClose={(left) => {
+          if (!left || !viewer.video) { closePhoto(); return; }
+          // The card's video sent to where this one is, and a moment for its frame to be up under the picture just put back.
+          viewer.video.resume(left.index, left.at);
+          setTimeout(closePhoto, RESUME_MS);
+        }}
       />
     );
   })() : null;
@@ -2874,6 +2913,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const viewing = !!viewer;
   const viewingRef = useRef(viewing);
   viewingRef.current = viewing;
+  // ...and one of a carousel with videos keeps the card's player, held on its frame: the video goes on in it once closed.
+  const viewingVideo = useRef(false);
+  viewingVideo.current = !!viewer?.video;
   const meRef = useRef(currentUserId);
   meRef.current = currentUserId;
   const actionsRef = useRef(actions);
@@ -3114,7 +3156,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         restTimer.current = setTimeout(() => {
           restTimer.current = null;
           const now = cardPlay.get();
-          if ((lookingRef.current && !viewingRef.current) || reelCovers(now.id) || reelCovers(now.ahead) || reelCovers(now.kept)) return;
+          if ((lookingRef.current && !viewingRef.current) || viewingVideo.current || reelCovers(now.id) || reelCovers(now.ahead) || reelCovers(now.kept)) return;
           if (SIM_DRIVER && now.id) simLog(`[card] stop ${now.id} rest`);
           if (SIM_DRIVER && now.ahead) simLog(`[card] unmade ${now.ahead} rest`);
           cardPlay.set(NO_CARD);
@@ -3443,7 +3485,7 @@ export function ActivitiesList({ posts, rollup = false, showStart, nearCount, ne
         data={rows}
         keyExtractor={(r) => r.key}
         renderItem={renderItem}
-        ListHeaderComponent={<View style={{ height: top }} />}
+        ListHeaderComponent={<><View style={{ height: top }} /><GroupWeekCard shown={!paused} /></>}
         ListFooterComponent={footer}
         onEndReached={onEnd}
         onViewableItemsChanged={onViewable}
@@ -4009,6 +4051,7 @@ const styleDefinitions = StyleSheet.create({
   // A cropped clip's picture: what its author cut away reaches past the card, and never shows, also as it grows into its reel.
   cutPicture: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   cardSound: { position: 'absolute', right: spacing.md, bottom: spacing.md, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },
+  cardFull: { right: spacing.md + 28 + spacing.sm },
   clipMark: { position: 'absolute', top: spacing.md, right: spacing.md, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: colors.overlay, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 4 },
   clipMarkText: { ...typography.caption, fontSize: 11, color: colors.onMedia, fontVariant: ['tabular-nums'] },
   caption: { marginTop: GALLERY.lineGap },

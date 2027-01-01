@@ -17,6 +17,7 @@ import { spacing } from '@/theme';
  * ones last), the same cards, the same "Follow more players" start for a new player, a clip opening the full-screen
  * reel and a photo full screen, as one continuous list in the section's own place, under the Feed's row.
  */
+import { GroupWeekCard } from '@/features/groupWeek/GroupWeekCard';
 
 const NO_SLOTS: FeedSlot[] = [];
 const NO_ROWS: InPageRow[] = [];
@@ -49,5 +50,5 @@ const Body = memo(function WebActivitiesBody({ paused, picture, onRefresh, remot
   const rows: PaneList<InPageRow> = { data: ready ? feed.data : NO_ROWS, renderItem: feed.renderItem, keyExtractor: feed.keyExtractor, onEndReached: picture ? undefined : feed.onEndReached, onViewableItemsChanged: feed.onViewableItemsChanged, viewabilityConfig: feed.viewabilityConfig, viewabilityPairs: feed.viewabilityPairs, onMoving: feed.onMoving, motionReports: feed.motionReports };
   // A photo tapped full screen (the gallery's viewer, its own full-screen layer) beside the list, which never moves under it.
   // (The list's head is only a mark the auto-tester finds the list by: Activities brings its own start in its rows.)
-  return <><PaneScroller {...pane} onRefresh={picture ? undefined : pull} list={rows}><View testID="activities-head" /></PaneScroller>{picture ? null : feed.viewerNode}</>;
+  return <><PaneScroller {...pane} onRefresh={picture ? undefined : pull} list={rows}><View testID="activities-head" />{picture ? null : <GroupWeekCard shown={!paused} inset={false} />}</PaneScroller>{picture ? null : feed.viewerNode}</>;
 });

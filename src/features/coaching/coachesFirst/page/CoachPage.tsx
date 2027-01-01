@@ -10,6 +10,12 @@ import { Tappable } from '@/components/Tappable';
 import { Button, EmptyState, Screen } from '@/components/ui';
 import { GuestCoach } from '@/features/coaching/GuestCoach';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
+import { LessonRow } from '@/features/lessons/LessonRow';
+import { LessonTimes } from '@/features/lessons/LessonTimes';
+import { Band } from '@/features/lessons/look';
+import { isAhead } from '@/features/lessons/times';
+import { useMyLessons } from '@/features/lessons/useLessons';
+import { openJoinSheet } from '@/features/guest/joinAsk';
 import { useMessageReady } from '@/features/messages/useMessageReady';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useTapFast } from '@/features/navigation/pressV2';
@@ -44,7 +50,8 @@ import { shownName } from '@/features/people/shownName';
 export function CoachPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded, isGuest, guestLoaded, guestPostsFailed } = useApp();
+  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, lessonPages, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded, isGuest, guestLoaded, guestPostsFailed } = useApp();
+  const { lessons } = useMyLessons();
   // Paid booking is not part of this release (owner, Oct 3): until it is, only admins see prices and booking.
   const paid = usePaidBooking();
   const opened = useOpenedQuestions();
@@ -104,8 +111,11 @@ export function CoachPage() {
   const mine = coachingRequests
     .filter((r) => r.coachId === coach.id && r.userId === me && r.status !== 'awaiting-payment')
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  // Your lessons with them (migration 290): the ones to come are listed, one that took place lets you review.
+  const taught = Array.isArray(lessons) ? lessons.filter((l) => l.coachId === coach.id && !l.yours) : [];
+  const coming = taught.filter((l) => isAhead(l));
   const reviews = readableReviews(coachReviews, coach.id, reportedIds, blockedIds);
-  const canReview = !owner && !!me && !reviews.some((r) => r.authorId === me) && mine.some((r) => r.status === 'answered');
+  const canReview = !owner && !!me && !reviews.some((r) => r.authorId === me) && (mine.some((r) => r.status === 'answered') || taught.some((l) => !isAhead(l) && !l.cancelledBy));
   const answer = answeredYou(coach.userId, { questions: coachQuestions, replies: coachReplies, me, opened, now: Date.now() });
   const more = background(coach, user);
 
@@ -156,9 +166,9 @@ export function CoachPage() {
       ) : undefined}
     >
       <LayoutAnimationConfig skipEntering>
-        <Top coach={coach} user={user} />
+        <Band><Top coach={coach} user={user} /></Band>
         {owner
-          ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it in your studio" href="/coach-studio" /></View>
+          ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it" href="/coach-page" onPress={() => openOrReturn('/coach-page', (r) => r.name === 'coach-page')} /></View>
           : blocked ? (
             <>
               <View style={styles.blockedBox}>
@@ -169,7 +179,14 @@ export function CoachPage() {
               <Button label="Unblock" variant="secondary" onPress={() => actions.toggleBlock(user.id)} full style={styles.unblock} />
             </>
           )
-          : <Pair first={first} onAsk={() => router.push('/ask-coach')} onMessage={() => { void message(); }} messaging={openingChat} />}
+          : <Pair first={first} onAsk={() => router.push('/ask-coach')} onMessage={() => { void message(); }} messaging={openingChat} quiet={lessonPages[coach.id] !== null} />}
+        {coming.length ? (
+          <>
+            <Head title={`Your lessons with ${first}`} />
+            {coming.map((l, i) => <LessonRow key={l.id} here lesson={l} last={i === coming.length - 1} />)}
+          </>
+        ) : null}
+        {blocked ? null : <LessonTimes key={coach.id} coach={coach} first={first} owner={owner} />}
         {answer ? <Answered first={first} answer={answer} /> : null}
         {mine.length ? (
           <>
@@ -185,7 +202,7 @@ export function CoachPage() {
             ))}
           </>
         ) : null}
-        {owner || (paid && !blocked) ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
+        {paid && !blocked ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
         <Results results={coachResults.filter((r) => r.coachId === coach.id)} owner={owner} />
         <Reviews coachId={coach.id} first={first} reviews={reviews} canReview={canReview} rateRef={canReview ? rateRow : undefined} />
         {more.length ? (

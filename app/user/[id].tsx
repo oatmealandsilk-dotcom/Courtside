@@ -33,8 +33,7 @@ import { TilePin } from '@/components/TilePin';
 import { TileRemoved } from '@/features/moderation/RemovedNote';
 import { SuggestedPlayers } from '@/components/SuggestedPlayers';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
-import { notKnownAdult } from '@/features/players/age';
-import { isOfficial } from '@/features/players/official';
+import { useMayAsk } from '@/features/players/useMayAsk';
 import { askToHit } from '@/features/players/courtLink';
 import { HeadToHeadCard } from '@/components/HeadToHeadCard';
 import { PartnerStreakCard, PartnerStreakLine } from '@/components/PartnerStreak';
@@ -192,8 +191,7 @@ function UserProfile() {
   // Nothing posted yet (Dec 28, owner, of a new player's page: "looks like super plain"): their Posts say how to meet them,
   // with players you may know under it. Only for someone the hit form
   // itself would invite (its mayAsk): one you may message, and following each other unless you are known to be an adult.
-  const mayAsk = !!userId && userId !== currentUserId && !blockedIds.includes(userId) && !blockedMeIds.includes(userId) && !isOfficial(userId) && actions.canMessage(userId)
-    && !!currentUser && (!notKnownAdult(currentUser) || (followEdges.some((e) => e.followerId === currentUserId && e.followingId === userId) && followEdges.some((e) => e.followerId === userId && e.followingId === currentUserId)));
+  const mayAsk = useMayAsk(userId);
   // That page has its own row of players, so Follow opens no second one.
   const emptyPosts = loads.state === 'done' && !lists.Posts.length;
   const firstName = user?.name.split(' ')[0] ?? '';
@@ -279,6 +277,8 @@ function UserProfile() {
     ? [{ icon: 'checkmark-circle-outline', label: 'Unblock', onPress: () => actions.toggleBlock(user.id) }]
     : [
         { icon: following ? 'person-remove-outline' : 'person-add-outline', label: following ? 'Unfollow' : requested ? 'Cancel request' : followLabel, onPress: following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id), true) : () => actions.toggleFollow(user.id) },
+        // The place people look for it (Dec 31): it was only on an empty Posts tab, so anyone with a post could not be asked from here.
+        ...(mayAsk ? [{ icon: 'tennisball-outline' as const, label: 'Ask to hit…', onPress: () => afterMenu(() => askToHit([user.id])) }] : []),
         // Instagram's two: their profile into any of your chats, or them into one of your groups. Each opens its sheet once this menu has gone.
         { icon: 'paper-plane-outline', label: 'Send profile…', onPress: () => afterMenu(() => router.push({ pathname: '/share', params: { kind: 'profile', id: user.id } })) },
         { icon: 'people-outline', label: 'Add to group…', onPress: () => afterMenu(() => router.push({ pathname: '/pick-group', params: { user: user.id } })) },
@@ -308,7 +308,7 @@ function UserProfile() {
           // Left-aligned like your own Profile (Oct 25, "D all for less ai", item 12): the picture at the left, the name
           // and level beside it, the bio and counts under, rather than everything centred like a landing page.
           <View style={styles.identityRow}>
-            {/* Held, it grows into a big round copy of itself (Dec 17, HoldToZoomAvatar); a tap does nothing, as before. */}
+            {/* It grows into a big round copy of itself when held, until tapped away (Dec 17 and 30, HoldToZoomAvatar); a tap on the small one does nothing, as before. */}
             <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} ring={user.isCoach} fill={isMe ? selfTint(user.avatarSeed) : quietTintFor(user.avatarSeed)} />
             <View style={styles.identityWords}>
               <View style={styles.nameLine}>

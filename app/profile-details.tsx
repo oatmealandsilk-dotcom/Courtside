@@ -35,8 +35,11 @@ import { canScore } from '@/features/activity/score';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { TrackerHelpCard } from '@/features/activity/TrackerHelpCard';
 import { isTennisActivity, workoutIcon } from '@/features/activity/workouts';
+import { CourtPage } from '@/components/tennis/court/CourtPage';
+import { TheirCourt } from '@/components/tennis/court/TheirCourt';
+import { courtPage } from '@/features/players/court/courtLook';
 import { useMonthLook } from '@/features/players/month/monthLook';
-import { DEMO_EMPTY, emptied, useTennisProfileLook } from '@/features/players/makeover/tennisProfileLook';
+import { DEMO_EMPTY, DEMO_LOOK, emptied, useTennisProfileLook } from '@/features/players/makeover/tennisProfileLook';
 import { GamePage } from '@/components/tennis/makeover/GamePage';
 import { PlayPage } from '@/components/tennis/makeover/PlayPage';
 import { ScoreboardPage } from '@/components/tennis/makeover/ScoreboardPage';
@@ -147,6 +150,8 @@ export default function TennisProfile() {
     const edit = () => router.push({ pathname: '/onboarding', params: { from: 'edit', step: '0' } });
     const editWord = <HeaderWord label="Edit" spoken="Edit your tennis profile" onPress={edit} />;
     const shown = DEMO_EMPTY ? emptied(user) : user;
+    // Your own court (Dec 30): in place of both pages below, unless COURT_PAGE is 'off' or the demo asked for one of them.
+    if (courtPage && !DEMO_LOOK) return <CourtPage user={shown} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} />;
     // A tracker that stopped sending sessions, or Apple Health with no workouts: one quiet card on top (features/activity/trackerHelp).
     const help = <TrackerHelpCard style={styles.helpSpot} />;
     if (makeover === 'A') return shell(<>{help}<GamePage user={shown} /></>, editWord);
@@ -154,6 +159,7 @@ export default function TennisProfile() {
     if (makeover === 'C') return shell(<>{help}<ScoreboardPage user={shown} /></>, editWord);
     return shell(<>{help}<MonthPage user={user} asked={/^\d{4}-\d\d-\d\d$/.test(day ?? '') ? day : undefined} /></>, editWord);
   }
+  if (!isMe && look.visitor && courtPage) return <TheirCourt user={user} />;
   if (!isMe && look.visitor) return shell(<TheirPage user={user} />);
   return shell(isMe ? <><TrackerHelpCard style={styles.helpSpot} /><Mine user={user} offsetY={offsetY} scrollRef={scrollRef} /></> : <Theirs user={user} />);
 }

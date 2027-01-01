@@ -59,6 +59,9 @@ const take = async (key: string): Promise<string | null> => {
  */
 export function handleFromText(text: string): string {
   let t = text.trim().toLowerCase();
+  // A group's link: its code says who sent it as well as the group (migration 311).
+  const group = /\/g\/.*[?&]gc=([a-hjkmnp-z2-9]{5})(?:[^a-z0-9]|$)/.exec(t);
+  if (group) return group[1];
   const ref = /ref=(?:@|%40)*([a-z0-9_]+)/.exec(t);
   const code = /(?:^|[?&])r=([0-9a-f]{8})(?:[^0-9a-f]|$)/.exec(t);
   if (ref) t = ref[1];
@@ -78,6 +81,8 @@ export function handleFromText(text: string): string {
  */
 const TRACKED_CODES: readonly string[] = ['muse', 'robertzchen'];
 export const isTrackedCode = (code: string) => TRACKED_CODES.includes(code);
+/** A tracked code that is only a code: robertzchen is a person's username as well. */
+export const isBatchCode = (code: string) => isTrackedCode(code) && code !== 'robertzchen';
 
 const TRACKED_KEY = 'courtside-ref-tracked';
 /** A tracked code's link was opened here: invited, whatever became of the credit. */

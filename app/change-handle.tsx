@@ -66,7 +66,7 @@ export default function ChangeHandle() {
   // an emptied box shows no note at all, and once enabled Change and then the
   // 30-day question for "@". Unchecked (status null: the live check could not
   // run) still counts, as before; the server has the last word.
-  const canSave = !locked && !busy && /^[a-z0-9_]{3,24}$/.test(handle) && handle !== current && (status === 'ok' || status === null);
+  const canSave = !locked && !busy && /^[a-z0-9_]{3,24}$/.test(handle) && handle !== current && (status === 'ok' || status === 'yours' || status === null);
   const save = () => {
     if (!canSave) return;
     confirm({

@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ShareDensity } from '@/components/share/density';
-import { SessionStoryArt, storyDesigns, type StoryDesign, type StoryGround } from '@/components/share/SessionStoryArt';
+import { SessionStoryArt, ownGround, storyDesigns, type StoryDesign, type StoryGround } from '@/components/share/SessionStoryArt';
 import { ShareActions } from '@/components/share/ShareActions';
 import { Button, EmptyState, Screen } from '@/components/ui';
 import { postedIndex, sourceOn } from '@/features/activity/recent';
@@ -146,6 +146,8 @@ function storyLook(design: StoryDesign, ground: StoryGround, court: ThemeName): 
     return { sticker: true, top: mixHex(deep, colors.court.slice(0, 7), 0.15), bottom: deep };
   }
   const c = themes[court];
+  // CourtSide's own: the card's ground, never a green strip above and below it.
+  if (ownGround(court)) return { sticker: design === 'sticker', top: c.cardFill.slice(0, 7), bottom: c.cardFill.slice(0, 7) };
   return { sticker: design === 'sticker', top: c.brand.slice(0, 7), bottom: (design === 'overlay' || design === 'heart' ? c.brand : c.bg).slice(0, 7) };
 }
 

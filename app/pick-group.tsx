@@ -84,7 +84,7 @@ export default function PickGroup() {
         const people = othersIn(c, users, currentUserId);
         // A hit's chat goes by its day, time and place, as in Messages and New message.
         const hit = chatHit(c, hitRequests);
-        const name = hit ? hitChatName(c, hit) : groupName(c, users, currentUserId);
+        const name = hit ? hitChatName(c, hit, users, currentUserId) : groupName(c, users, currentUserId);
         return { conversation: c, people, hit, name, past: isPastHitChat(c, hitRequests), words: plain(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`) };
       });
   }, [conversations, users, currentUserId, hitRequests, today]); // eslint-disable-line react-hooks/exhaustive-deps

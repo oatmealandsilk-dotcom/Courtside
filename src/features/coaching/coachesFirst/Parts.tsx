@@ -28,10 +28,10 @@ export function Head({ title, close = false, action }: { title: string; close?: 
 const SLOP = 13;
 
 /** A row that opens a page: its name (`lines` at most), a line under it, an arrow, a hairline below. */
-export function LinkRow({ title, line, lines, href, spoken, testID }: { title: string; line?: string; lines?: number; href: string; spoken?: string; testID?: string }) {
+export function LinkRow({ title, line, lines, href, onPress, spoken, testID }: { title: string; line?: string; lines?: number; href: string; /** In place of opening `href`. */ onPress?: () => void; spoken?: string; testID?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Press testID={testID} accessibilityRole="link" accessibilityLabel={spoken ?? (line ? `${title}. ${line}` : title)} onPress={() => router.push(href as never)} style={styles.row}>
+    <Press testID={testID} accessibilityRole="link" accessibilityLabel={spoken ?? (line ? `${title}. ${line}` : title)} onPress={onPress ?? (() => router.push(href as never))} style={styles.row}>
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={lines}>{title}</Text>
         {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{line}</Text> : null}

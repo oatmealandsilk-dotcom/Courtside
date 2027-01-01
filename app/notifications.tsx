@@ -21,6 +21,9 @@ import { dayThen, duration, relativeTime, tightTimes } from '@/lib/format';
 import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
+import { PracticeAsk } from '@/features/teamPractice/PracticeAsk';
+import { useTeamPractices } from '@/features/teamPractice/useTeamPractices';
+import { practiceKey, practiceWaits } from '@/features/teamPractice/words';
 import { FIRST_NOTES } from '@/data/remote';
 import { AppStateLater, useApp } from '@/store/AppContext';
 import { useIsFocused } from '@/lib/useIsFocused';
@@ -661,6 +664,9 @@ function NotificationsBody() {
       if (statuses.every((st) => st === 'logged')) return 'All logged.';
       return statuses.every((st) => st === 'logged' || st === 'dismissed') ? 'Nothing left to log.' : 'Tap to log.';
     }
+    // A private lesson (migration 290): its day and time are on the line under it.
+    if (group.targetKind === 'lesson' && group.actorIds[0] === currentUserId) return 'is off';
+    if (group.targetKind === 'lesson') return group.kind === 'booking' ? 'booked a lesson' : 'cancelled your lesson';
     if (group.kind === 'milestone') return `just passed ${group.preview ?? 'a milestone'}`;
     if (group.kind === 'referral-flag') return `has had ${group.preview || 5} people say they didn’t invite them`;
     if (group.kind === 'referral-claim') {
@@ -715,6 +721,8 @@ function NotificationsBody() {
     return `${act} your ${thing}`;
   };
 
+  const { practices } = useTeamPractices();
+  const asks = Array.isArray(practices) ? practices.filter((p) => practiceWaits(p)).slice(0, 3) : [];
   // Nothing from someone you blocked: their likes, follows and comments go with them.
   // Nothing about an Instant while Instants are hidden (features/stories/instantsSwitch): the row would open nothing.
   const instantsOn = useInstantsOn();
@@ -955,6 +963,10 @@ function NotificationsBody() {
           </Press>
         </Pressable>
       ) : null}
+      {asks.map((p) => (
+        // A practice its coach is waiting on (migration 289): here until it is answered, both answers on the row.
+        <PracticeAsk key={practiceKey(p)} practice={p} group={feedGroups.find((g) => g.id === p.groupId)} />
+      ))}
       {unsure.length && autoLogSharing !== undefined ? (
         // Fitbit files tennis as "Sport" (migration 185); a yes logs every one waiting, and after two yeses
         // its Sport sessions log themselves as tennis (migration 193; owner, Oct 27: "mutuals default auto log fitbit.").
@@ -1020,6 +1032,8 @@ function NotificationsBody() {
                 : group.kind === 'review-request' ? reviewAsk(group.preview).who
                 : group.kind === 'weekly-recap' ? 'Your week on court'
                 : group.kind === 'group-recap' ? (weekOf ? `${weekOf.name}’s week` : 'Your group’s week')
+                // One off without either side cancelling it (a block, an account gone) comes from yourself.
+                : group.targetKind === 'lesson' && first === currentUserId ? 'Your lesson'
                 : group.found ? `${foundTitle(group.found.activityIds.length, allTennis(group.found.activityIds, group.found.previews, detectedActivities))}.`
                 : group.kind === 'activity' ? (photoWords?.who ?? nowOf(activity)?.who ?? detectedWho(group.preview, activity?.sport))
                 : rest.length === 0
@@ -1039,7 +1053,7 @@ function NotificationsBody() {
             const followAsk = group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId);
             const logIt = onRow && logWaits(activity) ? activity : undefined;
             const yours = onRow && !!currentUser && (group.kind === 'weekly-recap' || group.kind === 'activity');
-            const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'hit-changed' || group.kind === 'friend-court');
+            const courtTile = onRow && group.targetKind !== 'lesson' && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'hit-changed' || group.kind === 'friend-court');
             // "1 mi from you": never how near a person is (messages board, idea 2).
             const preview = photoWords ? photoWords.preview : onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
             const plainPreview = !!preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && group.kind !== 'referral-flag' && preview !== INVITE_LINE;

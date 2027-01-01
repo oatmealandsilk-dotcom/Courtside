@@ -26,7 +26,8 @@ import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
 import { CoachingTab } from '@/features/coaching/coachesFirst/CoachingTab';
 import { useCoachesFirst } from '@/features/coaching/coachesFirst/reach';
-import { studioLine, tabQuestions } from '@/features/coaching/studioSummary';
+import { tabQuestions } from '@/features/coaching/studioSummary';
+import { useStudioLine } from '@/features/coaching/useStudio';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useTourOpen } from '@/features/tour/tourStore';
@@ -77,7 +78,7 @@ function Coaching() {
   const myRequests = coachingRequests.filter((r) => r.userId === currentUserId && r.status !== 'awaiting-payment').sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const myCoach = coaches.find((c) => c.userId === currentUserId);
   // A coach's own way into their studio, with where it stands: what is waiting, or how far setup has got.
-  const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, currentUserId) : null;
+  const studio = useStudioLine(myCoach);
   // Everyone sees listed coaches; a coach also sees their own listing before it is listed.
   const shown = coaches.filter((c) => c.listed !== false);
 
@@ -110,9 +111,9 @@ function Coaching() {
           <View style={styles.rowWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footTitle}>Coach studio</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{studio.line}</Text>
-            {studio.doneCount < 4 ? (
+            {studio.doneCount < studio.total ? (
               <View style={styles.studioProgress}>
-                {[0, 1, 2, 3].map((i) => <View key={i} style={[styles.studioBit, i < studio.doneCount && styles.studioBitOn]} />)}
+                {Array.from({ length: studio.total }, (_, i) => <View key={i} style={[styles.studioBit, i < studio.doneCount && styles.studioBitOn]} />)}
               </View>
             ) : null}
           </View>

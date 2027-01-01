@@ -184,7 +184,7 @@ const styleDefinitions = StyleSheet.create({
   detailLabel: { ...typography.caption, color: colors.textFaint, letterSpacing: 0 },
   detailValue: { ...typography.small, color: colors.text, lineHeight: 19 },
   linksRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg },
-  link: { ...typography.smallStrong, color: colors.brand },
+  link: { ...typography.smallStrong, color: colors.text },
   linkPressed: { opacity: PRESS_DIM },
   buttons: { flexDirection: 'row', gap: spacing.sm },
 });

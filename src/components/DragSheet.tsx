@@ -275,6 +275,8 @@ export function DragSheet(props: {
   followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
   /** The header is a picture that runs to the sheet's top edge: the grabber lies on it, in white. */
   coverHeader?: boolean;
+  /** What lies behind the header and the first lines, in place of the warm glow (the coach sheets' Court glow). The stage ignores it. */
+  ground?: React.ReactNode;
 }) {
   // Closed only as the page in front: a late answer never takes away the page opened over it.
   const all = { ...props, ...useSheetClose(props.closeSignal ?? 0, props.onDismissed) };
@@ -303,6 +305,7 @@ function PlainSheet({
   refitAfterKeyboard = false,
   followRef,
   coverHeader = false,
+  ground,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -322,6 +325,7 @@ function PlainSheet({
   refitAfterKeyboard?: boolean;
   followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
   coverHeader?: boolean;
+  ground?: React.ReactNode;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowHeight } = useWindowDimensions();
@@ -619,7 +623,7 @@ function PlainSheet({
       <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => { if (Date.now() - openedAt.current >= OPEN_TAP_GUARD_MS) userDismiss('outside'); }} />
       <Animated.View style={[styles.sheet, sheetStyle, risen && SLID_AT_REST]}>
         {/* The same warm glow the pages open with, so a sheet reads as part of the app. */}
-        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
+        {ground ?? (plain || coverHeader ? null : <Wash height={300} strength={0.85} />)}
         <GestureDetector gesture={pan}>
           <View style={[styles.handle, coverHeader && styles.handleCover]} onTouchEnd={keyboardSync ? keyboardAway : undefined} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== headH) setHeadH(h); }}>
             {coverHeader ? null : <View style={styles.grabber} />}

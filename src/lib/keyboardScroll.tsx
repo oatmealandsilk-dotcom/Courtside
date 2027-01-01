@@ -204,6 +204,37 @@ function revealInPageHolding(node: Measurable, room?: RevealRoom) {
   });
 }
 
+/** The air kept round a part brought into view (showWhole). */
+const SHOW_AIR = 12;
+/**
+ * Scrolls the page holding `node` just far enough to show all of it, `foot` points clear of the page's end (the tab bar
+ * lies over it there), and never so far that its own top goes under the page's top: a part that has just unfolded low on
+ * a page would else open out of sight. Nothing if it all shows already.
+ */
+export function showWhole(node: Measurable | null, foot = 0) {
+  if (!node) return;
+  if (Platform.OS === 'web') {
+    const el = node as unknown as HTMLElement;
+    if (!el.scrollIntoView || !el.style) return;
+    el.style.scrollMarginTop = `${SHOW_AIR}px`;
+    el.style.scrollMarginBottom = `${foot + SHOW_AIR}px`;
+    el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return;
+  }
+  pages.forEach(({ scroller }) => {
+    const page = scroller.current;
+    const content = page?.getInnerViewRef?.() as Measurable | null | undefined;
+    if (!page?.measureInWindow || !content?.measureInWindow) return;
+    node.measureLayout?.(content as never, (_x, y, _w, h) => {
+      page.measureInWindow?.((_sx, top, _sw, height) => content.measureInWindow?.((_cx, contentTop) => {
+        const seen = Math.min(height - foot, visibleAboveKeyboard() - top) - SHOW_AIR;
+        const to = Math.min(y + h - seen, y - SHOW_AIR);
+        if (to > top - contentTop + 1) page.scrollTo({ y: to, animated: true });
+      }));
+    }, () => undefined);
+  });
+}
+
 /**
  * A scrolling page's "bring the box you tapped above the keyboard", and keep
  * it there while it is typed in: Screen's, PaneScroller's and a sheet's form's

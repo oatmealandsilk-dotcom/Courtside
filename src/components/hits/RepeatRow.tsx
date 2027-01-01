@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Collapse } from '@/components/ui/Collapse';
 import type { FoldTogether } from '@/components/ui/Fold';
@@ -10,7 +10,7 @@ import { TextScale, colors, font, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
-import { LINE_MS, PickRow, type LineState } from './HitForm1';
+import { LINE_MS, Options } from './HitForm1';
 
 type Choice = 'never' | '1' | '7' | '14';
 /** "Every day", "Every Tuesday", "Every other Tuesday": the day the hit is on, so nobody has to work it out. */
@@ -19,14 +19,19 @@ const optionsFor = (start: Date): { value: Choice; words: string }[] => {
   return [{ value: 'never', words: 'Never' }, { value: '1', words: 'Every day' }, { value: '7', words: `Every ${day}` }, { value: '14', words: `Every other ${day}` }];
 };
 
+/** The answer at its shortest, for beside Level and Who can join. */
+export const repeatShort = (v: HitRepeat | null) => (v === null ? 'Never' : v === 1 ? 'Daily' : v === 7 ? 'Weekly' : '2 weeks');
+/** The answer in whole words ("Every Tuesday"). */
+export const repeatWords = (v: HitRepeat | null, start: Date) => optionsFor(start).find((o) => o.value === (v ? `${v}` : 'never'))!.words;
+
 /**
- * Schedule a hit's Repeat line: never, every day, every week or every two weeks. With one picked, a line under it says how
- * it works. Open, it also has the ones you have going, each with Stop: the one place that has them all, also between two
- * hits or after one was called off.
+ * Schedule a hit's Repeat: never, every day, every week or every two weeks. With one picked, a line says how it works. Open,
+ * it also has the ones you have going, each with Stop: the one place that has them all, also between two hits or after one
+ * was called off.
  */
-export function RepeatRow({ value, start, onChange, state, together, onToggle, onLayout }: {
+export function RepeatPanel({ value, start, onChange, open, together, onDone }: {
   value: HitRepeat | null; /** When the first one starts. */ start: Date; onChange: (v: HitRepeat | null) => void;
-  state: LineState; together?: FoldTogether; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void;
+  open: boolean; together?: FoldTogether; onDone: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
@@ -34,13 +39,14 @@ export function RepeatRow({ value, start, onChange, state, together, onToggle, o
   const load = actions.myRepeats;
   useEffect(() => { let on = true; void load().then((l) => { if (on) setMine(l); }).catch(() => undefined); return () => { on = false; }; }, [load]);
   return (
-    <View onLayout={onLayout}>
-      <PickRow label="Repeat" options={optionsFor(start)} value={value ? (`${value}` as Choice) : 'never'} onChange={(v) => onChange(v === 'never' ? null : (Number(v) as HitRepeat))}
-        state={state} together={together} onToggle={onToggle} />
+    <View>
+      <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+        <Options label="Repeat" options={optionsFor(start)} value={value ? (`${value}` as Choice) : 'never'} onChange={(v) => onChange(v === 'never' ? null : (Number(v) as HitRepeat))} onDone={onDone} />
+      </Collapse>
       <Collapse open={!!value} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>After each hit, the next one goes up for you, with the same invites, until you stop it or nobody joins {value === 1 ? 'seven' : 'four'} in a row.{value === 1 ? ' Only the first one alerts the people you invite.' : ''}</Text>
       </Collapse>
-      <Collapse open={state === 'open' && mine.length > 0} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+      <Collapse open={open && mine.length > 0} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
         <View style={styles.mine}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Repeating now</Text>
           {mine.map((m) => (

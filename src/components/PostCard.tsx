@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { Press } from '@/components/Press';
@@ -188,7 +189,7 @@ function PostCardInner({
   return (
     <Card style={styles.card}>
       <Pressable accessibilityRole="link" accessibilityLabel={`View ${author.name} profile${streakWords(streak)}`} onPress={onPressAuthor ?? (() => router.push(`/user/${author.id}`))} style={({ pressed }) => [styles.header, pressed && styles.addCommentPressed]}>
-        <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={42} />
+        <HoldFace nested onPress={onPressAuthor ?? (() => router.push(`/user/${author.id}`))}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={42} /></HoldFace>
         <View style={styles.headerText}>
           <View style={styles.nameRow}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>

@@ -1,3 +1,4 @@
+import { shownName } from '@/lib/shownName';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { RemoteData } from '@/data/remote';
@@ -85,13 +86,16 @@ export async function saveSnapshot(me: ID, data: RemoteData): Promise<void> {
   } catch { /* storage full or unavailable: the app simply opens the old way */ }
 }
 
+/** A copy kept by an older version may hold names as they were typed. */
+const named = (users: User[]): User[] => users.map((u) => ({ ...u, name: shownName(u.name, u.handle) }));
+
 export async function readSnapshot(me: ID): Promise<RemoteData | null> {
   try {
     const raw = await AsyncStorage.getItem(key(me));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { v?: number; savedAt?: number; data?: RemoteData };
     if (parsed.v !== VERSION || !parsed.data || !parsed.savedAt || Date.now() - parsed.savedAt > MAX_AGE_MS) return null;
-    return parsed.data;
+    return { ...parsed.data, users: named(parsed.data.users) };
   } catch {
     return null;
   }
@@ -144,7 +148,7 @@ export async function readMapCopy(me: ID): Promise<MapCopy | null> {
     // A check-in that has ended since is never put back up, even for the moment before the fresh load.
     const now = Date.now();
     const lastSeen = Object.fromEntries(Object.entries(parsed.data.lastSeen).filter(([, r]) => !r.until || Date.parse(r.until) > now));
-    return { ...parsed.data, lastSeen };
+    return { ...parsed.data, lastSeen, users: named(parsed.data.users) };
   } catch {
     return null;
   }

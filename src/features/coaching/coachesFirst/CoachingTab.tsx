@@ -10,8 +10,11 @@ import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { SwipePressable } from '@/components/SwipePressable';
 import { Screen } from '@/components/ui';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
-import { studioLine } from '@/features/coaching/studioSummary';
+import { useStudioLine } from '@/features/coaching/useStudio';
 import { GuestJoinCard } from '@/features/guest/GuestFindPlayers';
+import { LessonRow } from '@/features/lessons/LessonRow';
+import { isAhead } from '@/features/lessons/times';
+import { useMyLessons } from '@/features/lessons/useLessons';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSimTrace } from '@/lib/simTrace';
@@ -25,6 +28,7 @@ import { ApplyLine, Head, LinkRow, Note } from './Parts';
 import { Places } from './Places';
 import { QuestionRow } from './QuestionRow';
 import { useShape } from './shape';
+import { firstOf } from './words';
 import { useNotHere, useTabQuestions } from './useCoaching';
 
 /**
@@ -35,11 +39,12 @@ import { useNotHere, useTabQuestions } from './useCoaching';
 export function CoachingTab() {
   useSimTrace('Coaching');
   useTheme();
-  const { coaches, users, coachingRequests, coachQuestions, coachApplications, currentUserId: me, currentUser, blockedIds, blockedMeIds, actions, isGuest, guestLoaded, error } = useApp();
+  const { coaches, users, coachQuestions, coachApplications, coachReviews, currentUserId: me, currentUser, blockedIds, blockedMeIds, actions, isGuest, guestLoaded, error } = useApp();
   const aiCoachOn = useAiCoachOn();
   const topBarSlim = useTopBarSlim();
   const topFade = useTopFadeOn();
   const notHere = useNotHere();
+  const { lessons } = useMyLessons();
   const { shown: questions, more } = useTabQuestions();
 
   // Everyone sees listed coaches, in the order they come; never one blocked either way (the owner's blocking rule).
@@ -49,7 +54,11 @@ export function CoachingTab() {
     return coaches.filter((c) => c.listed !== false && !hidden.has(c.userId)).map((coach) => ({ coach, user: users.find((u) => u.id === coach.userId) }));
   }, [notHere, coaches, users, blockedIds, blockedMeIds]);
   const myCoach = coaches.find((c) => c.userId === me);
-  const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, me) : null;
+  // Lessons you take, to come; and the last one taken, until you have reviewed its coach (three days, then it goes).
+  const taken = Array.isArray(lessons) ? lessons.filter((l) => !l.yours) : [];
+  const coming = taken.filter((l) => isAhead(l)).slice(0, 3);
+  const toReview = [...taken].reverse().find((l) => !l.cancelledBy && !isAhead(l) && Date.now() - Date.parse(l.endsAt) < 3 * 86_400_000 && !coachReviews.some((r) => r.coachId === l.coachId && r.authorId === me));
+  const studio = useStudioLine(myCoach);
   const unanswered = unansweredCount(coachQuestions);
   const asked = useMemo(() => coachQuestions.some((q) => q.authorId === me), [coachQuestions, me]);
   const application = applyWords(coachApplications, me);
@@ -104,8 +113,10 @@ export function CoachingTab() {
       {waiting ? (isGuest && !shape.faces ? JOIN : <Places {...shape} ai={aiOn} />) : (
         <>
           {top}
-          {faces.length ? <Faces faces={faces} below={!!top} /> : null}
-          {join ? JOIN : <AskField guest={isGuest} first={!asked && !failed} lead={!top && !faces.length} free={faces.length > 0} />}
+          {toReview ? <LinkRow title={`How was your lesson with ${firstOf(users.find((u) => u.id === toReview.coachUserId)?.name, 'your coach')}?`} line="Leave a review" href={`/lesson?id=${toReview.id}`} /> : null}
+          {coming.map((l) => <LessonRow key={l.id} lesson={l} />)}
+          {faces.length ? <Faces faces={faces} below={!!top || !!toReview || coming.length > 0} /> : null}
+          {join ? JOIN : <AskField guest={isGuest} first={!asked && !failed} lead={!top && !toReview && !coming.length && !faces.length} free={faces.length > 0} />}
           {aiOn ? <View style={styles.ai}><LinkRow title="AI coach" line="Answers now, plans your week" href="/ai-coach" spoken="AI coach" /></View> : null}
           {failed ? <Note title="Couldn’t load the coaches" line="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
             : !faces.length && !join ? <Note title="No coaches yet" line="Your questions stay up until one answers." /> : null}

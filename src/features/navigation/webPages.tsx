@@ -23,7 +23,7 @@ import { warmPages } from './warmPages';
  * Nothing of the app is loaded at the top of this file (networkQuiet and warmPages are clocks and siteAnswers one question, no more): it runs before app/_layout.tsx,
  * whose own first lines have to be the first of the app to run.
  */
-const FIRST = require.context('../../../app', true, /^\.\/(_layout|index|\+not-found|\(tabs\)\/(_layout\.web|index|discuss|coaches|profile)|\(auth\)\/(_layout|sign-in)|user\/\[id\]|post\/\[id\]|question\/\[id\]|hit-request\/\[id\]|hits\/\[id\]|g\/\[id\]|join|peek)\.tsx$/, 'sync');
+const FIRST = require.context('../../../app', true, /^\.\/(_layout|index|\+not-found|\(tabs\)\/(_layout\.web|index|discuss|coaches|profile)|\(auth\)\/(_layout|sign-in)|user\/\[id\]|post\/\[id\]|question\/\[id\]|hit-request\/\[id\]|hits\/\[id\]|g\/\[id\]|coach\/\[id\]|join|peek)\.tsx$/, 'sync');
 
 /** Every page's name. Only the names: 'lazy-once' is never used elsewhere, and scripts/page-names.js takes the pages themselves out of such a list. */
 const NAMES = require.context('../../../app', true, /^(?:\.\/)(?!(?:(?:(?:.*\+api)|(?:\+middleware)|(?:\+(html|native-intent))))\.[tj]sx?$).*(?:\.android|\.ios|\.native)?\.[tj]sx?$/, 'lazy-once').keys();

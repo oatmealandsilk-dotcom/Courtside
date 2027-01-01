@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui';
 import { clearPhotoZoom, closePhotoZoom, photoZoomState, subscribePhotoZoom, type PhotoZoom } from '@/features/profile/photoZoom';
 import { useWindowBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors } from '@/theme';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -14,7 +15,7 @@ import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 /**
  * The profile picture, held (features/profile/photoZoom; Dec 17, owner: "if you hold it it shuold zoom in"): a big
  * round copy of it in the middle of the screen over the theme's own dim, grown out of the small picture's spot on a
- * quick spring; letting go shrinks it back there and it goes.
+ * quick spring. It stays once the finger lifts (Dec 30, as on Instagram); a tap anywhere shrinks it back there and it goes.
  *
  * Drawn once, at the app's root, above every page: on an iPhone on the window's own overlay (as the toasts and "are
  * you sure?" are), so it covers the tab bar and any sheet; on Android and the website in the app's own layer, last, so
@@ -77,7 +78,7 @@ function ZoomLayer({ zoom, closing }: { zoom: PhotoZoom; closing: boolean }) {
     if (reduce) shown.value = withTiming(1, DIM_IN);
     else grow.value = withSpring(1, GROW);
     // Opened by a screen reader's action: it starts on the big picture, which says how to close it.
-    if (zoom.mode !== 'tap' || Platform.OS === 'web') return undefined;
+    if (!zoom.spoken || Platform.OS === 'web') return undefined;
     const t = setTimeout(() => {
       if (photoRef.current) AccessibilityInfo.sendAccessibilityEvent(photoRef.current as unknown as Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0], 'focus');
     }, 120);
@@ -99,6 +100,8 @@ function ZoomLayer({ zoom, closing }: { zoom: PhotoZoom; closing: boolean }) {
 
   // A keyboard on a computer: Escape puts it back. Android's back button does the same, and so does the browser's.
   useWindowBack(!closing, () => closePhotoZoom());
+  // An alert tapped while it is up opens its page with this put away first.
+  useStandsAside(!closing, () => closePhotoZoom());
   useEffect(() => {
     if (Platform.OS === 'web') {
       if (typeof window === 'undefined') return undefined;
@@ -134,13 +137,14 @@ function ZoomLayer({ zoom, closing }: { zoom: PhotoZoom; closing: boolean }) {
     <View
       ref={layerRef}
       onLayout={measure}
-      // While it shrinks back the page is already the page's again: a tap goes straight to it.
-      pointerEvents={closing ? 'none' : 'auto'}
+      // While it shrinks back the page is already the page's again: a tap goes straight to it. Not in a browser, which
+      // sends a tap's click a moment after the finger lifts: it would press whatever is under the picture just closed.
+      pointerEvents={closing && Platform.OS !== 'web' ? 'none' : 'auto'}
       style={[styles.layer, Platform.OS === 'web' && webFixed]}
-      // A tap anywhere puts it back (the finger that held it lifting is the profile's own release, not this).
+      // A tap anywhere puts it back (the finger that held it lifting still belongs to the small picture, not to this).
       onStartShouldSetResponder={() => true}
       onResponderRelease={() => closePhotoZoom()}
-      accessibilityViewIsModal={zoom.mode === 'tap'}
+      accessibilityViewIsModal={!closing}
       onAccessibilityEscape={() => closePhotoZoom()}
     >
       {/* The theme's own dim, twice over: the page stays a shape behind the photo, not something to read. */}
@@ -154,13 +158,13 @@ function ZoomLayer({ zoom, closing }: { zoom: PhotoZoom; closing: boolean }) {
         onAccessibilityTap={() => closePhotoZoom()}
         style={[styles.photo, { left, top, width: side, height: side }, photoStyle]}
       >
-        <Avatar name={zoom.name} seed={zoom.seed} uri={zoom.uri} size={side} style={zoom.fill ? { backgroundColor: zoom.fill } : undefined} />
+        <Avatar name={zoom.name} seed={zoom.seed} uri={zoom.uri} quiet={zoom.quiet} grey={zoom.grey} size={side} style={zoom.fill ? { backgroundColor: zoom.fill } : undefined} />
       </Reanimated.View>
     </View>
   );
 
   if (Platform.OS === 'ios') {
-    return <FullWindowOverlay unstable_accessibilityContainerViewIsModal={zoom.mode === 'tap'}>{layer}</FullWindowOverlay>;
+    return <FullWindowOverlay unstable_accessibilityContainerViewIsModal={!closing}>{layer}</FullWindowOverlay>;
   }
   return layer;
 }

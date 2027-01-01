@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_SHRINK } from '@/theme/press';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -13,6 +14,7 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import type { HitRequest } from '@/data/types';
 import { HIT_FRIENDS, audienceLine, hitPlayed, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { hitWhenHere } from '@/features/hits/courtClock';
+import { whoIsIn } from '@/features/hits/whoIsIn';
 import { FORMAT_LABEL, levelText } from '@/features/hits/format';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
@@ -131,9 +133,9 @@ export function HitDetailCard({ hit }: { hit: HitRequest }) {
           The two icons are bare (Oct 7), in faint ink with no disc behind them, so the time is
           what the eye lands on; a press still shows the disc. */}
       <View style={styles.head}>
-        <Press accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `Open ${author!.name}'s profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }}>
+        <HoldFace accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `Open ${author!.name}'s profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }}>
           <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} />
-        </Press>
+        </HoldFace>
         <View style={styles.headWords}>
           <View style={styles.whoRow}>
             <Press accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name} is looking for a hit. Open profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }} style={styles.whoPress}>
@@ -269,24 +271,6 @@ export function HitDetailCard({ hit }: { hit: HitRequest }) {
 
 /** A face in the foot's line-up of who's in (26 until Dec 25). */
 const FACE = 40;
-
-/**
- * Who's in, in words, you first: "You’re in", "Sam is in", "You and Sam are
- * in", "Sam and 2 others are in". With `roomy` (a line of its own) three are
- * named: "Sam, Marcus and Priya are in". People this account is not shown
- * (hiddenJoins) are counted, never named: "2 players in" when none can be.
- */
-function whoIsIn(people: { id: string; name: string }[], total: number, me: string | null, roomy = false): string {
-  if (!total) return 'No one in yet';
-  if (!people.length) return `${total} ${total === 1 ? 'player' : 'players'} in`;
-  const ordered = [...people].sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0));
-  const word = (u: { id: string; name: string }) => (u.id === me ? 'You' : u.name.split(' ')[0]);
-  const others = total - 1;
-  if (!others) return ordered[0].id === me ? 'You’re in' : `${word(ordered[0])} is in`;
-  if (others === 1 && ordered.length === 2) return `${word(ordered[0])} and ${word(ordered[1])} are in`;
-  if (roomy && others === 2 && ordered.length === 3) return `${word(ordered[0])}, ${word(ordered[1])} and ${word(ordered[2])} are in`;
-  return `${word(ordered[0])} and ${others} ${others === 1 ? 'other' : 'others'} are in`;
-}
 
 const styleDefinitions = StyleSheet.create({
   card: { ...(LESS_AI_HITS ? { borderWidth: 1, borderColor: colors.border } : lift), gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },

@@ -34,7 +34,7 @@ const REVIEW_MAX = 1200;
 
 /**
  * What players wrote about the coach. "See all" opens the rest under the first two. A player the coach has answered in
- * a private booking can rate them here. Hold someone else's review to report it.
+ * a private booking, or who has had a lesson with them, can rate them here. Hold someone else's review to report it.
  */
 export function Reviews({ coachId, first, reviews, canReview, rateRef }: { coachId: ID; first: string; reviews: CoachReview[]; canReview: boolean; rateRef?: React.Ref<View> }) {
   const styles = useThemedStyles(styleDefinitions);

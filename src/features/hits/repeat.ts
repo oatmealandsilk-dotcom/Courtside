@@ -30,18 +30,24 @@ export function phoneZone(): string | null {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null; } catch { return null; }
 }
 
-/** "Call off this hit?" With one that repeats, the question says what happens to the rest, and can end them too. */
-export function confirmCallOff(hit: HitRequest, total: number, actions: { cancelHit: (id: string) => Promise<void>; stopRepeating: (id: string) => Promise<boolean> }) {
+/**
+ * "Call off this hit?" With one that repeats, the question says what happens to the rest, and can end them too.
+ * `deleting`: asked from the page where you edit it, in Delete's words (Dec 31, owner: "You can also delete a hit when you
+ * edit it"); it is the same calling off, and whoever is in gets the same note. `then` runs as the hit goes.
+ */
+export function confirmCallOff(hit: HitRequest, total: number, actions: { cancelHit: (id: string) => Promise<void>; stopRepeating: (id: string) => Promise<boolean> }, { deleting = false, then }: { deleting?: boolean; then?: () => void } = {}) {
   const message = total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.';
+  const title = deleting ? 'Delete this hit?' : 'Call off this hit?';
+  const callOff = () => { const gone = actions.cancelHit(hit.id); then?.(); return gone; };
   if (!hit.repeats) {
-    confirm({ title: 'Call off this hit?', message, confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) });
+    confirm({ title, message, confirmLabel: deleting ? 'Delete' : 'Call it off', destructive: true, onConfirm: callOff });
     return;
   }
   confirm({
-    title: 'Call off this hit?', message: `${message} It repeats, so the next one still goes up unless you stop it.`,
-    confirmLabel: 'Call off just this one', destructive: true, onConfirm: () => actions.cancelHit(hit.id),
+    title, message: `${message} It repeats, so the next one still goes up unless you stop it.`,
+    confirmLabel: deleting ? 'Delete just this one' : 'Call off just this one', destructive: true, onConfirm: callOff,
     // Stopped first: if that doesn't go through, a note says so and nothing is called off.
-    also: { label: 'Call off and stop repeating', destructive: true, onPress: async () => { if (await actions.stopRepeating(hit.id)) await actions.cancelHit(hit.id); } },
+    also: { label: deleting ? 'Delete and stop repeating' : 'Call off and stop repeating', destructive: true, onPress: async () => { if (await actions.stopRepeating(hit.id)) await callOff(); } },
   });
 }
 

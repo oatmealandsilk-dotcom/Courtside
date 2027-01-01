@@ -17,7 +17,7 @@ import { useMonthTones } from '@/components/tennis/month/tones';
 import { useToday } from '@/components/tennis/month/useDays';
 import { EmptyAsk, GoalRows, MoreRows, Section, SessionLine, WaitingRows, WhoRow, useSessionWords } from './Parts';
 import { WashBand } from './SoftWash';
-import { CourtGlowBand } from '@/components/tennis/PlayerCard';
+import { CourtGlow } from '@/components/tennis/CourtGlow';
 
 /** A bar's length, short enough for a seventh of the phone: "45m", "80m", "2h", "2.5h". */
 const barWord = (m: number) => (m < 120 ? `${Math.round(m)}m` : `${Math.round(m / 30) / 2}h`);
@@ -60,7 +60,7 @@ export function PlayPage({ user }: { user: User }) {
       <View style={styles.week}>
       {/* Dec 22, owner: the Tennis profile card's Court glow here too ("When you click in the tennis profile it should
           look like this too"); the soft band is off (SoftWash) and draws nothing on the other courts. */}
-      {theme === 'clean' ? <CourtGlowBand bleed={spacing.lg} below={spacing.xl} /> : <WashBand bleed={spacing.lg} below={spacing.xl} />}
+      {theme === 'clean' || theme === 'night' ? <CourtGlow /> : <WashBand bleed={spacing.lg} below={spacing.xl} />}
       <Section title="This week" first>
         {week.times ? (
           <View accessible accessibilityLabel={weekSentence(week)} style={styles.weekHead}>
@@ -107,7 +107,7 @@ export function PlayPage({ user }: { user: User }) {
 }
 
 /** The last seven days as bars, today last, each with its day's letter under it and today's in green. */
-function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
+export function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
   const styles = useThemedStyles(styleDefinitions);
   const tones = useMonthTones();
   const most = Math.max(60, ...days.map((d) => d.minutes));

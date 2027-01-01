@@ -1,4 +1,4 @@
-import type { FeedGroup, GroupHours, ID, PracticeGroup, PracticeGroupRow, PracticeSession } from '@/data/types';
+import type { FeedGroup, GroupHours, ID, PracticeGroup, PracticeGroupRow, PracticePlanRow, PracticeSession } from '@/data/types';
 import { dayOfWeek, weekKey, weekStart } from '@/features/commit/week';
 import { DAYS_MAX, NEED_GROUP_FORCED } from '@/features/practiceGroup/practiceGroup';
 
@@ -63,4 +63,23 @@ export function demoGroupHours(me: ID, groups: FeedGroup[], sessions: PracticeSe
   const weeks = THEIRS.map((n, i) => n + (hours.on ? (i < YOURS.length ? YOURS[i] : week) : 0));
   const best = weeks.reduce((b, n, i) => (n > weeks[b] ? i : b), 0);
   return { ...base, people: hours.on ? 4 : 3, start: monday(weeks.length - 1), weeks, before: BEFORE, bestWeek: { week: monday(weeks.length - 1 - best), n: weeks[best] }, mostDays: { week: monday(2), n: 13 } };
+}
+
+/* Which days (migration 306): Mira's and Dev's are in, June hasn't said, and yours are what you pick in this visit. */
+const THEIR_DAYS: Record<ID, number[]> = { 'u-mira': [2, 4, 6], 'u-dev': [3, 6, 7] };
+let plan: { groupId: ID; days: number[]; when: 'now' | 'next' } | null = null;
+
+export function demoSetPlan(groupId: ID, days: number[]): 'now' | 'next' {
+  // In the middle of a week that counts, this week keeps its number.
+  const midweek = dayOfWeek() !== 0 && groupId === mine.groupId && mine.counts;
+  if (midweek) mine = { ...mine, next: days.length };
+  const when = midweek ? 'next' : demoPickDays(groupId, days.length);
+  plan = { groupId, days, when };
+  return when;
+}
+
+export function demoPlans(me: ID, groupId: ID): PracticePlanRow[] {
+  const theirs = groupId === 'g-wakefield' ? Object.entries(THEIR_DAYS).map(([id, days]) => ({ id, now: days, next: days })) : [];
+  const ours = plan?.groupId === groupId ? plan : null;
+  return ours ? [{ id: me, now: ours.when === 'now' ? ours.days : null, next: ours.days }, ...theirs] : theirs;
 }

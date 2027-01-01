@@ -34,9 +34,9 @@ export const darkColors: Palette = {
   link: '#8EBEDD', onMedia: '#FFFFFF',
   bubble: '#232D28',
   bubbleMine: '#6EB382', onDanger: '#0C1711',
-  // The Night shirt: its near-black green, a deeper green glowing top right, a warm clay-gold bottom
+  // The Night shirt: a charcoal (solid green until Dec 30, 2026, owner: "Big cards though and stuff need to not be green"), a deep green glowing top right, a warm clay-gold bottom
   // left, green lettering; the quiet words in the page's muted grey.
-  cardFill: '#15251D', cardGlowTop: '#22412D', cardGlowBottom: '#413425',
+  cardFill: '#171C1A', cardGlowTop: '#22412D', cardGlowBottom: '#413425',
   cardFigure: '#6FB383', cardInk: '#6FB583', cardMuted: '#A6B1AC',
   cardTouch: '#6EB483',
   launchLine: '#8A948E',
@@ -71,10 +71,10 @@ const cleanColors: Palette = {
   link: '#1B6699', onMedia: '#FFFFFF',
   bubble: '#EEF0F1',
   bubbleMine: '#226A3E', onDanger: '#FFFFFC',
-  // No shirt for Clean: its session box stays the green box with the brand's own wash (cardLook).
-  // These only fill the slots, with that box's colours.
-  cardFill: '#236C3F', cardGlowTop: '#236C40', cardGlowBottom: '#236C41',
-  cardFigure: '#FEFFFF', cardInk: '#FEFFFE', cardMuted: '#FEFFFD',
+  // No shirt for Clean: its session box is the soft ground (cardLook, SoftGround). The fill and the figure are that box's,
+  // for its dot on Share; the rest only fill the slots.
+  cardFill: '#FFFEFB', cardGlowTop: '#236C40', cardGlowBottom: '#236C41',
+  cardFigure: '#1C5939', cardInk: '#101419', cardMuted: '#47535F',
   cardTouch: '#236B42',
   launchLine: '#5F6872',
   checker: '#26292A', checkerAlt: '#323637',
@@ -93,7 +93,7 @@ const cleanColors: Palette = {
  */
 const CLEAN_DEEPER_GREEN: Partial<Palette> = {
   brand: '#1C5835', court: '#1C5836', success: '#1C5837', bubbleMine: '#1B5734',
-  cardFill: '#1C5935', cardGlowTop: '#1C5936', cardGlowBottom: '#1C5937', cardTouch: '#1C5838',
+  cardGlowTop: '#1C5936', cardGlowBottom: '#1C5937', cardTouch: '#1C5838',
 };
 if (DEEPER_GREEN) Object.assign(cleanColors, CLEAN_DEEPER_GREEN);
 

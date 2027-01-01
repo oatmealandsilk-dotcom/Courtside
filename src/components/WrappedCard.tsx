@@ -1,59 +1,45 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
+import { SOFT, SoftGround } from '@/components/ui/SoftGround';
 import type { User } from '@/data/types';
+import { CARD, cardLay } from '@/features/wrapped/yearLayout';
 import type { YearInTennis } from '@/features/wrapped/yearInTennis';
-import { compactNumber } from '@/lib/format';
-import { lightColors as brand, fontFamily, wordmarkFont } from '@/theme';
+import { cardCropLayer, cropped } from '@/lib/crop';
+import { font, wordmarkFont } from '@/theme';
 
 /**
- * The year on one 9:16 card, for Instagram Stories: the four biggest numbers
- * in a grid, the streak and the busiest month underneath, whose year it was.
- * Fixed brand colours, like every shared card.
+ * The year on one picture: your photos of it, how many days and hours. 9:16, for Instagram Stories. Yours alone: nobody
+ * else's name or face is put on it. The same in every theme, as the pictures people share are. `page`: the shorter card the
+ * page ends on, without its photos, as the page moves its own onto it. `wide`: most of the photos are on their side.
  */
-export function WrappedCard({ year, me, width }: { year: YearInTennis; me?: User; width: number }) {
-  const u = width / 360;
-  const figures: [string, string][] = [];
-  if (year.days) figures.push([String(year.days), year.days === 1 ? 'day playing' : 'days playing']);
-  if (year.hours) figures.push([String(year.hours), year.hours === 1 ? 'hour on court' : 'hours on court']);
-  if (year.clips) figures.push([String(year.clips), year.clips === 1 ? 'clip posted' : 'clips posted']);
-  if (year.matchesWon || year.matchesLost) figures.push([`${year.matchesWon}–${year.matchesLost}`, 'match record']);
-  else if (year.matchesPlayed) figures.push([String(year.matchesPlayed), year.matchesPlayed === 1 ? 'match played' : 'matches played']);
-  if (year.views && figures.length < 4) figures.push([compactNumber(year.views), 'views']);
-  if (year.likes && figures.length < 4) figures.push([compactNumber(year.likes), 'likes']);
-  const lines = [year.longestStreak >= 2 ? `Longest streak: ${year.longestStreak} days` : null, year.busiestMonth ? `Busiest month: ${year.busiestMonth}` : null].filter(Boolean);
+export function WrappedCard({ year, me, width, wide, page = false, onPhoto }: { year: YearInTennis; me?: User; width: number; wide: boolean; page?: boolean; /** Each photo as it is in, or cannot be. */ onPhoto?: (i: number) => void }) {
+  const u = width / CARD.w;
+  const high = page ? CARD.h : CARD.shared;
+  const days = `${year.days.toLocaleString('en-US')} ${year.days === 1 ? 'day' : 'days'}`;
+  const hours = year.hours ? `${year.hours.toLocaleString('en-US')} ${year.hours === 1 ? 'hour' : 'hours'}` : '';
+  const lay = cardLay(year.photos.length, wide, high);
+  const line = { ...font('400'), fontSize: 15 * u, lineHeight: 21 * u, color: SOFT.ink } as const;
   return (
-    <View collapsable={false} style={{ width, height: Math.round((width * 16) / 9), overflow: 'hidden' }}>
-      <LinearGradient colors={[brand.brand, '#16281C', '#0B120E']} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-      <View style={{ position: 'absolute', right: -60 * u, top: 90 * u, width: 300 * u, height: 300 * u, borderRadius: 150 * u, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.1)' }} />
-      <View style={{ position: 'absolute', right: -10 * u, top: 140 * u, width: 200 * u, height: 200 * u, borderRadius: 100 * u, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.08)' }} />
-      <View style={{ flex: 1, padding: 26 * u, justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <Text style={{ ...wordmarkFont('700'), fontSize: 20 * u, color: 'white', letterSpacing: -0.3 * u }}>CourtSide</Text>
-          <Text style={{ fontFamily: fontFamily.bold, fontWeight: '700', fontSize: 20 * u, color: 'rgba(255,255,255,0.7)', fontVariant: ['tabular-nums'] }}>{year.year}</Text>
+    <View collapsable={false} style={{ width, height: high * u, overflow: 'hidden', backgroundColor: SOFT.base }}>
+      <SoftGround />
+      <Text style={{ position: 'absolute', left: CARD.side * u, top: lay.title * u, ...font('600'), fontSize: 31 * u, lineHeight: 37 * u, letterSpacing: -0.6 * u, color: SOFT.ink }}>My {year.year}</Text>
+      {page ? null : lay.spots.map((b, i) => (
+        <View key={year.photos[i].post.id} style={{ position: 'absolute', left: b.x * u, top: b.y * u, width: b.w * u, height: b.h * u, borderRadius: 7 * u, overflow: 'hidden', backgroundColor: '#E9E7E0' }}>
+          <Image source={{ uri: year.photos[i].uri }} resizeMode="cover" onLoad={() => onPhoto?.(i)} onError={() => onPhoto?.(i)} style={cropped(year.photos[i].post.crop) ? cardCropLayer(year.photos[i].post) : StyleSheet.absoluteFill} />
         </View>
-        <View style={{ gap: 26 * u }}>
-          <Text style={{ fontFamily: fontFamily.bold, fontWeight: '700', fontSize: 40 * u, lineHeight: 42 * u, letterSpacing: -0.7 * u, color: 'white' }}>My year{'\n'}in tennis</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 22 * u }}>
-            {figures.slice(0, 4).map(([n, label]) => (
-              <View key={label} style={{ width: '50%', gap: 2 * u }}>
-                <Text style={{ fontFamily: fontFamily.bold, fontWeight: '700', fontSize: 44 * u, lineHeight: 50 * u, letterSpacing: -0.7 * u, color: 'white', fontVariant: ['tabular-nums'] }}>{n}</Text>
-                <Text style={{ fontFamily: fontFamily.medium, fontWeight: '500', fontSize: 14 * u, color: 'rgba(255,255,255,0.72)' }}>{label}</Text>
-              </View>
-            ))}
-          </View>
-          {lines.length ? (
-            <View style={{ gap: 6 * u, paddingTop: 16 * u, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.16)' }}>
-              {lines.map((l) => <Text key={l!} style={{ fontFamily: fontFamily.semibold, fontWeight: '600', fontSize: 15 * u, color: 'white' }}>{l}</Text>)}
-            </View>
-          ) : null}
+      ))}
+      {lay.days === null ? null : (
+        <View style={{ position: 'absolute', left: CARD.side * u, right: CARD.side * u, top: lay.days * u }}>
+          <Text style={{ ...font('600'), fontSize: 112 * u, lineHeight: 120 * u, letterSpacing: -5 * u, color: SOFT.ink }}>{year.days}</Text>
+          <Text style={{ ...font('600'), fontSize: 22 * u, lineHeight: 29 * u, color: SOFT.ink }}>{year.days === 1 ? 'day' : 'days'} on court</Text>
         </View>
-        <View style={{ gap: 4 * u }}>
-          {me?.handle ? <Text style={{ fontFamily: fontFamily.semibold, fontWeight: '600', fontSize: 14 * u, color: 'white' }}>@{me.handle}</Text> : null}
-          <Text style={{ fontFamily: fontFamily.medium, fontWeight: '500', fontSize: 11 * u, color: 'rgba(255,255,255,0.6)' }}>app.courtsidebase.com</Text>
-        </View>
+      )}
+      <View style={{ position: 'absolute', left: CARD.side * u, right: CARD.side * u, bottom: lay.foot * u, flexDirection: 'row', justifyContent: 'space-between' }}>
+        <Text style={line}>{lay.days === null ? <><Text style={font('600')}>{days}</Text>{hours ? `, ${hours}` : ''}</> : hours}</Text>
+        <Text style={{ ...line, color: SOFT.words }}>{me?.handle ? `@${me.handle}` : ''}</Text>
       </View>
+      {page ? null : <Text style={{ position: 'absolute', left: CARD.side * u, bottom: 30 * u, ...wordmarkFont('700'), fontSize: 15 * u, lineHeight: 21 * u, color: SOFT.words }}>CourtSide</Text>}
     </View>
   );
 }

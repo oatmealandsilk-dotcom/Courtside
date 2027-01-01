@@ -9,6 +9,7 @@ import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { LiveDot } from '@/components/LiveDot';
 import { Avatar, Button, Screen } from '@/components/ui';
+import { InkButton } from '@/components/plain/Plain';
 import type { CoachApplication, User } from '@/data/types';
 import { usePaidBooking } from '@/features/coaching/bookings';
 import { goToTab } from '@/features/navigation/startTab';
@@ -35,8 +36,8 @@ const WORDS: Record<Status, { title: string; lead: (first: string, paid: boolean
   submitted: { title: 'It’s in.', lead: (f) => `Thanks, ${f}. Every coach on CourtSide is checked by a person, so this takes a couple of days. We’ll tell you here the moment anything moves.`, pill: 'Received' },
   'in-review': { title: 'We’re on it.', lead: (f) => `${f}, someone is going through your application right now. If we need anything, we’ll call or email.`, pill: 'In review' },
   approved: { title: 'You’re in.', lead: (f, paid) => (paid
-    ? `Welcome to CourtSide coaching, ${f}. Your studio is open: set your page, your services and your payouts, and players can book you.`
-    : `Welcome to CourtSide coaching, ${f}. Your studio is open: set your page and your services, and players can find you.`), pill: 'Approved' },
+    ? `Welcome to CourtSide coaching, ${f}. Your studio is open: write your page, set your lesson hours, services and payouts, and players can book you.`
+    : `Welcome to CourtSide coaching, ${f}. Your studio is open: write your page, set your lesson hours, and players can find you.`), pill: 'Approved' },
   rejected: { title: 'Not this time.', lead: (f) => `Thanks for applying, ${f}. Most people who reapply do it with a rating link or one more reference.`, pill: 'Not approved' },
 };
 
@@ -126,7 +127,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
             <Avatar name={me?.name ?? application?.fullName ?? '?'} seed={me?.avatarSeed ?? 'me'} uri={me?.avatarUrl} size={44} />
             <View style={styles.whoWords}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.whoName} numberOfLines={1}>{application?.fullName ?? me?.name ?? 'Your application'}</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>Filed {filed}{facts ? ` · ${facts}` : ''}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={2}>Filed {filed}{facts ? ` · ${facts}` : ''}</Text>
             </View>
             <View style={[styles.pill, status === 'approved' && styles.pillGood, status === 'rejected' && styles.pillQuiet]}>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, status === 'approved' && styles.pillTextGood]}>{words.pill}</Text>
@@ -143,7 +144,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
                 <View key={step.title} style={styles.step}>
                   <View style={styles.rail}>
                     <View style={[styles.node, done && styles.nodeDone, now && styles.nodeNow, stopped && styles.nodeStopped]}>
-                      {done ? <Ionicons name="checkmark" size={13} color={colors.brandInk} /> : now ? <LiveDot size={8} /> : null}
+                      {done ? <Ionicons name="checkmark" size={14} color={colors.bg} /> : now ? <LiveDot size={8} /> : null}
                     </View>
                     {index < STEPS.length - 1 ? <View style={[styles.line, done && styles.lineDone]} /> : null}
                   </View>
@@ -152,7 +153,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stepTitle, !done && !now && styles.stepTitleLater]}>{step.title}</Text>
                       {now ? <Text style={styles.nowTag}>Now</Text> : null}
                     </View>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepNote}>{index === 0 ? `${step.note} · ${filed}` : step.note}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepNote}>{step.note}</Text>
                   </View>
                 </View>
               );
@@ -163,7 +164,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
         {undecided ? (
           <Reanimated.View entering={enter(2)}>
             <Press accessibilityRole="link" onPress={() => goToTab('/coaches')} style={styles.meanwhile}>
-              <View style={styles.meanwhileMark}><Ionicons name="chatbubbles-outline" size={18} color={colors.brand} /></View>
+              <View style={styles.meanwhileMark}><Ionicons name="chatbubbles-outline" size={18} color={colors.text} /></View>
               <View style={styles.whoWords}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meanwhileTitle}>While you wait</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Players are asking questions on the Coaching tab. Once you’re approved, coaches who answer early are the ones players find first.</Text>
@@ -179,7 +180,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
           ) : status === 'rejected' ? (
             <Button label="Apply again" onPress={onApplyAgain} full />
           ) : (
-            <Button label="Back to Coaching" variant="secondary" onPress={() => goToTab('/coaches')} full />
+            <InkButton tone="quiet" label="Back to Coaching" onPress={() => goToTab('/coaches')} />
           )}
         </Reanimated.View>
       </View>
@@ -210,11 +211,12 @@ const styleDefinitions = StyleSheet.create({
   step: { flexDirection: 'row', gap: spacing.md },
   rail: { width: 24, alignItems: 'center' },
   node: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.borderStrong, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  nodeDone: { backgroundColor: colors.brand, borderColor: colors.brand },
-  nodeNow: { borderColor: colors.brand },
+  // In ink, like the studio's checklist; the live dot is the one spot of green, on the step a person is doing now.
+  nodeDone: { backgroundColor: colors.text, borderColor: colors.text },
+  nodeNow: { borderColor: colors.text },
   nodeStopped: { opacity: 0.4 },
   line: { flex: 1, width: 2, minHeight: 22, marginVertical: 3, borderRadius: 1, backgroundColor: colors.border },
-  lineDone: { backgroundColor: colors.brand },
+  lineDone: { backgroundColor: colors.text },
   stepWords: { flex: 1, gap: 2, paddingBottom: spacing.lg },
   // Dec 22 polish: the card's own padding closes it; with the step's as well the foot had twice the air of the head.
   stepWordsLast: { paddingBottom: 0 },
@@ -223,9 +225,9 @@ const styleDefinitions = StyleSheet.create({
   stepTitleLater: { color: colors.textMuted, ...font('500') },
   nowTag: { ...typography.caption, ...font('600'), letterSpacing: 0.3, color: colors.brand },
   stepNote: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
-  meanwhile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  // Dec 22 polish: the brand icon on Dim Green, as DESIGN's icon tiles are (bgElevated vanished on the Clean page).
-  meanwhileMark: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  meanwhile: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, borderRadius: radius.md },
+  // The studio's own grey disc and ink icon.
+  meanwhileMark: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   meanwhileTitle: { ...typography.bodyStrong, color: colors.text },
   actions: { marginTop: spacing.sm },
 });

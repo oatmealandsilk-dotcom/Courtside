@@ -62,6 +62,10 @@ comments", "Go back", "Message text") needs the same change in
 If dependency versions complain after an upgrade, `npx expo install --fix`
 aligns them to the installed Expo SDK.
 
+`npm run phone-motion-check` (also on every pushed branch) finds an animation
+calling a function that is not marked `'worklet'`: it closes the app on a phone
+and works on the website, so nothing else here would show it.
+
 ## Deployment
 
 Every push to `main` runs `.github/workflows/deploy.yml`, which exports the web

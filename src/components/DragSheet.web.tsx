@@ -102,6 +102,7 @@ export function DragSheet({
   refitAfterKeyboard = false,
   followRef,
   coverHeader = false,
+  ground,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -149,6 +150,8 @@ export function DragSheet({
   followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
   /** The header is a picture that runs to the sheet's top edge (see the native twin). */
   coverHeader?: boolean;
+  /** What lies behind the header, in place of the warm glow (see the native twin). The side panel and the stage ignore it. */
+  ground?: React.ReactNode;
 }) {
   // On a computer a bottom sheet stretched across a wide window looks lost;
   // there it is a centred box instead, the way Instagram's dialogs are.
@@ -156,9 +159,9 @@ export function DragSheet({
   // Closed only as the page in front: a late answer never takes away the page opened over it.
   const { closeSignal, onDismissed } = useSheetClose(asked, dismissed);
   if (dialog && side && window.innerWidth >= SIDE_MIN_WINDOW) return <SidePanel header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} active={active} beforeClose={beforeClose}>{children}</SidePanel>;
-  if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} coverHeader={coverHeader}>{children}</DialogBox>;
+  if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} coverHeader={coverHeader} ground={ground}>{children}</DialogBox>;
   if (stage) return <StageSheet header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} geo={stage} stageOverlay={stageOverlay} active={active} bleed={bleed}>{children}</StageSheet>;
-  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard} followRef={followRef} coverHeader={coverHeader}>{children}</Sheet>;
+  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard} followRef={followRef} coverHeader={coverHeader} ground={ground}>{children}</Sheet>;
 }
 
 /** What is closing a sheet, as beforeClose hears it (see the native twin; 'back' is the browser's own, Android's gesture and Safari's edge swipe included). */
@@ -266,7 +269,7 @@ function SidePanel({ header, children, onDismissed, closeSignal, onSettled, acti
 }
 
 /** The centred box a sheet becomes on a computer: fades and settles in, dims and blurs what is behind. */
-function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onSettled, active, beforeClose, handOverSignal = 0, plain = false, coverHeader = false }: { header: React.ReactNode; children: React.ReactNode; onDismissed: () => void; closeSignal: number; fitContent: boolean; onSettled?: () => void; active: boolean; beforeClose?: (how: SheetCloseHow) => boolean; handOverSignal?: number; plain?: boolean; coverHeader?: boolean }) {
+function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onSettled, active, beforeClose, handOverSignal = 0, plain = false, coverHeader = false, ground }: { header: React.ReactNode; children: React.ReactNode; onDismissed: () => void; closeSignal: number; fitContent: boolean; onSettled?: () => void; active: boolean; beforeClose?: (how: SheetCloseHow) => boolean; handOverSignal?: number; plain?: boolean; coverHeader?: boolean; ground?: React.ReactNode }) {
   useTheme();
   const mayClose = useMayClose(beforeClose);
   const box = useRef<HTMLDivElement>(null);
@@ -329,7 +332,8 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
         style={{
           position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
           width: 'min(520px, calc(100% - 48px))',
-          ...(fitContent ? { maxHeight: 'min(80vh, 720px)' } : { height: 'min(78vh, 680px)' }),
+          // In a short window (a phone on its side) it takes nearly all of it: under a held foot, 78% left one line to read.
+          ...(fitContent ? { maxHeight: 'min(max(80vh, min(100vh - 24px, 460px)), 720px)' } : { height: 'min(max(78vh, min(100vh - 24px, 460px)), 680px)' }),
           backgroundColor: colors.bg,
           borderRadius: corner(22),
           overflow: 'hidden',
@@ -337,7 +341,7 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
           display: 'flex', flexDirection: 'column',
         }}
       >
-        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
+        {ground ?? (plain || coverHeader ? null : <Wash height={300} strength={0.85} />)}
         <div style={{ position: 'relative', zIndex: coverHeader ? 3 : undefined, paddingTop: coverHeader ? 0 : 14, display: 'flex', flexDirection: 'column', gap: 10 }}>{header}</div>
         <div style={{ position: 'relative', flex: fitContent ? '0 1 auto' : 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: fitContent ? 'auto' : undefined }}>{children}</div>
       </div>
@@ -364,6 +368,7 @@ function Sheet({
   refitAfterKeyboard = false,
   followRef,
   coverHeader = false,
+  ground,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -383,6 +388,8 @@ function Sheet({
   followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
   /** The header is a picture that runs to the sheet's top edge (see the native twin). */
   coverHeader?: boolean;
+  /** What lies behind the header, in place of the warm glow (see the native twin). The side panel and the stage ignore it. */
+  ground?: React.ReactNode;
 }) {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
@@ -608,7 +615,7 @@ function Sheet({
           height: 0,
         }}
       >
-        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
+        {ground ?? (plain || coverHeader ? null : <Wash height={300} strength={0.85} />)}
         <div
           ref={head}
           onPointerDown={onPointerDown}

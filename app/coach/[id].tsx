@@ -1,3 +1,4 @@
+import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
 import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -210,7 +211,7 @@ function CoachDetail() {
       <LayoutAnimationConfig skipEntering>
       {/* ------------------------------------------------------------ who */}
       <View style={styles.hero}>
-        <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={72} />
+        <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={72} />
         <View style={styles.heroWords}>
           <View style={styles.nameRow}>
             <PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName>
