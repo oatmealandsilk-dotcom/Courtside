@@ -61,10 +61,8 @@ import { duration } from '@/lib/format';
 import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
 import { forgetSetupKept } from '@/features/onboarding/setupKept';
 import { forgetReferrer, forgetTyped, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer, peekTyped } from '@/features/invite/referral';
-import { groupCodeIn } from '@/lib/shareLink';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
-import { FREE_TIMES_HERE, freeTill, lastDayFromToday } from '@/features/hits/freeTimes';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
 import { pickNutritionExport } from '@/features/health/cronometer';
 import { nearestPlace } from '@/data/locations';
@@ -119,9 +117,8 @@ import { emptyCourtLife, useCourtLife, type CourtLifeActions, type CourtLifeStat
 import { forgetLinkPreviews } from '@/features/messages/linkPreview';
 import { groupInviteText } from '@/features/groups/inviteMessage';
 import { KIND_WORD } from '@/features/moderation/reasons';
-import { DEMO_GROUP_CODE, emptyFeedGroups, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
+import { emptyFeedGroups, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
-import { emptyHitPlays, useHitPlays, type HitPlaysActions, type HitPlaysState } from '@/store/hitPlays';
 import type {
   DailyHealth,
   DetectedActivity,
@@ -169,7 +166,7 @@ import type {
   PlayerProfile,
   RewardPick,
   RewardPickInput,
-  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia, FreeTimes } from '@/data/types';
+  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
@@ -529,7 +526,7 @@ export interface Prefs {
 export type PrefKey = keyof Prefs;
 const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, pushTrackerHelp: true, autoLog: true };
 
-interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessionState, HitPlaysState {
+interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessionState {
   ready: boolean;
   /** Health came from this account's own connections, not the demo; a reload must keep it. */
   healthIsReal?: boolean;
@@ -633,10 +630,6 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessi
   hitNotes: Record<ID, string>;
   /** Notes can be written here: the demo, or a database that has them. */
   hitNotesReady: boolean;
-  /** When you are free to hit ("When are you free?", migration 307): yours alone. Null: none saved, or not read yet. */
-  freeTimes: FreeTimes | null;
-  /** They can be saved here: the demo, or a database that has them. Null until it has been asked. */
-  freeTimesReady: boolean | null;
   /**
    * Whether the database has the map's round 2 (migration 63: exact pins at
    * courts and for people who follow each other, "Who can see you on the
@@ -896,14 +889,14 @@ function signedOut(prev: AppState): AppState {
   return {
     ...prev, ...withoutUnsent(prev), currentUserId: null, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
-    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, ...emptyHitPlays, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, freeTimes: null, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
+    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
     autoLogSharing: isSupabaseConfigured ? undefined : prev.autoLogSharing,
     ...freshAccountSettings(),
   };
 }
 
-interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionActions, HitPlaysActions {
+interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionActions {
   /* Location */
   setLocationEnabled: (enabled: boolean) => Promise<string | null>;
   /** "Can friends see your check-ins?": takes effect at once ('none' also checks you out). Resolves false when it could not be saved. */
@@ -982,15 +975,6 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadHitNotes: (ids: ID[]) => Promise<void>;
   /** Saves your note while you are up to hit, or takes it off (null). It goes by itself when you are no longer up. */
   saveHitNote: (note: string | null) => Promise<HitNoteSaved>;
-  /** Asks for the times you are free to hit (freeTimes), as the page that shows them opens. */
-  loadFreeTimes: () => Promise<void>;
-  /**
-   * Saves when you are free to hit, every week or for the next 7 days; none takes them away. One going on right now turns
-   * your ring on till it ends. `miles`: how far you'd go, for the alerts about hits at those times. False: it did not save.
-   */
-  saveFreeTimes: (slots: number[], everyWeek: boolean, miles: number) => Promise<boolean>;
-  /** How far you'd go, changed on its own (Find a hit's filter): only for the alerts, and only when you have times saved. */
-  saveFreeMiles: (miles: number) => void;
   /** Reports someone's note, with its words, and takes it off your screen. */
   reportHitNote: (userId: ID) => Promise<boolean>;
   /** Live check while typing a new handle: ok, yours, invalid, taken or held. Null if the check is not available. */
@@ -1210,7 +1194,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /** A hit of yours this phone just called off (gone from the lists), so its page says "You called off this hit" at once; undefined if the call-off didn't go through. */
   calledOffHit: (hitId: ID) => HitRequest | undefined;
   /** Your hits, posted or joined, from the last two days, called-off ones included: for "How was the hit?". The demo's are already loaded. */
-  recentHits: (year?: number) => Promise<HitRequest[]>;
+  recentHits: () => Promise<HitRequest[]>;
   /**
    * Your posts that carry a session, fresh from the server and kept with the
    * rest, so "Already posted" is right however few of your posts the app
@@ -3043,9 +3027,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     lastSeenLoaded: false,
     hitNotes: isSupabaseConfigured ? {} : demoHitNotes,
     hitNotesReady: !isSupabaseConfigured,
-    freeTimes: null,
-    // Not in the phone apps yet: only the website has "When are you free?" for now.
-    freeTimesReady: false,
     mapLive: isSupabaseConfigured ? null : true,
     mapVisibility: isSupabaseConfigured ? undefined : readDemoVisibility(),
     autoLogSharing: isSupabaseConfigured ? undefined : readDemoAutoLogSharing(),
@@ -3060,7 +3041,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ...emptyCourtLife,
     ...emptyFeedGroups,
     ...emptyLiveSession,
-    ...emptyHitPlays,
     hitRequests: [],
     locationEnabled: readFlag(LOCATION_KEY),
     locationAsked: readAsked(LOCATION_KEY),
@@ -3718,9 +3698,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // app comes back to the front, and when Notifications opens.
   /** Groups' invites, read again when a new one is heard (set once the groups' actions exist, below). */
   const loadInvitesRef = useRef<(() => Promise<void>) | null>(null);
-  /** Your groups, read again after a group's code (migration 311; set the same way). */
-  const loadGroupsRef = useRef<(() => Promise<void>) | null>(null);
-  const demoCodeJoinRef = useRef<(() => void) | null>(null);
   const catchUpNotifications = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!live(me) || !stateRef.current.remoteLoaded) return;
@@ -5762,14 +5739,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return false;
   }, [requireUser]);
 
-  const recentHits = useCallback(async (year?: number): Promise<HitRequest[]> => {
+  const recentHits = useCallback(async (): Promise<HitRequest[]> => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return stateRef.current.hitRequests;
-    if (year) return remote.fetchMyHitsOf(me!, year).catch(() => []);
-    const got = await remote.fetchMyRecentHits(me!).catch(() => []);
-    // Kept for a hit's own page, which outlives its place in the open list.
-    if (got.length && stateRef.current.currentUserId === me) setState((prev) => ({ ...prev, myPastHits: got }));
-    return got;
+    return remote.fetchMyRecentHits(me!).catch(() => []);
   }, []);
 
   const loadMySessionPosts = useCallback(async (): Promise<boolean> => {
@@ -10858,43 +10831,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return 'saved';
   }, [requireUser]);
 
-  // Counts each save, so an answer to an older ask never puts back what was saved since.
-  const freeTimesTurn = useRef(0);
-  const loadFreeTimes = useCallback(async () => {
-    if (!FREE_TIMES_HERE) return;
-    const me = stateRef.current.currentUserId;
-    if (!live(me)) return;
-    const turn = freeTimesTurn.current;
-    const got = await remote.fetchFreeTimes().catch(() => null);
-    if (!got || stateRef.current.currentUserId !== me || turn !== freeTimesTurn.current) return;
-    setState((prev) => (got === 'missing' ? { ...prev, freeTimes: null, freeTimesReady: false } : { ...prev, freeTimes: got.times, freeTimesReady: true }));
-  }, []);
-
-  const saveFreeTimes = useCallback(async (slots: number[], everyWeek: boolean, miles: number): Promise<boolean> => {
-    const me = requireUser();
-    if (!live(me)) {
-      // The demo plays the server's part: a time going on right now turns the ring on.
-      const times = slots.length ? { slots: [...slots].sort((a, b) => a - b), everyWeek, ...(everyWeek ? {} : { untilDay: lastDayFromToday() }) } : null;
-      const till = times && freeTill(times);
-      setState((prev) => ({ ...prev, freeTimes: times }));
-      if (till && !isOpenToHit(stateRef.current.users.find((u) => u.id === me))) patchCurrentUser((u) => ({ ...u, openToHitUntil: till }));
-      return true;
-    }
-    freeTimesTurn.current += 1;
-    const saved = await remote.saveFreeTimes(slots, everyWeek, miles).catch(() => false as const);
-    if (!saved) return false;
-    freeTimesTurn.current += 1;
-    if (stateRef.current.currentUserId !== me) return true;
-    setState((prev) => ({ ...prev, freeTimes: saved.times, freeTimesReady: true }));
-    patchCurrentUser((u) => (u.openToHitUntil === saved.ring ? u : { ...u, openToHitUntil: saved.ring }));
-    return true;
-  }, [requireUser, patchCurrentUser]);
-
-  const saveFreeMiles = useCallback((miles: number) => {
-    const me = stateRef.current.currentUserId;
-    if (live(me) && stateRef.current.freeTimes) void remote.saveFreeMiles(miles).catch(() => undefined);
-  }, []);
-
   const reportHitNote = useCallback((userId: ID): Promise<boolean> => {
     const note = stateRef.current.hitNotes[userId];
     if (!note) return Promise.resolve(false);
@@ -11463,13 +11399,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const claimInviteCode = useCallback(async (code: string, quiet?: boolean, as?: ID): Promise<InviteCodeResult> => {
     const me = stateRef.current.currentUserId;
     if (as && as !== me) return { error: 'offline' };
-    if (!live(me)) {
-      if (!demoApi.demoInviteOpen()) return { error: 'offline' };
-      const said = await demoApi.demoClaimInvite(code);
-      // The demo's group code (migration 311) brings its player into Mira's group, as the server does.
-      if ('ok' in said && handleFromText(code) === DEMO_GROUP_CODE) demoCodeJoinRef.current?.();
-      return said;
-    }
+    if (!live(me)) return demoApi.demoInviteOpen() ? demoApi.demoClaimInvite(code) : { error: 'offline' };
     const r = await remote.claimInviteCode(code).catch((): InviteCodeResult => ({ error: 'offline' }));
     // Answered, whatever it was: a name of theirs still kept for this (referral.ts) is done with.
     if (r.error !== 'offline') void forgetTyped(me!);
@@ -11477,8 +11407,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (stateRef.current.currentUserId !== me) return { error: 'offline' };
     // A code counted on its own (referral.ts), typed rather than tapped: its sign-up counted too, once per account.
     const typed = handleFromText(code);
-    // A group's code can have put them in it already (migration 311): their groups are read again.
-    if (r.ok && groupCodeIn(typed)) void loadGroupsRef.current?.().catch(() => undefined);
     if (r.ok && isTrackedCode(typed)) void remote.noteSignupSource(typed);
     if (r.ok && r.followed) return { ...r, asked: showInviterFollow(r.id, r.handle, quiet) };
     return r;
@@ -12043,21 +11971,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;
-  loadGroupsRef.current = () => feedGroups.loadFeedGroups();
-  demoCodeJoinRef.current = () => { void feedGroups.loadFeedGroups().then(() => setTimeout(() => { void feedGroups.joinFeedGroup('g-silverlake').catch(() => undefined); }, 60)); };
   // A session played live, Start to Finish (Oct 6): its actions are written in store/liveSession.
   const liveSessionActions = useLiveSession(stateRef, setState, live, courtLife, state.currentUserId, state.liveSession);
-  // Hits that log themselves (migration 309): written in store/hitPlays.
-  const hitPlaysActions = useHitPlays(stateRef, setState, live, liveSessionActions, () => undefined);
 
   const actions = useMemo<AppActions>(
     () => ({
       ...courtLife,
       ...feedGroups,
       ...liveSessionActions,
-      ...hitPlaysActions,
-      // A hit's clock thrown away: for everyone, by whoever started it.
-      discardLiveSession: () => { hitPlaysActions.dropHitClock(); liveSessionActions.discardLiveSession(); },
       addCoachResult,
       deleteCoachResult,
       addCoachReview,
@@ -12102,9 +12023,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       editOpenToHit,
       loadHitNotes,
       saveHitNote,
-      loadFreeTimes,
-      saveFreeTimes,
-      saveFreeMiles,
       reportHitNote,
       checkHandle,
       changeHandle,
@@ -12353,7 +12271,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       courtLife,
       feedGroups,
       liveSessionActions,
-      hitPlaysActions,
       addCoachResult,
       deleteCoachResult,
       addCoachReview,
@@ -12398,9 +12315,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       editOpenToHit,
       loadHitNotes,
       saveHitNote,
-      loadFreeTimes,
-      saveFreeTimes,
-      saveFreeMiles,
       reportHitNote,
       checkHandle,
       changeHandle,
@@ -12887,7 +12801,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // What every screen reads while a guest: guest mode's own lists, and every
   // other list empty, so nothing of the demo's or anyone's own ever shows.
   const guestValue = useMemo(() => (!isGuest ? null : {
-    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, ...emptyHitPlays,
+    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession,
     users: guest?.users ?? [], posts: guest?.posts ?? [], comments: guest?.comments ?? [],
     // The Question of the week rides beside the list (it can be older than the list reaches): in the threads only once.
     questions: guest?.pinned && !guest.questions.some((q) => q.id === guest.pinned!.question.id) ? [...guest.questions, guest.pinned.question] : guest?.questions ?? [],

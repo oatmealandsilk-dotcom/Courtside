@@ -57,9 +57,6 @@ const take = async (key: string): Promise<string | null> => {
  */
 export function handleFromText(text: string): string {
   let t = text.trim().toLowerCase();
-  // A group's link: its code says who sent it as well as the group (migration 311).
-  const group = /\/g\/.*[?&]gc=([a-hjkmnp-z2-9]{5})(?:[^a-z0-9]|$)/.exec(t);
-  if (group) return group[1];
   const ref = /ref=(?:@|%40)*([a-z0-9_]+)/.exec(t);
   const code = /(?:^|[?&])r=([0-9a-f]{8})(?:[^0-9a-f]|$)/.exec(t);
   if (ref) t = ref[1];

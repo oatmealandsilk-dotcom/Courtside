@@ -33,8 +33,6 @@ export interface ListedFrom {
   followingIds: ID[];
   /** How far around a town counts as in it (mapModel's IN_TOWN_MILES, handed in so the two files never import each other). */
   townMiles: number;
-  /** How far counts as near: NEAR_HIT_MILES unless said (Find a hit's own "How far you'll go"). */
-  nearMiles?: number;
 }
 
 /**
@@ -44,7 +42,7 @@ export interface ListedFrom {
  * profile's town within `townMiles` of you, else the same town on their profile; yours always); a typed place from another
  * town waits under `further`. Nowhere to measure from: only the ones to keep, never a list from every city with no distances.
  */
-export function nearAndFurther(seen: HitRequest[], { from, users, lastSeen, me, myTown, followingIds, townMiles, nearMiles = NEAR_HIT_MILES }: ListedFrom): { near: ListedHit[]; further: ListedHit[] } {
+export function nearAndFurther(seen: HitRequest[], { from, users, lastSeen, me, myTown, followingIds, townMiles }: ListedFrom): { near: ListedHit[]; further: ListedHit[] } {
   // Yours, one you joined, or one by someone you follow: kept wherever it is.
   const keep = (hit: HitRequest) => hit.authorId === me || hit.joinedIds.includes(me ?? '') || followingIds.includes(hit.authorId);
   if (!from) return { near: seen.filter(keep).map((hit) => ({ hit, miles: undefined })), further: [] };
@@ -65,7 +63,7 @@ export function nearAndFurther(seen: HitRequest[], { from, users, lastSeen, me, 
       const town = author?.cityAt ?? (known ? { lat: known.lat, lng: known.lng } : null);
       // Nothing to tell by (no shared spot, no city on either profile): kept with the near ones, as before.
       const local = hit.authorId === me
-        || (last ? milesBetween(from, last) <= nearMiles
+        || (last ? milesBetween(from, last) <= NEAR_HIT_MILES
           : town ? milesBetween(from, town) <= townMiles
             : !author || !town0 || !author.location?.trim() || sameTown(author));
       // Known to be in another part of the country: not "further away", just elsewhere (unless it is one to keep).
@@ -77,7 +75,7 @@ export function nearAndFurther(seen: HitRequest[], { from, users, lastSeen, me, 
     const miles = milesBetween(from, spot);
     // Yours, one you joined, or a friend's stays, wherever it is.
     if (miles > FURTHER_MILES && !keep(hit)) continue;
-    (miles <= nearMiles ? near : far).push({ hit, miles });
+    (miles <= NEAR_HIT_MILES ? near : far).push({ hit, miles });
   }
   return { near: [...near, ...typed], further: [...far, ...farTyped] };
 }

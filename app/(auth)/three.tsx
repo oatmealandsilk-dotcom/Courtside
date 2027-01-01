@@ -35,11 +35,6 @@ import { TextScale } from '@/theme/textScale';
 
 /** How long the button waits for the group before it sends their own invite link instead. */
 const GROUP_WAIT_MS = 6000;
-/**
- * How long a tap waits for the share sheet to answer. An iPhone never answers when something picked in the sheet was
- * given up, and the button must not stay shut for that: a tap that reaches the page means no sheet is over it.
- */
-const SHEET_MS = 5000;
 /** A place in the group. */
 const SEAT = 64;
 
@@ -52,7 +47,7 @@ export default function ThreePage() {
   const space = useGateSpace();
   const still = useReducedMotion();
   const { currentUser, currentUserId, users, feedGroupsOn, actions } = useApp();
-  const { group, friends, filled, needed, full, invited, waiting, skip } = useThree();
+  const { group, friends, filled, full, invited, waiting, skip } = useThree();
   const [late, setLate] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [coding, setCoding] = useState(false);
@@ -73,10 +68,8 @@ export default function ThreePage() {
     // It didn't go through: their own invite link is sent instead, so nobody is held up by it.
     try { made.current = await actions.createFeedGroup({ name, description: '', ask: false, discoverable: false }); } catch { setLate(true); }
   };
-  // Read again first: a friend's group whose code they gave in setup was joined on the server a moment ago (migration 311).
-  const [read, setRead] = useState(false);
-  useEffect(() => { void actions.loadFeedGroups().catch(() => undefined).finally(() => setRead(true)); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (read && waiting && feedGroupsOn === true && !group) void make(); }, [read, waiting, feedGroupsOn, !group]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (feedGroupsOn === null) void actions.loadFeedGroups(); }, [feedGroupsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (waiting && feedGroupsOn === true && !group) void make(); }, [waiting, feedGroupsOn, !group]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => setLate(true), GROUP_WAIT_MS); return () => clearTimeout(t); }, []);
 
   const before = useRef(filled);
@@ -86,31 +79,16 @@ export default function ThreePage() {
   }, [filled, full]);
 
   // Friends who joined a moment ago are not in the app's people yet.
-  const unknown = [...friends, ...(group?.members ?? []).map((m) => m.id)].filter((id) => !users.some((u) => u.id === id)).join();
+  const unknown = friends.filter((id) => !users.some((u) => u.id === id)).join();
   useEffect(() => { if (unknown) void actions.loadPeople(unknown.split(',')); }, [unknown]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The group's code goes on its link, for a friend who gets the iPhone app. Undefined while it is asked; without one the link still works.
-  const groupId = group?.id ?? null;
-  const [code, setCode] = useState<{ of: ID; code: string | null } | null>(null);
-  useEffect(() => {
-    if (!groupId) return undefined;
-    let live = true;
-    void actions.groupInviteCode(groupId).then((c) => { if (live) setCode({ of: groupId, code: c }); });
-    return () => { live = false; };
-  }, [groupId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const coded = code && code.of === groupId ? code : null;
-
-  const link = !currentUser ? null : group ? (coded || late ? shareLink('group', group.id, currentUser.handle, coded?.code) : null) : late || feedGroupsOn === false ? inviteLink(currentUser.handle) : null;
+  const link = !currentUser ? null : group ? shareLink('group', group.id, currentUser.handle) : late || feedGroupsOn === false ? inviteLink(currentUser.handle) : null;
   const busy = useRef(false);
-  const sends = useRef(0);
   const send = async () => {
     if (!link || busy.current) return;
     busy.current = true;
     haptics.tap();
     setSharing(true);
-    const turn = ++sends.current;
-    const free = () => { if (turn === sends.current) { busy.current = false; setSharing(false); } };
-    const wait = setTimeout(free, SHEET_MS);
     try {
       const said = await shareOutside('Join my hitting group on CourtSide', link);
       // Null: the share sheet was closed without sending.
@@ -119,7 +97,7 @@ export default function ThreePage() {
       // No share sheet and nothing may be copied: the link is written on the page, to send by hand.
       setWritten(link);
       noteSent(currentUserId);
-    } finally { clearTimeout(wait); free(); }
+    } finally { busy.current = false; setSharing(false); }
   };
 
   const left = useRef(false);
@@ -146,20 +124,17 @@ export default function ThreePage() {
   const maySkip = invited || !THREE_LOCKS;
   const photo = COURT_PHOTOS[currentUser.profile?.preferredSurface ?? 'hard'] ?? COURT_PHOTOS.hard;
   const rise = (i: number) => (still ? undefined : FadeInDown.delay(120 + i * 70).duration(480).easing(EASE_OUT));
-  // Whoever runs it (else anyone in it), beside them.
-  const host = joined ? (group.members.find((m) => m.admin && m.id !== currentUserId) ?? group.members.find((m) => m.id !== currentUserId))?.id : undefined;
-  const title = joined ? `You’re in ${group.name}` : full ? 'You’re in' : filled ? 'One more to go' : maySkip ? 'Invite two friends to your group' : 'Invite two friends';
-  const lead = joined ? (full ? 'Your friend lands in the group with you.' : group.members.length > 2 ? 'Know someone else who’d hit with you all?' : 'Know someone else who’d hit with you two?')
-    : full ? 'Friends who join from your link land in your hitting group.'
+  const title = full ? 'You’re in' : filled ? 'One more to go' : 'Invite two friends';
+  const lead = full ? 'Friends who join from your link land in your hitting group.'
     : filled ? (maySkip ? 'Send your link to one more friend.' : 'Send your link to one more friend and you’re in.')
-    : maySkip ? 'Send your link to two people you’d hit with. They land in a hitting group with you.' : 'CourtSide opens once you’ve sent your link to two people you’d hit with.';
+    : maySkip ? (joined ? 'Send them your link to bring them into your hitting group.' : 'Send them your link to start a hitting group together.') : 'CourtSide opens once you’ve sent your link to two people you’d hit with.';
 
   return (
     <View style={styles.root}>
       <StatusBar style="light" animated />
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
         <Image source={photo} style={styles.photo} contentFit="cover" contentPosition={PLACE} priority="high" />
-        {full || joined ? null : (
+        {full ? null : (
           <Animated.View exiting={still ? undefined : FadeOut.duration(900).easing(EASE_OUT)} style={StyleSheet.absoluteFill}>
             <Image source={photo} blurRadius={18} style={[styles.photo, styles.glass]} contentFit="cover" contentPosition={PLACE} priority="high" />
             <View style={[StyleSheet.absoluteFill, styles.veil]} />
@@ -169,7 +144,7 @@ export default function ThreePage() {
       </View>
 
       <View style={[styles.fill, { paddingTop: space.top }]} onLayout={(e) => setRoom(e.nativeEvent.layout.height - space.top)} pointerEvents="none">
-        {!full && !joined && THREE_LOCKS && news.items.length ? <HappeningStack items={news.items} span={news.span} room={room} open={false} /> : null}
+        {!full && news.items.length ? <HappeningStack items={news.items} span={news.span} room={room} open={false} /> : null}
       </View>
 
       <ScrollView style={styles.foot} contentContainerStyle={[styles.column, { paddingBottom: plainFoot(space.footer - spacing.md) }]} bounces={false} showsVerticalScrollIndicator={false}>
@@ -183,11 +158,10 @@ export default function ThreePage() {
             <Avatar uri={currentUser.avatarUrl} name={currentUser.name} seed={currentUser.avatarSeed ?? currentUser.id} size={SEAT} />
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CHROME} style={styles.name}>You</Text>
           </View>
-          {[...(host ? [host] : []), ...Array.from({ length: needed }, () => null)].map((member, at) => {
-            const i = host ? at - 1 : at;
-            const id = member ?? friends[i];
+          {Array.from({ length: FRIENDS_NEEDED }, (_, i) => {
+            const id = friends[i];
             const u = id ? byId.get(id) : undefined;
-            const taken = !!member || i < filled;
+            const taken = i < filled;
             return (
               <Pressable key={i} accessibilityRole="button" accessibilityLabel={id ? `${nameOf(id)} joined` : taken ? `Friend ${i + 1}, link sent` : `Invite friend ${i + 1}`} disabled={taken || !link} onPress={() => { void send(); }} style={({ pressed }) => [styles.seat, pressed && { opacity: PRESS_DIM }]}>
                 {id ? <Avatar uri={u?.avatarUrl} name={u?.name ?? 'A friend'} seed={u?.avatarSeed ?? id} size={SEAT} /> : (

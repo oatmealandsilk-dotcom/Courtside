@@ -625,7 +625,7 @@ export function underIt(href: string): string | null {
   const { path, params } = readHref(href);
   switch (path) {
     case '/comments': return params.id ? (params.kind === 'hit' ? toInstant(params.id) : toPost(params.id)) : null;
-    case '/session-tag': case LOG_A_SESSION: case '/live-session': case '/hit-clock': return YOUR_SESSIONS;
+    case '/session-tag': case LOG_A_SESSION: case '/live-session': return YOUR_SESSIONS;
     // "Want friends to see it?": the page the server's own address for it names.
     case '/auto-log-ask': return NOTIFICATIONS;
     default: return null;
