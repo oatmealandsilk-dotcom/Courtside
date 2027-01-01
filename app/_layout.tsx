@@ -231,6 +231,8 @@ function RootStack() {
       <Stack.Screen name="new-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="live-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="hit-sheet" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      {/* You against them, after a match is logged and from a player's Head to head card. */}
+      <Stack.Screen name="head-to-head" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="good-hit" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="hit-clock" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       {/* "Let your watch log it", before a session page for a player with no watch connected (features/activity/sessionNudge):

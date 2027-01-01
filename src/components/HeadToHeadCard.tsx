@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { HeadToHead, ID } from '@/data/types';
@@ -58,12 +59,13 @@ export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
     <Collapse open unclip>
     <View style={styles.gap}>
     <View style={[styles.card, PROFILE_POLISH && styles.cardPolished]} accessible={false}>
-      <View accessible accessibilityLabel={`Head to head with ${first}: ${line}.${last ? ` Last match, you ${last.won ? 'won' : 'lost'} ${spokenScore(last.sets)}, ${dayWords(last.day)}.` : ''}`} style={styles.words}>
+      {/* Its words open the two of you side by side (app/head-to-head, Jan 1). */}
+      <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/head-to-head', params: { with: userId } })} accessibilityLabel={`Head to head with ${first}: ${line}.${last ? ` Last match, you ${last.won ? 'won' : 'lost'} ${spokenScore(last.sets)}, ${dayWords(last.day)}.` : ''}`} style={({ pressed }) => [styles.words, pressed && styles.pressed]}>
         <Text style={styles.eyebrow}>Head to head</Text>
         <Text style={styles.record} numberOfLines={1}>{line}</Text>
         {/* Two lines: one cut the day off a three-set score ("· Yes…"). */}
         {lastWords ? <Text style={styles.last} numberOfLines={2}>{lastWords}</Text> : null}
-      </View>
+      </Pressable>
       {canAsk ? (
         <Pressable
           accessibilityRole="button"

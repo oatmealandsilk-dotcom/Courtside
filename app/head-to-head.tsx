@@ -1,0 +1,270 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Image as ExpoImage } from 'expo-image';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import Reanimated, { FadeInDown, FadeInLeft, FadeInRight, FadeOutUp, ZoomIn } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Avatar } from '@/components/ui';
+import { SOFT, SOFT_DARK, SoftGround } from '@/components/ui/SoftGround';
+import { Submit } from '@/components/sheet/SheetForm';
+import type { HeadToHead as Known, User } from '@/data/types';
+import { dayWords } from '@/features/activity/format';
+import { flipSets, recordLine, scoreText, setsWinner, spokenScore } from '@/features/activity/score';
+import { useMatchPhoto, type MatchPhoto } from '@/features/headToHead/photos';
+import { headToHeadOpen, recordAgainst, recordAgainstName, type RecordNow } from '@/features/headToHead/record';
+import { startRematch } from '@/features/hits/rematch';
+import { goBack } from '@/lib/goBack';
+import * as haptics from '@/lib/haptics';
+import { useApp } from '@/store/AppContext';
+import { EASE_OUT } from '@/theme/motion';
+import { PRESS_DIM } from '@/theme/press';
+import { TextScale } from '@/theme/textScale';
+import { font, pageIsDark, spacing, typography } from '@/theme';
+
+/** The number holds at what it was, then turns over to what it is now, with a beat under the finger. */
+const TURN_AT = 950;
+/** No answer about the record by now: the match's own score stands in its place. */
+const WAIT_MS = 5000;
+
+/** Someone on one half: a CourtSide player, or just a name typed in. */
+type Person = { key: string; name: string; user?: User };
+
+/**
+ * You against them (Jan 1, 2027, Robert, on overlay 98: "a cool screen for head to head ... Everytime you log a match
+ * against someone it will show up"): two tall photos side by side, a name on each, and your record between them, turning
+ * over to count the match you just logged. Opened by headToHeadAfter (features/headToHead/record) with ?session=, and from
+ * the Head to head card on a player's page with ?with=, where its button is Rematch.
+ *
+ * Doubles has both pairs, and the match's own score in the middle: the record is kept between two players, not two pairs.
+ * Only you see this page.
+ */
+export default function HeadToHead() {
+  const params = useLocalSearchParams<{ session?: string; with?: string; across?: string; beside?: string; names?: string; next?: string; post?: string; hit?: string }>();
+  const { currentUserId: me, currentUser, users, sessions, sessionTags, blockedIds, blockedMeIds, actions } = useApp();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const dark = pageIsDark();
+  const ink = dark ? SOFT_DARK : SOFT;
+  const session = params.session ? sessions.find((s) => s.id === params.session && s.userId === me) : undefined;
+
+  // While it is open for a match, adding that match's score comes back here.
+  useEffect(() => { headToHeadOpen(params.session ?? null); return () => headToHeadOpen(null); }, [params.session]);
+
+  const people = (ids: string | undefined): Person[] => (ids ? ids.split(',') : []).filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
+    .map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u).map((u) => ({ key: u.id, name: firstOf(u.name), user: u }));
+  const typed: Person[] = (params.names ? params.names.split(',') : []).map((n) => ({ key: `name:${n}`, name: n }));
+  const them = [...people(params.with ?? params.across), ...typed].slice(0, 2);
+  const us: Person[] = [...(currentUser ? [{ key: currentUser.id, name: firstOf(currentUser.name), user: currentUser }] : []), ...people(params.beside)].slice(0, 2);
+  const single = us.length === 1 && them.length === 1;
+  const other = single ? them[0] : undefined;
+  const otherId = other?.user?.id;
+
+  // Each half's photo. With none at all, the faces and the number sit together in the middle instead.
+  const [broken, setBroken] = useState<string[]>([]);
+  const own = [useMatchPhoto(us[0]?.user?.id), useMatchPhoto(us[1]?.user?.id)];
+  const theirs = [useMatchPhoto(them[0]?.user?.id), useMatchPhoto(them[1]?.user?.id)];
+  const good = (photo: MatchPhoto | null) => (photo && !broken.includes(photo.uri) ? photo : null);
+  const bare = single && !good(own[0]) && !good(theirs[0]);
+  const half = (p: Person, photo: MatchPhoto | null, stacked: boolean, side: 'left' | 'right') => (
+    <Half key={p.key} person={p} photo={good(photo)} stacked={stacked} side={side} bare={bare} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
+  );
+
+  // What they have both confirmed, from the server; "failed" when it can't be had.
+  const [known, setKnown] = useState<Known | 'failed' | null>(null);
+  useEffect(() => {
+    if (!otherId) return undefined;
+    let on = true;
+    const timer = setTimeout(() => { if (on) setKnown((k) => k ?? 'failed'); }, WAIT_MS);
+    void actions.headToHead(otherId).then((h) => { if (on) setKnown(h ?? 'failed'); }).catch(() => { if (on) setKnown((k) => k ?? 'failed'); });
+    return () => { on = false; clearTimeout(timer); };
+  }, [otherId, session?.won, scoreText(session?.sets)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const record = useMemo<RecordNow | null>(() => {
+    if (!me || !other) return null;
+    if (!otherId) return recordAgainstName({ me, name: other.name, sessions, session });
+    return known && known !== 'failed' ? recordAgainst({ known, me, other: otherId, sessions, tags: sessionTags, session }) : null;
+  }, [me, other?.key, otherId, known, sessions, sessionTags, session]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const winner = session ? setsWinner(session.sets) ?? session.won : undefined;
+  const scored = !!session?.sets?.length;
+  const counted = !!session && scored && winner !== undefined;
+  // The number turns over once it is known, and again when a score is added from here.
+  const turns = !!record && counted && (record.was.wins !== record.wins || record.was.losses !== record.losses);
+  const [turned, setTurned] = useState(false);
+  useEffect(() => {
+    if (!turns) return undefined;
+    const t = setTimeout(() => { setTurned(true); if (winner) haptics.reward(); else haptics.tick(); }, TURN_AT);
+    return () => clearTimeout(t);
+  }, [turns]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!them.length || !currentUser) return <Nobody ink={ink} dark={dark} top={insets.top} />;
+
+  const shown = record ? (turns && !turned ? record.was : record) : null;
+  const score = scored ? scoreText(session!.sets) : '';
+  const answering = !!otherId && known === null;
+
+  // ---------------------------------------------------------------- the words under the photos
+  const they = them.map((p) => p.name).join(' and ');
+  const last = known && known !== 'failed' ? known.last : undefined;
+  const won = us.length > 1 ? 'You two won' : 'You won';
+  const title = !session ? recordLine(record, they) ?? (answering ? ' ' : `You and ${they}`)
+    : !scored ? 'What was the score?'
+    : winner === undefined ? score
+    : winner ? `${won} ${score}` : `${they} won ${scoreText(flipSets(session.sets!))}`;
+  const first = !!record && counted && record.was.wins + record.was.losses === 0;
+  const line = !session ? (last ? `Last: ${last.won ? 'Won' : 'Lost'} ${scoreText(last.sets)}, ${dayWords(last.day)}` : ' ')
+    : !scored ? (single ? `Add it and this match counts against ${they}.` : 'Add it and it goes with this match.')
+    : winner === undefined ? 'Nobody won this one, so your record stays as it is.'
+    : [first ? (record?.waiting ? 'Your first match.' : `Your first match against ${they}.`) : '', record?.waiting ? `${they} will be asked to confirm it.` : ''].filter(Boolean).join(' ') || (single && record ? recordLine(record, they) ?? ' ' : ' ');
+
+  const go = () => {
+    if (params.next === 'post' && session) router.replace({ pathname: '/compose', params: { session: session.id, ...(params.hit ? { hit: params.hit } : {}) } });
+    else if (params.next === 'share' && params.post) router.replace({ pathname: '/share-session', params: { post: params.post, posted: '1' } });
+    else goBack();
+  };
+  const canAsk = !session && !!otherId && actions.canMessage(otherId);
+
+  // A computer: the phone's shape in the middle of the page, not two photos stretched across it.
+  const column = width > 600 ? Math.min(560, Math.round(height * 0.62)) : undefined;
+  const spoken = shown ? `You ${record!.wins}, ${they} ${record!.losses}` : score ? spokenScore(session!.sets) : '';
+
+  return (
+    <View style={[styles.page, { backgroundColor: ink.base }]}>
+      <SoftGround dark={dark} strength={0.5} />
+      <View style={[styles.column, column ? { width: column } : styles.full]}>
+        <View style={styles.photos}>
+          <Reanimated.View entering={FadeInLeft.duration(360).easing(EASE_OUT)} style={styles.half}>
+            {us.map((p, i) => half(p, own[i], us.length > 1, 'left'))}
+          </Reanimated.View>
+          <Reanimated.View entering={FadeInRight.duration(360).easing(EASE_OUT)} style={styles.half}>
+            {them.map((p, i) => half(p, theirs[i], them.length > 1, 'right'))}
+          </Reanimated.View>
+          {shown || (!answering && score) ? (
+            <View pointerEvents="none" style={[styles.middle, bare && styles.middleBare]}>
+              <Reanimated.View entering={ZoomIn.delay(220).duration(300).easing(EASE_OUT)} accessible accessibilityLabel={spoken} style={styles.pill}>
+                {shown ? (
+                  <>
+                    <Turning value={shown.wins} />
+                    <Text maxFontSizeMultiplier={1} style={styles.number}>–</Text>
+                    <Turning value={shown.losses} />
+                  </>
+                ) : <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.score}>{score}</Text>}
+              </Reanimated.View>
+            </View>
+          ) : null}
+        </View>
+        <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+          <View style={styles.words}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.title, { color: ink.ink }]}>{title}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.line, { color: ink.words }]}>{line}</Text>
+          </View>
+          {session && !scored ? (
+            <>
+              <Submit label="Add the score" onPress={() => router.push({ pathname: '/log-session', params: { edit: session.id, focus: 'score' } })} />
+              <Pressable accessibilityRole="button" onPress={go} style={({ pressed }) => [styles.quiet, pressed && styles.pressed]}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quietText, { color: ink.words }]}>Not now</Text></Pressable>
+            </>
+          ) : canAsk ? <Submit label={last ? 'Rematch' : 'Ask to hit'} onPress={() => startRematch(otherId!, last?.sets)} />
+            : <Submit label={session ? 'Continue' : 'Done'} onPress={go} />}
+        </View>
+      </View>
+      {!session ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={() => goBack()} style={({ pressed }) => [styles.close, { top: insets.top + 8 }, pressed && styles.pressed]}>
+          <Ionicons name="close" size={22} color={SOFT.ink} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+/** Where a whole photo sits in its half so the point the player chose is as near the middle as its edges let it be. */
+function keepInView(photo: MatchPhoto, box: { w: number; h: number }) {
+  const scale = Math.max(box.w / photo.width, box.h / photo.height);
+  const at = (focus: number, whole: number, room: number) => {
+    const spare = whole * scale - room;
+    return spare < 1 ? 50 : Math.round(Math.min(1, Math.max(0, (focus * whole * scale - room / 2) / spare)) * 100);
+  };
+  return { left: `${at(photo.focus.x, photo.width, box.w)}%`, top: `${at(photo.focus.y, photo.height, box.h)}%` } as const;
+}
+
+/** One player's half: their match photo, or their profile picture on a soft ground. */
+function Half({ person, photo, stacked, side, bare, onBroken }: { person: Person; photo: MatchPhoto | null; stacked: boolean; side: 'left' | 'right'; bare: boolean; onBroken: (uri: string) => void }) {
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const name = <View style={styles.tag}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.tagText}>{person.name}</Text></View>;
+  return (
+    <View onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w !== box.w || h !== box.h) setBox({ w, h }); }} style={styles.cell}>
+      {photo ? (
+        <ExpoImage source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={keepInView(photo, box)} transition={160} onError={() => onBroken(photo.uri)} />
+      ) : (
+        <View style={[styles.face, stacked ? styles.faceStacked : bare ? styles.faceBare : null]}>
+          <Avatar name={person.user?.name ?? person.name} seed={person.user?.avatarSeed ?? person.name} uri={person.user?.avatarUrl} size={stacked ? 88 : 116} />
+          {bare ? name : null}
+        </View>
+      )}
+      {bare ? null : <View style={[styles.tagRow, stacked && (side === 'left' ? styles.tagLeft : styles.tagRight)]}>{name}</View>}
+    </View>
+  );
+}
+
+/** One side of the record: the old number leaves upward as the new one comes up under it. */
+function Turning({ value }: { value: number }) {
+  return (
+    <View style={styles.turning}>
+      <Reanimated.Text key={value} entering={FadeInDown.duration(260).easing(EASE_OUT)} exiting={FadeOutUp.duration(160)} maxFontSizeMultiplier={1} style={styles.number}>{value}</Reanimated.Text>
+    </View>
+  );
+}
+
+function Nobody({ ink, dark, top }: { ink: typeof SOFT | typeof SOFT_DARK; dark: boolean; top: number }) {
+  const { ready } = useApp();
+  return (
+    <View style={[styles.page, styles.centered, { paddingTop: top }]}>
+      <SoftGround dark={dark} strength={0.5} />
+      {ready ? (
+        <View style={styles.nobody}>
+          <Text style={[styles.line, { color: ink.words }]}>This player isn’t available.</Text>
+          <Submit label="Done" onPress={() => goBack()} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1 },
+  centered: { alignItems: 'center', justifyContent: 'center' },
+  nobody: { width: '100%', maxWidth: 480, gap: spacing.lg, paddingHorizontal: spacing.xl },
+  column: { flex: 1, alignSelf: 'center' },
+  full: { width: '100%' },
+  photos: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 5 },
+  half: { flex: 1, minWidth: 0, gap: 5 },
+  cell: { flex: 1, minHeight: 0, overflow: 'hidden' },
+  // Just over the number, which is in the middle; lower when there are no photos, so the faces and it sit together.
+  face: { position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 58, alignItems: 'center', gap: spacing.md },
+  faceBare: { bottom: '42%' },
+  faceStacked: { top: 0, bottom: 0, marginBottom: 0, justifyContent: 'center', paddingBottom: spacing.xl },
+  // The names sit low on each half, as on 98, clear of the number in the middle.
+  tagRow: { position: 'absolute', left: spacing.sm, right: spacing.sm, bottom: spacing.lg, alignItems: 'center' },
+  // In doubles the number is where four photos meet, so the names keep to the outer edges.
+  tagLeft: { alignItems: 'flex-start' },
+  tagRight: { alignItems: 'flex-end' },
+  tag: { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: SOFT.base, boxShadow: '0px 2px 10px rgba(0, 0, 0, 0.12)' },
+  tagText: { ...font('600'), fontSize: 16, color: SOFT.ink },
+  middle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  middleBare: { top: '16%' },
+  pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 148, maxWidth: '86%', height: 76, paddingHorizontal: 24, borderRadius: 38, backgroundColor: SOFT.base, boxShadow: '0px 6px 22px rgba(0, 0, 0, 0.22)' },
+  turning: { overflow: 'visible' },
+  number: { ...font('500'), fontSize: 48, lineHeight: 56, letterSpacing: -2, color: SOFT.ink, fontVariant: ['tabular-nums'] },
+  score: { ...font('500'), fontSize: 26, letterSpacing: -0.8, color: SOFT.ink, fontVariant: ['tabular-nums'] },
+  foot: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.lg },
+  words: { alignItems: 'center', gap: 4 },
+  title: { ...font('600'), fontSize: 24, lineHeight: 30, letterSpacing: -0.6, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  line: { ...typography.body, textAlign: 'center' },
+  quiet: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: -spacing.sm },
+  quietText: { ...typography.bodyStrong },
+  close: { position: 'absolute', right: spacing.lg, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: SOFT.base },
+  pressed: { opacity: PRESS_DIM },
+});

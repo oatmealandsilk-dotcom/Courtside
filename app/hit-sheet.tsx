@@ -7,6 +7,12 @@ import { DragSheet } from '@/components/DragSheet';
 import { Avatar, Field } from '@/components/ui';
 import { LengthPicker } from '@/components/session/LengthPicker';
 import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
+import { ScoreField } from '@/components/session/ScoreField';
+import { readScore, scoreText } from '@/features/activity/score';
+import { isActive, tagsOnSession } from '@/features/activity/sessionTags';
+import { sayNotTagged } from '@/features/activity/notTagged';
+import { headToHeadAfter } from '@/features/headToHead/record';
+import { useHitPlayers } from '@/features/hits/useHitPlayers';
 import type { HitRequest, ID, User } from '@/data/types';
 import { hitWhenHere } from '@/features/hits/courtClock';
 import { keepHitPrefill, prefillFor } from '@/features/hits/followUp';
@@ -176,18 +182,27 @@ function Start({ hit, me }: { hit: HitRequest; me: ID }) {
 /* ------------------------------------------------------------ How was it? */
 
 function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
-  const { hitPlays, sessions, users, actions } = useApp();
+  const { hitPlays, sessions, sessionTags, users, actions } = useApp();
   const session = sessions.find((s) => s.userId === me && (s.id === hitPlays[hitId]?.sessionId || s.hitId === hitId));
   const [minutes, setMinutes] = useState<number | null>(session?.minutes ?? null);
   // What it says already ("At Alder Park") stays, after what you write.
   const [was] = useState(session?.note ?? '');
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
+  // A match has its score here, and then the two of you side by side (app/head-to-head, Jan 1, 2027).
+  const match = session?.kind === 'match';
+  const [score, setScore] = useState(() => scoreText(session?.sets, true));
+  const typed = readScore(score);
+  const [asked, setAsked] = useState(false);
+  const [prefill] = useState(() => (hit ? prefillFor(hit, me, users) : null));
+  const fromHit = useHitPlayers(prefill, session?.kind);
   if (!session) return <Gone />;
   const next = async (leave: (to?: Href) => void) => {
     if (busy) return;
+    if (match && typed.problem) { setAsked(true); haptics.reject(); return; }
     setBusy(true);
     try {
+      if (match && scoreText(typed.sets) !== scoreText(session.sets)) await actions.setSessionScore(session.id, typed.sets ?? null);
       if (minutes && minutes !== session.minutes) await actions.setSessionTime(session.id, { day: session.day, minutes });
       if (words.trim()) await actions.setSessionNote(session.id, [words.trim(), was].filter(Boolean).join(' · '));
     } catch (e) {
@@ -198,12 +213,24 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
     }
     setBusy(false);
     if (hit) keepHitPrefill(prefillFor(hit, me, users));
-    leave({ pathname: '/compose', params: { session: session.id, hit: hitId } });
+    // Who was across the net: whoever is on the session already, else the hit's own people, asked to accept as ever.
+    const ever = tagsOnSession(sessionTags, session.id, me, true);
+    const players = ever.length ? ever.filter(isActive).map((t) => ({ id: t.taggedId, role: t.role })) : fromHit;
+    if (match && !ever.length && players.length) {
+      void actions.setSessionPlayers(session.id, players).then((refused) => sayNotTagged(refused, (id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'They')).catch(() => undefined);
+    }
+    leave(headToHeadAfter({ sessionId: session.id, kind: session.kind, players, text: session.opponent, after: { to: 'post', hit: hitId } }) ?? { pathname: '/compose', params: { session: session.id, hit: hitId } });
   };
   return (
     <Sheet title="How was it?" line="Only you see this until you share it.">
       {(leave) => (
         <>
+          {match ? (
+            <Section title="Score (optional)">
+              <ScoreField value={score} onChange={(next) => { setAsked(false); setScore(next); }} />
+              {asked && typed.problem ? <Text accessibilityRole="alert" maxFontSizeMultiplier={TextScale.CARD} style={{ ...typography.small, color: colors.danger }}>{typed.problem}</Text> : null}
+            </Section>
+          ) : null}
           <Section title="How long did you play?"><LengthPicker minutes={minutes} onChange={setMinutes} /></Section>
           <Section title="Note (optional)">
             <Field soft accessibilityLabel="Note" value={words} onChangeText={setWords} placeholder="What went well?" maxLength={200} multiline />

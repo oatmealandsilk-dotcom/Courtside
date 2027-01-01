@@ -3645,6 +3645,28 @@ const STEPS = [
     },
   },
   {
+    // You against them (Jan 1, 2027, Robert: "Everytime you log a match against someone it will show up"): the record
+    // turns over to count the match just logged, Continue goes on to its post page, and it isn't shown twice.
+    name: 'head-to-head',
+    title: 'A match logged against Mira: the two of them side by side, 2-0 turning to 3-0, then its post page',
+    async run(page) {
+      await page.goto('/log-session?nudged=1&hand=1&as=you');
+      await page.waitFor({ text: 'How long' }, 45000);
+      await page.tap({ text: 'Match' });
+      await page.tap({ label: /^Score, your games first/ });
+      await page.type('6-4 3-6 10-7');
+      await page.reveal({ text: 'Mira Okafor' });
+      await page.tap({ text: 'Mira Okafor' });
+      await page.tap({ text: 'Save' });
+      await page.waitFor({ label: 'You 3, Mira 0' }, 20000);
+    },
+    expect: [{ label: 'You 3, Mira 0' }, { text: /^You won 6–4 3–6/ }, { text: 'Mira will be asked to confirm it.' }, { text: 'Continue' }],
+    after: async (page) => {
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ label: 'Post session' }, 20000);
+    },
+  },
+  {
     // Finishing a hit is where people look for it (Dec 31, Robert: "is every function intuitive and findable"): over an
     // hour in (?hits=on), it still leads Community's list with Finish hit, and + → Session leads with it too.
     name: 'finish-hit',
