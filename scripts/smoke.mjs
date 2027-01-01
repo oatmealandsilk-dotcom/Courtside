@@ -3511,9 +3511,11 @@ const STEPS = [
       await page.waitFor({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
-      // "Across the net" (Dec 31): your city, the next to pass, and one button; the whole ranking is behind All cities.
+      // On court (Dec 31): 1st plays 2nd, your city waits on the sideline, and one button; the whole ranking is behind All cities.
       await page.waitFor({ text: /^\d+ sessions? to pass Austin$/ }, 20000);
-      await page.waitFor({ label: /^Los Angeles, Your city · \d+ sessions$/ });
+      await page.waitFor({ label: /^New York, 1st · \d+ sessions$/ });
+      await page.waitFor({ label: /^Austin, 2nd · \d+ sessions$/ });
+      await page.waitFor({ label: /^Los Angeles, your city, 3rd, \d+ sessions$/ });
       await page.waitFor({ text: 'Log a session' });
       await page.tap({ label: 'All cities' });
       // Every city the boards know, the ones not ranked at 0 under the ranked ones (owner, Oct 28: "Also add the
