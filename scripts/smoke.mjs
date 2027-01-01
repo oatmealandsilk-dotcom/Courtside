@@ -3511,6 +3511,13 @@ const STEPS = [
       await page.waitFor({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
+      // On court (Dec 31): 1st plays 2nd, your city waits on the sideline, and one button; the whole ranking is behind All cities.
+      await page.waitFor({ text: /^\d+ sessions? to pass Austin$/ }, 20000);
+      await page.waitFor({ label: /^New York, 1st · \d+ sessions$/ });
+      await page.waitFor({ label: /^Austin, 2nd · \d+ sessions$/ });
+      await page.waitFor({ label: /^Los Angeles, your city, 3rd, \d+ sessions$/ });
+      await page.waitFor({ text: 'Log a session' });
+      await page.tap({ label: 'All cities' });
       // Every city the boards know, the ones not ranked at 0 under the ranked ones (owner, Oct 28: "Also add the
       // other cities on the list. You can just put them at 0"): "214 cities · 15 ranked".
       await page.waitFor({ text: /^\d+ cities · \d+ ranked$/ }, 20000);
@@ -3554,6 +3561,9 @@ const STEPS = [
       await page.waitFor({ label: /Not ranked, Los Angeles, your city\. Not ranked, New York, 0 sessions\. Not ranked, Chicago, 0 sessions\..* See all cities$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
+      await page.waitFor({ text: 'Get Los Angeles on the board' }, 20000);
+      await page.waitFor({ text: 'Invite a hitting partner' });
+      await page.tap({ label: 'All cities' });
       await page.waitFor({ text: /^\d+ cities · 0 ranked$/ }, 20000);
       await page.waitFor({ label: /^Not ranked, Los Angeles, your city\. Needs / }, 20000);
     },
