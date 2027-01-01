@@ -115,7 +115,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   // Never without the box in use: the names are there from the start, so this
   // scrolled the whole sheet down to them by itself as it opened (Dec 28).
   const showing = open && (listed.length > 0 || !!query);
-  useEffect(() => { if (showing && focused) reveal(block.current); }, [showing, focused, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (showing && focused) reveal(block.current); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // This phone's quick answer (the server is asked about each person listed, so a lock shows a moment later); the server's own check after each pick has the last word.
   const refusal = (u: User) => actions.tagHint(u.id);

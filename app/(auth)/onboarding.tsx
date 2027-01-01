@@ -17,7 +17,6 @@ import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
-import { FriendPick, NOBODY_ADDED } from '@/components/setup/FriendPick';
 import { InvitedBy } from '@/components/setup/InvitedBy';
 import type { SidewaysSwipe } from '@/components/PageSwipeBack';
 import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
@@ -50,7 +49,7 @@ import { forgetTyped, handleFromText, isWaitlistCode, peekReferrer, peekShareTar
 import { FOUND_VIA, guessFoundVia } from '@/features/onboarding/foundVia';
 import { campaignThisVisit } from '@/features/guest/campaignLabel';
 import { openJoinSheet } from '@/features/guest/joinAsk';
-import type { InviteCodeResult, InviteMatch, MyInviter } from '@/data/remote';
+import type { InviteCodeResult, MyInviter } from '@/data/remote';
 import * as haptics from '@/lib/haptics';
 import { NAME_NOT_EMAIL, badName, hasEmail } from '@/lib/shownName';
 import { useApp } from '@/store/AppContext';
@@ -451,60 +450,6 @@ function OnboardingSteps() {
     haptics.tap();
     setFoundTouched(true);
     setFoundVia((was) => (was === value ? null : value));
-    if (foundVia === 'friend') void dropFriend();
-    if (value === 'friend' && foundVia !== 'friend' && inviter?.canSet) setTimeout(() => friendInput.current?.focus(), 280);
-  };
-  // "A friend": which one (Dec 30, FriendPick), while who invited them can still be said. Only while that is the answer, and
-  // only for someone who has not said it earlier in sign-up (Dec 31, owner: "it only shows up if you didn’t enter it earlier"),
-  // a name still waiting for its answer included.
-  const [friendText, setFriendText] = useState('');
-  /** "Who invited you?" found one saved already, or that it is too late to save one. */
-  const [whoClosed, setWhoClosed] = useState(false);
-  const [friend, setFriend] = useState<InviteMatch | null>(null);
-  const [friendNote, setFriendNote] = useState<string | undefined>();
-  const friendInput = useRef<TextInput>(null);
-  // Finish stops once for a name typed and nobody picked; the next one goes on without.
-  const friendAsked = useRef(false);
-  const asksFriend = asksFoundVia && asksInviter && foundVia === 'friend' && !!inviter?.canSet && !whoClosed && !handleFromText(inviteCode);
-  // The last one Finish tried to save: let go if they are taken out again before setup is over.
-  const friendTried = useRef<string | null>(null);
-  /** Taken out again after a save that got no answer: not saved behind their back as the app next opens. */
-  const dropFriend = async () => {
-    const tried = friendTried.current;
-    if (!tried || !currentUserId) return;
-    friendTried.current = null;
-    if ((await peekTyped(currentUserId)) === tried) await forgetTyped(currentUserId);
-  };
-  const meNow = useRef(currentUserId);
-  meNow.current = currentUserId;
-  /** Saves the friend picked, as "Who invited you?" would. True when setup may go on. */
-  const claimFriend = async (): Promise<boolean> => {
-    // Reloaded with a name typed, and Finish tapped before the server had said whether one can still be given: waited for,
-    // never for good. The box opens then, for them to be tapped.
-    if (asksFoundVia && asksInviter && foundVia === 'friend' && friendText.trim() && !inviterKnown && !handleFromText(inviteCode)) {
-      setClaiming(true);
-      const answer = await Promise.race([inviterAsk.current, inviterWait()]);
-      setClaiming(false);
-      return !answer?.canSet;
-    }
-    if (asksFriend && friend && !friendAsked.current) {
-      const code = friend.code && friend.code === handleFromText(friendText) ? friend.code : friend.handle;
-      friendTried.current = handleFromText(code);
-      const back = backs.current;
-      if (await claimCode(code)) return true;
-      // Turned down (or saved, with Follow to see): said once, and the next Finish goes on. Not a quick double tap's second,
-      // nor for an answer to one tried before Back.
-      if (backs.current === back) { friendAsked.current = true; movedAt.current = Date.now(); }
-      return false;
-    }
-    if (foundVia !== 'friend' || handleFromText(friendText) !== friendTried.current) await dropFriend();
-    if (!asksFriend || !friendText.trim() || friendAsked.current) return true;
-    friendAsked.current = true;
-    // (A quick double tap's second is let go, or the note would never be read.)
-    movedAt.current = Date.now();
-    haptics.reject();
-    setFriendNote(NOBODY_ADDED);
-    return false;
   };
   /** Sends the answer as its step is left, only when it changed since last sent (no answer sends nothing). */
   const sendFoundVia = () => {
@@ -521,10 +466,9 @@ function OnboardingSteps() {
     offline: 'Couldn’t check that code. Try again.',
   };
   /** Claims a typed code. True when there is nothing left to claim (so setup may go on). */
-  const claimCode = async (given?: string): Promise<boolean> => {
-    // A pasted invite link, spaces or an @ all come down to the handle. `given`: the friend picked on the last page.
-    const code = handleFromText(given ?? inviteCode);
-    const sayWhy = given === undefined ? setInviteNote : setFriendNote;
+  const claimCode = async (): Promise<boolean> => {
+    // A pasted invite link, spaces or an @ all come down to the handle.
+    const code = handleFromText(inviteCode);
     if (inviter && !inviter.canSet) return true;
     // Kept here for this account alone until the server has answered (referral.ts). Without an answer setup goes on, and the
     // name is claimed as soon as it can be, or as the app next opens. (Kept before the waiting: a log out meanwhile takes it.)
@@ -534,12 +478,7 @@ function OnboardingSteps() {
     const lateAnswer = (r: InviteCodeResult | null) => {
       if (r?.ok) setInviter({ id: r.id, handle: r.handle, canSet: false });
       // Nobody by that name: said in a note, as setup has gone on and the box may be behind you (it was dropped without a word).
-      else {
-        sayNobodyInvited(r?.error, code);
-        if (r?.error === 'already' || r?.error === 'too-late') setInviter(r.handle ? { handle: r.handle, canSet: false } : { canSet: false });
-        // Nobody by that name: as if none had been given, so "A friend" can still ask.
-        else if (r && r.error !== 'offline' && given === undefined && handleFromText(inviteNow.current) === code) setInviteCode('');
-      }
+      else sayNobodyInvited(r?.error, code);
     };
     setClaiming(true);
     if (!inviter) {
@@ -553,7 +492,7 @@ function OnboardingSteps() {
         void ask?.then((late) => {
           if (late && !late.canSet) void forgetTyped(me);
           // (Not one taken out of the box, or changed, since.)
-          return late?.canSet && (given !== undefined || handleFromText(inviteNow.current) === code) ? actions.claimInviteCode(code, false, me) : null;
+          return late?.canSet && handleFromText(inviteNow.current) === code ? actions.claimInviteCode(code, false, me) : null;
         }).then(lateAnswer).catch(() => undefined);
         return true;
       }
@@ -567,7 +506,7 @@ function OnboardingSteps() {
     if (r.ok) {
       haptics.commit();
       setInviter({ id: r.id, handle: r.handle, canSet: false });
-      sayWhy(undefined);
+      setInviteNote(undefined);
       // Not followed automatically (an adult and a teen): stay a moment so the Follow button can be seen.
       if (!r.followed) { setFollowOffer({ id: r.id, handle: r.handle }); return false; }
       return true;
@@ -577,10 +516,8 @@ function OnboardingSteps() {
       setInviteCode('');
       return true;
     }
-    // The last page never waits for a signal: the name is kept (above), and claimed as the app next opens.
-    if (given !== undefined && r.error === 'offline') return meNow.current === me;
     // A friend's waitlist link whose owner has no CourtSide account to credit yet.
-    sayWhy(r.error === 'not-found' && isWaitlistCode(code)
+    setInviteNote(r.error === 'not-found' && isWaitlistCode(code)
       ? "That’s a waitlist link we can’t match to a player yet. Type your friend’s @username instead, or clear this box."
       : INVITE_ERRORS[r.error]);
     return false;
@@ -627,6 +564,7 @@ function OnboardingSteps() {
   // Back to it from the court, while a name can still be given (Dec 30, owner: "Should be small button to go back to
   // previous page for the code thing"). Once one is saved it can't be changed, so there is no way back to it.
   const [whoReturned, setWhoReturned] = useState(false);
+  const [whoClosed, setWhoClosed] = useState(false);
   const canReturnToWho = onePage && asksInviter && !!inviter?.canSet && whoAnswered && !whoClosed;
   // When Back last led to the court: the second tap of a quick double tap stays there.
   const cameToCourtAt = useRef(0);
@@ -664,7 +602,6 @@ function OnboardingSteps() {
         setBackhand(kept.backhand);
         setSurface((now) => now ?? kept.surface);
         if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
-        if (kept.friendText) { setFriendText(kept.friendText); friendTried.current = handleFromText(kept.friendText); }
       }
       setKeptFor(currentUserId);
     };
@@ -676,24 +613,15 @@ function OnboardingSteps() {
     return () => { live = false; };
   }, [onePage, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    // A name given earlier that nobody is waiting on any more (turned down while the page was away, or one that can't be kept
-    // to ask again): as if none had been given, so "A friend" can still ask which one.
-    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor !== currentUserId) return undefined;
-    if (BEATS[beat] !== 'game' || claiming || !inviterKnown || !inviter?.canSet || !inviteCode) return undefined;
-    let live = true;
-    void peekTyped(currentUserId).then((waiting) => { if (live && !waiting) setInviteCode(''); });
-    return () => { live = false; };
-  }, [onePage, currentUserId, keptFor, beat, claiming, inviterKnown, inviter, inviteCode, foundVia]);
-  useEffect(() => {
     // Not before they were put back, or the page's empty start would be written over them; nor once Finish is pressed.
     if (!onePage || !keptFor || keptFor !== currentUserId || leaving.current) return;
     // Being changed and nothing typed yet: the town they had is what a reload brings back.
     const town = townTyping && !location ? townBefore.current : { name: location, at: cityAt };
     keepSetup(keptFor, {
       who: whoAnswered, page: BEATS[beat], inviteCode, name, location: town.name, cityAt: town.at, system: skillSystem, rating, ratingText, yearsText, yearsRange,
-      playStyle, handedness, backhand, surface, foundVia, foundTouched, friendText,
+      playStyle, handedness, backhand, surface, foundVia, foundTouched,
     });
-  }, [onePage, keptFor, currentUserId, whoAnswered, beat, inviteCode, name, location, cityAt, townTyping, skillSystem, rating, ratingText, yearsText, yearsRange, playStyle, handedness, backhand, surface, foundVia, foundTouched, friendText]);
+  }, [onePage, keptFor, currentUserId, whoAnswered, beat, inviteCode, name, location, cityAt, townTyping, skillSystem, rating, ratingText, yearsText, yearsRange, playStyle, handedness, backhand, surface, foundVia, foundTouched]);
   // Opened by the link tap (never when a link filled it in): the box takes the caret once the fold has opened, so one tap is enough to start typing.
   const inviteInput = useRef<TextInput>(null);
   useEffect(() => {
@@ -876,25 +804,10 @@ function OnboardingSteps() {
       moving.current = false;
     }
   };
-  const backs = useRef(0);
-  const finishNow = useRef(finish);
-  finishNow.current = finish;
   /** Setup on the court: on to the next question, saving as the old steps did once each is left. */
   const beatOn = async () => {
     if (settling() || askToJoin()) return;
-    if (beat === BEATS.length - 1) {
-      moving.current = true;
-      const back = backs.current;
-      try {
-        // (Back was tapped meanwhile: it never finishes by itself, even from this page again.)
-        if (!(await claimFriend()) || backs.current !== back) return;
-      } finally {
-        if (backs.current === back) moving.current = false;
-      }
-      // (As the page is now: an answer changed while the friend was being saved is kept.)
-      finishNow.current();
-      return;
-    }
+    if (beat === BEATS.length - 1) { finish(); return; }
     moving.current = true;
     try {
       if (BEATS[beat] === 'about' && asksInviter && !(await claimCode())) return;
@@ -915,7 +828,7 @@ function OnboardingSteps() {
   };
   const cameBack = useRef(false);
   // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
-  const beatBack = () => { backs.current += 1; if (BEATS[beat] === 'town') { if (townTyping) { leaveTownTyping(); return; } townTurn.current += 1; setTownFinding(false); } if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
+  const beatBack = () => { if (BEATS[beat] === 'town') { if (townTyping) { leaveTownTyping(); return; } townTurn.current += 1; setTownFinding(false); } if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
@@ -1094,22 +1007,20 @@ function OnboardingSteps() {
       {yearNoteV2 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLiveRegion="polite">{yearNoteV2}</Text> : null}
     </View>
   );
-  // Who invited them, once that is saved: on the name's page and under "A friend".
-  const invitedRow = asksInviter && inviter?.handle && !inviter.canSet ? (
-    <View style={[styles.v2Section, styles.v2InvitedRow]}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLabel={`Invited by @${inviter.handle}`}>Invited by @{inviter.handle}</Text>
-      {followOffer ? (
-        onePage ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Follow @${followOffer.handle}`} hitSlop={6} onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} style={({ pressed }) => [styles.askFollow, pressed && { opacity: PRESS_DIM }]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.askFollowText}>Follow</Text>
-          </Pressable>
-        ) : <Button label={`Follow @${followOffer.handle}`} variant="secondary" onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} />
-      ) : null}
-    </View>
-  ) : null;
   const invitedBlock = (
     <>
-      {invitedRow ?? (asksInviter && inviter?.canSet ? (
+      {asksInviter && inviter?.handle && !inviter.canSet ? (
+        <View style={[styles.v2Section, styles.v2InvitedRow]}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLabel={`Invited by @${inviter.handle}`}>Invited by @{inviter.handle}</Text>
+          {followOffer ? (
+            onePage ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Follow @${followOffer.handle}`} hitSlop={6} onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} style={({ pressed }) => [styles.askFollow, pressed && { opacity: PRESS_DIM }]}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.askFollowText}>Follow</Text>
+              </Pressable>
+            ) : <Button label={`Follow @${followOffer.handle}`} variant="secondary" onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} />
+          ) : null}
+        </View>
+      ) : asksInviter && inviter?.canSet ? (
         <View style={styles.v2Section}>
           {inviteShown ? null : (
             <Press reach={false} accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
@@ -1130,7 +1041,7 @@ function OnboardingSteps() {
             />
           </Collapse>
         </View>
-      ) : null)}
+      ) : null}
     </>
   );
   const aboutV2 = (
@@ -1236,7 +1147,6 @@ function OnboardingSteps() {
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
     const page = BEATS[beat];
-    const goOn = page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue';
     const typingTurn = townTurn.current;
     const ready = page === 'about' ? !badName(name) && !claiming : true;
     // Asked, being typed, or answered: the answer takes the question's place, with what is there to play on under it.
@@ -1302,24 +1212,6 @@ function OnboardingSteps() {
                 );
               })}
             </View>
-            {/* Which friend, or who it was once that is saved. */}
-            {foundVia === 'friend' ? invitedRow : null}
-            <Collapse open={asksFriend}>
-              <FriendPick
-                inputRef={friendInput}
-                text={friendText}
-                onText={(t) => { setFriendText(t); void dropFriend(); setFriendNote(undefined); friendAsked.current = false; }}
-                picked={friend}
-                onPick={(f) => { setFriend(f); if (!f) void dropFriend(); setFriendNote(undefined); friendAsked.current = false; }}
-                note={friendNote}
-                button={goOn}
-                hint={`Which friend? Type their whole @username.${threeAsks(currentUser) ? ' It lets you skip a step later.' : ''}`}
-                busy={claiming}
-                search={actions.searchInviteCodes}
-                preview={actions.previewInviteCode}
-                onSubmit={() => friendInput.current?.blur()}
-              />
-            </Collapse>
           </View>
         ) : null}
       </View>
@@ -1367,7 +1259,7 @@ function OnboardingSteps() {
             : townPart === 'town' ? <TownFoot town={{ waiting: !townPlaces && !townPlacesFailed && (!!mapTown || townPending), rows: (townPlaces ?? []).filter((p) => p.top), room: townRoom, picked: placePicked, onPick: lookAt, onContinue: () => void beatOn() }} />
             : <SetupFooter
               edge={under}
-              primary={{ label: goOn, disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
+              primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
             />
           )}
         >

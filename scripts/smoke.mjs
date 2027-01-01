@@ -2171,21 +2171,10 @@ const STEPS = [
     title: 'Settings',
     async run(page) {
       // The ☰ button opens a small menu (Groups, Theme, Settings) since the Tennis profile redesign.
-      await page.tap({ label: /^Menu: groups, theme/ });
+      await page.tap({ label: /^Menu: groups, theme and settings/ });
       await page.tap({ label: 'Settings' });
     },
     expect: [{ label: 'Account center' }, { label: 'Privacy center' }],
-  },
-  {
-    // Settings' own search box: what you typed takes the rows' place, and clearing it brings them back.
-    name: 'settings-search',
-    title: 'Settings: search for "blocked"',
-    async run(page) {
-      await page.tap({ label: 'Search settings' });
-      await page.type('blocked');
-    },
-    expect: [{ label: 'Blocked players. Settings, Privacy center' }],
-    after: async (page) => { await page.tap({ label: 'Clear search' }); await page.waitFor({ label: 'Account center' }); },
   },
   {
     // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): an are-you-sure question (#2) is a sheet
@@ -2221,7 +2210,7 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme/ });
+      await page.tap({ label: /^Menu: groups, theme and settings/ });
       await page.tap({ label: /^Theme, / });
       await page.waitForStill({ label: 'Night theme' });
       if (await page.call(() => !!document.querySelector('[aria-label="Paris theme"]'))) throw new Error('the website offers a city court (want Clean and Night only)');
@@ -2556,24 +2545,6 @@ const STEPS = [
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
   },
   {
-    // Dec 31, owner: a first-time player "should be able to find everything": a page of the app's own, asked for in plain
-    // words, is found by Search (features/search/appPages), and the row opens it.
-    name: 'search-app-page',
-    title: 'Search: "how do I change my username" finds the page',
-    async run(page) {
-      await page.tap({ label: 'Search players' });
-      await page.tap({ label: 'Search CourtSide' });
-      await page.type('how do I change my username');
-      await page.tap({ label: 'Change username. Profile, Edit profile' });
-      await page.waitFor({ text: 'Username' });
-      await page.tap({ label: 'Go back' });
-      await page.tap({ label: 'Clear search' });
-      await page.type('dark mode');
-    },
-    expect: [{ label: 'Theme. Profile, menu' }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
-  },
-  {
     name: 'open-to-hit',
     title: 'Up to hit: hold your ring',
     async run(page) {
@@ -2867,38 +2838,6 @@ const STEPS = [
     },
     expect: [{ label: /^When: / }, { text: /^Schedule$/ }, { label: '7 players needed' }, { label: /^Who can join: / }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule$/ }); await page.waitFor({ label: 'Community' }); },
-  },
-  {
-    // Dec 30, owner: "it needs to be in the + where u go to schedule a hit": + → Find a hit lists the hits near you, its filter
-    // counts what the choices leave, the players are its other half, and the free times are saved.
-    name: 'find-hit',
-    title: 'Create → Find a hit: the courts, filter, joining, players',
-    async run(page) {
-      await page.tap({ label: 'Create' });
-      await page.waitFor({ label: 'Create a post' });
-      await page.tap({ label: 'Find a hit' });
-      await page.waitFor({ text: 'Join a hit near you' }, 20000);
-      await page.tap({ text: 'See who’s playing' });
-      await page.waitFor({ text: 'I’m in' });
-      await page.tap({ label: /Filter hits$/ });
-      await page.waitFor({ text: 'Filter hits' });
-      await sheetSettled(page);
-      await page.tap({ text: '50 mi' });
-      await page.tap({ text: /^Show \d+ hits?$/ });
-      await page.gone({ text: 'Filter hits' });
-      await page.waitFor({ text: 'Within 50 mi' });
-      await page.tap({ label: 'Next hit' });
-      await page.waitFor({ label: 'The hit before' });
-      await page.tap({ label: 'Go back' });
-      await page.tap({ text: 'See players near you' });
-      await page.waitFor({ text: 'Players near you' });
-      await page.waitFor({ text: 'Up to hit' });
-      await page.tap({ label: 'Go back' });
-      await page.waitFor({ text: 'Join a hit near you' });
-      await page.gone({ text: 'Say when I’m free' });
-    },
-    expect: [{ text: 'See who’s playing' }, { text: 'See players near you' }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Community' }); },
   },
   {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
@@ -3242,64 +3181,6 @@ const STEPS = [
     after: async (page) => { await page.tap({ text: 'Finish' }); await page.gone({ text: 'How did you find CourtSide?' }); },
   },
   {
-    // Dec 30 (owner: "If you click a friend on sign up, it should be someway to find who"): "A friend" opens a box for who.
-    // Part of a name shows nobody; the whole @username shows one player, a tap picks them, and Finish saves them.
-    name: 'found-via-friend',
-    title: 'Setup: "A friend" asks which one',
-    async run(page) {
-      await page.goto('/onboarding?as=you&invite=1');
-      await page.waitFor({ text: 'Who invited you?' }, 45000);
-      await sleep(700);
-      await page.tap({ text: 'No one invited me' });
-      await page.waitFor({ text: 'Pick your court' }, 15000);
-      await sleep(900);
-      await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'What’s your name?' }, 15000);
-      await sleep(600);
-      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
-      await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: /Where do you play\?$|^Your town$/ }, 20000);
-      await sleep(600);
-      // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
-      await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
-      await page.waitFor({ label: 'Town' });
-      await sleep(400);
-      await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' });
-      await page.waitFor({ text: /places to play nearby/ }, 15000);
-      await sleep(600);
-      await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'What’s your level?' });
-      await sleep(900);
-      await page.tap({ label: 'Casual. I can rally and play sets' });
-      await page.waitFor({ text: 'How long have you played?' });
-      await sleep(900);
-      await page.tap({ label: '4–9 years' });
-      await page.waitFor({ text: 'How do you play?' });
-      await sleep(700);
-      await page.reveal({ label: 'A friend' });
-      await page.tap({ label: 'A friend' });
-      await page.waitFor({ label: 'Which friend' });
-      await sleep(600);
-      await page.tap({ label: 'Which friend' });
-      await page.type('samh');
-      await page.waitFor({ text: 'No one with that username. It has to be the whole one.' });
-      if (await page.find({ label: 'Pick Sam Ortiz, @samhits' })) throw new Error('Part of a username showed a player');
-      await page.type('its');
-      await page.waitFor({ label: 'Pick Sam Ortiz, @samhits' });
-      await page.tap({ label: 'Pick Sam Ortiz, @samhits' });
-    },
-    expect: [{ label: /^Sam Ortiz, @samhits, picked/ }, { text: 'Finish' }],
-    after: async (page) => {
-      // Saved, and said so with Follow offered (the demo follows nobody by itself); the next Finish goes on.
-      await page.tap({ text: 'Finish' });
-      await page.waitFor({ text: 'Invited by @samhits' });
-      await sleep(600);
-      await page.tap({ text: 'Finish' });
-      await page.gone({ text: 'How did you find CourtSide?' });
-      await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
-    },
-  },
-  {
     // City boards (migration 196; owner, Oct 28: "New rank city sessions is good"), admins first
     // (CITY_BOARD_FOR_EVERYONE is off, so every step above saw Find Players exactly as before). The demo's
     // player made an admin (?admin=1): Find Players shows the month's board in the invite card's place,
@@ -3380,7 +3261,7 @@ const STEPS = [
       await openSignedIn(page, '/sign-in');
       await page.tap({ label: 'Profile' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme/ });
+      await page.tap({ label: /^Menu: groups, theme and settings/ });
       await page.tap({ label: 'Shop' });
       await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
       await page.tap({ label: 'Hoodie, Green, $67' });
@@ -3478,37 +3359,12 @@ const STEPS = [
       await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
       if (await page.eval('window.__smokeClips.cards[2].silent')) throw new Error('Demo clip 2 is silent though the sound was turned on at clip 1: it stays on for the next video (src/features/feed/sound.ts)');
-      // A clip full screen: held on either side it plays at double speed until let go, and never in the middle (Reels').
-      await page.tap({ label: 'June\'s clip, Demo clip 2' });
-      await page.waitFor({ label: 'Pause clip' }, 20000);
-      const speeds = await page.eval(`(async () => {
-        const rest = (ms) => new Promise((r) => setTimeout(r, ms));
-        const b = [...document.querySelectorAll('button[aria-label="Pause clip"]')].find((x) => { const r = x.getBoundingClientRect(); return r.top < 300 && r.bottom > 300; });
-        const box = b.getBoundingClientRect();
-        const fastest = () => Math.max(...[...document.querySelectorAll('video')].map((v) => v.playbackRate));
-        const out = [];
-        for (const at of [0.1, 0.5, 0.9]) {
-          const where = { bubbles: true, clientX: box.left + box.width * at, clientY: 400 };
-          b.dispatchEvent(new PointerEvent('pointerdown', where));
-          await rest(450);
-          out.push(fastest());
-          b.dispatchEvent(new PointerEvent('pointerup', where));
-          await rest(80);
-          out.push(fastest());
-        }
-        return out.join(' ');
-      })()`);
-      if (speeds !== '2 1 1 1 2 1') throw new Error(`A hold on a full-screen clip's left, middle and right (held, let go) played at ${speeds}, not 2 1 1 1 2 1 (src/features/feed/holdSides.ts)`);
-      await page.tap({ label: 'Go back' });
-      await page.waitFor({ label: 'June\'s clip, Demo clip 2' }, 10000);
       // A carousel's videos play the same way (the owner's screenshot, Dec 26: a still with a big play mark): its first
-      // page, nothing on the photo's, then its third. A tap on one turns its sound off and on, as on
-      // Instagram. The button beside its speaker opens it full screen with its sound still on, playing on from there
-      // (Dec 31, owner: "Should be a way to view this in full screen without muting the clip"); a tap there pauses it, the speaker there is the sound's, and closed the card plays on.
+      // page, nothing on the photo's, then its third; a tap on one turns its sound off, and never opens anything.
       const now = () => page.eval(`(() => {
         const v = [...document.querySelectorAll('video')].filter((x) => !x.paused);
         const slide = v[0]?.closest('[aria-label^="Demo carousel, video"]');
-        return { playing: v.length, at: v[0]?.currentTime ?? null, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
+        return { playing: v.length, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
       })()`);
       const until = (want, what) => page.waitUntil(async () => { const c = await now(); return Object.entries(want).every(([k, x]) => c[k] === x); }, 10000, what);
       const turnTo = (i) => page.waitUntil(() => page.eval(`(() => {
@@ -3536,24 +3392,6 @@ const STEPS = [
       await page.tap({ label: 'Demo carousel, video 3 of 3' });
       await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: true }, 'a tap on the carousel\'s video to turn its sound off');
       await page.waitFor({ label: 'Unmute video' }, 5000);
-      await sleep(400); // Past the double tap's window: two quick ones are a like.
-      await page.tap({ label: 'Demo carousel, video 3 of 3' });
-      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'a second tap to turn it back on');
-      await page.tap({ label: 'Watch full screen' });
-      await page.waitFor({ label: 'Video 3 of 3. Pause it' }, 10000);
-      await until({ playing: 1, slide: null, silent: false }, 'the video opened full screen to play there, alone, with its sound still on');
-      await page.waitFor({ label: 'Turn sound off' }, 5000);
-      await page.tap({ label: 'Video 3 of 3. Pause it' });
-      await until({ playing: 0 }, 'a tap on the video full screen to pause it');
-      await page.tap({ label: 'Video 3 of 3. Play it' });
-      await until({ playing: 1, slide: null, silent: false }, 'a second tap to play it on, its sound still on');
-      await page.tap({ label: 'Turn sound off' });
-      await until({ playing: 1, slide: null, silent: true }, 'the speaker full screen to turn its sound off');
-      await page.tap({ label: 'Turn sound on' });
-      await until({ playing: 1, slide: null, silent: false }, 'the speaker full screen to turn its sound back on');
-      await page.tap({ label: 'Close' });
-      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the card to play on once the video is closed, its sound still on');
-      await page.waitFor({ label: 'Mute video' }, 5000);
     },
     expect: [{ label: 'Demo carousel, video 3 of 3' }],
     after: async (page) => {

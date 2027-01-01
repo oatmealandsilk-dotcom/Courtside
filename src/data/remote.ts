@@ -27,7 +27,7 @@ import { noteStep } from '@/lib/crashReporting';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
-import type { AutoLogAudience, FreeTimes, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { AutoLogAudience, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -41,7 +41,6 @@ import type { HitChanges } from '@/features/hits/editHit';
 import type { Openness } from '@/features/players/age';
 import type { RewardPick, RewardPickInput, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow } from './types';
 import type { HitNoteSaved } from '@/features/players/hitNote';
-import { asFreeTimes } from '@/features/hits/freeTimes';
 import { asHitMiles } from '@/features/players/openToHit';
 import { lookFrom } from '@/features/groups/look';
 import { asKind, asReason } from '@/features/moderation/reasons';
@@ -1997,8 +1996,6 @@ let userStateLacksContactsFindable = false;
 let lacksOpenToHitMiles = false;
 /** This database has no notes while up to hit (migration 270). */
 let lacksHitNotes = false;
-/** This database has no "When are you free?" (migration 307). */
-let lacksFreeTimes = false;
 /** A database without where a session was played (migration 130): not sent again this session. */
 let sessionsLackCourt = false;
 /** The database has no practice_sessions.lights_court yet (before migration 260). */
@@ -3303,10 +3300,10 @@ export const remote = {
     return { error: r.error === 'self' || r.error === 'closed' ? r.error : 'not-found' };
   },
 
-  /** "Who invited you?": up to 5 players the letters could mean (migration 262). Null: the server has no list yet. Rejects when it could not be asked. */
+  /** "Who invited you?": up to 5 players the letters could mean (migration 262). Null: the server has no list yet. */
   async searchInviteCodes(q: string): Promise<InviteMatch[] | null> {
     const { data, error } = await need().rpc('invite_code_search', { p_q: q });
-    if (error) { if (missingFunction(error)) return null; throw error; }
+    if (error) return missingFunction(error) ? null : [];
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string; group?: string }[])
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined, group: r.group || undefined }));
   },
@@ -4961,31 +4958,6 @@ export const remote = {
     const { data, error } = await need().rpc('hit_notes', { ids: [...new Set(ids)].slice(0, 200) });
     if (error) { if (missingFunction(error)) { lacksHitNotes = true; return 'missing'; } fail('hit notes')(error); return null; }
     return Object.fromEntries(((data ?? []) as { user_id: ID; note: string }[]).map((r) => [r.user_id, r.note]));
-  },
-  /**
-   * When you are free to hit (migration 307): yours alone, with till when your ring is on. `times` null: none saved.
-   * 'missing' on a database without it (the page is not offered then); null when the ask failed.
-   */
-  async fetchFreeTimes(): Promise<{ times: FreeTimes | null } | 'missing' | null> {
-    if (lacksFreeTimes) return 'missing';
-    const { data, error } = await need().rpc('my_free_times');
-    if (error) { if (missingFunction(error)) { lacksFreeTimes = true; return 'missing'; } fail('free times')(error); return null; }
-    return { times: asFreeTimes(data) };
-  },
-  /**
-   * Saves them, on this phone's clock (none at all takes them away). `ring`: till when your ring is on now, as picking a time
-   * that is going on turns it on, and taking off the one it was on for turns it off. False when it did not save.
-   */
-  async saveFreeTimes(slots: number[], everyWeek: boolean, miles: number): Promise<{ times: FreeTimes | null; ring: string | undefined } | false> {
-    const { data, error } = await need().rpc('set_free_times', { p_slots: slots, p_every_week: everyWeek, p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone, p_miles: miles });
-    if (error) { fail('free times')(error); return false; }
-    return { times: asFreeTimes(data), ring: (data as { ring?: string | null } | null)?.ring ?? undefined };
-  },
-  /** How far you'd go for a hit, for the alerts at those times: the filter's own distance. Does nothing for someone with none saved. */
-  async saveFreeMiles(miles: number): Promise<void> {
-    if (lacksFreeTimes) return;
-    const { error } = await need().rpc('set_free_times', { p_slots: null, p_every_week: true, p_tz: null, p_miles: miles });
-    if (error) { if (missingFunction(error)) lacksFreeTimes = true; else fail('free times distance')(error); }
   },
   /** Saves your note, or takes it off (null). The server keeps it only while you are up to hit. */
   async setHitNote(note: string | null): Promise<HitNoteSaved> {

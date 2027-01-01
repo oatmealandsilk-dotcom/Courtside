@@ -37,8 +37,6 @@ SHEETS.add('/shop-item');
 SHEETS.add('/auto-log-ask');
 // So does Open to hit's hold-to-edit sheet, over Find Players.
 SHEETS.add('/open-to-hit');
-SHEETS.add('/hit-filter');
-SHEETS.add('/free-times');
 // And the short note while you're up to hit, yours or someone's.
 SHEETS.add('/hit-note');
 // The Tennis profile's sheets (an injury or limit, a goal, every achievement) sit over the page the same way.

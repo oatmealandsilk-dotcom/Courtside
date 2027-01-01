@@ -627,11 +627,10 @@ function LogSession() {
     : nextLogged.current ? router.replace({ pathname: '/compose', params: { session: nextLogged.current } }) : goBack());
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} peekFraction={edit && !lengthEditable ? 0.6 : 0.7} header={header}>
+    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
       <KeyboardScrollContext.Provider value={reveal}>
       {edit ? (
-        <>
-        <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} style={styles.scroll} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
           {!editing && !loaded ? (
             <View style={styles.wait}><CourtSpinner size={34} /></View>
           ) : !editing ? (
@@ -665,11 +664,6 @@ function LogSession() {
               <Section title={editing.kind === 'match' ? 'Score' : 'Score (optional)'} hint={editing.kind === 'match' && editTags.some((t) => t.status === 'accepted') ? 'Changing it asks the players who accepted to confirm again.' : undefined}>
                 <ScoreField kind={editing.kind} focus={focus === 'score'} value={editScore} onChange={(next) => { scoreTouched.current = true; setEditScore(next); }} />
               </Section>
-              {timeEditable ? (
-                <Section title="When">
-                  <DayPicker value={editDay} onChange={setPickedDay} />
-                </Section>
-              ) : null}
               {canTagKind(editing.kind) ? (
                 // Its own heading now the sheet is titled for the session ("Edit practice").
                 <Section title="Who was there">
@@ -687,17 +681,17 @@ function LogSession() {
                   />
                 </Section>
               ) : null}
+              {timeEditable ? (
+                <Section title="When">
+                  <DayPicker value={editDay} onChange={setPickedDay} />
+                </Section>
+              ) : null}
               {reasked.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>Changing the {timeEditable ? 'day or length' : 'length'} asks {andList(reasked)} to confirm again.</Text> : null}
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+              <Submit label="Save" onPress={() => { void saveEdit(); }} busy={saving} />
             </>
           )}
         </ScrollView>
-        {editing && !editing.fromSessionId && canScore(editing.kind) ? (
-          <View style={styles.footer}>
-            {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Submit label="Save" onPress={() => { void saveEdit(); }} busy={saving} />
-          </View>
-        ) : null}
-        </>
       ) : waiting || deciding ? (
         <View style={styles.wait}><CourtSpinner size={34} /></View>
       ) : choosing ? (
@@ -744,8 +738,7 @@ function LogSession() {
           )}
         </ScrollView>
       ) : (
-        <>
-        <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} style={styles.scroll} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
           {gone ? <Text style={styles.notice}>That session is no longer here.</Text> : null}
           {numbers ? <Text style={styles.numbers}>{numbers}</Text> : null}
           {/* The session as it will go in your log, in the sessions' own look: what and when, then the time, big. */}
@@ -803,6 +796,19 @@ function LogSession() {
               <ScoreField kind={kind} value={score} onChange={setScore} />
             </Section>
           )} />
+          <FormFold open={canTagKind(kind)} render={() => (
+            <Section title="Who was there">
+              <WhoYouPlayed
+                kind={kind}
+                players={players}
+                onPlayers={setPlayers}
+                text={opponent}
+                onText={setOpponent}
+                search={sessionTagsReady}
+                suggested={fromHit?.playerIds ?? []}
+              />
+            </Section>
+          )} />
           {/* Where it was played, and Light it up (Dec 22): tennis only. */}
           {kind !== 'fitness' ? (
             <PlayedAt
@@ -836,28 +842,6 @@ function LogSession() {
               note="A post shows them only if you share health data."
             />
           ) : null}
-          {fresh ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={isTennisActivity(fresh) ? 'Not tennis? Hide this session' : 'Hide this workout'} hitSlop={8} onPress={() => hide(fresh)} style={({ pressed }) => [styles.hide, pressed && { opacity: PRESS_DIM }]}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hideText}>{isTennisActivity(fresh) ? 'Not tennis? Hide it' : 'Hide this workout'}</Text>
-            </Pressable>
-          ) : null}
-          {/* Last: it lists up to 30 people to tick, and nothing should sit under them (Jan 1). */}
-          <FormFold open={canTagKind(kind)} render={() => (
-            <Section title="Who was there">
-              <WhoYouPlayed
-                kind={kind}
-                players={players}
-                onPlayers={setPlayers}
-                text={opponent}
-                onText={setOpponent}
-                search={sessionTagsReady}
-                suggested={fromHit?.playerIds ?? []}
-              />
-            </Section>
-          )} />
-        </ScrollView>
-        {/* Held at the foot, always in sight: it was under the list of people, a long scroll down (Jan 1). */}
-        <View style={styles.footer}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit label="Save" onPress={() => { void save(); }} disabled={!minutes} busy={saving && !andPost} waiting="Pick how long" />
           {fresh && postable(fresh) ? (
@@ -873,8 +857,12 @@ function LogSession() {
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondText}>Save and post</Text>
             </Pressable>
           ) : null}
-        </View>
-        </>
+          {fresh ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={isTennisActivity(fresh) ? 'Not tennis? Hide this session' : 'Hide this workout'} hitSlop={8} onPress={() => hide(fresh)} style={({ pressed }) => [styles.hide, pressed && { opacity: PRESS_DIM }]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hideText}>{isTennisActivity(fresh) ? 'Not tennis? Hide it' : 'Hide this workout'}</Text>
+            </Pressable>
+          ) : null}
+        </ScrollView>
       )}
       </KeyboardScrollContext.Provider>
     </DragSheet>
@@ -883,8 +871,6 @@ function LogSession() {
 
 const styleDefinitions = StyleSheet.create({
   error: { ...typography.small, color: colors.danger },
-  scroll: { flexShrink: 1, minHeight: 0 },
-  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
   hero: { gap: 4 },
   heroEyebrow: { ...font('600'), fontSize: 11, letterSpacing: 0.88, color: colors.textMuted },
   heroRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
