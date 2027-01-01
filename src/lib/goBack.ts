@@ -59,8 +59,8 @@ export function tabsOnShow(): boolean {
  */
 const SEE_THROUGH = new Set([
   'compose', 'ask', 'comments', 'session-stats', 'who-played', 'health-share', 'post-menu', 'invite', 'share-app', 'log-session',
-  'session-tag', 'court-report', 'court-now', 'start-session', 'new-session', 'live-session', 'flyby', 'map-visibility', 'auto-log-ask',
-  'open-to-hit', 'hit-note', 'tennis-sheet', 'review-request', 'hit-request/new', 'edit-post', 'share', 'pick-group', 'find-groups',
+  'session-tag', 'court-report', 'court-now', 'start-session', 'new-session', 'live-session', 'hit-sheet', 'flyby', 'map-visibility', 'auto-log-ask',
+  'open-to-hit', 'hit-filter', 'free-times', 'hit-note', 'tennis-sheet', 'review-request', 'hit-request/new', 'edit-post', 'share', 'pick-group', 'find-groups',
   'group-form', 'group-invite', 'pick-court', 'set-court', 'edit-hit', 'pick-session', 'ask-coach', 'messages/new', 'likes',
   'shop-item',
 ]);

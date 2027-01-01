@@ -36,6 +36,8 @@ interface Can { shop: boolean; contacts: boolean; cityBoards: boolean; coach: bo
 const PAGES: AppPage[] = [
   /* Playing */
   { key: 'schedule', label: 'Schedule a hit', where: '+ button', icon: 'calendar-outline', words: 'plan set up book game match post hit find partner invite someone play opponent', to: '/hit-request/new' },
+  { key: 'find-hit', label: 'Find a hit', where: '+ button', icon: 'search-outline', words: 'open hits near me join games play partner opponent', to: '/find-hit' },
+  { key: 'players', label: 'Players near you', where: '+ button, Find a hit', icon: 'people-outline', words: 'find people nearby partner opponent level someone to play', to: '/players-near' },
   { key: 'map', label: 'Map of courts and hits', where: 'Community', icon: 'map-outline', words: 'find courts near me open hits nearby players find a hit location', to: '/map' },
   { key: 'up', label: 'Up to hit', where: 'Community, hold your own face', icon: 'radio-button-on-outline', words: 'free available availability today tonight status ring how far miles distance until', to: '/open-to-hit' },
   { key: 'log', label: 'Log a session', where: '+ button, Session', icon: 'stopwatch-outline', words: 'add record score result match practice played finish enter track hours', to: '/log-session' },
