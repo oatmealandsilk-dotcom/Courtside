@@ -10,6 +10,6 @@ declare
 begin
   if a = 0 then return; end if;
   if b <= a then raise exception 'Undo 313 stopped: respond_session_tag reads differently from when this was written.'; end if;
-  execute left(def, a - 1) || substr(def, b);
+  execute replace(left(def, a - 1) || substr(def, b), ' and v_m.hit_id is null and v_m.minutes <> v_s.minutes', ' and v_m.minutes <> v_s.minutes');
 end $$;
 commit;
