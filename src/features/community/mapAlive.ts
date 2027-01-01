@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import type { CourtRightNow, CourtToday, HitRequest, ID, Post, User } from '@/data/types';
-import { cardOffset } from '@/components/map/cardFit';
+import { cardOffset, liftedCenter } from '@/components/map/cardFit';
 import { HIT_LIFT, litFootprint } from '@/components/map/markers';
 import type { CanvasMarker } from '@/components/map/pinEngine';
 import { mapMarkers, playerPinReach } from '@/components/map/pinList';
@@ -26,7 +26,8 @@ import { useApp } from '@/store/AppContext';
  *    drawn, on a friend's pin, or under Up to hit is left to the full map;
  *  - the town's name sits exactly in the card's middle, always (headingTweaks 1C; it never moves for what is on the map):
  *    it is the top layer with its halo, so a friend or a lit court may lie under its words, but a court with an open hit,
- *    a flag or a quiet court is never placed under its block (NAME_ROOM, or the block as the card measured it);
+ *    a flag or a quiet court is never placed under its block (NAME_ROOM, or the block as the card measured it); and the map
+ *    itself slides up or down a little under the name (clearSlide) so a lit court or an open hit comes out from under it;
  *  - at most CARD_LIVE lit courts move (the full map: six), the rest wear the same light, still;
  *  - only the look's kinds of things (B: lit courts and friends; A: and open hits; C: and courts played this week, yesterday or today).
  * Friends are the same as today's card (the friends who tapped Up to hit, map_players), drawn as the full map draws them.
@@ -209,6 +210,8 @@ function personBox(r: { ds?: number; fw?: number; fws?: number }): Box {
 }
 /** An open hit's flag: hung above its spot (HIT_LIFT), about a "Sat 9am" wide. */
 const FLAG: Box = [-46, -40 + HIT_LIFT + 10, 46, HIT_LIFT];
+/** An open hit whichever way it is drawn, its flag or its court with the badge: what the name keeps clear of (clearSlide). */
+const OPEN_HIT: Box = [FLAG[0], FLAG[1], FLAG[2], 12];
 /** A quiet court far out (scaled .72), its ring or glow round it. */
 const QUIET: Box = [-13, -13, 13, 13];
 /** A court's room there: one played on today stands taller than a quiet court's square, so its own (CanvasMarker cw and ch), at the size it is drawn far out. */
@@ -225,35 +228,72 @@ const courtBox = (m: CanvasMarker): Box => {
  */
 export interface AliveFacts { ids: string[]; friends: string[]; counts: Record<string, number>; gold?: Record<string, number> }
 
-export interface AliveList { markers: CanvasMarker[]; facts: AliveFacts }
+export interface AliveList { markers: CanvasMarker[]; facts: AliveFacts; /** How far down the map slid under the town's name (clearSlide). */ slide: number }
+
+/** The furthest the map slides under the town's name, in points: the town itself stays by its name. */
+const SLIDE_MAX = 90;
+
+/**
+ * How far the map slides down (less than 0: up) so nothing in `boxes` lies under the town's name (Dec 31, owner, of the
+ * drawing: the name stays exactly in the middle, a court with a hit clear of it). The least that does it; 0 when nothing is
+ * under the name, null when no slide up to SLIDE_MAX does. A box clear of `fixed` (the search box, Up to hit) stays clear of it.
+ */
+export function clearSlide(boxes: Box[], name: Box, fixed: Box[]): number | null {
+  if (!boxes.some((b) => hits(name, b))) return 0;
+  // Every slide that would put a box on something: from .. to, both ends themselves fine.
+  const bad: [number, number][] = [];
+  for (const b of boxes) {
+    for (const z of [name, ...fixed.filter((f) => !hits(f, b))]) {
+      if (b[0] < z[2] + GAP && z[0] < b[2] + GAP) bad.push([z[1] - GAP - b[3], z[3] + GAP - b[1]]);
+    }
+  }
+  const fine = bad.flat().map((s) => (s > 0 ? Math.ceil(s) : Math.floor(s)))
+    .filter((s) => Math.abs(s) <= SLIDE_MAX && !bad.some(([from, to]) => s > from && s < to));
+  return fine.length ? fine.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a)) : null;
+}
 
 /**
  * The card's list for this look: the full map's own pins (pinList, as it draws them far out), but only the kinds this
  * look shows, none of yours, none on top of another, and no court with an open hit, flag or quiet court under the town's
  * name in the middle (see above).
  */
-export function aliveCardList({ look, model, me, shown, glow, today, center, w, h, name = null, label = false, pinClock }: {
+export function aliveCardList({ look, model, me, shown, glow, today, center: middle, w, h, name = null, label = false, top = 0, slide: given = null, pinClock }: {
   look: Exclude<AliveLook, 'today'>; model: MapModel; me: User; shown: Placed[];
   glow: Map<string, CourtGlow> | null; today: Map<string, PlayedDay> | null;
-  /** The card's middle, and its size in points. */
+  /** The card's middle before any slide (clearSlide), and its size in points. */
   center: { lat: number; lng: number }; w: number; h: number;
   /** headingTweaks 1C: the town's name block, exactly in the card's middle (measured, or NAME_ROOM). */
   name?: { w: number; h: number } | null;
   /** The small label along the top (no 1C): the whole top row is the label's and Up to hit's. */
   label?: boolean;
+  /** How much of the card's top the page's search box lies on: nothing is drawn under it, and Up to hit sits below. */
+  top?: number;
+  /** The slide to use as it is (last time's, while the courts' answers are still coming); null: found here. */
+  slide?: number | null;
   /** Only so the list is made again as open-to-hit times run out (pinList reads the clock). */
   pinClock?: unknown;
 }): AliveList {
   void pinClock;
+  const fixed: Box[] = [[label ? -w / 2 : w / 2 - PILL.w, -h / 2 + top, w / 2, -h / 2 + top + PILL.h], ...(top ? [[-w / 2, -h / 2, w / 2, -h / 2 + top] as Box] : [])];
+  // The town's name block, exactly in the card's middle: courts with an open hit, flags and quiet courts stay out of it.
+  const nameZone: Box | null = name ? [-name.w / 2, -name.h / 2, name.w / 2, name.h / 2] : null;
+  const litNow = glow ?? new Map<string, CourtGlow>();
+  const litBox = (g: CourtGlow, o: { x: number; y: number }) => at(o.x, o.y, whole(litFootprint(g.court, { level: g.level, on: false, label: g.label, faces: g.friends, others: Math.max(0, g.people - g.friends.length), live: false, hits: 1 }), LIT_FAR));
+  const findSlide = (zone: Box): number => {
+    const near = (o: { x: number; y: number }) => Math.abs(o.x) <= w / 2 && Math.abs(o.y) <= h / 2;
+    const lit = [...litNow.values()].flatMap((g) => { const o = cardOffset(middle, g.court); return near(o) ? [litBox(g, o)] : []; });
+    const open = look === 'B' ? [] : model.hits.flatMap((x) => { const o = cardOffset(middle, x.at); return x.hit.authorId !== me.id && !litNow.has(x.hit.place.id ?? '') && near(o) ? [at(o.x, o.y, OPEN_HIT)] : []; });
+    // All of them clear of the name, else the lit courts at least, else the map as it is.
+    return clearSlide([...lit, ...open], zone, fixed) ?? clearSlide(lit, zone, fixed) ?? 0;
+  };
+  const slide = given ?? (nameZone ? findSlide(nameZone) : 0);
+  const center = liftedCenter(middle, -slide);
   const spot = (ll: { lat: number; lng: number }) => cardOffset(center, ll);
   // Off the card (its spot further out than half the card and a little): not drawn here, it takes no room.
   const onCard = (p: { x: number; y: number }) => Math.abs(p.x) <= w / 2 + 20 && Math.abs(p.y) <= h / 2 + 20;
-  const taken: Box[] = [[label ? -w / 2 : w / 2 - PILL.w, -h / 2, w / 2, -h / 2 + PILL.h]];
+  const taken: Box[] = [...fixed];
   const free = (b: Box) => !taken.some((t) => hits(t, b));
-  // The town's name block, exactly in the card's middle: courts with an open hit, flags and quiet courts stay out of it.
-  const nameZone: Box | null = name ? [-name.w / 2, -name.h / 2, name.w / 2, name.h / 2] : null;
   // Friends' own pins take their room first, as wide as their name (those at a lit court fold into its corner instead: pinList).
-  const litNow = glow ?? new Map<string, CourtGlow>();
   const friendBox = new Map<string, Box>();
   for (const p of shown) {
     const o = spot(p.at);
@@ -271,9 +311,7 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
     if (look === 'B' && kept.size >= CALM_LIT) break;
     const o = spot(g.court);
     if (!onCard(o)) continue;
-    const faces = g.friends;
-    const fp = litFootprint(g.court, { level: g.level, on: false, label: g.label, faces, others: Math.max(0, g.people - faces.length), live: false, hits: 1 });
-    const b = at(o.x, o.y, whole(fp, LIT_FAR));
+    const b = litBox(g, o);
     if (!free(b)) continue;
     taken.push(b);
     // Only the liveliest few move (CARD_LIVE); the rest glow, still.
@@ -331,7 +369,7 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
       if (when) facts.gold[m.id] = LIT_DAYS + 2 - playedAge(when);
     }
   }
-  return { markers: out, facts };
+  return { markers: out, facts, slide };
 }
 
 /** Whether `next` has lost anything `held` shows: a pin, a friend's face, people at a lit court, or a gold court's day. */

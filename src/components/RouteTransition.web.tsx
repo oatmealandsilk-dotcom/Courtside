@@ -27,8 +27,6 @@ SHEETS.add('/court-now');
 // Start a session, and the live session's page, sit over the page they came from the same way.
 SHEETS.add('/start-session');
 SHEETS.add('/live-session');
-// A hit's own small sheet (Did you hit with Mira?) sits over the page the same way.
-SHEETS.add('/hit-sheet');
 // The Session sheet (+ → Session) sits over the page the same way.
 SHEETS.add('/new-session');
 // "Who can see you on the map?" sits over the map or Find Players the same way.
@@ -39,8 +37,6 @@ SHEETS.add('/shop-item');
 SHEETS.add('/auto-log-ask');
 // So does Open to hit's hold-to-edit sheet, over Find Players.
 SHEETS.add('/open-to-hit');
-SHEETS.add('/hit-filter');
-SHEETS.add('/free-times');
 // And the short note while you're up to hit, yours or someone's.
 SHEETS.add('/hit-note');
 // The Tennis profile's sheets (an injury or limit, a goal, every achievement) sit over the page the same way.

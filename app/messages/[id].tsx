@@ -86,7 +86,8 @@ import { chatCameToFront } from '@/features/messages/chatInFront';
 import { GroupInviteCard } from '@/features/groups/GroupInviteCard';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { Slide, TimeAnchor, TimeSwipeArea } from '@/features/messages/MessageTimes';
-import { SwipeReply } from '@/features/messages/SwipeReply';
+import { PageSwipeBack } from '@/components/PageSwipeBack';
+import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { buildRows, keepRows, type Gap, type ThreadRow } from '@/features/messages/threadRows';
 import {
   Arrive, EmojiReactSheet, Flash, GrowRoom, LEAVE_MS, LeaveRow, MessageInfoSheet, NewMessagesButton, ReactionsSheet, ReplyBar, ReplyQuote, SeenFaces, type ArriveMode,
@@ -256,8 +257,24 @@ const askedPosts = new Set<string>();
  * only when something of its own changes (Messages' and WhatsApp's way):
  * typing redraws only the box, and a new message only its own row and the
  * one it joins.
+ *
+ * A drag to the right from anywhere, a message included, leaves the chat
+ * (PageSwipeBack; Dec 28, Robert: "It should take you out of chat like
+ * instagram", and Dec 31, of the drag on a message that used to answer it:
+ * "swiping right" should take you out, "Not do this"). Answering a message
+ * is in the menu a hold opens. The box at the bottom keeps its own drags.
  */
 export default function Thread() {
+  // A menu or a photo is open over the chat: the page leaves every drag alone.
+  const stand = useSharedValue(false);
+  return (
+    <PageSwipeBack onBack={() => goBack('/messages')} standDown={stand}>
+      <ThreadBody stand={stand} />
+    </PageSwipeBack>
+  );
+}
+
+function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { id: routeId } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
@@ -283,6 +300,10 @@ export default function Thread() {
   const photosOn = useChatPhotosReady();
   // Holding a message opens its menu over the chat; Edit puts its words back in the box.
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const covered = !!menu || !!viewing;
+  useEffect(() => { stand.value = covered; }, [stand, covered]);
+  // Left with a finger still on the box: its hold on the page's swipe goes too.
+  useEffect(() => () => lockPageSwipe(false), []);
   const [editing, setEditing] = useState<Message | null>(null);
   // What was in the box when Edit filled it with a message's words: it comes back when the edit ends.
   const draftBeforeEdit = useRef<string | null>(null);
@@ -1339,7 +1360,7 @@ export default function Thread() {
       ) : null}
 
       {/* The bar and what sits on it. The messages soften away behind it rather than ending at a hard line. */}
-      <View style={styles.dock}>
+      <View style={styles.dock} onTouchStart={() => lockPageSwipe(true)} onTouchEnd={() => lockPageSwipe(false)} onTouchCancel={() => lockPageSwipe(false)}>
         <LinearGradient pointerEvents="none" colors={[withAlpha(colors.bg, 0), colors.bg]} style={styles.dockFade} />
         {editing ? (
           // In and out softly, as the Replying bar does (Oct 22 sweep).
@@ -1716,13 +1737,11 @@ function listNames(names: string[]): string {
 
 type RowLook = {
   mine: boolean; gap: Gap; leading?: React.ReactNode; styles: Styles; time?: string;
-  /** Swiping it to the right answers it (none where nothing can be sent, or it is not sent yet). */
+  /** Reply, beside it under a computer's pointer (none where nothing can be sent, or it is not sent yet). */
   onReply?: () => void;
   /** Going to it from a reply: it lights up (a fresh number each time). */
   flash?: number;
 };
-
-const noop = () => {};
 
 /**
  * One row of the chat: a message (with its time line, sender's name and
@@ -2114,11 +2133,9 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
  * left. In a group, theirs carries `leading` (the sender's face, or an empty
  * space the same size) beside the message, the face lined up with its bottom.
  * The line slides left when the chat is swiped for its times (and `time`
- * comes into view at the right edge as it does), and right to answer it.
- * (The swipe's wrapper stays whether or not it can answer, so a message
- * that goes from "Sending…" to sent keeps everything inside it as it was.)
+ * comes into view at the right edge as it does).
  */
-function Row({ mine, gap, leading, styles, time, onReply, flash, children }: RowLook & { children: React.ReactNode }) {
+function Row({ mine, gap, leading, styles, time, flash, children }: RowLook & { children: React.ReactNode }) {
   const inner = (
     <Slide time={time} mine={mine} style={[styles.row, mine ? styles.rowMine : styles.rowTheirs, leading !== undefined && styles.rowFace]}>
       {leading !== undefined ? (
@@ -2132,7 +2149,8 @@ function Row({ mine, gap, leading, styles, time, onReply, flash, children }: Row
   return (
     <View style={[styles.row, gap === 'run' ? styles.inRun : gap === 'turn' ? styles.newTurn : styles.plainGap]}>
       {flash ? <Flash key={flash} /> : null}
-      <SwipeReply enabled={!!onReply} onReply={onReply ?? noop}>{inner}</SwipeReply>
+      {/* A box of its own: the time waiting at its right edge is placed against it. */}
+      <View style={styles.row}>{inner}</View>
     </View>
   );
 }

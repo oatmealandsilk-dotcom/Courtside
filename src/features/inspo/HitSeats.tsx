@@ -9,7 +9,6 @@ import { Avatar } from '@/components/ui';
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { FaceLink } from '@/components/FaceLink';
 import { PaneFade } from '@/components/PickEase';
-import { HitPlayBar } from '@/components/hits/HitPlayBar';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { surfaceTint } from '@/components/place/SurfaceTag';
@@ -73,9 +72,7 @@ const NOBODY: ID[] = [];
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn, hitPlays } = useApp();
-  // Said to be played (HitPlayBar): nothing left to edit, call off or drop out of.
-  const finished = !!hitPlays[hit.id]?.finished;
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -86,7 +83,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
   const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
-  const canLeave = canLeaveHit(hit, currentUserId) && !finished;
+  const canLeave = canLeaveHit(hit, currentUserId);
   const total = joinedCount(hit);
   const left = spotsFor(hit, currentUserId);
   // Kept for invited players a while ("Save a spot").
@@ -339,8 +336,6 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       </LayoutAnimationConfig>
       {unnamed ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.unnamed}>{`and ${unnamed} more ${unnamed === 1 ? 'player' : 'players'}`}</Text> : null}
 
-      {/* The clock, Finish hit, and what became of it, for anyone in it. */}
-      <HitPlayBar hit={hit} />
       {/* The one thing to do (as you join or drop out, the next one fades in). */}
       <PaneFade of={canJoin ? 'join' : wayIn ? 'group' : mine ? 'mine' : canLeave ? 'leave' : 'chat'}>
       {canJoin ? (
@@ -365,17 +360,15 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openChatText}>Chat</Text>
             </Pressable>
           ) : null}
-          {canEditHit(hit, currentUserId) && !finished ? (
+          {canEditHit(hit, currentUserId) ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Edit this hit" onPress={() => router.push({ pathname: '/edit-hit', params: { id: hit.id } })} style={({ pressed }) => [styles.wide, styles.secondary, pressed && styles.shrink]}>
               <Ionicons name="pencil-outline" size={17} color={colors.text} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Edit</Text>
             </Pressable>
           ) : null}
-          {finished ? null : (
-            <Pressable accessibilityRole="button" onPress={callOff} style={({ pressed }) => [styles.wide, styles.quietButton, pressed && styles.shrink]}>
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.quietText}>Call off</Text>
-            </Pressable>
-          )}
+          <Pressable accessibilityRole="button" onPress={callOff} style={({ pressed }) => [styles.wide, styles.quietButton, pressed && styles.shrink]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.quietText}>Call off</Text>
+          </Pressable>
         </View>
       ) : canLeave ? (
         <View style={styles.pair}>

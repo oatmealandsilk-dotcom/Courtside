@@ -17,7 +17,7 @@ let newest = 0;
  * app's own note asks the next time it is open (components/session/StillPlaying).
  * A tap opens the live page, with Finish.
  */
-export function planStillPlaying(at: number | null, body?: string, title = 'Still playing?'): Promise<void> {
+export function planStillPlaying(at: number | null, body?: string): Promise<void> {
   const mine = ++newest;
   chain = chain.then(async () => {
     if (mine !== newest) return;
@@ -31,7 +31,7 @@ export function planStillPlaying(at: number | null, body?: string, title = 'Stil
       if (mine !== newest) return;
       await Notifications.scheduleNotificationAsync({
         identifier: STILL_PLAYING_ALERT,
-        content: { title, body: body ?? 'Your session is still going. Finish it, or keep going.', data: { href: '/live-session' } },
+        content: { title: 'Still playing?', body: body ?? 'Your session is still going. Finish it, or keep going.', data: { href: '/live-session' } },
         // Android files it under Reminders (see push/channels); an iPhone ignores the channel.
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(at), channelId: CHANNEL.reminders },
       });
