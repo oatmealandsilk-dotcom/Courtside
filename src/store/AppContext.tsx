@@ -69,6 +69,7 @@ import { OPPONENT_MAX, REFUSALS, andList, maxTagsFor, canTagKind, firstName, isA
 import { duration } from '@/lib/format';
 import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
 import { forgetReferrer, forgetTyped, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer, peekTyped } from '@/features/invite/referral';
+import { groupCodeIn } from '@/lib/shareLink';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
@@ -138,7 +139,7 @@ import { forgetLinkPreviews } from '@/features/messages/linkPreview';
 import { groupInviteText } from '@/features/groups/inviteMessage';
 import { KIND_WORD } from '@/features/moderation/reasons';
 import { emptyLessons, useLessons, type LessonsActions, type LessonsState } from '@/store/lessons';
-import { emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
+import { DEMO_GROUP_CODE, emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
 import type {
   DailyHealth,
@@ -4268,6 +4269,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadInvitesRef = useRef<(() => Promise<void>) | null>(null);
   /** Your groups, read again on coming back, and when a group's chat says you are out of it (set the same way). */
   const loadGroupsRef = useRef<(() => Promise<void>) | null>(null);
+  const demoCodeJoinRef = useRef<(() => void) | null>(null);
   /** Your practice group's week and hours, read again once a session is saved or gone (set below, the same way). */
   const groupWeekRef = useRef<() => void>(() => undefined);
   /**
@@ -13053,7 +13055,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const claimInviteCode = useCallback(async (code: string, quiet?: boolean, as?: ID): Promise<InviteCodeResult> => {
     const me = stateRef.current.currentUserId;
     if (as && as !== me) return { error: 'offline' };
-    if (!live(me)) return demoApi.demoInviteOpen() ? demoApi.demoClaimInvite(code) : { error: 'offline' };
+    if (!live(me)) {
+      if (!demoApi.demoInviteOpen()) return { error: 'offline' };
+      const said = await demoApi.demoClaimInvite(code);
+      // The demo's group code (migration 311) brings its player into Mira's group, as the server does.
+      if ('ok' in said && handleFromText(code) === DEMO_GROUP_CODE) demoCodeJoinRef.current?.();
+      return said;
+    }
     const r = await remote.claimInviteCode(code).catch((): InviteCodeResult => ({ error: 'offline' }));
     // Answered, whatever it was: a name of theirs still kept for this (referral.ts) is done with.
     if (r.error !== 'offline') void forgetTyped(me!);
@@ -13063,6 +13071,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (stateRef.current.currentUserId !== me) return { error: 'offline' };
     // A code counted on its own (referral.ts), typed rather than tapped: its sign-up counted too, once per account.
     const typed = handleFromText(code);
+    // A group's code can have put them in it already (migration 311): their groups are read again.
+    if (r.ok && groupCodeIn(typed)) void loadGroupsRef.current?.().catch(() => undefined);
     if (r.ok && isTrackedCode(typed)) void remote.noteSignupSource(typed);
     if (r.ok && r.followed) return { ...r, asked: showInviterFollow(r.id, r.handle, quiet) };
     return r;
@@ -13661,6 +13671,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;
   // (Asked for on the server's word that they changed, or a chat of theirs went: one already on its way may be from before.)
   loadGroupsRef.current = () => feedGroups.loadFeedGroups({ fresh: true });
+  demoCodeJoinRef.current = () => { void feedGroups.loadFeedGroups().then(() => setTimeout(() => { void feedGroups.joinFeedGroup('g-silverlake').catch(() => undefined); }, 60)); };
   // Your practice group's week and hours, counted by the server: read again once it has a session (or no longer has it).
   groupWeekRef.current = () => {
     const { practiceGroup } = stateRef.current;
