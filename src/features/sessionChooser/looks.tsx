@@ -37,6 +37,8 @@ export type SheetLookProps = {
   onStart: () => void;
   onLog: (id: string) => void;
   onByHand: () => void;
+  /** In Start a session's place: the hit you are at (HitNow). */
+  hero?: React.ReactNode;
 };
 
 const DAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -48,7 +50,8 @@ export function SessionSheetBody(p: SheetLookProps) {
   return (
     <View style={p.look === 'B' ? styles.bodyB : styles.body}>
       <Week {...p} />
-      {p.look === 'A' ? <StartA {...p} /> : p.look === 'B' ? <StartB {...p} /> : <StartC {...p} />}
+      {p.hero ?? null}
+      {p.hero ? null : p.look === 'A' ? <StartA {...p} /> : p.look === 'B' ? <StartB {...p} /> : <StartC {...p} />}
       <View style={p.look === 'B' ? styles.partB : styles.part}>
         {p.waiting.length ? (
           <>

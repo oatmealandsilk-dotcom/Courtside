@@ -29,7 +29,7 @@ import { caloriesEaten } from '@/lib/integrations';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
-import type { PracticePlanRow, TeamPractice, TeamPracticePlan, Lesson, LessonPage, LessonPeople, LessonSetup, OpenLesson, AutoLogAudience, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { PracticePlanRow, TeamPractice, TeamPracticePlan, Lesson, LessonPage, LessonPeople, LessonSetup, OpenLesson, AutoLogAudience, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, HitPlay, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -126,7 +126,7 @@ export type InviteCodeResult =
  * account can no longer pick (an inviter already set, or joined over a day ago). null: the server has no preview yet.
  */
 /** One player the typed letters could mean, to tap ("Who invited you?", migration 262). `code`: their short code, when that is what matched. */
-export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string }
+export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string; /** The group a group's code (migration 311) is for. */ group?: string }
 export type InvitePreview =
   | { ok: true; id: ID; handle: string; name?: string; avatarUrl?: string }
   | { ok?: undefined; error: 'not-found' | 'self' | 'closed' | 'offline' };
@@ -738,7 +738,7 @@ function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
   return missingTable(error) || missingColumn(error) || error.code === 'PGRST200' ? [] : undefined;
 }
 
-interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null; tracker_minutes?: number | null }
+interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null; tracker_minutes?: number | null; hit_id?: string | null; hit_auto?: boolean | null }
 const toSession = (r: SessionRow): PracticeSession => {
   // A tennis session's score (migration 91 for a match, 136 for a practice or drills; absent before they run), kept only when it is a good one,
   // with its tiebreak points put back on (migration 158; absent before it runs).
@@ -759,9 +759,29 @@ const toSession = (r: SessionRow): PracticeSession => {
     // Calories and average heart rate typed in by hand (migration 154; absent before it runs), never on a tracker's.
     ...(!r.activity_id && keptKcal(r.kcal) ? { kcal: keptKcal(r.kcal) } : {}),
     ...(!r.activity_id && keptAvgHr(r.avg_hr) ? { avgHr: keptAvgHr(r.avg_hr) } : {}),
+    // The hit it was (migration 309; absent before it runs).
+    ...(r.hit_id ? { hitId: r.hit_id } : {}), ...(r.hit_auto ? { hitAuto: true } : {}),
     createdAt: r.created_at,
   };
 };
+
+/** A row of my_hit_plays() (migration 309). */
+interface HitPlayRow { hit: string; said?: HitPlay['said']; by?: string; session?: string; finished?: boolean; clock?: { at: string; minutes?: number; ended?: string; by?: string } }
+const toHitPlay = (r: HitPlayRow): HitPlay => ({
+  hitId: r.hit, finished: !!r.finished, ...(r.said ? { said: r.said } : {}), ...(r.by ? { by: r.by } : {}), ...(r.session ? { sessionId: r.session } : {}),
+  ...(r.clock ? { clock: { startedAt: r.clock.at, ...(r.clock.minutes ? { minutes: r.clock.minutes } : {}), ...(r.clock.ended ? { endedAt: r.clock.ended } : {}), ...(r.clock.by ? { by: r.clock.by } : {}) } } : {}),
+});
+/** Why a hit's clock or its log was refused, as the server says it (migration 309); 'other' for no signal and the rest. */
+export type HitPlayRefusal = 'called_off' | 'nobody_joined' | 'not_yet' | 'too_late' | 'not_in_hit' | 'finished' | 'suspended' | 'off' | 'other';
+const HIT_PLAY_REFUSALS: readonly string[] = ['called_off', 'nobody_joined', 'not_yet', 'too_late', 'not_in_hit', 'finished', 'suspended'];
+async function hitPlayCall(name: string, args: Record<string, unknown>): Promise<HitPlay | HitPlayRefusal> {
+  const { data, error } = await need().rpc(name, args);
+  if (!error && data) return toHitPlay(data as HitPlayRow);
+  if (error && missingFunction(error)) return 'off';
+  const word = HIT_PLAY_REFUSALS.find((w) => error?.message === w);
+  if (!word && error) fail(name)(error);
+  return (word as HitPlayRefusal | undefined) ?? 'other';
+}
 
 /** A row of my_session_tags() (migration 62): a tag and what the tagged person may see of the session. */
 interface SessionTagRow {
@@ -3777,8 +3797,8 @@ export const remote = {
   async searchInviteCodes(q: string): Promise<InviteMatch[] | null> {
     const { data, error } = await need().rpc('invite_code_search', { p_q: q });
     if (error) return missingFunction(error) ? null : [];
-    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
+    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string; group?: string }[])
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined, group: r.group || undefined }));
   },
 
   /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. Rejects when it could not be asked. */
@@ -4925,6 +4945,28 @@ export const remote = {
     return [...new Map(rows.map((r) => [r.id, toHit(r)])).values()]
       .filter((h) => Date.parse(h.startsAt) <= Date.now()).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 20);
   },
+  /** What became of your hits this last week, and their clocks (migration 309). 'off' before it runs; null when it could not be read. */
+  async fetchMyHitPlays(): Promise<HitPlay[] | 'off' | null> {
+    const { data, error } = await need().rpc('my_hit_plays');
+    if (error) return missingFunction(error) ? 'off' : null;
+    return ((data ?? []) as HitPlayRow[]).map(toHitPlay);
+  },
+  /** "Yes, we played", Finish hit and the clock's Finish: logs it for you and everyone in it but `absent`. */
+  /** `alone`: End, for you only; the clock runs on for the others. */
+  hitPlayed: (hit: ID, minutes: number, day: string, absent: ID[], alone = false) => hitPlayCall('hit_played', { hit, mins: minutes, on_day: day, absent, just_me: alone }),
+  hitNotPlayed: (hit: ID) => hitPlayCall('hit_not_played', { hit }),
+  /** Starts the hit's clock, or answers with the one already going. */
+  startHitClock: (hit: ID, minutes: number | null) => hitPlayCall('start_hit_clock', { hit, mins: minutes }),
+  setHitClock: (hit: ID, minutes: number | null) => hitPlayCall('set_hit_clock', { hit, mins: minutes }),
+  async dropHitClock(hit: ID): Promise<void> {
+    const { error } = await need().rpc('drop_hit_clock', { hit });
+    if (error) fail('drop hit clock')(error);
+  },
+  /** The private note on a session of yours. Throws a plain sentence. */
+  async updateSessionNote(id: ID, note: string) {
+    const { error } = await need().from('practice_sessions').update({ note: note || null }).eq('id', id);
+    if (error) { fail('session note')(error); throw new Error('That didn’t save. Try again.'); }
+  },
   /** Your hits of one year that have begun, posted or joined, for Your year in tennis. Empty when they could not be read. */
   async fetchMyHitsOf(me: ID, year: number): Promise<HitRequest[]> {
     if (!UUID_RE.test(me)) return [];
@@ -5285,6 +5327,12 @@ export const remote = {
     const { data, error } = await need().rpc('answer_feed_group_invite', { g: id, accept });
     if (error) throw new Error(groupWord(error));
     return data as GroupInviteAnswer;
+  },
+  /** Your short code for a group you are in (migration 311), which "Who invited you?" takes. Null when there is none to give (an older database, no connection). */
+  async groupInviteCode(id: ID): Promise<string | null> {
+    if (!UUID_RE.test(id)) return null;
+    const { data, error } = await need().rpc('group_invite_code', { g: id });
+    return error || typeof data !== 'string' ? null : data;
   },
   /** Joins, or asks to. Throws with the server's word ('group_limit', 'not_found', 'slow_down'). */
   async joinFeedGroup(id: ID): Promise<'joined' | 'requested' | 'already'> {

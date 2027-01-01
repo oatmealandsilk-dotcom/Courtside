@@ -240,16 +240,22 @@ async function tapLine(page, spec) {
  */
 async function revealCities(page) {
   const CITIES = /^Cities( this month| in [A-Z][a-z]+)?$/;
-  if (PHONE_COMMUNITY) {
+  const scrollToIt = async () => {
     await page.waitUntil(() => page.call((source) => {
+      // At the end without it: passed on the way down (the list takes what is far off the screen away), so from the top again.
       const re = new RegExp(source);
       const drawn = [...document.querySelectorAll('div, span, h1, h2, h3')].some((e) => e.childElementCount === 0 && re.test((e.textContent || '').trim()) && e.getBoundingClientRect().height > 0);
       if (drawn) return true;
       let scroller = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
       while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 20 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
-      if (scroller) scroller.scrollTop += Math.round(innerHeight * 0.7);
+      if (scroller) scroller.scrollTop = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 ? 0 : scroller.scrollTop + Math.round(innerHeight * 0.7);
       return false;
     }, CITIES.source), 20000, 'the city board, Community scrolled down to it');
+  };
+  // Seen, then gone again before it could be brought into view (a slow machine still drawing the last step down, Dec 31): looked for once more.
+  if (PHONE_COMMUNITY) {
+    await scrollToIt();
+    try { await page.reveal({ text: CITIES }, 5000); return; } catch { await scrollToIt(); }
   }
   await page.reveal({ text: CITIES }, 20000);
 }
@@ -1398,6 +1404,27 @@ const STEPS = [
       } finally {
         await page.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
         await page.eval("['courtside-ref', 'courtside-ref-court', 'courtside-campaign'].forEach((k) => localStorage.removeItem(k)); true");
+      }
+    },
+    expect: [{ text: 'Create your account' }],
+  },
+  {
+    // A friend's group link there (Dec 31, owner: "We can show the invite two friends to a group page"): the App Store tells
+    // the app nothing about the link, so the page has the group's short code, for "Who invited you?".
+    name: 'group-link-on-iphone',
+    title: 'A group’s link on an iPhone: its code, then the app',
+    async run(page) {
+      await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
+      try {
+        await page.goto('/g/g-silverlake?ref=samhits&gc=k7q2m');
+        await page.waitFor({ text: 'Join Sam’s hitting group' }, 45000);
+        await page.waitFor({ label: 'Copy K7Q2M' });
+        await page.waitFor({ label: 'Get the iPhone app' });
+        await page.tap({ label: 'Use the website instead' });
+        await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'the website’s sign-up');
+      } finally {
+        await page.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
+        await page.eval("['courtside-ref', 'courtside-ref-court', 'courtside-campaign', 'courtside-share-target'].forEach((k) => localStorage.removeItem(k)); true");
       }
     },
     expect: [{ text: 'Create your account' }],
@@ -3551,6 +3578,86 @@ const STEPS = [
       await page.eval("sessionStorage.removeItem('courtside-demo-new'); true");
     },
   },
+  {
+    // Hits that log themselves (Dec 31, Robert: "if you do a hit with someone it should automatically log as a session"):
+    // after a hit the app asks once (?hits=ask), Yes opens "Good hit", then how long and a note, then its post page.
+    name: 'good-hit',
+    title: 'After a hit: "Did you hit with Mira?", Yes, "Good hit", how long and a note, then its post page',
+    async run(page) {
+      // (An earlier step may have been asked about this hit already, and nobody is asked twice on one device.)
+      await page.eval("localStorage.removeItem('courtside-hit-asked:u-you'); true");
+      // (Not openSignedIn: the question can open before Community is ever the page on top.)
+      const ASKED = { text: 'Did you hit with Mira?' };
+      await page.goto('/sign-in?hits=ask');
+      if ((await page.waitForAny([ASKED, { label: 'Log in' }], 45000)).index === 1) {
+        try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
+        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ASKED], 45000);
+        if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
+      }
+      await page.waitFor(ASKED, 30000);
+      await page.tap({ text: 'Yes, we played' });
+      await page.waitFor({ text: /^Good hit, / }, 20000);
+    },
+    expect: [{ text: /^Good hit, / }, { label: /days? on court this week$/ }, { text: 'Continue' }],
+    after: async (page) => {
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'How was it?' }, 20000);
+      await page.tap({ text: 'Next' });
+      await page.waitFor({ label: 'Post session' }, 20000);
+      await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true");
+    },
+  },
+  {
+    // Finishing a hit is where people look for it (Dec 31, Robert: "is every function intuitive and findable"): over an
+    // hour in (?hits=on), it still leads Community's list with Finish hit, and + → Session leads with it too.
+    name: 'finish-hit',
+    title: 'During a hit: Finish hit on Community, and first in the Session sheet',
+    async run(page) {
+      await page.goto('/discuss?as=you&hits=on');
+      await page.reveal({ text: 'Finish hit' }, 45000);
+      await page.tap({ text: 'Finish hit' });
+      await page.waitFor({ text: 'Finish your hit with Mira?' }, 20000);
+      await page.tap({ text: 'Still playing' });
+      await page.gone({ text: 'Finish your hit with Mira?' });
+      await page.goto('/new-session?as=you');
+      await page.waitFor({ text: 'Your hit with Mira' }, 45000);
+    },
+    expect: [{ text: 'Finish your hit' }, { text: 'Start something else' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true"); },
+  },
+  {
+    // The clock of a hit fills the screen (Dec 31, Robert: "it should be a big screen ... with the timer in the middle and
+    // a small way to go back into the app"), with a way back to it, End, and End for all, which asks first.
+    name: 'hit-clock',
+    title: 'The full-screen timer of a hit: back to the app, back to the timer, and End for all asks first',
+    async run(page) {
+      await page.goto('/hit-request/hit-demo-now?as=you&hits=on');
+      await page.waitFor({ text: 'Start the clock instead' }, 45000);
+      await page.tap({ text: 'Start the clock instead' });
+      await page.waitFor({ text: 'Start your hit' }, 20000);
+      await page.tap({ text: 'Start the clock' });
+      await page.waitFor({ text: 'End for all' }, 20000);
+      await page.tap({ label: 'Back to app. The clock keeps going' });
+      await page.gone({ text: 'End for all' });
+      await page.tap({ label: 'Back to timer' });
+      await page.waitFor({ text: 'End for all' }, 20000);
+      // Forty minutes in, as a session under five is only ever asked about.
+      await page.eval("(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('courtside-live-session')); const s = JSON.parse(localStorage.getItem(k)); const back = (o) => { if (o && typeof o === 'object') for (const f of Object.keys(o)) { if (f === 'startedAt') o[f] = new Date(Date.parse(o[f]) - 2400000).toISOString(); else back(o[f]); } }; back(s); localStorage.setItem(k, JSON.stringify(s)); return true; })()");
+      // Opened again: its clock comes up by itself.
+      await page.goto('/profile?as=you');
+      await page.waitFor({ text: 'End for all' }, 45000);
+      await page.tap({ text: 'End for all' });
+      await page.waitFor({ text: 'End for everyone?' }, 20000);
+      await page.tap({ text: 'Keep playing' });
+      await page.gone({ text: 'End for everyone?' });
+    },
+    expect: [{ text: 'Hit with Mira' }, { label: 'End for you only' }, { text: 'End for all' }],
+    after: async (page) => {
+      await page.tap({ label: 'End for you only' });
+      await page.waitFor({ text: /^Good hit, / }, 20000);
+      await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true");
+    },
+  },
   // A video on a post (Dec 14, owner: "Videos on post should not display thumbnail they should display first frame and
   // immediately play"): with the demo's clips that have real video in them (?clips=1, only for this step), the Feed's
   // first one is its first kept frame, never its cover or the part cut off it, and moves by itself, silent, with no play
@@ -3713,6 +3820,58 @@ const STEPS = [
     },
     expect: [{ label: 'Community' }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-three'); localStorage.removeItem('courtside-ref'); true"); },
+  },
+  {
+    // The same page as the phone apps have it (Dec 31, ?three=phone): always with Skip, shown once as the app opens, and
+    // never in the way. A group's code in setup ("Who invited you?") puts them in that group, and the page says so.
+    name: 'three-on-phones',
+    title: 'Setup on a phone: a group’s code, then one more friend or Skip',
+    async run(page) {
+      const forget = "['courtside-ref', 'courtside-three-in-u-you', 'courtside-three-sent-u-you', 'courtside-three-asked-u-you'].forEach((k) => localStorage.removeItem(k)); true";
+      await page.goto('/onboarding?as=you&three=phone');
+      await page.waitFor({ text: 'Pick your court' }, 45000);
+      await page.eval(forget);
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'the page to show as the app opens');
+      await page.waitFor({ text: 'Invite two friends to your group' });
+      await page.waitFor({ label: 'Send my link' });
+      await page.tap({ label: 'Skip for now' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after Skip');
+      // Asked once: never again on the next open.
+      await page.eval("localStorage.removeItem('courtside-three-in-u-you'); true");
+      await page.goto('/coaches');
+      await page.waitFor({ label: 'Profile' }, 30000);
+      await sleep(2500);
+      if (await page.call(() => location.pathname === '/three')) throw new Error('the phone page came up a second time');
+      await page.eval(forget);
+      await page.goto('/onboarding?as=you&three=phone&invite=1');
+      await page.waitFor({ text: 'Who invited you?' }, 45000);
+      await sleep(700);
+      await page.tap({ label: 'Who invited you' });
+      await page.type('https://share.courtsidebase.com/g/g-silverlake?ref=miraplays&gc=k7q2m');
+      await page.waitFor({ text: 'Invited you to Silver Lake sunrise' }, 15000);
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'Your invite to Silver Lake sunrise is saved.' }, 10000);
+      await page.waitFor({ text: 'Pick your court' }, 15000);
+      // Through setup to its last page, tapping what each page offers (a page that moved on first is simply looked at again).
+      const until = Date.now() + 40000;
+      while (!(await page.call(() => location.pathname === '/three'))) {
+        if (Date.now() > until) throw new Error('setup did not end on the invite page');
+        await sleep(900);
+        const next = await page.call(() => (/What’s your level/.test(document.body.innerText) ? 'Casual' : /How do you play/.test(document.body.innerText) ? 'Finish' : /Search your town/.test(document.body.innerText) ? 'Skip for now' : 'Continue'));
+        await page.tap({ text: next }, 3000).catch(() => undefined);
+      }
+      await page.waitFor({ text: 'You’re in Silver Lake sunrise' }, 15000);
+      await page.eval("navigator.share = async (d) => { window.__shared = d; }; true");
+    },
+    expect: [{ text: 'You’re in Silver Lake sunrise' }, { label: 'Send my link' }, { label: 'Skip for now' }],
+    after: async (page) => {
+      await page.tap({ label: 'Send my link' });
+      await page.waitUntil(() => page.eval("/gc=k7q2m/.test(JSON.stringify(window.__shared || ''))"), 10000, 'the code to be on the link');
+      await page.tap({ label: 'Enter CourtSide' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
+      await page.eval("['courtside-three', 'courtside-demo-invite'].forEach((k) => sessionStorage.removeItem(k)); ['courtside-ref', 'courtside-three-in-u-you', 'courtside-three-sent-u-you', 'courtside-three-asked-u-you'].forEach((k) => localStorage.removeItem(k)); true");
+    },
   },
   {
     // Practice groups (features/practiceGroup; Dec 25, owner: "group streaks"): from Groups to the week, a day added.

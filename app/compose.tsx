@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { show as showToast, withdraw as takeBackToast } from '@/lib/toast';
 import { holdLightStatusBar } from '@/lib/statusBarStyle';
+import { livePage } from '@/features/hits/plays';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
@@ -1910,7 +1911,7 @@ function Compose() {
       {entering || fromGroup ? null : <Reanimated.View entering={arrive(1)}><Press
         accessibilityRole="button"
         accessibilityLabel={!liveSession ? 'Session. Start one now, or log one you’ve played' : liveState(liveSession) === 'finished' ? 'Log your finished session' : 'Session in progress. Open it'}
-        onPress={() => (!liveSession ? router.replace('/new-session') : liveState(liveSession) === 'finished' ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace('/live-session'))}
+        onPress={() => (!liveSession ? router.replace('/new-session') : liveState(liveSession) === 'finished' && !liveSession.hitId ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace(livePage(liveSession)))}
         style={optionStyle}
       >
         {choiceTile(<Ionicons name={liveSession ? 'radio-button-on' : 'stopwatch-outline'} size={CHOICE_ICON} color={liveSession ? colors.open : colors.text}/>, !!liveSession)}
