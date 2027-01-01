@@ -477,3 +477,17 @@ export function useOnceInFront(run: () => void): () => void {
     });
   }, [navigation]);
 }
+
+/**
+ * For a page that goes back once the server has answered: whether it is still the one in front by then. Left, or covered by
+ * another page, while the answer was on its way, its late step back closed the page the person had gone to (sweep Dec 29).
+ */
+export function useStillInFront(): () => boolean {
+  const navigation = useNavigation();
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  return useCallback(() => here.current && navigation.isFocused(), [navigation]);
+}

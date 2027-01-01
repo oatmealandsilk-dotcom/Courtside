@@ -10,6 +10,7 @@ import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { livePage } from '@/features/hits/plays';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
+import { headToHeadAfter } from '@/features/headToHead/record';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
 import { router, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -77,7 +78,7 @@ import { getPosition } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
 import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
-import { goHome, useBrowserBack, useOnceInFront } from '@/lib/goBack';
+import { goHome, useBrowserBack, useOnceInFront, useStillInFront } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
@@ -240,6 +241,7 @@ const PLACE_SHRINKS = false;
 
 function Compose() {
   const styles = useThemedStyles(styleDefinitions);
+  const inFront = useStillInFront();
   const { actions, posts, stories, currentUserId, currentUser, detectedCoords, lastSeen, locationEnabled, detectedActivities, sessions, sessionTags, users, hitRequests, blockedIds, feedGroups, feedGroupsOn, liveSession, manualStatsReady, autoLogSharing } = useApp();
 
   // The story rail opens this straight at the library with ?mode=story.
@@ -1201,7 +1203,10 @@ function Compose() {
       const streak = streakPreview ?? tracker.streakWith(day);
       const minutes = input.minutes ?? baseMinutes;
       const next = afterLog(logId, input, day, minutes);
+      // A match against someone: your head to head with them takes this page's place, and says it instead of the note.
+      const head = inFront() ? headToHeadAfter({ sessionId: logId, kind: input.kind, players: input.players, text: input.opponent, after: { to: 'back' } }) : null;
       leaveAfter(() => {
+        if (head && inFront()) { router.replace(head); next.flyby(5500); return; }
         closeMenu();
         // With an Instagram button on it: the session as a story picture. A beaten record is the moment instead.
         showLogged(minutes, { kind: input.kind, won: input.won, sets: input.sets, workout: input.kind === 'fitness' ? workoutSport : undefined }, streak, logId, next.record);
@@ -1463,8 +1468,14 @@ function Compose() {
     celebrate('share');
     const shareId = shareAfter ? postId : undefined;
     if (shareId) setUploadAside(shareId, true);
+    // A match against someone, logged here or given its other player here: your head to head with them, over the page it
+    // lands on; Continue goes on to the Share session screen when that was next.
+    const nowAcross = !freshLog && !!peopleLog && !standing.some((t) => t.role === 'opponent') && !(peopleLog.opponent ?? '').trim();
+    const head = (freshLog || nowAcross) && inFront()
+      ? headToHeadAfter({ sessionId: logId, kind: freshLog ? shareInput.kind : openedLog?.kind, players: freshLog ? shareInput.players : whoPlayers, text: freshLog ? shareInput.opponent : whoText, after: shareId ? { to: 'share', post: shareId } : { to: 'back' } })
+      : null;
     const posted = { kind: openedClip ? 'clip' : 'note', session: postSession ?? undefined, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label };
-    leaveAfter(() => { landAfterPost(posted); if (shareId) openShareAfterPost(shareId); }, CELEBRATE_SHARE_MS);
+    leaveAfter(() => { landAfterPost(posted); if (head) router.push(head); else if (shareId) openShareAfterPost(shareId); }, CELEBRATE_SHARE_MS);
     const next = afterLog(freshLog ? logId : undefined, shareInput, day, shareInput.minutes ?? baseMinutes);
     const record = freshLog ? next.record : null;
     // Said once the post has actually landed, never while it is still going up (or if it fails).

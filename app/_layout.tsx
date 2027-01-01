@@ -222,6 +222,7 @@ function RootStack() {
       <Stack.Screen name="hit-sheet" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="good-hit" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="hit-clock" options={{ animation: 'fade', gestureEnabled: false }} />
+      <Stack.Screen name="head-to-head" options={{ animation: 'fade', gestureEnabled: false }} />
       {/* "Let your watch log it", before a session page for a player with no watch connected (features/activity/sessionNudge):
           a whole page that fades in, as setup's pages do. No swipe back: on an iPhone Apple's Health sheet comes next, and
           nothing may close the page before it (Apple 5.1.1(iv)); elsewhere its Not now is the way on. */}

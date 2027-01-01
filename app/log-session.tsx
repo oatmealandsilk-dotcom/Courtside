@@ -11,6 +11,7 @@ import { Chips, FormFold, Section, SheetTitle, Submit, formBody } from '@/compon
 import { WhoYouPlayed } from '@/components/WhoYouPlayed';
 import { KIND_LABEL, activityDay, activityTitle, activityWhen, dayWords, fromWho, loggedLabel, privateLine, sessionEyebrow } from '@/features/activity/format';
 import { showLogged } from '@/features/activity/useTrackerSession';
+import { headToHeadAfter } from '@/features/headToHead/record';
 import { askAfterLogged } from '@/features/activity/askAfterLog';
 import { Duration } from '@/components/session/Duration';
 import { trackerName } from '@/features/activity/lengths';
@@ -206,6 +207,8 @@ function LogSession() {
   const next = useRef<string | null>(null);
   // A session just logged by hand (POST_AFTER_HAND_LOG): its post page, once the sheet has handed over.
   const nextLogged = useRef<string | null>(null);
+  // A match against someone: your head to head with them first (app/head-to-head), which goes on from there.
+  const nextHead = useRef<ReturnType<typeof headToHeadAfter>>(null);
   // Posting is offered only while the server has tennis sessions switched on for its source.
   const flags = useTennisFlags();
   const postable = (x: DetectedActivity) => sourceOn(x, flags);
@@ -452,7 +455,14 @@ function LogSession() {
       const refused = sessionTagsReady ? await actions.setSessionPlayers(editing.id, wanted) : [];
       for (const r of refused) showToast({ title: `${firstOf(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
       const asked = andList(added.filter((p) => !refused.some((r) => r.id === p.id)).map((p) => firstOf(p.id)));
-      showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
+      // The score or the other player only now: this is when the match is between the two of you.
+      const had = setsWinner(editing.sets) !== undefined;
+      const has = editScoring ? setsWinner(editScored.sets) !== undefined : had;
+      const nobody = !standing.some((t) => t.role === 'opponent') && !(editing.opponent ?? '').trim();
+      if (has && (!had || nobody)) {
+        nextHead.current = headToHeadAfter({ sessionId: editing.id, kind: editing.kind, players: wanted.filter((p) => !refused.some((r) => r.id === p.id)), text: editText, after: { to: 'back' } });
+      }
+      if (!nextHead.current) showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
       close();
     } catch (e) {
       const said = e instanceof Error ? e.message : 'That didn’t save. Try again.';
@@ -505,6 +515,7 @@ function LogSession() {
       if (POST_AFTER_HAND_LOG && !fresh && !fromHit) {
         sheetGone.current = true;
         nextLogged.current = id;
+        nextHead.current = headToHeadAfter({ sessionId: id, kind, players: tagging, text: typed, after: { to: 'post' } });
         setHandOver((n) => n + 1);
         return;
       }
@@ -512,6 +523,8 @@ function LogSession() {
       // save went through, and says "Posted" when shared. A toast there would
       // sit over its Share button for a few seconds.
       if (post && fresh) next.current = fresh.id;
+      // A match against someone: the head to head says it, in place of the note.
+      else if ((nextHead.current = headToHeadAfter({ sessionId: id, kind, players: tagging, text: typed, after: { to: 'back' } }))) { /* opened once the sheet has gone (dismissed) */ }
       // The server didn't keep the score (a practice's, before migration 136): said here too, never shown as saved.
       else if (asked) showToast(tookScoreNotKept(id)
         ? { title: 'Logged without the score', body: `Scores aren’t ready yet. ${asked} will be asked to accept.`, icon: 'alert-circle-outline', long: true, href: popUp.sessionSaved(id) }
@@ -632,6 +645,7 @@ function LogSession() {
   const numbers = fresh ? privateLine(fresh) : '';
   // Once the sheet is gone: the new post with this session's stats, in this page's place, or back where it was opened from.
   const dismissed = () => (next.current ? router.replace({ pathname: '/compose', params: { activity: next.current } })
+    : nextHead.current ? router.replace(nextHead.current)
     : nextLogged.current ? router.replace({ pathname: '/compose', params: { session: nextLogged.current } }) : goBack());
 
   return (

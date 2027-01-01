@@ -7,7 +7,11 @@ import { DragSheet } from '@/components/DragSheet';
 import { Avatar, Field } from '@/components/ui';
 import { LengthPicker } from '@/components/session/LengthPicker';
 import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
-import type { HitRequest, ID, User } from '@/data/types';
+import { ScoreField } from '@/components/session/ScoreField';
+import { readScore, scoreText } from '@/features/activity/score';
+import { isActive, tagsOnSession } from '@/features/activity/sessionTags';
+import { headToHeadAfter } from '@/features/headToHead/record';
+import type { HitRequest, ID, SessionPlayer, User } from '@/data/types';
 import { hitWhenHere } from '@/features/hits/courtClock';
 import { keepHitPrefill, prefillFor } from '@/features/hits/followUp';
 import { goodHit, guessMinutes, matesOf, namesInWords } from '@/features/hits/plays';
@@ -37,6 +41,9 @@ export default function HitSheet() {
   if (!hit) return <Gone />;
   return params.step === 'start' ? <Start hit={hit} me={currentUserId} /> : <Ask hit={hit} me={currentUserId} on={params.step === 'finish'} />;
 }
+
+/** Who was unticked as not coming, for this run of the app: never offered as your partner or your opponent after. */
+const didntCome = new Map<ID, ID[]>();
 
 const REFUSED: Partial<Record<string, string>> = {
   called_off: 'This hit was called off.', nobody_joined: 'Nobody else is in this hit.', not_yet: 'It hasn’t started yet.',
@@ -90,6 +97,7 @@ function Ask({ hit, me, on }: { hit: HitRequest; me: ID; on: boolean }) {
     const said = await actions.playHit(hit.id, { minutes: guessMinutes(hit, hitPlays[hit.id]), absent });
     setBusy(false);
     if (!said.ok) { refused(said.why); return; }
+    didntCome.set(hit.id, absent);
     leave(goodHit(hit.id));
   };
   const no = async (leave: (to?: Href) => void) => {
@@ -176,18 +184,36 @@ function Start({ hit, me }: { hit: HitRequest; me: ID }) {
 /* ------------------------------------------------------------ How was it? */
 
 function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
-  const { hitPlays, sessions, users, actions } = useApp();
+  const { hitPlays, sessions, sessionTags, users, blockedIds, blockedMeIds, actions } = useApp();
   const session = sessions.find((s) => s.userId === me && (s.id === hitPlays[hitId]?.sessionId || s.hitId === hitId));
   const [minutes, setMinutes] = useState<number | null>(session?.minutes ?? null);
   // What it says already ("At Alder Park") stays, after what you write.
   const [was] = useState(session?.note ?? '');
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
+  // A match has its score here, and then the two of you side by side (app/head-to-head, Jan 1, 2027).
+  const match = session?.kind === 'match';
+  const saved = scoreText(session?.sets, true);
+  // As saved until typed in: the log may come after this sheet has opened.
+  const [typedScore, setScore] = useState<string | null>(null);
+  const score = typedScore ?? saved;
+  const typed = readScore(score);
+  const [asked, setAsked] = useState(false);
+  // Who was there: the hit's people, but anyone unticked as not coming.
+  const gone = didntCome.get(hitId) ?? [];
+  const there = match && hit ? matesOf(hit, me, [...blockedIds, ...blockedMeIds]).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u).filter((u) => !gone.includes(u.id)) : [];
+  // Doubles: the app can't know who was on your side, so it asks. Nothing is picked for you: a guess would hand someone the wrong result.
+  const ever = session ? tagsOnSession(sessionTags, session.id, me, true) : [];
+  const teams = match && !ever.length && there.length > 1 && there.length < 4;
+  const [partner, setPartner] = useState<ID | 'none' | null>(null);
   if (!session) return <Gone />;
   const next = async (leave: (to?: Href) => void) => {
     if (busy) return;
+    if (teams && !partner) { setAsked(true); haptics.reject(); return; }
+    if (match && typed.problem) { setAsked(true); haptics.reject(); return; }
     setBusy(true);
     try {
+      if (match && typedScore !== null && scoreText(typed.sets) !== scoreText(session.sets)) await actions.setSessionScore(session.id, typed.sets ?? null);
       if (minutes && minutes !== session.minutes) await actions.setSessionTime(session.id, { day: session.day, minutes });
       if (words.trim()) await actions.setSessionNote(session.id, [words.trim(), was].filter(Boolean).join(' · '));
     } catch (e) {
@@ -197,13 +223,31 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
       return;
     }
     setBusy(false);
-    if (hit) keepHitPrefill(prefillFor(hit, me, users));
-    leave({ pathname: '/compose', params: { session: session.id, hit: hitId } });
+    const sides: SessionPlayer[] = ever.length ? ever.filter(isActive).map((t) => ({ id: t.taggedId, role: t.role }))
+      : there.length < 4 ? there.map((u) => ({ id: u.id, role: u.id === partner ? 'partner' as const : 'opponent' as const })) : [];
+    if (hit) {
+      const prefill = prefillFor(hit, me, users);
+      // On to its post page with the same people on the same sides, asked to confirm from there as ever.
+      keepHitPrefill(match && there.length ? { ...prefill, playerIds: there.map((u) => u.id), others: there.length + (hit.hiddenJoins ?? 0), sides } : prefill);
+    }
+    leave(headToHeadAfter({ sessionId: session.id, kind: session.kind, players: sides, text: sides.length ? '' : session.opponent, after: { to: 'post', hit: hitId } }) ?? { pathname: '/compose', params: { session: session.id, hit: hitId } });
   };
   return (
-    <Sheet title="How was it?" line="Only you see this until you share it.">
+    <Sheet title="How was it?" line="Only you see this for now.">
       {(leave) => (
         <>
+          {match ? (
+            <Section title="Score (optional)">
+              <ScoreField value={score} onChange={(next) => { setAsked(false); setScore(next); }} />
+              {asked && typed.problem ? <Text accessibilityRole="alert" maxFontSizeMultiplier={TextScale.CARD} style={{ ...typography.small, color: colors.danger }}>{typed.problem}</Text> : null}
+            </Section>
+          ) : null}
+          {teams ? (
+            <Section title="Who was your partner?">
+              <Chips soft fill options={[...there.map((u) => ({ value: u.id, label: first(u), a11y: first(u) })), ...(there.length === 2 ? [{ value: 'none', label: 'Nobody', a11y: 'Nobody' }] : [])]} value={partner ?? undefined} onChange={(v) => { if (v) { setAsked(false); setPartner(v); } }} label="Who was your partner?" />
+              {asked && !partner ? <Text accessibilityRole="alert" maxFontSizeMultiplier={TextScale.CARD} style={{ ...typography.small, color: colors.danger }}>Pick who was on your side.</Text> : null}
+            </Section>
+          ) : null}
           <Section title="How long did you play?"><LengthPicker minutes={minutes} onChange={setMinutes} /></Section>
           <Section title="Note (optional)">
             <Field soft accessibilityLabel="Note" value={words} onChangeText={setWords} placeholder="What went well?" maxLength={200} multiline />
