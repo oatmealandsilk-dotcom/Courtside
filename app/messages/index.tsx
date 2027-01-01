@@ -215,7 +215,7 @@ function InboxBody() {
         conversation, other, last, at, group, muted: isMuted(conversation),
         unread: conversation.unreadCount > 0 || !!conversation.markedUnread,
         hit,
-        name: hit ? hitChatName(conversation, hit) : group ? groupName(conversation, users, currentUserId) : other?.name ?? '',
+        name: hit ? hitChatName(conversation, hit, users, currentUserId) : group ? groupName(conversation, users, currentUserId) : other?.name ?? '',
         people: othersIn(conversation, users, currentUserId),
         past: isPastHitChat(conversation, hitRequests, at),
         sharedPost: last?.kind === 'post' && last.sharedId ? postsById.get(last.sharedId) : undefined,

@@ -230,6 +230,9 @@ function RootStack() {
       {/* The Session sheet (+ → Session: your week, Start, what to log): a sheet over the page the Create box was opened on (DragSheet). */}
       <Stack.Screen name="new-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="live-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="hit-sheet" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="good-hit" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+      <Stack.Screen name="hit-clock" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       {/* "Let your watch log it", before a session page for a player with no watch connected (features/activity/sessionNudge):
           a whole page that fades in, as setup's pages do. No swipe back: on an iPhone Apple's Health sheet comes next, and
           nothing may close the page before it (Apple 5.1.1(iv)); elsewhere its Not now is the way on. */}
@@ -241,6 +244,8 @@ function RootStack() {
       <Stack.Screen name="auto-log-ask" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* Holding your own ring in Community's Open to hit row: until when, and how far (DragSheet). */}
       <Stack.Screen name="hit-note" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="hit-filter" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="free-times" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="open-to-hit" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* The Tennis profile's small sheets: an injury or limit, a goal, every achievement (DragSheet). */}
       <Stack.Screen name="tennis-sheet" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
