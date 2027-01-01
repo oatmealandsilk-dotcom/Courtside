@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { upcoming } from '@/components/tennis/PlayerCard';
 import { DayBars } from '@/components/tennis/makeover/PlayPage';
 import { LevelBlock } from '@/components/tennis/makeover/GamePage';
-import { ADD_GOAL, EDIT_PROFILE, EDIT_TOURNAMENTS, Section, go } from '@/components/tennis/makeover/Parts';
+import { ADD_GOAL, EDIT_PROFILE, EDIT_TOURNAMENTS, GoalRows, Section, TournamentBlock, go } from '@/components/tennis/makeover/Parts';
 import { DayPart, logOn } from '@/components/tennis/month/DayPart';
 import { NumbersLine, lineNumbers } from '@/components/tennis/month/NumbersLine';
 import { GoRow, Hairline } from '@/components/tennis/month/PlainRows';
@@ -21,27 +21,31 @@ import { TrackerHelpCard } from '@/features/activity/TrackerHelpCard';
 import { courtOf } from '@/features/players/court/courtLook';
 import { levelWords, thisWeek } from '@/features/players/makeover/facts';
 import { WEEKS_SHOWN, countDays, lastOnCourt, lastWeeks, openingDay, waitingBefore } from '@/features/players/month/month';
-import { daysTitle, healthValue, inDays, keyParts, olderWords } from '@/features/players/month/words';
+import { daysTitle, gearValue, healthValue, keyParts, olderWords } from '@/features/players/month/words';
 import { isOfficial } from '@/features/players/official';
-import { shortLength, styleWord, surfaceOf, surfaceWord, tournamentName, weekDays } from '@/features/players/tennisProfile';
 import { MonthCard } from '@/features/month/MonthCard';
+import { shortLength, styleWord, surfaceOf, surfaceWord, weekDays } from '@/features/players/tennisProfile';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { wrappedYear } from '@/features/wrapped/yearInTennis';
 import { evaluateAchievements } from '@/lib/badges';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
-import { colors, font, spacing, typography } from '@/theme';
+import { mixHex } from '@/features/activity/zones';
+import { colors, font, pageIsDark, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { CourtDays } from './CourtDays';
 import { CourtScreen } from './CourtScreen';
-import { Tiles, type TileItem } from './Tiles';
+import { LevelLine } from './LevelLine';
+import { Medals } from './Medals';
+import { ToAdd, type AddItem } from './ToAdd';
+import { YearPicture } from './YearPicture';
 
 /**
  * Your Tennis profile as your own court (owner, Dec 30: features/players/court/courtLook): the last four weeks lying on
- * the court you picked, the day you tap under it, one button to log; then your totals, your level, this week and a tile
- * for each thing else. It opens on the last day with something on it.
+ * the court you picked, the day you tap under it, one button to log; then your totals, your level, this week and a part
+ * for each thing you have filled in; what is still empty is asked for once, together. It opens on the last day with something on it.
  */
 export function CourtPage({ user, asked }: { user: User; /** A day to open on (the page's own `day`). */ asked?: string }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -87,8 +91,27 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
   const game = [styleWord(p), surface ? surfaceWord[surface] : ''].filter(Boolean).join(' · ');
   // A level already here shows at once; only the question for one waits for the account.
   const level = levelWords(p);
+  const asksLevel = !isOfficial(user.id) && !(loading && !level);
   const year = wrappedYear();
   const court = courtOf(user);
+  const next = upcoming(user)[0];
+  const medals = useMemo(() => evaluateAchievements(user), [user]);
+  const won = medals.filter((m) => m.unlocked).length;
+  const health = healthIsReal || isDemo(user.id) ? healthValue(healthHistory[0], integrations) : undefined;
+  const noTracker = health === 'Connect a tracker';
+  const hasGear = !!(p.gear?.racket?.trim() || p.gear?.strings?.trim() || p.gear?.shoes?.trim());
+  // What is empty is asked for once, in one place, and never before the account is in: it may only not have come yet.
+  const toAdd: AddItem[] = loading && !error ? [] : [
+    ...(hasGear ? [] : [{ key: 'gear', label: 'Racket', spoken: 'Add your racket', onPress: go('/edit-gear') }]),
+    ...(p.goals.length ? [] : [{ key: 'goal', label: 'Goal', spoken: 'Add a goal', onPress: go(ADD_GOAL) }]),
+    ...(next ? [] : [{ key: 'trip', label: 'Tournament', spoken: 'Add your next tournament', onPress: go(EDIT_TOURNAMENTS) }]),
+    ...(noTracker ? [{ key: 'watch', label: 'Health', spoken: 'Health. Connect a watch', onPress: go('/health') }] : []),
+  ];
+  const rows = [
+    noTracker && toAdd.length ? null : <GoRow key="health" name="Health" value={noTracker ? undefined : health} onPress={go('/health')} />,
+    hasGear ? <GoRow key="gear" name={p.gear?.racket?.trim() ? 'Racket' : 'Gear'} value={gearValue(p.gear)} onPress={go('/edit-gear')} /> : null,
+    fresh ? null : <GoRow key="days" name="All your days" onPress={go('/your-days')} />,
+  ].filter((row): row is React.ReactElement => !!row);
 
   return (
     <CourtScreen
@@ -102,14 +125,18 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
       {chosen ? <HeightGlide><DayPart key={chosen} day={chosen} today={today} days={days} tones={tones} checked={checked} lead /></HeightGlide> : null}
       <View style={styles.button}><Button label="Log a session" onPress={() => logOn()} full style={{ backgroundColor: colors.brand }} /></View>
       {older ? <><GoRow name={older.name} value={older.value} onPress={go('/your-sessions')} /><Hairline /></> : null}
-      {numbers.length ? <NumbersLine numbers={numbers} onPress={go('/your-sessions')} large /> : null}
 
-      {isOfficial(user.id) || (loading && !level) ? null : (
-        <Section title="How you play" first>
-          <LevelBlock level={level} />
-          {game ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.game}>{game}</Text> : null}
-        </Section>
-      )}
+      {asksLevel || numbers.length ? (
+        <View style={styles.how}>
+          {asksLevel ? (
+            <Section title="How you play" first>
+              {level ? <LevelLine mine profile={p} level={level} /> : <LevelBlock level={null} />}
+              {game ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.game}>{game}</Text> : null}
+            </Section>
+          ) : null}
+          {numbers.length ? <View style={styles.numbers}><NumbersLine numbers={numbers} onPress={go('/your-sessions')} large /></View> : null}
+        </View>
+      ) : null}
 
       {week.times ? (
         <Section title="This week" right={<Text maxFontSizeMultiplier={TextScale.CARD} style={styles.week}><Text style={[styles.weekFigure, { color: tones.link }]}>{shortLength(week.minutes)}</Text> on court</Text>}>
@@ -120,41 +147,40 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
       {/* This month's photos filling the CourtSide mark (features/month). */}
       {waiting ? null : <View style={styles.month}><MonthCard /></View>}
 
-      <View style={styles.tiles}><Tiles items={tilesOf(user, waiting, healthIsReal || isDemo(user.id) ? healthValue(healthHistory[0], integrations) : undefined)} /></View>
-      {year ? <View style={styles.year}><GoRow name={`Your ${year} in tennis`} onPress={go('/wrapped')} /></View> : null}
+      {next ? (
+        <Section title="Next tournament">
+          <View style={[styles.trip, { backgroundColor: mixHex(colors.bg, colors.brandDim, pageIsDark() ? 0.7 : 0.6) }]}><TournamentBlock user={user} /></View>
+        </Section>
+      ) : null}
+
+      {p.goals.length ? (
+        <Section title="Goals" action={{ label: 'See all', spoken: 'See all your goals', onPress: go('/goals') }}>
+          <GoalRows user={user} />
+        </Section>
+      ) : null}
+
+      {waiting ? null : <Section title="Achievements" right={<Text maxFontSizeMultiplier={TextScale.CARD} style={styles.week}><Text style={[styles.weekFigure, { color: tones.link }]}>{won}</Text> of {medals.length}</Text>}>
+        <Medals medals={medals} onPress={go({ pathname: '/tennis-sheet', params: { kind: 'achievements' } })} />
+      </Section>}
+
+      {toAdd.length ? <Section title={toAdd.length > 2 ? 'Make it yours' : 'Still to add'}><ToAdd items={toAdd} /></Section> : null}
+
+      {rows.length ? <View style={styles.rows}>{rows.map((row, i) => <React.Fragment key={row.key}>{i ? <Hairline /> : null}{row}</React.Fragment>)}</View> : null}
+      {year ? <View style={styles.year}><YearPicture year={year} surface={court} onPress={go('/wrapped')} /></View> : null}
     </CourtScreen>
   );
 }
 
-/** A tile for each thing else; one with nothing in it yet says what to add. */
-function tilesOf(user: User, waiting: boolean, health: string | undefined): TileItem[] {
-  const p = user.profile;
-  const next = upcoming(user)[0];
-  const open = p.goals.filter((g) => !g.done);
-  const medals = evaluateAchievements(user);
-  const recovery = /^(\d+%) recovery$/.exec(health ?? '');
-  const sleep = /^(.+) of sleep$/.exec(health ?? '');
-  const gear = p.gear?.racket?.trim() || p.gear?.strings?.trim() || p.gear?.shoes?.trim();
-  const when = next ? inDays(next.startsAt) : '';
-  return [
-    next ? { key: 'trip', icon: 'trophy-outline', figure: when.replace(/^in /, '').replace(/^./, (c) => c.toUpperCase()), line: `${/^in /.test(when) ? 'to ' : ''}${tournamentName(next.name)}`, onPress: go('/tournaments') }
-      : { key: 'trip', icon: 'trophy-outline', figure: 'Tournament', line: waiting ? ' ' : 'Add your next one', onPress: go(EDIT_TOURNAMENTS) },
-    p.goals.length ? { key: 'goals', icon: 'flag-outline', figure: open.length ? `${open.length} ${open.length === 1 ? 'goal' : 'goals'}` : 'Goals done', line: open.length ? open[0].label : `All ${p.goals.length}`, onPress: go('/goals') }
-      : { key: 'goals', icon: 'flag-outline', figure: 'Goals', line: waiting ? ' ' : 'Set your first one', onPress: go(ADD_GOAL) },
-    { key: 'health', icon: 'heart-outline', figure: recovery?.[1] ?? sleep?.[1] ?? 'Health', line: recovery ? 'Recovery' : sleep ? 'Sleep last night' : health === 'Connect a tracker' ? 'Connect a watch' : health ?? ' ', onPress: go('/health') },
-    { key: 'gear', icon: 'tennisball-outline', figure: gear || 'Gear', line: gear ? (p.gear?.racket?.trim() ? 'Your racket' : 'Your gear') : waiting ? ' ' : 'Add your racket', onPress: go('/edit-gear') },
-    { key: 'medals', icon: 'ribbon-outline', figure: `${medals.filter((a) => a.unlocked).length} of ${medals.length}`, line: 'Achievements', onPress: go({ pathname: '/tennis-sheet', params: { kind: 'achievements' } }) },
-    { key: 'days', icon: 'calendar-outline', figure: 'All your days', line: 'Every month', onPress: go('/your-days') },
-  ];
-}
-
 const styleDefinitions = StyleSheet.create({
   help: { marginTop: spacing.md },
-  button: { marginTop: spacing.sm, marginBottom: spacing.sm },
+  button: { marginTop: spacing.sm, marginBottom: spacing.md },
+  how: { marginTop: spacing.lg, paddingBottom: spacing.sm },
   game: { ...typography.body, lineHeight: 21, color: colors.textMuted, marginTop: 2 },
   week: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   weekFigure: { ...font('600') },
   month: { marginTop: spacing.xxl },
-  tiles: { marginTop: spacing.xxl },
-  year: { marginTop: spacing.md },
+  numbers: { marginTop: spacing.sm },
+  trip: { borderRadius: 16, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 4, marginTop: 4 },
+  rows: { marginTop: spacing.xl },
+  year: { marginTop: spacing.xl },
 });
