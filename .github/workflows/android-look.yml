@@ -56,6 +56,9 @@ jobs:
             || { grep -nE "^e: |error:|FAILURE|What went wrong" -A6 /tmp/gradle.log | head -80; tail -40 /tmp/gradle.log; exit 1; }
           grep -E "Sdk|from source|image-manipulator" /tmp/gradle.log | head -20
           cp app/build/outputs/apk/release/app-release.apk /tmp/courtside.apk; ls -la /tmp/courtside.apk
+          # Google Play's rule from February 15: over 10 MB of code must be shrunk (plugins/withAndroidShrink.js).
+          unzip -lv /tmp/courtside.apk | grep -E '\.dex$' | awk '{s+=$1} END {printf "code (dex): %.1f MB in %d files\n", s/1048576, NR}'
+          ls -la app/build/outputs/mapping/release/ | tail -6
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/aapt2" dump badging /tmp/courtside.apk | grep -E "^package|^sdkVersion|^targetSdkVersion|uses-permission"
           "$bt/zipalign" -c -P 16 4 /tmp/courtside.apk && echo "16 KB pages: fine" || echo "::warning::not lined up for 16 KB pages"

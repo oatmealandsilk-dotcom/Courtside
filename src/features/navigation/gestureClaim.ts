@@ -43,3 +43,21 @@ export function waitsForDeeper(depth: number) {
  * (SectionPager, on the phone and in the browser alike).
  */
 export const PAGE_GUTTER = 12;
+
+/**
+ * Where, and when, a finger last came down on photos that swipe sideways inside a page (HoldsSwipe), written on the
+ * animation thread. Every swipe layer hears a finger come down before any of them hears it move, so by the first move
+ * each of them can tell the finger is the photos' and stand down.
+ *
+ * Why not lockPageSwipe alone: that goes through the app's other thread, so a quick flick was the page's before the
+ * lock arrived, and it lets go when iPhone hands the finger to the photos' own scrolling (tried in the Simulator, Dec 28).
+ * Nothing here needs letting go of: it is only ever about the one touch it names.
+ */
+export const stripTouch = makeMutable({ x: -1, y: -1, at: 0 });
+
+/** Whether the touch that came down at this spot on the screen, at this time (Date.now()), came down on such photos. */
+export function onStrip(x: number, y: number, at: number) {
+  'worklet';
+  const t = stripTouch.value;
+  return Math.abs(t.x - x) < 0.5 && Math.abs(t.y - y) < 0.5 && Math.abs(t.at - at) < 500;
+}

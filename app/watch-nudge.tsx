@@ -19,6 +19,7 @@ import { noteNudgeShown, nudgeAsIphone, nudgeChoices, onwardHref, type NudgeSour
 import { connectAppleHealth } from '@/features/health/appleHealth';
 import { SAMPLE_SESSION } from '@/features/welcome/sampleSession';
 import { goBack } from '@/lib/goBack';
+import { openLegal } from '@/lib/legal';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -155,7 +156,8 @@ export default function WatchNudge() {
         }
         showToast({
           title: `${nameOf(source)} connected`,
-          body: isTracker(source) ? 'Your past week’s tennis shows up in Notifications, ready to log.' : 'Your past week’s workouts show up in Notifications, ready to log.',
+          // Garmin only sends what is played from now on.
+          body: source === 'garmin' ? 'Tennis you play from now on shows up in Notifications, ready to log.' : isTracker(source) ? 'Your past week’s tennis shows up in Notifications, ready to log.' : 'Your past week’s workouts show up in Notifications, ready to log.',
           icon: 'checkmark-circle-outline',
         });
       })();
@@ -226,6 +228,10 @@ export default function WatchNudge() {
           </View>
         ) : null}
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.who}>{who}</Text>
+        {/* As beside Garmin's Connect on the Health page: the terms' "If you connect Garmin" part. */}
+        {source === 'garmin' ? (
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.who}>By connecting, you agree to our <Text accessibilityRole="link" onPress={() => openLegal('terms')} style={styles.terms}>Terms</Text>.</Text>
+        ) : null}
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: space.footer }]}>
         <Button full label={label} loading={busy} disabled={busy} onPress={() => { void connect(); }} accessibilityLabel={plainChoice ? `Connect ${nameOf(source)}` : 'Continue to connect Apple Health'} />
@@ -259,6 +265,7 @@ const styleDefinitions = StyleSheet.create({
   facesText: { ...typography.small, fontSize: 13, color: colors.textMuted, flex: 1 },
   pick: { marginTop: spacing.lg },
   who: { ...typography.small, fontSize: 13, lineHeight: 18, color: colors.textMuted, marginTop: spacing.lg },
+  terms: { ...typography.smallStrong, fontSize: 13, color: colors.textMuted },
   foot: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, gap: spacing.xs, maxWidth: 460, width: '100%', alignSelf: 'center' },
   notNow: { alignSelf: 'center' },
   // The same height as Not now, so the button stands at one height whichever shows.
