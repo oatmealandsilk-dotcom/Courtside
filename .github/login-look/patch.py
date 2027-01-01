@@ -14,11 +14,11 @@ p = 'src/features/photoBank/bank.ts'; t = open(p).read(); open(p, 'w').write(t +
 p = 'src/components/SimDriverHost.tsx'
 s = open(p).read(); i = s.rindex('  return null;\n}')
 s = s[:i] + '  return <SimPress />;\n}' + s[i + len('  return null;\n}'):]
-s = s.replace("      simAction('launchlook',", "      simAction('press', (q) => simPress(q.t ?? '')),\n      simAction('launchlook',", 1)
+s = s.replace("      simAction('launchlook',", "      simAction('press', (q) => simPress(q.t ?? '')),\n      simAction('see', (q) => simPress(q.t ?? '', 'see')),\n      simAction('type', (q) => simPress(q.t ?? '', 'type', q.v ?? '')),\n      simAction('launchlook',", 1)
 s += """
 let simRoot: any = null;
 class SimPress extends React.Component { componentDidMount() { simRoot = this; } render() { return null; } }
-function simPress(want: string) {
+function simPress(want: string, how = 'press', value = '') {
   const re = new RegExp('^(' + want + ')$');
   let f = simRoot?._reactInternals; while (f?.return) f = f.return;
   let hit: any = null; let said = '';
@@ -29,13 +29,17 @@ function simPress(want: string) {
         if (typeof p.onPress === 'function' && !p.disabled) up = p;
         const text = typeof p.children === 'string' ? p.children : Array.isArray(p.children) && p.children.every((c: any) => typeof c === 'string' || typeof c === 'number') ? p.children.join('') : '';
         const label = typeof p.accessibilityLabel === 'string' ? p.accessibilityLabel : '';
-        if (up && (re.test(text) || (up === p && re.test(label)))) { hit = up; said = text || label; }
+        if (how === 'see') { if (re.test(text) || re.test(label)) { hit = p; said = text || label; } }
+        else if (how === 'type') { if (typeof p.onChangeText === 'function' && re.test(label)) { hit = p; said = label; } }
+        else if (up && (re.test(text) || (up === p && re.test(label)))) { hit = up; said = text || label; }
       }
       if (n.child) visit(n.child, up);
     }
   };
   visit(f?.stateNode?.current?.child ?? f?.child, null);
-  simLog('[press] ' + (hit ? 'pressed ' + said : 'NOT FOUND ' + want));
+  simLog('[' + how + '] ' + (hit ? 'did ' + said : 'NOT FOUND ' + want));
+  if (how === 'type') { hit?.onChangeText(value); return; }
+  if (how === 'see') return;
   if (hit) hit.onPress({ nativeEvent: { pageX: 0, pageY: 0, locationX: 0, locationY: 0 }, stopPropagation() {}, preventDefault() {}, persist() {} });
 }
 """

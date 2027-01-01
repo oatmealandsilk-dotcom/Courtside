@@ -94,31 +94,46 @@ def fresh(what):
 def down(t): return f'- scrollUntilVisible:\n    element: "{t}"\n    direction: DOWN\n    timeout: 30000\n    centerElement: true\n'
 # The app splits a command at & and =, so a page's own are written out.
 def go(page, wait=6): cmd('go to=' + quote(page), wait)
-SCORE = 'Score, your games first.*'
-pic = lambda k: f'- takeScreenshot: /tmp/{k}\n'
-def whole(name, steps, pics):
-    """One long run through with pictures on the way, as starting the finger takes a minute or two each time."""
-    for k in pics:
-        try: os.remove(f'/tmp/{k}.png')
-        except OSError: pass
-    flow(name, steps)
-    for j in range(0, len(pics), 4): say(f'{name}, pictures {j // 4 + 1}', '', [k for k in pics[j:j + 4] if os.path.exists(f'/tmp/{k}.png')])
+SCORE, ME, HER = 'Score, your games first.*', 'Alex.* your photo', 'Mira.* their photo'
 LOG = '/log-session?nudged=1&hand=1'
-ME, HER = 'Alex.* your photo', 'Mira.* their photo'
-def typed(score): return tap(SCORE) + f'- inputText: "{score}"\n'
-WITH = down('Mira Okafor') + tap('Mira Okafor') + tap('Save')
+class Miss(Exception): pass
+def ask(how, t, v=None, limit=90):
+    """Through the app's own code, tried again until it is there. Starting a finger takes minutes on a busy Mac."""
+    end_ = time.time() + limit
+    while True:
+        m = len(log()); cmd(f'{how} t={quote(t)}' + (f'&v={quote(v)}' if v else ''), 1.2)
+        for _ in range(40):
+            got = [l for l in log()[m:] if f'[{how}]' in l]
+            if got: break
+            time.sleep(0.5)
+        if got and 'NOT FOUND' not in got[-1]: trail.append(got[-1].split(' ', 1)[1]); return time.sleep(1.5)
+        if time.time() > end_: raise Miss(f'{how} {t}: {got[-1:] or "no answer"}')
+def part2(name, steps):
+    """Steps are (how, words[, value]), ('pic',), ('wait', s)."""
+    global ok, trail
+    trail, names, wrong = [], [], ''
+    try:
+        for s in steps:
+            if s[0] == 'pic': time.sleep(1.5); k = f'{name[:3]}{len(names)}'.replace(' ', '_'); shot(k); names.append(k)
+            elif s[0] == 'wait': time.sleep(s[1])
+            else: ask(*s)
+    except Miss as e: wrong = str(e); ok = False; shot('miss'); names.append('miss')
+    say(f"{name} {'WRONG' if wrong else 'RIGHT'}", wrong + ' || ' + ' | '.join(trail), names[:4])
+    for j in range(4, len(names), 4): say(f'{name}, more pictures', '', names[j:j + 4])
+P, S, T, PIC = (lambda t: ('press', t)), (lambda t: ('see', t)), (lambda v: ('type', SCORE, v)), ('pic',)
+SLIDE = S('Slide the photo.*')
 if os.environ['WHICH'] == 'h2h-one':
     go(LOG)
-    whole('a match by hand', see('Match') + tap('Match') + typed('6-4 7-5') + WITH + see('You won 6.4 7.5') + pic('a0')
-        + tap(ME) + see('Photo 1 of 2.*') + pic('a1') + tap('Photo 1 of 2.*') + see('Slide the photo sideways to fit.*') + pic('a2') + drag(38, 40, 8, 40, 500) + gone('Slide the photo.*') + pic('a3')
-        + tap(HER) + tap('Photo 2 of 2.*') + see('Slide the photo.*') + tap(HER) + see('Take my photo off') + pic('a4') + tap('Use one of my photos.*') + tap('Photo 1 of 2.*') + see('Slide the photo.*') + pic('a5'), [f'a{k}' for k in range(6)])
-    whole('a new photo from the phone', tap(ME) + tap('Add a photo from your phone') + '- waitForAnimationToEnd:\n    timeout: 8000\n' + pic('b0') + '- tapOn:\n    point: "17%,45%"\n' + '- runFlow:\n    when:\n      visible: "Add|Done"\n    commands:\n      - tapOn: "Add|Done"\n' + see('Slide the photo.*', 30000) + pic('b1') + tap('Continue') + see('Post session') + pic('b2'), ['b0', 'b1', 'b2'])
+    part2('hand match', [P('Match'), T('6-4 7-5'), P('Mira Okafor'), P('Save'), S('You won 6.4 7.5'), ('wait', 3), PIC,
+        P(ME), S('Photo 1 of 2.*'), PIC, P('Photo 1 of 2.*'), SLIDE, PIC, P(HER), P('Photo 2 of 2.*'), SLIDE, PIC, P(HER), S('Take my photo off'), PIC])
     fresh('no score'); go(LOG)
-    whole('no score, then added', see('Match') + tap('Match') + WITH + see('What was the score.*') + tap('Add the score') + see(SCORE) + pic('c0') + typed('6-4 7-5') + tap('Save') + see('You won 6.4 7.5') + pic('c1'), ['c0', 'c1'])
+    part2('no score', [P('Match'), P('Mira Okafor'), P('Save'), S('What was the score.*'), PIC, P('Add the score'), T('6-4 7-5'), PIC, P('Save'), S('You won 6.4 7.5'), ('wait', 3), PIC])
+    ask('press', ME); ask('press', 'Photo 1 of 2.*')
+    flow('a real finger slides the photo', see('Slide the photo.*') + drag(38, 40, 8, 40, 500) + gone('Slide the photo.*'))
     end()
-go('/hit-sheet?hit=hit-demo-6&step=ask', 6)
-whole('a doubles hit', see('Yes, we played') + tap('Yes, we played') + see('Continue') + tap('Continue') + see('How was it.*') + typed('6-1 6-2') + pic('d0') + down('Dev') + tap('Dev') + down('Next') + tap('Next') + see('You two won.*') + '- waitForAnimationToEnd:\n    timeout: 3000\n' + pic('d1')
-    + tap(ME) + see('One photo of you and Dev.*') + pic('d2') + tap('One photo of you and Dev.*') + tap('Photo 2 of 2.*') + see('Slide the photo.*') + pic('d3') + tap('Continue') + see('Post session') + pic('d4'), [f'd{k}' for k in range(5)])
-fresh('from a player'); go('/user/u-dev', 7); say('the pair photo on the partner page', '', burst('i', 1))
-go('/head-to-head?with=u-mira', 6); say('from a player', '', burst('j', 1))
+go('/hit-sheet?hit=hit-demo-6&step=ask')
+part2('doubles hit', [P('Yes, we played'), P('Continue'), S('How was it.*'), T('6-1 6-2'), P('Dev.*'), PIC, P('Next'), S('You two won.*'), ('wait', 3), PIC,
+    P(ME), S('One photo of you and Dev.*'), PIC, P('One photo of you and Dev.*'), P('Photo 2 of 2.*'), SLIDE, PIC, P('Continue'), S('Post session'), PIC])
+go('/user/u-dev', 8); part2('partner page', [S('You and Dev.*'), PIC])
+go('/head-to-head?with=u-mira', 8); part2('from a player', [S('You lead.*'), PIC])
 end()
