@@ -76,7 +76,7 @@ export function SessionStrip({ session, hidden = [], play = false, scale = 1, on
   const lead = all[0];
   const vs = lead ? (opponents.length ? 'vs' : 'with') : '';
   const tracker = !!session.activityId;
-  const source = tracker ? sourceLabel(session.source ?? 'apple-health') : null;
+  const source = tracker ? sourceLabel(session.source ?? 'apple-health', session.model) : null;
   const named = headSource(session);
   const spoken = [`${spokenDuration(session.minutes)}, ${(titleAs ?? what).toLowerCase()}`, scored ? `score ${spokenScore(session.sets)}` : null, far ? `${far.value} miles` : null, avg ? `average heart rate ${avg}` : null, hr ? `max ${session.maxHr}` : null, kcal ? `${kcal} calories` : null, sub ?? (lead ? `${vs} ${shownName(lead)}` : null), sub ? null : source].filter(Boolean).join(', ');
   const small = { fontSize: 13 * k, lineHeight: Math.round(17 * k) };
