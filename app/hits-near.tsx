@@ -101,6 +101,8 @@ export default function HitsNear() {
       <View {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object) : {})} style={styles.column} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); const h = Math.round(e.nativeEvent.layout.height); setSize((s) => (s.w === w && s.h === h ? s : { w, h })); }}>
         {loading || !size.w ? <View style={styles.loading}>{arriving ? <StillComing /> : <CourtSpinner size={32} />}</View> : (
           <ScrollView ref={row} horizontal pagingEnabled bounces={count > 1} showsHorizontalScrollIndicator={false} scrollEventThrottle={16} accessibilityLabel={`Hits near you, ${here + 1} of ${count}`}
+            // On the first hit a swipe right has no hit to go to, so it leaves (owner, Dec 31: "swiping right should take you out").
+            onScrollEndDrag={(e) => { if (Platform.OS === 'ios' && e.nativeEvent.contentOffset.x < -48) goBack('/find-hit'); }}
             onScroll={(e) => { const i = Math.max(0, Math.min(count - 1, Math.round(e.nativeEvent.contentOffset.x / size.w))); if (i !== at) { setAt(i); haptics.tick(); } }} style={StyleSheet.absoluteFill}>
             {pages.map((x, i) => (
               <View key={x.hit.id} aria-hidden={i !== here} accessibilityElementsHidden={i !== here} importantForAccessibility={i === here ? 'auto' : 'no-hide-descendants'} style={{ width: size.w, height: size.h, overflow: 'hidden' }}>
