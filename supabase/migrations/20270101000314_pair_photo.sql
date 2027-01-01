@@ -1,6 +1,6 @@
 -- 314: one photo for two doubles partners on the head to head (Jan 1, 2027, Robert: "you and your friend can choose to
 -- upload a group photo instead of a single one if it's a doubles").
--- NOT APPLIED when written. Needs 312, and runs after it. Until it runs, a pair photo is kept on the phone that picked it.
+-- RAN LIVE Jan 1, 2027. Needs 312, and runs after it. Until it runs, a pair photo is kept on the phone that picked it.
 --
 -- In plain words:
 --   * Two players have at most one photo of the two of them. Either can pick it, from their own bank, and the newest pick
