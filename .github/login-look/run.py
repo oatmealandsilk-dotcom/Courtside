@@ -129,7 +129,7 @@ if os.environ['WHICH'] == 'h2h-one':
     fresh('no score'); go(LOG)
     part2('no score', [P('Match'), P('Mira Okafor'), P('Save'), S('What was the score.*'), PIC, P('Add the score'), T('6-4 7-5'), PIC, P('Save'), S('You won 6.4 7.5'), ('wait', 3), PIC])
     ask('press', ME); ask('press', 'Photo 1 of 2.*')
-    flow('a real finger slides the photo', see('Slide the photo.*') + drag(38, 40, 8, 40, 500) + gone('Slide the photo.*'))
+    flow('a real finger slides the photo', see('Slide the photo.*') + drag(40, 62, 8, 62, 700) + gone('Slide the photo.*'))
     end()
 go('/hit-sheet?hit=hit-demo-6&step=ask')
 part2('doubles hit', [P('Yes, we played'), P('Continue'), S('How was it.*'), T('6-1 6-2'), P('Dev.*'), PIC, P('Next'), S('You two won.*'), ('wait', 3), PIC,
