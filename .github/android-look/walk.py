@@ -14,3 +14,21 @@ for p in PAGES:
     if p in ('messages/new', 'search', 'group-form'): back()   # the keyboard first
     back()
 step('back out of every page', ['Profile'])
+# Swiping a post's photos moves the photos, never the page or the tab: in each list that has such a post, and full screen.
+def photo_y():
+    """How far down a post with three photos is, once it stands well inside the page."""
+    for sel in (dict(descriptionMatches=r'(?i).*photo.* 1 of 3.*'), dict(text='1/3')):
+        e = d(**sel)
+        if e.exists:
+            x1, y1, x2, y2 = e[0].bounds(); y = (y1 + y2) / 2 / H
+            if .2 < y < .8: return y
+for tab in ('Discover', 'Community'):
+    tap(tab, pause=4); y = None
+    for _ in range(14):
+        y = photo_y()
+        if y: break
+        swipe(.5, .7, .5, .42, s=.4, p=1)
+    if not y: print('   no three-photo post seen in', tab, flush=True); continue
+    swipe(.8, y, .25, y, s=.2, p=2); step('photos swiped in ' + tab, [r'2 of 3|2/3'], wait=3)
+go('post/p-demo-carousel'); y = photo_y() or .45
+swipe(.8, y, .25, y, s=.2, p=2); step('photos swiped on the post', [r'2 of 3|2/3'], wait=3); back()

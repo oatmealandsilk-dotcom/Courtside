@@ -128,16 +128,16 @@ Steps 2 and 3 can be done while Google checks your ID in step 1.
 **Why:** an app can only go on Google Play from a developer account. Like
 Apple's developer account, but Google charges once instead of every year.
 
-**Decide first: company (organization) or personal.** Jan 1: Robert has an
-LLC, Brightwill, so the company account is the plan, if its D-U-N-S number
-is there or comes quickly.
+**Decide first: company (organization) or personal.** Not decided yet (Jan 1).
+A company account belongs to the company: its owners must agree to CourtSide
+being published under it, and they do its ID and D-U-N-S steps.
 
-| | Company (Brightwill's LLC) | Personal |
+| | Company (an LLC) | Personal |
 |---|---|---|
 | 12 testers for 14 days | No | Yes |
 | Google checks you own an Android phone | No | Yes |
 | Needs | A D-U-N-S number, a company document, your ID, a website | Your ID |
-| Everyone can see | Legal name, address, D-U-N-S number, developer email and phone | Legal name, country, developer email |
+| Everyone can see | Legal name, address, D-U-N-S number, developer email and phone | Legal name, country, developer email; for a "trader" (section C) also a phone number, and on one of Google's pages the address |
 | The store's developer name | CourtSide (it can differ from the legal name) | CourtSide |
 
 Google's pages: testing and the phone check are only for personal accounts
@@ -478,7 +478,10 @@ app can go public. (Organisation accounts skip this; go straight to 8.4.)
    approves it, CourtSide is public on Google Play.**
 3. Tell Claude: the website's "Get the app" links point only to the App Store
    today, and Claude adds the Google Play link for Android visitors then (that
-   change goes live on the website with the next push to main).
+   change goes live on the website with the next push to main). Three places say
+   "On Android? Use CourtSide on the web": `public/welcome.html` twice, and
+   `public/waitlist.html` sends only iPhones to a store; the web app's own button is
+   `IPHONE_APP_URL` in `src/features/guest/joinAsk.ts`.
 
 ### 8.5 Optional, later: builds go to Google Play without dragging files
 
@@ -488,6 +491,45 @@ Claude to walk you through it once the first build is up. After that, tick
 **Send it to Google Play** on the "Build for Android" button: builds land in
 **Closed testing - Alpha** as a **draft**, so nothing reaches testers until
 you press the button in Play Console.
+
+### 8.6 The tester kit (personal account only, ready to send)
+
+**Who:** 15 to 20 people with an Android phone who will keep the app for two
+weeks. Friends, hitting partners, people from your club. They must be 13 or
+over. Google asks whether testers really used the app, so pick people who play.
+
+**1. Ask for their Gmail address:**
+
+```text
+Hey! CourtSide is coming to Android and I need a few people to try it first. Do you have an Android phone? If yes, send me the Gmail address you use on it. All you do is install the app, keep it for two weeks and open it now and then.
+```
+
+**2. When Google has approved the test, send the link** (put it where it says LINK):
+
+```text
+You're in! On your Android phone: 1) Open LINK 2) Tap "Become a tester" 3) Tap "Download it on Google Play". Please keep it installed for at least 14 days, even if you stop using it, or the count starts again. Anything odd or annoying, send me a screenshot.
+```
+
+**3. After two or three days:**
+
+```text
+Could you try these on CourtSide when you have five minutes? Find a hit near you. Schedule one. Send me a message in the app. Post a photo or log a session. Then tell me one thing you liked and one thing that was confusing.
+```
+
+**4. Keep a note as answers come in:** who, what they said, what we changed.
+Google asks for exactly this. Claude keeps the list if you forward the replies.
+
+**5. Google's questions when you apply for production** (drafts; the parts in
+brackets must be filled in with what really happened):
+
+- How easy was it to recruit testers? `[Easy / not easy]: they are tennis players we know, [number] people.`
+- Did testers use the features as expected? `They looked for hits, scheduled them, messaged each other and posted sessions. [What they did more or less of.]`
+- What feedback came in, and how? `By message and screenshots, and through Settings > Help in the app. [The main points.]`
+- Who is the app for? `Tennis players aged 13 and up, from beginners to competitive players, who want people to play with and a place to talk about tennis.`
+- What does it give them? `An easy way to find someone to hit with nearby, agree on a court and a time, and keep track of their tennis.`
+- Expected installs in the first year: `[Robert's own guess]`
+- What did you change after the test? `[The fixes, from the note in 4.]`
+- How did you decide it is ready? `No crashes in the last week of testing, every problem that stopped someone is fixed, and [number] testers still use it.`
 
 ## 9. Background location: Google's declaration and video
 
