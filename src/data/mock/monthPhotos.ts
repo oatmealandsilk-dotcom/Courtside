@@ -30,6 +30,18 @@ function demoDays(): Post[] {
   return Array.from({ length: n }, (_, i): Post => ({ id: `p-run-${i}`, authorId: CURRENT_USER_ID, kind: 'note', createdAt: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1 - i, 12).toISOString(), body: '', likedBy: [], commentIds: [], tags: [] }));
 }
 
+/** ?flame=1, 2 or 3: the ways the flame could come up after a hit, for picking one (Jan 1). */
+export function flameLook(): 1 | 2 | 3 {
+  if (isSupabaseConfigured || Platform.OS !== 'web') return 1;
+  try {
+    const now = new URLSearchParams(window.location.search).get('flame');
+    if (now) window.sessionStorage.setItem('courtside-demo-flame', now);
+    const n = Number(window.sessionStorage.getItem('courtside-demo-flame'));
+    return n === 2 || n === 3 ? n : 1;
+  } catch { return 1; }
+}
+flameLook();
+
 /** Those, in place of the demo player's own posts, whose times move through the day. */
 export function demoMonthPhotos(was: Post[]): Post[] {
   const said = asked();

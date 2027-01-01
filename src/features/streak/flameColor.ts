@@ -22,3 +22,11 @@ export const FLAMES: Record<FlameStage, { line: string; out: string; outDark: st
   purple: { line: '#8A50DC', out: '#C7B3E3', outDark: '#5E4B7C', glow: '#E3D6F7', words: '#5A2B9E' },
   gold: { line: '#DDA41E', out: '#E0CB95', outDark: '#77643A', glow: '#F8E6B4', words: '#7A5600' },
 };
+
+/** The drawn flame's flat layers, back to front. */
+export const DRAWN: Record<FlameStage, { back: string; body: string; mid: string; heart: string }> = {
+  clay: { back: '', body: '#CF6A38', mid: '#EE9E66', heart: '#F8D3B3' },
+  blue: { back: '#2564BC', body: '#2F7DE1', mid: '#74AFF3', heart: '#BBD8F8' },
+  purple: { back: '#6C37BA', body: '#8A50DC', mid: '#B08AEA', heart: '#DDCBF7' },
+  gold: { back: '#B8820C', body: '#DDA41E', mid: '#F0C453', heart: '#FAE5A8' },
+};
