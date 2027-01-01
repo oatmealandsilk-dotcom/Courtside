@@ -127,7 +127,7 @@ export default function BankPhotoSheet() {
               </View>
               <View style={[styles.them, { width: half }]}><Text style={styles.themText}>Them</Text></View>
             </View>
-            <Text style={styles.note}>{bank.open ? `Players you have a confirmed match with see this.${kept ? '' : ` It joins your photo bank: ${bankAudience(currentUser).replace(/^[A-Z]/, (c) => c.toLowerCase())} can see it.`}` : 'Players you have a confirmed match with see this one photo. The rest of your bank stays yours.'}</Text>
+            <Text style={styles.note}>{bank.open ? `Players you have a confirmed match with see this.${kept ? '' : ` It joins your photo bank: ${bankAudience(currentUser, bank.friendsOnly).replace(/^[A-Z]/, (c) => c.toLowerCase())} can see it.`}` : 'Players you have a confirmed match with see this one photo. The rest of your bank stays yours.'}</Text>
             <View style={styles.main}><Submit label="Save" busy={saving} busyLabel="Saving…" onPress={() => void save()} /></View>
             <Press accessibilityRole="button" onPress={() => { setFraming(false); setX(null); }} disabled={saving} style={styles.quiet}><Text style={styles.quietText}>Back</Text></Press>
           </> : <>

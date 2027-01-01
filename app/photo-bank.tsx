@@ -31,10 +31,10 @@ export default function PhotoBank() {
   const flip = () => {
     const next = !bank.open;
     (next ? haptics.tap : haptics.untap)();
-    void setBankOpen(next).catch((e) => showToast({ title: next ? 'Couldn’t turn that on' : 'Couldn’t turn that off. Your photos still show', body: e instanceof Error ? e.message : undefined, icon: 'cloud-offline-outline' }));
+    void setBankOpen(next).catch((e) => showToast({ title: next ? 'Couldn’t turn that on' : 'Couldn’t turn that off', body: e instanceof Error ? e.message : undefined, icon: 'cloud-offline-outline' }));
   };
-  const seen = bank.open ? `${bankAudience(currentUser)} can see these.`
-    : bank.photos.some((p) => p.match) ? 'Only you see these. Players you have a confirmed match with see your head to head photo.' : 'Only you see these.';
+  const all = bank.open ? bankAudience(currentUser, bank.friendsOnly) : null;
+  const seen = `${all ? `${all} can see these.` : 'Only you see these.'}${bank.photos.some((p) => p.match) && all !== 'Everyone on CourtSide' ? ' Players you have a confirmed match with see your head to head photo.' : ''}`;
   const fromPosts = useMyPostPhotos();
   const none = bank.status !== 'loading' && !bank.photos.length && !bank.adding;
   return (

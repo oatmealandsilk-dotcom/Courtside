@@ -10,12 +10,13 @@
 --     someone not known to be an adult is shown, when they switch it on, only to others of their age group and to friends
 --     who follow each other with them. OFF: only its owner.
 --   * It starts ON for a known adult and OFF for anyone else. What it is when the first photo goes in is kept from then on,
---     so a birthday never opens a bank by itself.
---   * One photo can be marked as the owner's match photo: their half of the head to head picture. With the switch off, that
---     one alone can still be opened by someone they have a confirmed match with a score against (head_to_head), and not by
+--     with the owner's age group at the time. Once that changes (a birthday added, or 18 reached), a bank that is on is
+--     shown only to friends who follow each other with its owner, until they turn it on again: a birthday never opens one.
+--   * One photo can be marked as the owner's match photo: their half of the head to head picture. Whether the
+--     switch is on or off, that one can be opened by someone they have a confirmed match with a score against (head_to_head), and not by
 --     an adult and a teen who don't follow each other.
 --   * Admins see what others could be shown, and can hide one photo from everyone but its owner (admin_hide_bank_photo).
---     Hidden, or the bank switched off: no new link is given; one already given lasts until it runs out, an hour at most.
+--     Hidden, or the bank switched off: no new link is given; one already given lasts until it runs out (an hour for those the app asks for).
 --   * At most 300 photos each, 100 new ones a day (each is two files: the photo, and a small copy for the grid), and none
 --     while an account is suspended.
 --   * Nobody can change a row by hand: marking goes through set_match_photo, the switch through set_photo_bank_open.
@@ -29,7 +30,8 @@ begin
   if to_regprocedure('public.head_to_head(uuid)') is null or to_regprocedure('public.same_age_band(uuid,uuid)') is null
      or to_regprocedure('public.i_am_suspended()') is null or to_regprocedure('public.is_admin()') is null
      or to_regprocedure('public.is_blocked_between(uuid,uuid)') is null
-     or to_regprocedure('public.known_adult(uuid)') is null or to_regprocedure('public.can_view(uuid)') is null then
+     or to_regprocedure('public.known_adult(uuid)') is null or to_regprocedure('public.can_view(uuid)') is null
+     or to_regclass('public.user_state') is null then
     raise exception 'Migration 312 stopped before changing anything: something it needs is missing.';
   end if;
 end $$;
@@ -70,10 +72,19 @@ create policy "owners take from their bank" on public.photo_bank for delete to a
 -- The switch. No row: not chosen, and no photo added yet.
 create table if not exists public.photo_bank_open (
   user_id uuid primary key references public.profiles (id) on delete cascade,
-  open    boolean not null
+  open    boolean not null,
+  -- The owner's age group when this was last set; none without a birthday.
+  as_age  text
 );
 alter table public.photo_bank_open enable row level security;
 revoke all on public.photo_bank_open from public, anon, authenticated;
+
+-- Someone's age group, or none.
+create or replace function public.bank_age(p_user uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select s.age_group from public.user_state s where s.user_id = p_user;
+$$;
+revoke all on function public.bank_age(uuid) from public, anon, authenticated;
 
 -- 300 at most, counted row by row, so one big insert can't pass it either.
 create or replace function public.guard_photo_bank()
@@ -85,7 +96,7 @@ begin
     raise exception 'photo bank is full';
   end if;
   -- The switch stays as it was when the first photo went in.
-  insert into public.photo_bank_open (user_id, open) values (new.user_id, public.known_adult(new.user_id)) on conflict (user_id) do nothing;
+  insert into public.photo_bank_open (user_id, open, as_age) values (new.user_id, public.known_adult(new.user_id), public.bank_age(new.user_id)) on conflict (user_id) do nothing;
   return new;
 end $$;
 revoke all on function public.guard_photo_bank() from public, anon, authenticated;
@@ -93,10 +104,13 @@ drop trigger if exists guard_photo_bank on public.photo_bank;
 create trigger guard_photo_bank before insert on public.photo_bank for each row execute function public.guard_photo_bank();
 
 -- ------------------------------------------------------------------ 2. who else may see what
--- Your own switch, as it is now.
+-- Your own switch, as it is now. friends_only: your age group has changed since it was set (see the top).
 create or replace function public.my_photo_bank_open()
-returns boolean language sql stable security definer set search_path = public as $$
-  select coalesce((select o.open from public.photo_bank_open o where o.user_id = auth.uid()), public.known_adult(auth.uid()));
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select jsonb_build_object('open', o.open, 'friends_only', o.as_age is distinct from public.bank_age(o.user_id))
+     from public.photo_bank_open o where o.user_id = auth.uid()),
+    jsonb_build_object('open', public.known_adult(auth.uid()), 'friends_only', false));
 $$;
 revoke all on function public.my_photo_bank_open() from public, anon;
 grant execute on function public.my_photo_bank_open() to authenticated;
@@ -105,8 +119,8 @@ create or replace function public.set_photo_bank_open(p_open boolean)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'sign in first'; end if;
-  insert into public.photo_bank_open (user_id, open) values (auth.uid(), coalesce(p_open, false))
-  on conflict (user_id) do update set open = excluded.open;
+  insert into public.photo_bank_open (user_id, open, as_age) values (auth.uid(), coalesce(p_open, false), public.bank_age(auth.uid()))
+  on conflict (user_id) do update set open = excluded.open, as_age = excluded.as_age;
 end $$;
 revoke all on function public.set_photo_bank_open(boolean) from public, anon;
 grant execute on function public.set_photo_bank_open(boolean) to authenticated;
@@ -130,11 +144,13 @@ begin
   if public.is_admin() then return true; end if;
   if exists (select 1 from public.profiles p where p.id in (me, p_owner) and p.suspended_at is not null) then return false; end if;
   if public.is_blocked_between(me, p_owner) or public.can_view(p_owner) is not true then return false; end if;
-  return coalesce(public.known_adult(p_owner), false) or coalesce(public.same_age_band(me, p_owner), false) or public.bank_friends(me, p_owner);
+  if public.bank_friends(me, p_owner) then return true; end if;
+  if exists (select 1 from public.photo_bank_open o where o.user_id = p_owner and o.as_age is distinct from public.bank_age(p_owner)) then return false; end if;
+  return coalesce(public.known_adult(p_owner), false) or coalesce(public.same_age_band(me, p_owner), false);
 end $$;
 revoke all on function public.photo_bank_shown_to_me(uuid) from public, anon, authenticated;
 
--- Whether they may see this player's match photo while the rest of the bank is not theirs to see.
+-- Whether they may see this player's match photo, the rest of the bank being theirs to see or not.
 create or replace function public.match_photo_shown_to_me(p_owner uuid)
 returns boolean language plpgsql stable security definer set search_path = public as $$
 declare
@@ -168,11 +184,13 @@ create or replace function public.photo_bank_of(p_user uuid)
 returns table (id uuid, path text, w integer, h integer, focus_x real, focus_y real, hidden boolean)
 language plpgsql stable security definer set search_path = public as $$
 begin
-  if public.photo_bank_shown_to_me(p_user) is not true then return; end if;
+  -- (An admin finds the match photo of a bank that is off here too, as others can still be shown it.)
+  if public.photo_bank_shown_to_me(p_user) is not true and public.is_admin() is not true then return; end if;
   return query
     select b.id, b.path, b.w, b.h, b.focus_x, b.focus_y, b.hidden_at is not null
     from public.photo_bank b
     where b.user_id = p_user and (b.hidden_at is null or public.is_admin())
+      and (b.is_match or public.photo_bank_shown_to_me(p_user))
     order by b.created_at desc limit 300;
 end $$;
 revoke all on function public.photo_bank_of(uuid) from public, anon;

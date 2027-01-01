@@ -5193,11 +5193,12 @@ export const remote = {
     }
     return (data ?? []).map((r) => toBankPhoto(r as BankPhotoRow));
   },
-  /** Whether others may see your bank. Throws when it could not be read: it is never guessed. */
-  async myPhotoBankOpen(): Promise<boolean> {
+  /** Whether others may see your bank, and whether that is only mutual friends until you turn it on again (your age group changed). Throws when it could not be read: it is never guessed. */
+  async myPhotoBankOpen(): Promise<{ open: boolean; friendsOnly: boolean }> {
     const { data, error } = await need().rpc('my_photo_bank_open');
     if (error) { fail('photo bank switch')(error); throw new Error('Couldn’t load your photo bank.'); }
-    return data === true;
+    const r = data as { open?: boolean; friends_only?: boolean } | null;
+    return { open: r?.open === true, friendsOnly: r?.friends_only === true };
   },
   async setPhotoBankOpen(open: boolean) {
     const { error } = await need().rpc('set_photo_bank_open', { p_open: open });

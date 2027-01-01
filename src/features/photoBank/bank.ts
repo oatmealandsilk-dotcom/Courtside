@@ -31,10 +31,10 @@ export interface PickedPhoto {
 export const DEFAULT_FOCUS: PhotoFocus = { x: 0.5, y: 0.35 };
 
 type Status = 'loading' | 'ready' | 'failed' | 'off';
-interface Bank { status: Status; photos: BankPhoto[]; adding: number; /** Others may see it. */ open: boolean }
+interface Bank { status: Status; photos: BankPhoto[]; adding: number; /** Others may see it. */ open: boolean; /** Only mutual friends, until it is turned on again. */ friendsOnly: boolean }
 
 let owner: ID | null = null;
-let bank: Bank = { status: 'loading', photos: [], adding: 0, open: false };
+let bank: Bank = { status: 'loading', photos: [], adding: 0, open: false, friendsOnly: false };
 const links = new Map<string, { url: string; until: number }>();
 /** Photos whose link was asked for and did not come. */
 const unopened = new Set<string>();
@@ -76,10 +76,12 @@ function load(me: ID): Promise<void> {
     try {
       const asked = changes;
       const flipped = flips;
+      const busy = !!saving;
       const photos = await remote.photoBank(me);
-      const open = photos ? await remote.myPhotoBankOpen() : false;
+      const open = photos ? await remote.myPhotoBankOpen() : null;
       if (owner !== me) return;
-      if (flips === flipped && bank.open !== open) set({ open });
+      // (Not while the switch is being saved: that answer is the newer one.)
+      if (open && !busy && !saving && flips === flipped) { savedOpen = open; set(open); }
       // Changed here while the answer was on its way: this answer is the older one.
       if (changes !== asked && bank.status === 'ready') return;
       if (!photos) { set({ status: 'off', photos: [] }); return; }
@@ -103,7 +105,9 @@ function belongsTo(me: ID | null) {
   theirs.clear();
   banks.clear();
   // (The demo's account is a grown-up's, so its switch starts on.)
-  bank = { status: isSupabaseConfigured ? 'loading' : 'ready', photos: [], adding: 0, open: !isSupabaseConfigured };
+  bank = { status: isSupabaseConfigured ? 'loading' : 'ready', photos: [], adding: 0, open: !isSupabaseConfigured, friendsOnly: false };
+  savedOpen = { open: false, friendsOnly: false };
+  saving = null;
 }
 
 /** A photo from a post is on the web: brought onto the phone first, as only a file there can be drawn afresh. */
@@ -142,17 +146,36 @@ export async function addToBank(uris: string[]): Promise<{ added: BankPhoto[]; p
   return { added, problem };
 }
 
-/** Turns your bank on or off for others: shown at once, and put back if it could not be saved (it throws then). */
-export async function setBankOpen(open: boolean): Promise<void> {
+/** The switch as the server last said it was, and the save under way. */
+let savedOpen = { open: false, friendsOnly: false };
+let saving: Promise<void> | null = null;
+/**
+ * Turns your bank on or off for others: shown at once. Saved one at a time, always the latest tap, so quick taps can't
+ * land out of order. Not saved: it shows what the server has, never a guess, and this throws.
+ */
+export function setBankOpen(open: boolean): Promise<void> {
   const me = owner;
-  const was = bank.open;
-  const mine = (flips += 1);
-  set({ open });
-  if (!isSupabaseConfigured) return;
-  try { await remote.setPhotoBankOpen(open); } catch (e) {
-    if (owner === me && flips === mine) set({ open: was });
-    throw e;
-  }
+  flips += 1;
+  set({ open, friendsOnly: false });
+  if (!isSupabaseConfigured) return Promise.resolve();
+  if (saving) return saving;
+  const run = (async () => {
+    try {
+      for (let asked = -1; asked !== flips && owner === me;) {
+        asked = flips;
+        const want = bank.open;
+        await remote.setPhotoBankOpen(want);
+        if (owner === me) savedOpen = { open: want, friendsOnly: false };
+      }
+    } catch (e) {
+      // The answer may be all that was lost: asked what it is now.
+      const now = await remote.myPhotoBankOpen().catch(() => null);
+      if (owner === me) { savedOpen = now ?? savedOpen; flips += 1; set(savedOpen); }
+      throw e;
+    }
+  })().finally(() => { if (saving === run) saving = null; });
+  saving = run;
+  return run;
 }
 
 export async function removeFromBank(photo: BankPhoto): Promise<void> {

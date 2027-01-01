@@ -408,6 +408,8 @@ function UserProfile() {
       {blocked ? null : locked ? (
         <>
           <EmptyState icon="lock-closed-outline" title="This account is private" body={requested ? `Requested. You’ll see their posts once ${user.name.split(' ')[0]} accepts.` : 'Follow to see their posts.'} />
+          {/* An admin reaches a reported photo here, follower or not. */}
+          {currentUser?.isAdmin ? <PlayerPhotosRow userId={user.id} name={user.name.split(' ')[0]} /> : null}
           {/* Players you might know, so a private account's page is never just a lock. */}
           <SuggestedPlayers near={user.location} exclude={[user.id]} />
         </>

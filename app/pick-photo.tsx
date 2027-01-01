@@ -47,7 +47,7 @@ export default function PickPhoto() {
       header={<SheetTitle title={ask?.title ?? 'Pick a photo'} onClose={() => setCloseSignal((n) => n + 1)} />}>
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))}>
         {/* Said before one is added here, as adding keeps it. */}
-        {bank.status === 'ready' && bank.open ? <Text style={styles.note}>A photo you add joins your photo bank. {bankAudience(currentUser)} can see it.</Text> : null}
+        {bank.status === 'ready' && bank.open ? <Text style={styles.note}>A photo you add joins your photo bank. {bankAudience(currentUser, bank.friendsOnly)} can see it.</Text> : null}
         <PhotoGrid photos={bank.photos} tileOf={bank.tileOf} adding={bank.adding} fromPosts={fromPosts} onPhoto={(p) => { const photo = bank.fullOf(p); if (photo) choose(photo); else if (bank.failed(p)) { showToast({ title: 'Couldn’t load that photo', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }); bank.retry(); } }} onPost={(uri) => void fromPost(uri)} onAdd={() => void add()} />
       </ScrollView>
     </DragSheet>

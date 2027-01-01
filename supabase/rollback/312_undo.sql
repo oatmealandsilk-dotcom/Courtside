@@ -14,6 +14,7 @@ drop function if exists public.admin_hide_bank_photo(uuid, boolean);
 drop function if exists public.photo_bank_of(uuid);
 drop function if exists public.photo_bank_shown_to_me(uuid);
 drop function if exists public.bank_friends(uuid, uuid);
+drop function if exists public.bank_age(uuid);
 drop function if exists public.set_photo_bank_open(boolean);
 drop function if exists public.my_photo_bank_open();
 drop table if exists public.photo_bank;

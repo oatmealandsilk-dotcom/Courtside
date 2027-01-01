@@ -123,7 +123,7 @@ export default function PrivacyCentre() {
         {/* Court detection (Dec 22): light up courts you're at, offer to log sessions. iPhone app only (COURT_DETECT_ON). */}
         {COURT_DETECT_ON && currentUser ? link('locate-outline', 'Court detection', undefined, () => router.push('/court-detect')) : null}
         {/* Its switch is at the top of its own page (migration 312). */}
-        {bank.status === 'ready' ? link('images-outline', 'Photo bank on your profile', bank.open ? 'On' : 'Off', () => router.push('/photo-bank')) : null}
+        {bank.status === 'ready' || bank.status === 'failed' ? link('images-outline', 'Photo bank on your profile', bank.status === 'failed' ? undefined : bank.open ? 'On' : 'Off', () => router.push('/photo-bank')) : null}
         {link('close-circle-outline', 'Blocked', String(blockedCount || 'None'), () => router.push('/blocked'))}
         {link('volume-mute-outline', 'Muted', String(mutedCount || 'None'), () => router.push('/muted'))}
         {link('time-outline', 'Your activity', undefined, () => router.push('/activity'))}
