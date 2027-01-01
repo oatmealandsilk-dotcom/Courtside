@@ -81,6 +81,8 @@ export default function HitsNear() {
   useLayoutEffect(() => {
     const was = inView.current.filter === filter ? inView.current.id : undefined;
     const to = was ? pages.findIndex((x) => x.hit.id === was) : -1;
+    // On the last page, with a new one come in its place: the same wait.
+    if (!was && inView.current.filter === filter && pages[place.current]) moved.current = Date.now();
     if (!was || to === place.current) return;
     moved.current = Date.now();
     if (to >= 0) { setAt(to); row.current?.scrollTo({ x: to * size.w, animated: false }); }

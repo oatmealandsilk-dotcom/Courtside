@@ -78,7 +78,7 @@ export function useFoundPlayers(filter: HitFilter, on: boolean): FoundPlayer[] {
       if (!measured && from && at && milesBetween(from, at) > Math.max(TOWN_REACH, filter.miles)) return;
       out.push({ user, town, up });
     };
-    for (const p of upNow) add(p.user, townLabel(p.user.location), true, p.miles !== undefined);
+    for (const p of upNow) add(p.user, townLabel(p.user.location), true, !p.town);
     for (const p of inTown) add(p.user, p.town, false);
     return out;
   }, [upNow, inTown, findable, from, filter, currentUser]);
