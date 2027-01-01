@@ -17,6 +17,7 @@ import { Avatar, Button } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { fetchSharePreview, fetchShareReferrer } from '@/data/api';
 import type { ShareKind, SharePerson, SharePreview, ShareTile } from '@/data/types';
+import { headSource } from '@/features/activity/format';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
 import { rememberReferrer, rememberShareTarget } from '@/features/invite/referral';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -238,7 +239,9 @@ function PostCard({ preview }: { preview: SharePreview }) {
   const moving = !!post.videoUrl || post.kind === 'clip';
   const where = post.courtName || post.location;
   // The session in the app's own session box (Oct 5, owner: one look): what it was and how long, all a link is given.
-  const session = post.session?.minutes ? { focus: post.session.focus ?? '', minutes: post.session.minutes, drills: [], kind: post.session.kind } : null;
+  const session = post.session?.minutes ? { focus: post.session.focus ?? '', minutes: post.session.minutes, drills: [], kind: post.session.kind,
+    // A Garmin's says so, with its model, as in the app (headSource, migration 308): Garmin's brand rules.
+    ...(post.session.source === 'garmin' ? { activityId: post.id, source: 'garmin' as const, model: post.session.model } : {}) } : null;
   // Since Dec 1 (features/posts/newPostLook): the gallery card's plain look, no box and no stats card: who, the picture
   // square cornered at 4:5, what it was and how long as one line, the words, the counts.
   if (newPostLookOn) {
@@ -255,6 +258,7 @@ function PostCard({ preview }: { preview: SharePreview }) {
           <View style={styles.plainMedia}><MediaPlaceholder label={post.mediaLabel} seed={post.id} /></View>
         ) : null}
         {what ? <Text style={styles.plainWhat}>{what}</Text> : null}
+        {session && headSource(session) ? <Text style={styles.metaText}>{headSource(session)}</Text> : null}
         {post.body ? <Text style={styles.body}>{post.body}</Text> : null}
         <Text style={styles.metaText}>{count(post.likes, 'like')} · {count(post.comments, 'comment')}</Text>
       </View>
