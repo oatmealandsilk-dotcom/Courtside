@@ -1,16 +1,19 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { PickFill, PickMark } from '@/components/PickEase';
 import { HitStage, StageButton, youSeat } from '@/components/hits/HitStage';
 import { InkButton, TextAction } from '@/components/plain/Plain';
+import { openToHitNote } from '@/components/UpToday';
 import { formBody } from '@/components/sheet/SheetForm';
 import { EmptyState, SegmentedControl } from '@/components/ui';
 import { DAYS, PARTS, USUAL, dayOfWeek, isUsual, slotOf, timesAhead } from '@/features/hits/freeTimes';
 import { useHitFilter } from '@/features/hits/hitFilter';
 import { notKnownAdult } from '@/features/players/age';
+import { useMayRing } from '@/features/players/useLocationToggle';
 import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -37,7 +40,11 @@ export default function FreeTimesSheet() {
   const { currentUser, currentUserId, freeTimes, freeTimesReady, actions } = useApp();
   const { filter } = useHitFilter(currentUserId);
   const { loadFreeTimes } = actions;
-  useEffect(() => { if (currentUserId) void loadFreeTimes(); }, [currentUserId, loadFreeTimes]);
+  // Nothing is picked before what is saved has come: saving would write over it.
+  const [asking, setAsking] = useState(true);
+  const ask = useCallback(() => { setAsking(true); void loadFreeTimes().finally(() => setAsking(false)); }, [loadFreeTimes]);
+  useEffect(() => { if (currentUserId) ask(); }, [currentUserId, ask]);
+  const mayRing = useMayRing();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
   const [contentH, setContentH] = useState(0);
@@ -73,9 +80,10 @@ export default function FreeTimesSheet() {
 
   const save = async () => {
     if (saving) return;
+    const keep = slots.filter((s) => !over(Math.floor(s / 3), s % 3));
     setSaving(true);
     setError('');
-    const keep = slots.filter((s) => !over(Math.floor(s / 3), s % 3));
+    if (keep.length && !(await mayRing())) { setSaving(false); return; }
     const ok = await actions.saveFreeTimes(keep, week === 'every', filter.miles);
     setSaving(false);
     if (!ok) { haptics.reject(); setError('That didn’t save. Check your connection and try again.'); return; }
@@ -106,11 +114,12 @@ export default function FreeTimesSheet() {
   return (
     <DragSheet fitContent coverHeader closeSignal={closeSignal} onDismissed={() => goBack('/find-hit')} peekFraction={0.95} waitForFit contentHeight={contentH || undefined} header={stage}>
       <ScrollView contentContainerStyle={[formBody, styles.body]} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
-        {missing ? <EmptyState icon="time-outline" title="Not ready yet" body="Setting your free times is coming soon." /> : (
+        {missing ? <EmptyState icon="time-outline" title="Not ready yet" body="Setting your free times is coming soon." /> : freeTimesReady === null ? (asking ? <View style={styles.waiting}><CourtSpinner size={28} /></View>
+          : <EmptyState icon="cloud-offline-outline" title="Couldn’t load this" body="Check your connection and try again." action={{ label: 'Try again', onPress: ask }} />) : (
           <>
             <View>
               <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>When do you like to play?</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{teen ? 'Friends who follow you back see when you’re up to hit.' : 'We’ll tell you when a hit fits.'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{teen ? 'Your Up to hit turns on by itself then.' : 'We’ll tell you when a hit fits.'}</Text>
             </View>
             {exact ? (
               <>
@@ -157,7 +166,7 @@ export default function FreeTimesSheet() {
             <View>
               <InkButton tone="brand" label={!count && was.length ? 'Clear my times' : was.length ? 'Save my times' : 'Find me a hit'} disabled={!currentUserId || !changed} loading={saving} onPress={() => { void save(); }} />
               <TextAction small tone="brand" label={exact ? 'Back to the simple picks' : 'Pick exact times'} onPress={() => { haptics.untap(); setExact(!exact); }} style={styles.other} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>You’ll show as up to hit at those times. Nobody sees your whole week.</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>You’ll show as up to hit at those times. {currentUser ? `${openToHitNote(currentUser)} ` : ''}Nobody sees your whole week.</Text>
             </View>
           </>
         )}
@@ -167,6 +176,7 @@ export default function FreeTimesSheet() {
 }
 
 const styleDefinitions = StyleSheet.create({
+  waiting: { height: 220, alignItems: 'center', justifyContent: 'center' },
   grid: { gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   day: { width: 40 },

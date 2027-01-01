@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -8,8 +8,9 @@ import { FollowPill } from '@/components/FollowPill';
 import { HoldFace } from '@/components/HoldFace';
 import { LevelPill } from '@/components/LevelPill';
 import { TextAction } from '@/components/plain/Plain';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
-import { FIRST_FILTER, useHitFilter } from '@/features/hits/hitFilter';
+import { FIRST_FILTER, useHitFilter, withinWords } from '@/features/hits/hitFilter';
 import { useFoundPlayers, type FoundPlayer } from '@/features/hits/useFindHit';
 import { confirmUnfollow } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
@@ -30,6 +31,9 @@ export default function PlayersNear() {
   const { currentUserId, currentUser, users, followingIds, actions } = useApp();
   const { filter, read } = useHitFilter(currentUserId);
   const players = useFoundPlayers(filter, true);
+  // With none, whether the filter is what leaves them out.
+  const widest = useMemo(() => ({ ...filter, miles: 50 as const, level: 'any' as const }), [filter]);
+  const anyone = useFoundPlayers(widest, true).length > 0;
   const arriving = useStillLoading();
   const loading = !read || (arriving && (!currentUserId || !users.length));
   const [all, setAll] = useState(false);
@@ -59,14 +63,14 @@ export default function PlayersNear() {
         <Ionicons name="options-outline" size={22} color={filtered ? colors.brand : colors.text} />
       </Pressable>
     )}>
-      {loading ? <View style={styles.loading}><CourtSpinner size={28} /></View> : players.length ? (
+      {loading ? arriving ? <StillComing /> : <View style={styles.loading}><CourtSpinner size={28} /></View> : players.length ? (
         <>
           <View style={styles.grid}>{shown.map(card)}{shown.length % 2 ? <View style={styles.gap} /> : null}</View>
           {players.length > shown.length ? <TextAction small tone="brand" label={`Show all ${players.length}`} onPress={() => setAll(true)} style={styles.more} /> : null}
         </>
       ) : !town ? <EmptyState icon="location-outline" title="Where do you play?" body="Add your town to see players near you." action={{ label: 'Add your town', onPress: () => router.push('/edit-profile') }} /> : (
-        <EmptyState icon="people-outline" title={`No players found in ${town} yet`} body={filtered ? 'Try more miles or any level.' : 'Invite someone you play with.'}
-          action={filtered ? { label: 'Change the filter', onPress: openFilter } : { label: 'Invite a friend', onPress: () => router.push('/invite') }} />
+        <EmptyState icon="people-outline" title={anyone ? `No players ${withinWords(filter.miles)}${filter.level === 'mine' ? ' at your level' : ''}` : `No players found in ${town} yet`} body={anyone || filtered ? 'Try more miles or any level.' : 'Invite someone you play with.'}
+          action={anyone || filtered ? { label: 'Change the filter', onPress: openFilter } : { label: 'Invite a friend', onPress: () => router.push('/invite') }} />
       )}
     </Screen>
   );

@@ -69,15 +69,16 @@ export function useFoundPlayers(filter: HitFilter, on: boolean): FoundPlayer[] {
   return useMemo(() => {
     const seen = new Set<string>();
     const out: FoundPlayer[] = [];
-    const add = (user: User, town: string, up: boolean) => {
+    // `measured`: a friend who is checked in, near by where they are (useUpToday): their profile's town says nothing then.
+    const add = (user: User, town: string, up: boolean, measured = false) => {
       if (seen.has(user.id) || !findable(user)) return;
       seen.add(user.id);
       if (filter.level === 'mine' && !playerFitsLevel(user, currentUser?.profile)) return;
       const at = from && user.location ? placeFor(user.location) : undefined;
-      if (from && at && milesBetween(from, at) > Math.max(TOWN_REACH, filter.miles)) return;
+      if (!measured && from && at && milesBetween(from, at) > Math.max(TOWN_REACH, filter.miles)) return;
       out.push({ user, town, up });
     };
-    for (const p of upNow) add(p.user, townLabel(p.user.location), true);
+    for (const p of upNow) add(p.user, townLabel(p.user.location), true, p.miles !== undefined);
     for (const p of inTown) add(p.user, p.town, false);
     return out;
   }, [upNow, inTown, findable, from, filter, currentUser]);

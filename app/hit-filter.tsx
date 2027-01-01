@@ -41,7 +41,7 @@ export default function HitFilterSheet() {
     haptics.commit();
     if (currentUserId) {
       saveHitFilter(currentUserId, filter);
-      if (filter.miles !== saved.miles) actions.saveFreeMiles(filter.miles);
+      if (!players && filter.miles !== saved.miles) actions.saveFreeMiles(filter.miles);
     }
     close();
   };

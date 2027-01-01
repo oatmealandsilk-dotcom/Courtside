@@ -981,7 +981,7 @@ function signedOut(prev: AppState): AppState {
   return {
     ...prev, ...withoutUnsent(prev), currentUserId: null, freshShown: false, restComing: false, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
-    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, freeTimes: null, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
+    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, freeTimes: null, freeTimesReady: isSupabaseConfigured ? null : prev.freeTimesReady, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
     autoLogSharing: isSupabaseConfigured ? undefined : prev.autoLogSharing,
     ...freshAccountSettings(),
@@ -12475,7 +12475,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const saveFreeMiles = useCallback((miles: number) => {
     const me = stateRef.current.currentUserId;
-    if (live(me) && stateRef.current.freeTimes) void remote.saveFreeMiles(miles).catch(() => undefined);
+    if (live(me) && stateRef.current.freeTimesReady !== false) void remote.saveFreeMiles(miles).catch(() => undefined);
   }, []);
 
   const reportHitNote = useCallback((userId: ID): Promise<boolean> => {
