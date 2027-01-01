@@ -8,6 +8,7 @@ import { DragSheet } from '@/components/DragSheet';
 import { Press } from '@/components/Press';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { CutPhoto, setMatchPhoto, usePhotoBank, type PickedPhoto } from '@/features/photoBank';
+import { bankAudience } from '@/features/photoBank/audience';
 import { DEFAULT_FOCUS, removeFromBank, sizeOfPicture } from '@/features/photoBank/bank';
 import { placeIn } from '@/features/photoBank/CutPhoto';
 import { confirm } from '@/lib/confirm';
@@ -28,7 +29,7 @@ const HALF = 3.2;
 export default function BankPhotoSheet() {
   const styles = useThemedStyles(styleDefinitions);
   const { id, uri } = useLocalSearchParams<{ id?: string; uri?: string }>();
-  const { posts, currentUserId } = useApp();
+  const { posts, currentUserId, currentUser } = useApp();
   const bank = usePhotoBank();
   const { height, width } = useWindowDimensions();
   const [closeSignal, setCloseSignal] = useState(0);
@@ -126,12 +127,13 @@ export default function BankPhotoSheet() {
               </View>
               <View style={[styles.them, { width: half }]}><Text style={styles.themText}>Them</Text></View>
             </View>
-            <Text style={styles.note}>Players you have a confirmed match with see this one photo. The rest of your bank stays yours.</Text>
+            <Text style={styles.note}>{bank.open ? `Players you have a confirmed match with see this.${kept ? '' : ` It joins your photo bank: ${bankAudience(currentUser, bank.friendsOnly).replace(/^[A-Z]/, (c) => c.toLowerCase())} can see it.`}` : 'Players you have a confirmed match with see this one photo. The rest of your bank stays yours.'}</Text>
             <View style={styles.main}><Submit label="Save" busy={saving} busyLabel="Saving…" onPress={() => void save()} /></View>
             <Press accessibilityRole="button" onPress={() => { setFraming(false); setX(null); }} disabled={saving} style={styles.quiet}><Text style={styles.quietText}>Back</Text></Press>
           </> : <>
             <ExpoImage accessible accessibilityLabel="Your photo" source={{ uri: photo.uri }} contentFit="contain" style={{ width: wholeW, height: wholeW / shape, borderRadius: radius.md }} />
-            {bank.status === 'ready' ? <View style={styles.main}><Submit label={kept?.match ? 'Change how it fits' : 'Use for head to heads'} onPress={() => setFraming(true)} /></View> : null}
+            {kept?.hidden ? <Text style={styles.note}>CourtSide hid this photo from other players. Only you see it.</Text> : null}
+            {bank.status === 'ready' && !kept?.hidden ? <View style={styles.main}><Submit label={kept?.match ? 'Change how it fits' : 'Use for head to heads'} onPress={() => setFraming(true)} /></View> : null}
             {kept ? <View style={styles.row}>
               {kept.match ? <Press accessibilityRole="button" onPress={() => void stopUsing()} style={styles.quiet}><Text style={styles.quietText}>Stop using it</Text></Press> : null}
               <Press accessibilityRole="button" accessibilityLabel="Delete photo" onPress={remove} style={styles.quiet}><Text style={[styles.quietText, styles.danger]}>Delete</Text></Press>
