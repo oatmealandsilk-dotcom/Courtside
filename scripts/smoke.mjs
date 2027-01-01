@@ -3084,7 +3084,7 @@ const STEPS = [
       await page.tap({ text: 'Done · 4 added' });
       await page.gone({ text: 'Done · 4 added' });
     },
-    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) saved for .+ until / }],
+    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) held for .+ (until |for 3 hours)/ }],
     after: async (page) => {
       // People picked: closing asks first, as with anything written in it (Dec 29).
       await page.tap({ label: 'Close' });

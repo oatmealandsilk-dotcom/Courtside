@@ -18,5 +18,5 @@ export function HitNameField({ value, onChange, inputRef }: { value: string; onC
 }
 
 const styleDefinitions = StyleSheet.create({
-  name: { ...font('500'), fontSize: 19, letterSpacing: -0.4, color: colors.text, minHeight: 44, paddingVertical: 6, paddingHorizontal: 0, outlineStyle: 'none' } as object,
+  name: { ...font('500'), fontSize: 17, letterSpacing: -0.3, color: colors.text, minHeight: 44, paddingVertical: 6, paddingHorizontal: 0, outlineStyle: 'none' } as object,
 });
