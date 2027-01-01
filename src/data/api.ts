@@ -33,6 +33,7 @@ import { surfaceRun, type VotedSurface } from '@/features/places/courtSurface';
 import { DEMO_PARK } from './mock/courts';
 import { demoLastSeen } from './mock/presence';
 import { DEMO_FOLLOWERS, DEMO_FOLLOWING, DEMO_MAP_ALERTS } from './mock/courtLife';
+import { demoHitsToo } from './mock/hitPlays';
 import { demoYear, demoYearOn } from './mock/fullYear';
 import { demoSessionTagNotifications, demoSessionTags, demoSessions } from './mock/sessions';
 import { DEMO_COURT_REGULARS, DEMO_COURT_WINS, DEMO_FLYBY } from './mock/strava';
@@ -385,7 +386,7 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       achievements,
       // Only without a database: with one, these come from the server, and an
       // account's real hits must never be covered by the demo's.
-      ...(supabase ? {} : { hitRequests: fresh || demoYearOn() ? demoHits.filter((h) => !DEMO_HITS_OF_YOURS.includes(h.id)) : demoHits, lastSeen: fresh ? {} : demoLastSeen, followingIds: fresh ? [] : DEMO_FOLLOWING, followEdges: fresh ? [] : DEMO_FOLLOWERS.map((id) => ({ followerId: id, followingId: CURRENT_USER_ID })), sessions: yours.sessions, sessionTags: yours.sessionTags }),
+      ...(supabase ? {} : { hitRequests: fresh || demoYearOn() ? demoHits.filter((h) => !DEMO_HITS_OF_YOURS.includes(h.id)) : demoHitsToo(demoHits), lastSeen: fresh ? {} : demoLastSeen, followingIds: fresh ? [] : DEMO_FOLLOWING, followEdges: fresh ? [] : DEMO_FOLLOWERS.map((id) => ({ followerId: id, followingId: CURRENT_USER_ID })), sessions: yours.sessions, sessionTags: yours.sessionTags }),
     })),
   );
 }
