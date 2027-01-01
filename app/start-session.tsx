@@ -99,11 +99,11 @@ export default function StartSessionRoute() {
   const params = useLocalSearchParams<Record<string, string>>();
   const nudge = useSessionNudge(() => sessionHref('/start-session', params), params.nudged === '1');
   const { ready, currentUserId, liveSessionRead, liveSession } = useApp();
+  const hitOn = useHitOn();
   if (nudge) return <Redirect href={nudge} />;
   // Opened cold (an address, a reload), the session already going, or finished and not logged, is read from the phone first.
   if (!ready || (currentUserId && !liveSessionRead)) return null;
   // A hit of yours is on, or about to be (Dec 31): its own clock, one for everyone in it. Never when one is going or waiting to be logged.
-  const hitOn = useHitOn();
   const on = !liveSession && params.other !== '1' ? hitOn : undefined;
   if (on) return <Redirect href={hitSheet(on.id, 'start')} />;
   return <StartSession />;
