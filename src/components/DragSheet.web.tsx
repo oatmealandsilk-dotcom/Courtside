@@ -9,7 +9,7 @@ import { useNavigation } from 'expo-router/build/react-navigation/core/useNaviga
 import { useBrowserBack, useSheetClose } from '@/lib/goBack';
 import { usePopUpFocus } from '@/lib/popUpFocus';
 import { setSidePanel } from '@/features/feed/sidePanel';
-import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
+import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingDim, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
 import { CLOSE_MS, OPEN_MS_WEB, SIDE_MIN_WINDOW, SNAP_MS_WEB, currentY, getStage, glideSamples, onFrame, place as stagePlace, setFull, subscribe as onStageChange, type StageGeo } from '@/features/feed/commentStage';
 import { corner } from '@/theme/look';
 import { reduceMotionNow } from '@/lib/useReducedMotion';
@@ -280,11 +280,12 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
   const arriving = useRef<number | null | undefined>(undefined);
   if (arriving.current === undefined) arriving.current = arrivingHeight();
   useLayoutEffect(() => {
+    const dimmed = arrivingDim();
     takeHandOver();
     if (arriving.current) {
       box.current?.animate([{ opacity: HAND_IN_FROM }, { opacity: 1 }], { duration: HAND_IN_MS, easing: EASE });
     } else {
-      backdrop.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+      if (!dimmed) backdrop.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
       box.current?.animate([{ opacity: 0, transform: 'translate(-50%, calc(-50% + 10px)) scale(0.97)' }, { opacity: 1, transform: 'translate(-50%, -50%)' }], { duration: 240, easing: EASE });
     }
     const settled = setTimeout(() => onSettled?.(), 240);
@@ -458,9 +459,11 @@ function Sheet({
     };
     measureRef.current = measure;
     measure();
+    const dimmed = arrivingDim();
     takeHandOver();
     const from = arriving.current;
     place(from ? Math.max(0, geometry.current.fullHeight - from) : geometry.current.fullHeight + (slideOpen ? SLIDE_PAST : 0), 0);
+    if (dimmed && backdrop.current) backdrop.current.style.opacity = '1';
     if (from) {
       // The browser settles that height (and the dim) now, so the glide below starts from it rather than from nothing.
       void sheet.current?.getBoundingClientRect();

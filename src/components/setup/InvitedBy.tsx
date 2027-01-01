@@ -115,18 +115,19 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
       const exact = list.find((m) => m.handle === code || m.code === code);
       if (fromLink && exact) { pick(exact, false); return; }
       // A group's code is only ever one person's, and was given to them: nobody to choose between.
-      if (list.length === 1 && list[0].group) { pick(list[0]); return; }
+      // (The keyboard stays: put away by itself, it slid Continue down from under a finger already on its way there.)
+      if (list.length === 1 && list[0].group) { pick(list[0], true, false); return; }
       setMatches(list);
       if (!list.length && code.length >= 3) setError(ERRORS['not-found']);
     }, fromLink ? 0 : 320);
     return () => clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pick = (m: InviteMatch, felt = true) => {
+  const pick = (m: InviteMatch, felt = true, away = true) => {
     setFound(m);
     setMatches([]);
     setError(null);
-    input.current?.blur();
+    if (away) input.current?.blur();
     if (felt) haptics.landed();
   };
 
@@ -201,7 +202,9 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
             <Ionicons name="checkmark" size={14} color={colors.brandInk} />
           </Animated.View>
         </Animated.View>
-      ) : error ? (
+      ) : null}
+      {/* Said under someone picked as well: saving them can fail (no connection). */}
+      {error && !saved ? (
         <Animated.Text entering={FadeIn.duration(200)} maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Animated.Text>
       ) : null}
     </View>

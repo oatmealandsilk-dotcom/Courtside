@@ -1139,8 +1139,8 @@ const profilePageColour = (page) => page.call(() => {
 const toYourSessions = async (page) => {
   await page.tap({ label: /tennis profile\./ });
   if (COURT) {
-    await page.reveal({ label: /^All your days, / });
-    await page.tap({ label: /^All your days, / });
+    await page.reveal({ label: 'All your days' });
+    await page.tap({ label: 'All your days' });
     await page.tap({ label: 'Your sessions' });
     return;
   }
@@ -1839,6 +1839,27 @@ const STEPS = [
     },
     expect: [{ text: 'Up to hit' }],
   },
+  {
+    // Jan 1, owner, of a search for "Jjk" that listed a school, a hamlet and a road in three other states: "Has to be better".
+    name: 'community-search',
+    title: 'Community: the search opens on a tap, lists one kind under another, and says when there is nothing',
+    async run(page) {
+      const box = { label: 'Search players, courts or places' };
+      await page.reveal(box, 20000);
+      await page.tap(box);
+      await page.waitFor({ label: 'Cancel search' });
+      await page.waitFor({ text: 'Players to find' });
+      await page.type('park');
+      await page.waitFor({ text: 'Courts' });
+      const order = await page.eval(`['Players', 'Courts'].map((t) => [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent === t && e.getBoundingClientRect().height > 0)?.getBoundingClientRect().top ?? null)`);
+      if (order.some((y) => y === null) || order[0] >= order[1]) throw new Error(`players should be listed over courts (${JSON.stringify(order)})`);
+      await page.tap({ label: 'Clear search' });
+      await page.type('zzqx');
+    },
+    // (Its button, Invite a friend, waits for the world's map to answer, which a test machine may not reach.)
+    expect: [{ text: 'Nothing for “zzqx”' }],
+    after: async (page) => { await page.tap({ label: 'Cancel search' }); await page.waitFor({ label: MAP_CARD }); },
+  },
   // (Only while Community has its two sections: with Discussions under the Feed alone, community-one-page below.)
   ...(ONE_COMMUNITY ? [] : [{
     name: 'community-discussions',
@@ -2370,10 +2391,21 @@ const STEPS = [
     title: 'Settings',
     async run(page) {
       // The ☰ button opens a small menu (Groups, Theme, Settings) since the Tennis profile redesign.
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Settings' });
     },
     expect: [{ label: 'Account center' }, { label: 'Privacy center' }],
+  },
+  {
+    // Settings' own search box: what you typed takes the rows' place, and clearing it brings them back.
+    name: 'settings-search',
+    title: 'Settings: search for "blocked"',
+    async run(page) {
+      await page.tap({ label: 'Search settings' });
+      await page.type('blocked');
+    },
+    expect: [{ label: 'Blocked players. Settings, Privacy center' }],
+    after: async (page) => { await page.tap({ label: 'Clear search' }); await page.waitFor({ label: 'Account center' }); },
   },
   {
     // No boxes (owner, Nov 29: "Ship all others"; src/features/noBoxes): an are-you-sure question (#2) is a sheet
@@ -2409,7 +2441,7 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: /^Theme, / });
       await page.waitForStill({ label: 'Night theme' });
       if (await page.call(() => !!document.querySelector('[aria-label="Paris theme"]'))) throw new Error('the website offers a city court (want Clean and Night only)');
@@ -2504,8 +2536,8 @@ const STEPS = [
       await page.tap({ label: 'Close' });
       await page.waitFor({ label: 'Edit your tennis profile' });
       // Goals has a page of its own, and the way back.
-      await page.reveal({ label: /^\d+ goals?, / });
-      await page.tap({ label: /^\d+ goals?, / });
+      await page.reveal({ label: 'See all your goals' });
+      await page.tap({ label: 'See all your goals' });
       await page.waitFor({ text: 'In progress' });
       await page.tap({ label: 'Go back' });
       await page.gone({ text: 'In progress' });
@@ -2515,8 +2547,8 @@ const STEPS = [
     name: 'tennis-all-days',
     title: 'All your days, from the court',
     async run(page) {
-      await page.reveal({ label: /^All your days, / });
-      await page.tap({ label: /^All your days, / });
+      await page.reveal({ label: 'All your days' });
+      await page.tap({ label: 'All your days' });
       await page.waitFor({ label: 'Your sessions' });
       await page.tap({ label: / A tag to answer$/ });
     },
@@ -2742,6 +2774,24 @@ const STEPS = [
       await page.type('serve');
     },
     expect: [{ label: /@\w*serve/ }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
+  },
+  {
+    // Dec 31, owner: a first-time player "should be able to find everything": a page of the app's own, asked for in plain
+    // words, is found by Search (features/search/appPages), and the row opens it.
+    name: 'search-app-page',
+    title: 'Search: "how do I change my username" finds the page',
+    async run(page) {
+      await page.tap({ label: 'Search players' });
+      await page.tap({ label: 'Search CourtSide' });
+      await page.type('how do I change my username');
+      await page.tap({ label: 'Change username. Profile, Edit profile' });
+      await page.waitFor({ text: 'Username' });
+      await page.tap({ label: 'Go back' });
+      await page.tap({ label: 'Clear search' });
+      await page.type('dark mode');
+    },
+    expect: [{ label: 'Theme. Profile, menu' }],
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor(ON_COMMUNITY); },
   },
   {
@@ -3023,7 +3073,7 @@ const STEPS = [
       await page.tap({ text: 'Done · 4 added' });
       await page.gone({ text: 'Done · 4 added' });
     },
-    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) saved for .+ until / }],
+    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) held for .+ (until |for 3 hours)/ }],
     after: async (page) => {
       // People picked: closing asks first, as with anything written in it (Dec 29).
       await page.tap({ label: 'Close' });
@@ -3495,6 +3545,13 @@ const STEPS = [
       await page.waitFor({ text: /^Cities( this month| in [A-Z][a-z]+)?$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
+      // On court (Dec 31): 1st plays 2nd, your city waits on the sideline, and one button; the whole ranking is behind All cities.
+      await page.waitFor({ text: /^\d+ sessions? to pass Austin$/ }, 20000);
+      await page.waitFor({ label: /^New York, 1st · \d+ sessions$/ });
+      await page.waitFor({ label: /^Austin, 2nd · \d+ sessions$/ });
+      await page.waitFor({ label: /^Los Angeles, your city, 3rd, \d+ sessions$/ });
+      await page.waitFor({ text: 'Log a session' });
+      await page.tap({ label: 'All cities' });
       // Every city the boards know, the ones not ranked at 0 under the ranked ones (owner, Oct 28: "Also add the
       // other cities on the list. You can just put them at 0"): "214 cities · 15 ranked".
       await page.waitFor({ text: /^\d+ cities · \d+ ranked$/ }, 20000);
@@ -3538,6 +3595,9 @@ const STEPS = [
       await page.waitFor({ label: /Not ranked, Los Angeles, your city\. Not ranked, New York, 0 sessions\. Not ranked, Chicago, 0 sessions\..* See all cities$/ }, 20000);
       await page.reveal({ label: /See all cities$/ }, 20000);
       await page.tap({ label: /See all cities$/ });
+      await page.waitFor({ text: 'Get Los Angeles on the board' }, 20000);
+      await page.waitFor({ text: 'Invite a hitting partner' });
+      await page.tap({ label: 'All cities' });
       await page.waitFor({ text: /^\d+ cities · 0 ranked$/ }, 20000);
       await page.waitFor({ label: /^Not ranked, Los Angeles, your city\. Needs / }, 20000);
     },
@@ -3546,6 +3606,22 @@ const STEPS = [
       // The full month again for anything after this.
       await page.eval("sessionStorage.removeItem('courtside-demo-board')");
     },
+  },
+  {
+    // Health, words first (Dec 31, owner: "don't make stuff look like a spreadsheet"): what happened in a sentence, a tile
+    // brings another number up, a day shows that day, and Find a hit stays in sight.
+    name: 'health',
+    title: 'Health: the night in words, a tile brought up, another day',
+    async run(page) {
+      await page.goto('/health?as=you');
+      await page.waitFor({ text: 'You slept less than usual' }, 20000);
+      await page.waitFor({ text: 'Find a hit' });
+      await page.tap({ label: /^Recovery: 58%, lower than usual/ });
+      await page.waitFor({ text: 'Your recovery is lower than usual' });
+      await page.tap({ label: /^Sleep: 6h 6m, less than usual/ });
+      await page.tap({ label: /: 8h 24m$/ });
+    },
+    expect: [{ text: 'You slept more than usual' }, { text: 'Find a hit' }],
   },
   {
     // The Shop (Dec 17, owner: "Can we make a merch section in our store" … "Do A for now"; Dec 18: "Put the shop in
@@ -3559,7 +3635,7 @@ const STEPS = [
       await openSignedIn(page, '/sign-in');
       await page.tap({ label: 'Profile' });
       await page.waitFor({ text: 'Edit profile' });
-      await page.tap({ label: /^Menu: groups, theme and settings/ });
+      await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Shop' });
       await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
       await page.tap({ label: 'Hoodie, Green, $67' });
@@ -3737,12 +3813,37 @@ const STEPS = [
       await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
       if (await page.eval('window.__smokeClips.cards[2].silent')) throw new Error('Demo clip 2 is silent though the sound was turned on at clip 1: it stays on for the next video (src/features/feed/sound.ts)');
+      // A clip full screen: held on either side it plays at double speed until let go, and never in the middle (Reels').
+      await page.tap({ label: 'June\'s clip, Demo clip 2' });
+      await page.waitFor({ label: 'Pause clip' }, 20000);
+      const speeds = await page.eval(`(async () => {
+        const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+        const b = [...document.querySelectorAll('button[aria-label="Pause clip"]')].find((x) => { const r = x.getBoundingClientRect(); return r.top < 300 && r.bottom > 300; });
+        const box = b.getBoundingClientRect();
+        const fastest = () => Math.max(...[...document.querySelectorAll('video')].map((v) => v.playbackRate));
+        const out = [];
+        for (const at of [0.1, 0.5, 0.9]) {
+          const where = { bubbles: true, clientX: box.left + box.width * at, clientY: 400 };
+          b.dispatchEvent(new PointerEvent('pointerdown', where));
+          await rest(450);
+          out.push(fastest());
+          b.dispatchEvent(new PointerEvent('pointerup', where));
+          await rest(80);
+          out.push(fastest());
+        }
+        return out.join(' ');
+      })()`);
+      if (speeds !== '2 1 1 1 2 1') throw new Error(`A hold on a full-screen clip's left, middle and right (held, let go) played at ${speeds}, not 2 1 1 1 2 1 (src/features/feed/holdSides.ts)`);
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'June\'s clip, Demo clip 2' }, 10000);
       // A carousel's videos play the same way (the owner's screenshot, Dec 26: a still with a big play mark): its first
-      // page, nothing on the photo's, then its third; a tap on one turns its sound off, and never opens anything.
+      // page, nothing on the photo's, then its third. A tap on one turns its sound off and on, as on
+      // Instagram. The button beside its speaker opens it full screen with its sound still on, playing on from there
+      // (Dec 31, owner: "Should be a way to view this in full screen without muting the clip"); a tap there pauses it, the speaker there is the sound's, and closed the card plays on.
       const now = () => page.eval(`(() => {
         const v = [...document.querySelectorAll('video')].filter((x) => !x.paused);
         const slide = v[0]?.closest('[aria-label^="Demo carousel, video"]');
-        return { playing: v.length, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
+        return { playing: v.length, at: v[0]?.currentTime ?? null, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
       })()`);
       const until = (want, what) => page.waitUntil(async () => { const c = await now(); return Object.entries(want).every(([k, x]) => c[k] === x); }, 10000, what);
       const turnTo = (i) => page.waitUntil(() => page.eval(`(() => {
@@ -3770,6 +3871,24 @@ const STEPS = [
       await page.tap({ label: 'Demo carousel, video 3 of 3' });
       await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: true }, 'a tap on the carousel\'s video to turn its sound off');
       await page.waitFor({ label: 'Unmute video' }, 5000);
+      await sleep(400); // Past the double tap's window: two quick ones are a like.
+      await page.tap({ label: 'Demo carousel, video 3 of 3' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'a second tap to turn it back on');
+      await page.tap({ label: 'Watch full screen' });
+      await page.waitFor({ label: 'Video 3 of 3. Pause it' }, 10000);
+      await until({ playing: 1, slide: null, silent: false }, 'the video opened full screen to play there, alone, with its sound still on');
+      await page.waitFor({ label: 'Turn sound off' }, 5000);
+      await page.tap({ label: 'Video 3 of 3. Pause it' });
+      await until({ playing: 0 }, 'a tap on the video full screen to pause it');
+      await page.tap({ label: 'Video 3 of 3. Play it' });
+      await until({ playing: 1, slide: null, silent: false }, 'a second tap to play it on, its sound still on');
+      await page.tap({ label: 'Turn sound off' });
+      await until({ playing: 1, slide: null, silent: true }, 'the speaker full screen to turn its sound off');
+      await page.tap({ label: 'Turn sound on' });
+      await until({ playing: 1, slide: null, silent: false }, 'the speaker full screen to turn its sound back on');
+      await page.tap({ label: 'Close' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the card to play on once the video is closed, its sound still on');
+      await page.waitFor({ label: 'Mute video' }, 5000);
     },
     expect: [{ label: 'Demo carousel, video 3 of 3' }],
     after: async (page) => {

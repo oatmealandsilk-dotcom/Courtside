@@ -160,7 +160,7 @@ export default function NewMessage() {
     .filter((c) => isGroupChat(c) && c.participantIds.includes(currentUserId))
     // A hit's chat goes by its time and place, as in the inbox; one long over is under Past hits there, so only a search finds it here.
     .filter((c) => !!term || !isPastHitChat(c, hitRequests))
-    .map((c) => { const hit = chatHit(c, hitRequests); return { conversation: c, hit, name: hit ? hitChatName(c, hit) : groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }; })
+    .map((c) => { const hit = chatHit(c, hitRequests); return { conversation: c, hit, name: hit ? hitChatName(c, hit, users, currentUserId) : groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }; })
     .filter(({ name, people }) => holds(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`, term))
     .sort((a, b) => Date.parse(b.conversation.updatedAt) - Date.parse(a.conversation.updatedAt))
     .slice(0, term ? 20 : 5);
