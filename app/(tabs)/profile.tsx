@@ -461,16 +461,16 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
   const gone = useCallback(() => setUp(false), []);
   // Shop (Dec 17; owner, Dec 18: "Put the shop in the app"): its row only once the server has pieces (features/merch).
   const merch = !!useMerch().items?.length;
-  const go = (path: '/groups' | '/theme' | '/shop' | '/settings') => { close(); router.push(path); };
+  const go = (path: '/groups' | '/theme' | '/shop' | '/settings' | '/help') => { close(); router.push(path); };
   // Android: a message that arrives while the menu is open shows as the phone's own alert, not under it (see modalOpen).
   useModalOpenWhile(up);
   useStandsAside(!!at, close);
   const place = at ?? last.current;
   return <>
     <View ref={anchor} collapsable={false} onLayout={() => measure()}>
-      {round ? <TopRoundIcon role="button" icon="menu-outline" label={`Menu: groups, theme and settings${groupsAsking ? `. ${groupsAsking} asking to join your groups` : ''}${invitesWords ? `. ${invitesWords} to a group` : ''}${themeNew ? '. New: themes' : ''}`} onPress={open}>
+      {round ? <TopRoundIcon role="button" icon="menu-outline" label={`Menu: groups, theme, settings and help${groupsAsking ? `. ${groupsAsking} asking to join your groups` : ''}${invitesWords ? `. ${invitesWords} to a group` : ''}${themeNew ? '. New: themes' : ''}`} onPress={open}>
         {groupsAsking || invites || themeNew ? <View style={styles.menuDotRound} /> : null}
-      </TopRoundIcon> : <Tappable accessibilityRole="button" accessibilityLabel={`Menu: groups, theme and settings${groupsAsking ? `. ${groupsAsking} asking to join your groups` : ''}${invitesWords ? `. ${invitesWords} to a group` : ''}${themeNew ? '. New: themes' : ''}`} onPress={open} hitSlop={10} dim style={styles.headerButton}>
+      </TopRoundIcon> : <Tappable accessibilityRole="button" accessibilityLabel={`Menu: groups, theme, settings and help${groupsAsking ? `. ${groupsAsking} asking to join your groups` : ''}${invitesWords ? `. ${invitesWords} to a group` : ''}${themeNew ? '. New: themes' : ''}`} onPress={open} hitSlop={10} dim style={styles.headerButton}>
         <Ionicons name="menu-outline" size={30} color={colors.text}/>
         {groupsAsking || invites || themeNew ? <View style={styles.menuDot} /> : null}
       </Tappable>}
@@ -500,6 +500,11 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
         <Pressable accessibilityRole="menuitem" accessibilityLabel="Settings" onPress={() => go('/settings')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>
           <Ionicons name="settings-outline" size={20} color={colors.text}/>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuText}>Settings</Text>
+        </Pressable>
+        {/* Help (Dec 31): it was the last but two of Settings, four taps and a scroll away from someone who is lost. */}
+        <Pressable accessibilityRole="menuitem" accessibilityLabel="Help" onPress={() => go('/help')} style={({ pressed }) => [styles.menuRow, styles.linkLine, pressed && styles.linkPressed]}>
+          <Ionicons name="help-circle-outline" size={20} color={colors.text}/>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.menuText}>Help</Text>
         </Pressable>
       </MenuCard> : null}
     </SwipeArea></Modal>
