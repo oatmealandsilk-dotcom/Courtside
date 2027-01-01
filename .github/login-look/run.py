@@ -110,6 +110,7 @@ flow('a score added comes back', '- runFlow:\n    when:\n      notVisible: "noth
 fresh('doubles'); cmd('go to=/hit-sheet?hit=hit-demo-6&step=ask', 6)
 flow('a doubles hit, answered', tap('Yes, we played.*') + see('Continue') + tap('Continue') + see('How was it.*')); say('how was it', '', burst('g', 1))
 flow('score and partner', tap(SCORE) + '- inputText: "6-1 6-2"\n' + down('Dev') + tap('Dev') + down('Next') + tap('Next') + see('You two won.*')); time.sleep(2); say('doubles, who won', '', burst('h', 1))
+flow('one photo of the two', tap('Alex.* your photo') + tap('One photo of you and Dev.*') + tap('Photo 2 of 2.*') + see('Slide the photo.*')); say('pair photo', '', burst('k', 1))
 flow('on to its post page', tap('Continue') + see('Post session'))
 fresh('from a player'); cmd('go to=/head-to-head?with=u-mira', 6); say('from a player', '', burst('i', 1)); flow('Rematch', tap('Rematch')); say('rematch', '', burst('j', 1))
 end()

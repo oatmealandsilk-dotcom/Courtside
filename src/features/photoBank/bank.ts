@@ -351,7 +351,7 @@ export async function setPairPhoto(partner: ID, photo: PickedPhoto | null): Prom
   const me = owner;
   if (!me) throw new Error('Sign in first.');
   let id = photo?.bankId ?? null;
-  let path = id ? bank.photos.find((p) => p.id === id)?.path : undefined;
+  let path = id ? bank.photos.find((p) => p.id === id)?.path ?? [pairs.get(pairOf(me, partner))].find((p) => p?.id === id)?.path : undefined;
   if (photo && !id) {
     const { added, problem } = await addToBank([photo.uri]);
     if (!added.length) throw new Error(problem ?? 'Couldn’t save that. Try again.');

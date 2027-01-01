@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { ID } from '@/data/types';
-import { useBankPhoto, useMatchPhoto, usePhotoBank, type PickedPhoto } from '@/features/photoBank';
+import { setPairPhoto, useBankPhoto, useMatchPhoto, usePairPhoto, usePhotoBank, type PickedPhoto } from '@/features/photoBank';
 import { useApp } from '@/store/AppContext';
 
 /*
@@ -57,4 +57,28 @@ export function useHalfPhoto(person: string | undefined, userId: ID | undefined)
   const shared = own && photos.some((p) => p.match);
   const put = pick ? (pick.bankId ? banked && { ...banked, focus: pick.focus } : pick.uri ? { ...pick, uri: pick.uri } : null) : null;
   return { photo: shared ? marked : put ?? (userId ? marked : null), mine: !own && !!put, shared, waiting: status === 'loading' && (own || !!pick?.bankId) };
+}
+
+/** The one photo of you and a doubles partner: the same for both of you (migration 314), or kept on this phone before that step has run. */
+export function usePairOfMine(partner: ID | undefined) {
+  const { currentUserId } = useApp();
+  const me = currentUserId ?? undefined;
+  const key = me && partner ? `pair:${[me, partner].sort().join('+')}` : undefined;
+  const server = usePairPhoto(me, partner);
+  const here = useHalfPhoto(key, undefined);
+  const off = server.status === 'off';
+  return {
+    key,
+    photo: off ? here.photo : server.photo,
+    by: off ? me : server.by,
+    /** Not known yet whether there is one, or where a pick would be kept. */
+    loading: server.status === 'loading',
+    /** A pick is for both of you, and who you played. */
+    shared: !off,
+    /** Null: back to two photos. Throws with plain words if it could not be saved. */
+    keep: async (photo: PickedPhoto | null) => {
+      if (!me || !partner || !key) return;
+      if (off) setHalfHere(me, key, photo); else await setPairPhoto(partner, photo);
+    },
+  };
 }

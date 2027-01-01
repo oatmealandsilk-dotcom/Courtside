@@ -11,9 +11,9 @@ import { Submit } from '@/components/sheet/SheetForm';
 import type { HeadToHead as Known, User } from '@/data/types';
 import { dayWords } from '@/features/activity/format';
 import { flipSets, recordLine, scoreText, setsWinner, spokenScore } from '@/features/activity/score';
-import { setHalfHere, useHalfPhoto } from '@/features/headToHead/photos';
+import { setHalfHere, useHalfPhoto, usePairOfMine } from '@/features/headToHead/photos';
 import { headToHeadOpen, recordAgainst, recordAgainstName, type RecordNow } from '@/features/headToHead/record';
-import { CutPhoto, pickFromBank, setMatchPhoto, setPairPhoto, usePairPhoto, usePhotoBank, type PickedPhoto } from '@/features/photoBank';
+import { CutPhoto, pickFromBank, setMatchPhoto, usePairPhoto, usePhotoBank, type PickedPhoto } from '@/features/photoBank';
 import { bankAudience } from '@/features/photoBank/audience';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
@@ -77,10 +77,9 @@ export default function HeadToHead() {
   const own = [useHalfPhoto(us[0]?.key, us[0]?.user?.id), useHalfPhoto(us[1]?.key, us[1]?.user?.id)];
   const theirs = [useHalfPhoto(them[0]?.key, them[0]?.user?.id), useHalfPhoto(them[1]?.key, them[1]?.user?.id)];
   // One photo of you and your partner, across your whole side, in place of two.
-  const pairKey = us.length > 1 ? `pair:${us.map((p) => p.key).sort().join('+')}` : undefined;
-  const ourPair = usePairPhoto(us[0]?.user?.id, us[1]?.user?.id);
-  const onPhone = useHalfPhoto(pairKey, undefined);
-  const together = ourPair.status === 'off' ? onPhone : { photo: ourPair.photo, mine: ourPair.by === me, shared: true, waiting: false };
+  const ourPair = usePairOfMine(us[1]?.user?.id);
+  const pairKey = us.length > 1 ? ourPair.key : undefined;
+  const together = { photo: ourPair.photo, mine: ourPair.by === me, shared: true, waiting: false };
   const theirPair = usePairPhoto(them[0]?.user?.id, them[1]?.user?.id);
   const theirTogether = { photo: theirPair.photo, mine: false, shared: true, waiting: false };
   const good = (photo: PickedPhoto | null) => (photo && !broken.includes(photo.uri) ? photo : null);
@@ -98,7 +97,13 @@ export default function HeadToHead() {
   const change = async (p: Person) => {
     const mine = p.user?.id === me;
     // With a bank, your own pick is your match photo, which other players can see: said before it is picked.
-    const shares = bankStatus === 'ready' && (mine || (p.key === pairKey && ourPair.status !== 'off'));
+    const pair = p.key === pairKey;
+    if (pair && ourPair.shared && (bankStatus !== 'ready' || ourPair.loading)) {
+      // Where it goes and who sees it is known once both are in, and not before: never said wrong.
+      if (bankStatus === 'failed') showToast({ title: 'Your photos couldn’t be loaded', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      return;
+    }
+    const shares = pair ? ourPair.shared : mine && bankStatus === 'ready';
     const sees = p.key === pairKey ? `${us[1]!.name} and players you have both played can see it.` : 'Players you have a confirmed match with can see it.';
     const bank = bankAudience(currentUser, friendsOnly);
     const line = !shares ? 'Only you see it here.' : !bankOpen ? sees : bank === 'Everyone on CourtSide' ? `It joins your photo bank. ${bank} can see it.` : `${sees} It joins your photo bank, so ${bank.replace(/^[A-Z]/, (c) => c.toLowerCase())} can too.`;
@@ -110,10 +115,7 @@ export default function HeadToHead() {
   };
   /** The photo of you two: with the server it is one for both of you; without, on this phone. Null: back to two photos. */
   const keepPair = async (photo: PickedPhoto | null) => {
-    const partner = us[1]?.user?.id;
-    if (!me || !pairKey || !partner) return;
-    if (ourPair.status === 'off') { setHalfHere(me, pairKey, photo); return; }
-    try { await setPairPhoto(partner, photo); } catch (e) { setJustPicked(false); showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
+    try { await ourPair.keep(photo); } catch (e) { setJustPicked(false); showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
   };
   /** Slid sideways: a photo they see stays shared as it now sits; any other is kept on this phone, and shared with nobody. */
   const slid = (p: Person, h: ReturnType<typeof useHalfPhoto>, photo: PickedPhoto) => {

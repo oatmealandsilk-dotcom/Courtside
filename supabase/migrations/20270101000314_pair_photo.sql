@@ -12,7 +12,7 @@
 --   * A photo an admin has hidden shows to nobody but its owner. Admins find pair photos among the owner's others, even
 --     in a bank that is off (photo_bank_of is replaced for that and nothing else: if 312's was changed since, copy it here).
 --   * At most 200 a person. Deleting the photo, or either account, takes the row with it.
--- Nobody reads or writes the table by hand. Safe to run more than once. Undo: supabase/rollback/313_undo.sql.
+-- If 312 is ever run again, run this again after it. Nobody reads or writes the table by hand. Safe to run more than once. Undo: supabase/rollback/314_undo.sql.
 
 begin;
 

@@ -24,6 +24,7 @@ import { shownStreak } from '@/features/practice/streakFlame';
 import { Tappable } from '@/components/Tappable';
 import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
 import { Button, EmptyState, Screen, quietTintFor, selfTint } from '@/components/ui';
+import { PairPhotoRow } from '@/features/headToHead/PairPhotoRow';
 import { PlayerPhotosRow } from '@/features/photoBank/PlayerPhotosRow';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { useProfileLook } from '@/features/profile/profileQuiet';
@@ -401,6 +402,8 @@ function UserProfile() {
 
       {/* Your record against them, from scored matches you are both confirmed on (migration 91); nothing with none, or with a block. */}
       {!isMe && !blocked ? <HeadToHeadCard userId={user.id} name={user.name} /> : null}
+      {/* The photo of you two in doubles, when there is one: either of you can take it off here, a private account's page too. */}
+      {!isMe && !blocked ? <PairPhotoRow partner={user} /> : null}
       {/* Your weekly streak with them (sweep R12, migration 180): only the two of you see it, and only while the teen rules let you see each other. */}
       {/* Under the hand-made look the streak is PartnerStreakLine, above, and this card never shows: not built at all then. */}
       {!isMe && !blocked && !(LESS_AI || LESS_AI_ROUND2) ? <PartnerStreakCard userId={user.id} name={user.name} /> : null}
