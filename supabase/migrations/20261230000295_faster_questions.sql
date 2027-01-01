@@ -1,8 +1,9 @@
 -- CourtSide · migration 295: the app's most asked questions, answered faster (Dec 30).
 --
--- NOT APPLIED: needs the owner's OK. Run it in the Supabase SQL editor as one piece. All-or-nothing, and safe to run more
--- than once. Undo: supabase/rollback/295_undo.sql. Needs the steps up to 283. The order does not matter: 285, 287 and 289 to
--- 294 can run before it or after it, none of them changes what this changes, and nothing here has to be run again after them.
+-- LIVE since Jan 1, 2027, 1:47 AM Eastern, on the owner's OK. To run it again: in the Supabase SQL editor, as one piece, and
+-- supabase/rollback/316_undo.sql first (316 builds on this; run it again after). All-or-nothing, and safe to run more than
+-- once. Undo: supabase/rollback/295_undo.sql. Needs the steps up to 283. The order does not matter: 285, 287 and 289 to 294
+-- can run before it or after it, none of them changes what this changes, and nothing here has to be run again after them.
 -- If a step that made one of the rules or functions named below is ever run again after this, run this again too.
 --
 -- Nobody sees anything more, or anything less, than before. It checks that itself on the real rows, before and after, for up
