@@ -43,6 +43,8 @@ import { DayHeading } from '@/features/hits/DayHeading';
 import { byDay } from '@/features/hits/byDay';
 import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
 import { HitCard } from '@/components/HitCard';
+import { LessonCard } from '@/features/lessons/LessonCard';
+import { useNearLessons } from '@/features/lessons/useNearLessons';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { Highlighted } from '@/components/CourtSearch';
@@ -120,6 +122,8 @@ const asSection = (value: string): Section => (value === 'discussions' ? 'discus
 /** Open hits shown before "More open hits": the rest are a tap away, never dropped. */
 const HITS_SHOWN = 5;
 /** The iPhone's first page (HOME_FEED): Open hits is one row among the activity, so two hits, the rest a tap away in place. */
+/** Lessons shown under the open hits before "See all coaches". */
+const LESSONS_SHOWN = 3;
 const HOME_HITS_SHOWN = 2;
 /**
  * The iPhone's first page (HOME_FEED): where the parts that sat under the map go among the activity, after this many of
@@ -466,6 +470,8 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   }, [openHits, furtherHits, currentUserId]);
   const [furtherOpen, setFurtherOpen] = useState(false);
   const [moreHitsOpen, setMoreHitsOpen] = useState(false);
+  // Lessons among them (migration 290): yours this week, then coaches near you with a free time.
+  const nearLessons = useNearLessons(youAt);
   const moreHits = Math.max(0, listedHits.length - HITS_SHOWN);
   // Which ones show is picked in that order (yours first), then they are laid out under their days.
   const { items: shownHits, starts: shownDays } = byDay(moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN), (x) => x.hit);
@@ -885,6 +891,11 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     </View>
   ) : null;
   // Hits: someone wants a game, yours first, then near you. Posting one is right here.
+  const allCoaches = nearLessons.length > LESSONS_SHOWN ? (
+    <Pressable accessibilityRole="link" onPress={() => router.push('/coaches')} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, pressed && { opacity: PRESS_DIM }]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>See all coaches</Text>
+    </Pressable>
+  ) : null;
   const hitsSection = () => (
     <View style={styles.hits}>
       <View style={styles.hitsHead}>
@@ -936,6 +947,13 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
           )} />
         </>
       ) : null}
+      {nearLessons.length ? (
+        <View style={styles.lessons}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.lessonsTitle}>Lessons with a coach</Text>
+          {nearLessons.slice(0, LESSONS_SHOWN).map((l) => <LessonCard key={l.key} open={l.open} lesson={l.lesson} miles={l.miles} />)}
+          {allCoaches}
+        </View>
+      ) : null}
     </View>
   );
   // The iPhone's first page (HOME_FEED): Open hits as one row among the activity, read the way its rows read: the first
@@ -985,6 +1003,15 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     const more = inThem.length - firsts.length;
     const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
+    const lessonsRow = nearLessons.length ? (
+      <View style={listedHits.length || listedFurther.length ? styles.homeLessons : undefined}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Lessons with a coach</Text>
+        <View style={styles.homeHits}>{nearLessons.slice(0, LESSONS_SHOWN).map((l, i) => <View key={l.key} style={line(i)}><LessonCard flat open={l.open} lesson={l.lesson} miles={l.miles} /></View>)}</View>
+        {allCoaches}
+      </View>
+    ) : null;
+    // No hit anywhere, only lessons: they are the row.
+    if (!listedHits.length && !listedFurther.length) return lessonsRow;
     return (
       <View ref={homeHitsRef} collapsable={false}>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
@@ -1008,6 +1035,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
             <Ionicons name={homeHitsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
           </Pressable>
         ) : null}
+        {lessonsRow}
       </View>
     );
   };
@@ -1096,9 +1124,9 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   const courtsShown = (!!youAt && nearCourts.rows.length > 0) || (courtExtras !== false && !!followedCourts?.length);
   // Open hits, kept as it is while nothing it shows changes: this page is drawn again with every page of posts that lands
   // while you scroll, and the row with its cards was laid out afresh each time.
-  const hitsInHome = home && !search && listedHits.length + listedFurther.length > 0;
+  const hitsInHome = home && !search && listedHits.length + listedFurther.length + nearLessons.length > 0;
   const homeHitsNode = useMemo(() => (hitsInHome ? homeHitsRow() : null),
-    [hitsInHome, homeHitsOpen, listedHits, listedFurther, users, currentUserId, blockedIds, blockedMeIds, insets.top, styles, colors]); // eslint-disable-line react-hooks/exhaustive-deps
+    [hitsInHome, homeHitsOpen, listedHits, listedFurther, nearLessons, users, currentUserId, blockedIds, blockedMeIds, insets.top, styles, colors]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSlots: FeedSlot[] = home && !search ? [
     ...(homeHitsNode ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsNode }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
@@ -1586,6 +1614,9 @@ const styleDefinitions = StyleSheet.create({
   // Open hits as a row among the activity (homeHitsRow): its title as People you may know's, the hits on hairlines
   // running to the screen's edges, the words in the page's margins, and one full-width row that opens the rest.
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  homeLessons: { paddingTop: spacing.xl },
+  lessons: { gap: spacing.md, paddingTop: spacing.sm },
+  lessonsTitle: { ...typography.bodyStrong, ...font('700'), fontSize: 17, lineHeight: 22, letterSpacing: -0.4, color: colors.text },
   hitUnderDay: { gap: spacing.sm },
   homeDay: { paddingTop: spacing.lg },
   // Edge to edge, so a row folding in is not cut at the sides.

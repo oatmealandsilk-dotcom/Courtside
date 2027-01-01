@@ -294,6 +294,8 @@ const OPTS = {
 
 /** The phone the browser pretends to be: a touch screen, so the app lays itself out as it does on a phone. */
 const PHONE_AGENT = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Mobile Safari/537.36';
+/** The phone the steps run on, said in full; a step that says it is another one puts this back. */
+const PHONE_BROWSER = { userAgent: PHONE_AGENT, platform: 'Linux armv8l', userAgentMetadata: { mobile: true, platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8', brands: [{ brand: 'Chromium', version: '129' }, { brand: 'Google Chrome', version: '129' }] } };
 
 /**
  * Console errors known to be harmless. Each is a pattern on the message text;
@@ -829,7 +831,7 @@ class Page {
     await this.send('Emulation.setTimezoneOverride', { timezoneId: OPTS.timezone });
     await this.send('Emulation.setDeviceMetricsOverride', { width: OPTS.width, height: OPTS.height, deviceScaleFactor: 2, mobile: true });
     await this.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await this.send('Emulation.setUserAgentOverride', { userAgent: PHONE_AGENT, platform: 'Linux armv8l', userAgentMetadata: { mobile: true, platform: 'Android', platformVersion: '14', architecture: '', model: 'Pixel 8', brands: [{ brand: 'Chromium', version: '129' }, { brand: 'Google Chrome', version: '129' }] } });
+    await this.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
     await this.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_HELPERS });
     // A light screen, whatever this machine's own setting: a fresh browser is a new player, whose app
     // follows the screen's light or dark mode (Match phone, on for new players since Oct 25), and the
@@ -1176,7 +1178,7 @@ const ASK_WORDS = JOIN_LOOK === 'plain'
 /** Guest mode shows nobody but public adults: none of the demo's teens, private or no-age players appear anywhere on the page. */
 async function guestShowsOnlyAdults(page) {
   const words = await page.eval('document.body.innerText');
-  const seen = ['Ella', 'Leo Tanaka', 'Tomás', 'Mira', 'June Park', 'Dev Sharma', 'Nadia', '@junevolley'].filter((n) => String(words).includes(n));
+  const seen = ['Ella', 'Leo Tanaka', 'Mira', 'June Park', 'Dev Sharma', 'Nadia', '@junevolley'].filter((n) => String(words).includes(n));
   if (seen.length) throw new Error(`a guest sees ${seen.join(', ')} (only public adults may show)`);
 }
 
@@ -1380,6 +1382,26 @@ const STEPS = [
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
   },
+  {
+    // A friend's invite link in an iPhone's browser (Dec 31): the iPhone app, and the name to type there.
+    name: 'invited-on-iphone',
+    title: 'An invite link on an iPhone: the app, or the website',
+    async run(page) {
+      await page.send('Emulation.setUserAgentOverride', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1', platform: 'iPhone' });
+      try {
+        await page.goto('/join?ref=miraplays');
+        await page.waitFor({ text: 'Get CourtSide to play with @miraplays' }, 45000);
+        await page.waitFor({ label: 'Get the iPhone app' });
+        await page.waitFor({ label: 'Copy miraplays' });
+        await page.tap({ label: 'Use the website instead' });
+        await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'the website’s sign-up');
+      } finally {
+        await page.send('Emulation.setUserAgentOverride', PHONE_BROWSER);
+        await page.eval("['courtside-ref', 'courtside-ref-court', 'courtside-campaign'].forEach((k) => localStorage.removeItem(k)); true");
+      }
+    },
+    expect: [{ text: 'Create your account' }],
+  },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).
   {
@@ -1435,16 +1457,16 @@ const STEPS = [
   // adults' posts, threads and replies show: never Ella or Leo (teens, private), never Tomás, Mira,
   // June, Dev or Nadia (no age on file).
   // A thread link opened straight away, signed out (found in review, Oct 17): the guest's first
-  // page lands after the thread and used to wipe its replies. Marcus's reply must still be there
+  // page lands after the thread and used to wipe its replies. Tomás's reply must still be there
   // once that page is in (the demo's two delays, with room to spare).
   {
     name: 'guest-thread-link',
     title: 'Guest mode: a thread link, opened straight away',
     async run(page) {
       await page.goto('/question/q1');
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 45000);
+      await page.waitFor({ text: /^Tomás/ }, 45000);
       await sleep(2500);
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 2000);
+      await page.waitFor({ text: /^Tomás/ }, 2000);
       if (await page.find({ text: 'Join CourtSide to see this' })) throw new Error('the thread fell back to the locked card');
       await guestShowsOnlyAdults(page);
     },
@@ -1529,6 +1551,30 @@ const STEPS = [
       await page.waitFor({ label: FEED_LIKE }, 45000);
     },
   },
+  // A coach's link opened signed out (Dec 30): the open times to read, the ask at Book, and the picked time kept through it.
+  {
+    name: 'guest-lesson',
+    title: 'Guest mode: a coach’s open times, and Book asks to join',
+    async run(page) {
+      await page.goto('/coach/co-tomas');
+      await page.waitFor({ label: /^Book \w+, \w+ \d+ at / }, 45000);
+      await page.reveal({ label: /^Book \w+, \w+ \d+ at / });
+      await page.tap({ label: /^Book \w+, \w+ \d+ at / });
+      await page.waitFor({ text: 'Pick a day' });
+      if (await page.find({ text: 'It’s for my child' })) throw new Error('a guest sees the questions for the coach');
+      await page.tap({ label: /^Book it, / });
+    },
+    expect: [{ label: ASK_WORDS.join }, { label: 'Log in' }, { label: 'Close' }],
+    after: async (page) => {
+      await page.tap({ label: 'Log in' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'Log in to open the sign-in page');
+      const back = await page.call(() => { try { return JSON.parse(localStorage.getItem('courtside-share-target') || 'null')?.href ?? null; } catch { return null; } });
+      if (!/^\/book-lesson\?coach=.+&start=.+&minutes=\d+&people=1$/.test(back ?? '')) throw new Error(`Log in did not remember the lesson time (remembered ${back ?? 'nothing'})`);
+      await page.call(() => { localStorage.removeItem('courtside-share-target'); });
+      await page.goto('/');
+      await page.waitFor({ label: FEED_LIKE }, 45000);
+    },
+  },
   // The plain letter over a clip's comments (review, Nov 28). Only while it is the look: X's prompt, rolled back, is as it was.
   ...(JOIN_LOOK === 'plain' ? [{
     name: 'guest-comments-ask',
@@ -1568,7 +1614,7 @@ const STEPS = [
         await page.tap({ text: 'Discussions' });
       }
       await page.tap({ text: /^Full poly at 4\.0/ });
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 30000);
+      await page.waitFor({ text: /^Tomás/ }, 30000);
       await guestShowsOnlyAdults(page);
       await page.tap({ label: 'Reply to this thread' });
       await page.waitFor({ text: ASK_WORDS.reply });
@@ -2163,8 +2209,38 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: /^Tomás Herrera, / });
     },
-    expect: [{ label: 'Ask for free' }, { label: 'Message Tomás' }, { text: /^Teaches / }, { text: 'Results' }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
+    expect: [{ label: 'Ask for free' }, { label: 'Message Tomás' }, { text: /^Teaches / }, { text: 'Book a lesson' }],
+    // Their results stand under the lesson times: a scroll down, as a thumb would.
+    after: async (page) => { await page.reveal({ text: 'Results' }); await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
+  },
+  {
+    // Private lessons (migration 290): a free time on the coach's page, then the page it is booked on (that time picked
+    // already, said back beside Book), booked, then the lesson itself.
+    name: 'lesson-book',
+    title: 'Coaching: book a lesson',
+    async run(page) {
+      await page.tap({ label: /^Tomás Herrera, / });
+      await page.reveal({ label: /^Book \w+, \w+ \d+ at / });
+      await page.tap({ label: /^Book \w+, \w+ \d+ at / });
+      await page.waitFor({ text: 'Pick a day' });
+      await page.tap({ text: 'With a friend' });
+      await page.waitFor({ text: /in all, in person/ });
+      await page.tap({ label: /^Book it, / });
+      await page.waitFor({ text: 'Add to calendar' });
+    },
+    expect: [{ text: 'You’re booked' }, { text: 'Message Tomás' }],
+    // Then the lesson's own sheet, from the coach's page: it can be cancelled there.
+    after: async (page) => {
+      await page.tap({ label: 'Go back' });
+      await page.gone({ text: 'You’re booked' });
+      await page.reveal({ label: /^Lesson, / });
+      await page.tap({ label: /^Lesson, / });
+      await page.waitFor({ text: 'Cancel lesson' });
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Cancel lesson' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Ask a coach a question' });
+    },
   },
   {
     name: 'coach-ask',
@@ -2193,6 +2269,20 @@ const STEPS = [
       await page.tap({ label: 'Profile' });
     },
     expect: [{ text: 'Edit profile' }, { text: '@you', any: FLOAT_TOP }],
+  },
+  {
+    // Share CourtSide (Dec 31, owner: "there should be an easy way to share the app itself"): one tap from Profile.
+    name: 'share-app',
+    title: 'Profile: Share CourtSide, your code and link',
+    async run(page) {
+      await page.tap({ label: /^Share CourtSide/ });
+      await page.waitFor({ label: /^Your code\./ });
+      await page.waitFor({ label: 'Send your link' });
+      await page.waitFor({ label: 'Copy your link' });
+      await page.tap({ label: 'Close' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/profile'), 10000, 'Profile again once it is closed');
+    },
+    expect: [{ text: 'Edit profile' }, { text: 'Share profile' }],
   },
   {
     // Activity on a profile (owner, Dec 28: "All three, with a switch"): a list, a calendar and photos first, from the
@@ -3267,10 +3357,15 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: /Where do you play\?$/ });
-      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
-      // Its courts are counted under the question.
-      await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
+      // The camera comes down to the scoreboard with the name on it first (Dec 31, features/onboarding/ask/NamePage), about 5 seconds.
+      await page.waitFor({ text: /Where do you play\?$|^Your town$/ }, 20000);
+      await sleep(600);
+      // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
+      await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
+      await page.waitFor({ label: 'Town' });
+      await sleep(400);
+      await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' });
+      await page.waitFor({ text: /places to play nearby/ }, 15000);
       await sleep(600);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your level?' });
@@ -3284,6 +3379,27 @@ const STEPS = [
     expect: [{ text: 'How did you find CourtSide?' }, { text: 'Optional' }, { label: 'Instagram' }, { label: 'A friend' }, { label: 'App Store' }, { text: 'Finish' }],
     // Finish with whatever is picked (or nothing): setup closes and the app opens.
     after: async (page) => { await page.tap({ text: 'Finish' }); await page.gone({ text: 'How did you find CourtSide?' }); },
+  },
+  {
+    // Setup's username page (Dec 31, owner: "Why don't we have an option to change username", "Somewhere in the setup"):
+    // the one they have is filled in, one that is someone's is refused, and a free one is saved on the way on.
+    name: 'setup-username',
+    title: 'Setup: pick your username',
+    async run(page) {
+      await page.goto('/username?as=you');
+      await page.waitFor({ text: 'Pick your username' }, 45000);
+      await page.waitFor({ text: 'You can change it later in Edit profile.' });
+      await page.tap({ label: 'Username' });
+      await page.eval("document.querySelector('input').select()");
+      await page.type('devbackhand');
+      await page.waitFor({ text: '@devbackhand is taken. Try another.' });
+      await page.waitFor({ text: /^Keep @/ });
+      await page.eval("document.querySelector('input').select()");
+      await page.type('Court.Fan 7');
+      await page.waitFor({ text: '@courtfan7 is free. You can change it again in 30 days.' });
+    },
+    expect: [{ text: 'Pick your username' }, { text: 'Continue' }],
+    after: async (page) => { await page.tap({ text: 'Continue' }); await page.gone({ text: 'Pick your username' }); },
   },
   {
     // City boards (migration 196; owner, Oct 28: "New rank city sessions is good"), admins first
@@ -3659,9 +3775,26 @@ const STEPS = [
       await page.tap({ text: 'Ask' });
       await page.gone({ text: 'Pick 2 to 4 times. Everyone here votes on one.' });
       await page.tap({ label: 'Group details' });
-      await page.waitFor({ text: 'Next hit' }, 15000);
+      // Under the group's practice (migration 289).
+      await page.reveal({ text: 'Next hit' }, 15000);
     },
-    expect: [{ text: 'Photos and clips' }, { text: 'Next hit' }],
+    expect: [{ text: 'Next hit' }],
+  },
+  {
+    // Practices (Dec 29, owner: "a whole system where a coach can see who's coming to practice"; app/team-practice): the
+    // coach answers for a player who told them in person, and the count follows. The demo's Wakefield crew has 3 players.
+    name: 'team-practice',
+    title: 'Practice: who’s coming, and answering for a player',
+    async run(page) {
+      await page.goto('/team-practices?group=g-wakefield&as=you');
+      await page.waitFor({ text: 'Next practice' }, 45000);
+      await page.tap({ text: 'See who’s coming' });
+      await page.waitFor({ text: '1 of 3' });
+      await page.waitFor({ text: 'Waiting on 1' }, 15000);
+      await page.tap({ label: 'June is coming' });
+      await page.gone({ text: 'Waiting on 1' });
+    },
+    expect: [{ text: '2 of 3' }, { text: 'Message the team' }],
   },
   {
     // Your group's week (Dec 30, owner: "weekly recap with the group"; features/groupWeek): its card in the Feed's
@@ -3825,6 +3958,7 @@ const STEPS = [
       await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       for (const [answer, there] of [
         ['Meet tennis people', /^Players (around|worth)/],
+        ['Keep my tennis memories', 'Every day you play, kept'],
       ]) {
         await page.tap({ label: answer });
         await page.waitFor({ text: there }, 15000);
