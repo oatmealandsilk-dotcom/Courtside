@@ -215,25 +215,22 @@ export function demoMyInviter(): { id?: string; handle?: string; canSet: boolean
   return demoInviter ? { ...demoInviter, canSet: false } : { canSet: true };
 }
 const demoHandleOf = (code: string) => code.trim().toLowerCase().replace(/^.*ref=/, '').replace(/[@\s]/g, '');
-const DEMO_CODE = 'k7q2m';
 /** The demo's preview: a demo player by @handle. */
 export async function demoPreviewInvite(code: string): Promise<{ ok: true; id: string; handle: string; name?: string; avatarUrl?: string } | { error: 'not-found' | 'self' | 'closed' }> {
   await new Promise((r) => setTimeout(r, 260));
   if (demoInviter) return { error: 'closed' };
   const want = demoHandleOf(code);
-  const u = users.find((x) => (want === DEMO_CODE ? x.id === 'u-mira' : x.handle.toLowerCase() === want));
+  const u = users.find((x) => x.handle.toLowerCase() === want);
   if (!u) return { error: 'not-found' };
   if (u.handle === 'you') return { error: 'self' };
   return { ok: true, id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined };
 }
 /** The demo's dropdown: demo players whose @handle starts with the letters (3 or more, or the whole handle). */
-export async function demoSearchInvites(q: string): Promise<{ id: string; handle: string; name?: string; avatarUrl?: string; code?: string; group?: string }[]> {
+export async function demoSearchInvites(q: string): Promise<{ id: string; handle: string; name?: string; avatarUrl?: string }[]> {
   await new Promise((r) => setTimeout(r, 220));
   if (demoInviter) return [];
   const want = demoHandleOf(q);
   if (!/^[a-z0-9_]{2,24}$/.test(want)) return [];
-  // The demo's one group code (migration 311): Mira's.
-  if (want === DEMO_CODE) return users.filter((u) => u.id === 'u-mira').map((u) => ({ id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined, code: DEMO_CODE, group: 'Silver Lake sunrise' }));
   return users
     .filter((u) => u.handle !== 'you' && (u.handle === want || (want.length >= 3 && u.handle.toLowerCase().startsWith(want))))
     .sort((a, b) => Number(b.handle === want) - Number(a.handle === want) || a.handle.localeCompare(b.handle))
