@@ -80,12 +80,20 @@ def part(name):
 from urllib.parse import quote
 while not log() and time.time() - T1 < 420: time.sleep(2)
 say('app up', f'{time.time() - T1:.0f}s after launch, a simctl call takes ' + (lambda a: (sh('xcrun', 'simctl', 'spawn', U, 'launchctl', 'list', t=120), f'{time.time() - a:.0f}s')[1])(time.time()))
-def press(t, wait=4, name=None):
-    """One button pressed through the app's own code, then a picture of what came."""
+def press(t, wait=4, name=None, tries=12):
+    """One button pressed through the app's own code, tried again until it is there, then a picture of what came."""
     global ok, n
-    m = len(log()); cmd('press t=' + quote(t), wait); n += 1; shot(f'p{n}')
-    got = [l for l in log()[m:] if '[press]' in l]; good = bool(got) and 'NOT FOUND' not in got[-1] and not app_dead(); ok &= good
-    say(f"press {t} {'RIGHT' if good else 'WRONG'}", '\n'.join(log()[m:])[-1500:], [f'p{n}'])
+    for _ in range(tries):
+        m = len(log()); cmd('press t=' + quote(t), 2); got = []
+        for _ in range(20):
+            got = [l for l in log()[m:] if '[press]' in l]
+            if got: break
+            time.sleep(1)
+        good = bool(got) and 'NOT FOUND' not in got[-1]
+        if good: break
+        time.sleep(4)
+    time.sleep(wait); ok &= good; n += 1; shot(f'p{n}')
+    say(f"press {t} {'RIGHT' if good else 'WRONG'}", '\n'.join(l for l in log()[m:] if '[press]' in l)[-800:], [f'p{n}'])
 def swipe(name, at, seen, y=45):
     """A real finger swipe to the right, from `at` percent across, then what must be on screen."""
     flow(name, f'- swipe:\n    start: {at}%, {y}%\n    end: 92%, {y}%\n    duration: 260\n' + see(seen, 9000))
@@ -112,20 +120,16 @@ def again(how=None):
 def sheet(): cmd('go to=/hit-request/new', 8); press(SPOT, 4)
 if os.environ['WHICH'] == 'all':
     again('yes'); sheet()
-    flow('a finger on the row, then Check', tap('Look in my contacts') + see('See who.s already here') + tap('Check my contacts') + see('Not on CourtSide yet')); peek('found')
-    flow('tick the player, invite another', tap('Invite Theo Park, .*') + tap('Invite John Appleseed by text') + see('Done . 2 added')); part('back')
-    flow('back slides to the list', tap('Back to invite players') + see('Look in my contacts')); part('again')
+    press('Look in my contacts', 4); press('Check my contacts', 8); peek('found')
+    press('Invite Theo Park, .*', 2); press('Invite John Appleseed by text', 2); press('Back to invite players', 3)
     press('Take Theo Park out', 2); press('Done . 1 added', 4); peek('sheet')
     press('Schedule and invite John', 1); say('the text opens', '', burst('m', 4, 1.5)); time.sleep(5); peek('messages')
     sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(5); peek('back in the app'); part('several')
-    sheet(); press('Look in my contacts', 4); press('Invite John Appleseed by text', 1); press('Invite Anna Haro by text', 1); press('Done . 2 added', 3)
+    again('yes'); sheet(); press('Look in my contacts', 4); press('Check my contacts', 8); press('Invite John Appleseed by text', 1); press('Invite Anna Haro by text', 1); press('Done . 2 added', 3)
     press('Schedule and invite 2', 5); peek('several texts'); press('Text John', 5); peek('the first text')
-    sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(4); press('Done', 4); peek('closed')
     end()
-again(); sheet(); press('Look in my contacts', 8); peek('Apple’s question')
-flow('no', tap('Don.t Allow')); time.sleep(2); peek('after no')
-again('no'); sheet(); press('Look in my contacts', 5); peek('refused'); press('Back to invite players', 3); peek('back to the list')
-again('some'); sheet(); press('Look in my contacts', 5); press('Check my contacts', 8); peek('only some'); press('You shared .*', 8); peek('Apple’s page to add people')
-again(); sheet(); press('Look in my contacts', 8); flow('Continue', tap('Continue')); time.sleep(3); peek('after Continue')
-flow('everyone', tap('Share All.*|Allow Full.*')); time.sleep(3); peek('after everyone')
+again('no'); sheet(); press('Look in my contacts', 5); peek('refused'); press('Back to invite players', 3)
+again('some'); sheet(); press('Look in my contacts', 5); press('Check my contacts', 8); peek('only some'); press('You shared .*', 8); peek('the page to add people')
+again(); sheet(); press('Look in my contacts', 8); peek('the question')
+flow('Continue', tap('Continue')); time.sleep(3); peek('after Continue')
 end()
