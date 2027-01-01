@@ -31,7 +31,7 @@ jobs:
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
     steps:
       - uses: actions/checkout@v4
-        with: { path: test }
+        with: { path: test, ref: claude/project-thread-23w8ze }
       - run: mkdir -p /tmp/test && cp -R test/.github/login-look/. /tmp/test/ && rm -rf test
       - uses: actions/checkout@v4
         with: { ref: '${{ matrix.ref }}' }
