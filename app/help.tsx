@@ -1,12 +1,12 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { router, type Href } from 'expo-router';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { plainList } from '@/components/plain/settingsCard';
-import { Button, Screen } from '@/components/ui';
+import { Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { replayTour } from '@/features/tour/tourStore';
 import { TOUR_ON } from '@/features/tour/tourSeen';
@@ -18,9 +18,6 @@ import { SCALES } from '@/features/players/ratingScales';
 import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { colors, spacing, typography } from '@/theme';
 
-/** `go`: the button under an answer that takes you to what it is about. */
-interface Topic { title: string; body: string; go?: { label: string; to: Href } }
-
 const range = (scale: 'NTRP' | 'UTR') => `${SCALES[scale].min.toFixed(1)}–${SCALES[scale].max.toFixed(1)}`;
 
 /**
@@ -29,49 +26,15 @@ const range = (scale: 'NTRP' | 'UTR') => `${SCALES[scale].min.toFixed(1)}–${SC
  * and Instants only while they are (features/stories/instantsSwitch), so Help
  * never describes something they cannot find (App Review 2.1).
  */
-function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean; paidBooking: boolean; instantsOn: boolean }): Topic[] {
+function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean; paidBooking: boolean; instantsOn: boolean }): { title: string; body: string }[] {
   return [
   {
     title: 'How do I find someone to hit with?',
-    body: `Open Community. Tap Up to hit on the map and friends who follow you back can see you’re up today. Open hits lists games you can join: tap I’m in. To set up your own, tap + and then Schedule a hit.`,
-    go: { label: 'Schedule a hit', to: '/hit-request/new' },
-  },
-  {
-    title: 'Where are the hits I’m in?',
-    body: 'Community, under the map: the ones you posted or joined come first in Open hits. Once someone joins, the hit has its own chat in Messages too.',
-    go: { label: 'Open Messages', to: '/messages' },
+    body: `Open Community. Tap Up to hit on the map and friends who follow you back can see you’re up today. Open hits lists games you can join: tap I’m in. ${DISCOVER ? 'To schedule your own, open a court on the map and tap Schedule a hit here.' : 'To schedule your own, tap Schedule a hit under Open hits.'}`,
   },
   {
     title: 'How do I log a session?',
     body: `Tap + and then Session. Start one when you get on court, or log one you have already played.${Platform.OS === 'ios' ? ' Sessions from a connected watch show up there to log.' : ''}`,
-    go: { label: 'Log a session', to: '/log-session' },
-  },
-  {
-    title: 'How do I join or start a group?',
-    body: 'Messages → Find a group. Join one near you, or start your own and invite people. Your groups are also under Profile → ☰ → Groups.',
-    go: { label: 'Find a group', to: '/find-groups' },
-  },
-  {
-    title: 'How do I connect my watch?',
-    body: Platform.OS === 'web'
-      ? 'Profile → ☰ → Settings → Watch, health and nutrition. Apple Watch connects in the iPhone app, not on the website.'
-      : 'Profile → ☰ → Settings → Watch, health and nutrition.',
-    go: { label: 'Watch and health', to: '/health' },
-  },
-  {
-    title: 'How do I invite a friend?',
-    body: 'Profile → Share CourtSide. Show your QR code, or send your link.',
-    go: { label: 'Share CourtSide', to: '/share-app' },
-  },
-  {
-    title: 'Who can see me?',
-    body: 'You choose in the Privacy center: a private account, who can see you on the map, and the players you blocked or muted.',
-    go: { label: 'Privacy center', to: '/privacy-center' },
-  },
-  {
-    title: 'How do I log out or delete my account?',
-    body: 'Log out is at the end of Settings. Deleting your account is in Settings → Account center.',
-    go: { label: 'Account center', to: '/account' },
   },
   {
     title: 'How does the feed decide what I see?',
@@ -81,12 +44,10 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
     title: 'What is my NTRP or UTR badge?',
     // The ranges are the ones the rating box takes (ratingScales), so Help never asks for a number it then refuses.
     body: `It is the rating you chose when you joined. To change it: Profile → Edit profile → Rating. NTRP runs ${range('NTRP')}, UTR ${range('UTR')}. It only changes when you change it; nothing here rates you automatically.`,
-    go: { label: 'Edit profile', to: '/edit-profile' },
   },
   {
     title: 'How do I ask a coach?',
     body: 'Coaching → Ask a coach. Describe what you are stuck on and add a clip if you have one. Questions are public, so other players learn from the answer too. Asking is free. You can also message a coach from their page.',
-    go: { label: 'Ask a coach', to: '/ask-coach' },
   },
   ...(paidBooking ? [{
     title: 'How does paying for coaching work?',
@@ -95,7 +56,6 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   {
     title: 'How do I change my username?',
     body: 'Edit profile → Username. You can change it once every 30 days. Your old username is held for 14 days so nobody can take it, and invite links with it keep working.',
-    go: { label: 'Change username', to: '/change-handle' },
   },
   ...(aiCoachOn ? [{
     title: 'Is the AI coach medical advice?',
@@ -112,7 +72,6 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   {
     title: 'How do I change the look?',
     body: 'Profile → ☰ → Theme. Pick a city court (Melbourne, Paris, London or New York), Night, or Clean; it applies everywhere straight away.',
-    go: { label: 'Open Theme', to: '/theme' },
   },
   ];
 }
@@ -128,7 +87,7 @@ export default function Help() {
 
   return (
     <Screen title="Help" compactTitle onBack={() => goBack()}>
-      <Text style={styles.lead}>Quick answers first. If yours isn’t here, contact us at the end of this page.</Text>
+      <Text style={styles.lead}>Quick answers first. If yours is not here, the About page has a way to reach us.</Text>
       <View style={styles.card}>
         {TOPICS.map((topic, index) => {
           const expanded = open === index;
@@ -145,8 +104,7 @@ export default function Help() {
                 <Text style={styles.question}>{topic.title}</Text>
                 <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={colors.textFaint} />
               </Pressable>
-              {expanded ? <><Text style={styles.answer}>{topic.body}</Text>
-                {topic.go ? <View style={styles.go}><Button label={topic.go.label} variant="secondary" size="sm" onPress={() => { if (topic.go) router.push(topic.go.to); }} /></View> : null}</> : null}
+              {expanded ? <Text style={styles.answer}>{topic.body}</Text> : null}
             </View>
           );
         })}
@@ -155,7 +113,6 @@ export default function Help() {
         {[
           // The first-run tutorial again, from Community on the map, where the app opens (admins only until it is switched on for everyone).
           ...(TOUR_ON || currentUser?.isAdmin ? [{ icon: 'compass-outline' as const, label: 'Show the tutorial', role: 'button' as const, open: replayTour }] : []),
-          { icon: 'mail-outline' as const, label: 'Contact us', role: 'link' as const, open: () => { void Linking.openURL('mailto:support@courtsidebase.com?subject=CourtSide'); } },
           { icon: 'book-outline' as const, label: 'Community Guidelines', role: 'link' as const, open: () => router.push('/guidelines') },
           { icon: 'shield-checkmark-outline' as const, label: 'Privacy center', role: 'link' as const, open: () => router.push('/privacy-center') },
           { icon: 'information-circle-outline' as const, label: 'About CourtSide', role: 'link' as const, open: () => router.push('/about') },
@@ -188,6 +145,5 @@ const styleDefinitions = StyleSheet.create({
   // Under a finger, the tint Settings' rows take.
   rowPressed: { backgroundColor: colors.surfaceAlt },
   question: { ...typography.body, color: colors.text, flex: 1 },
-  go: { alignItems: 'flex-start', paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   answer: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
 });
