@@ -50,12 +50,10 @@ export function ActionWord({ label, spoken, onPress }: { label: string; spoken?:
 }
 
 /** A part of the page: its name (and a quiet line under it), one action at the right, then what it holds. */
-export function Section({ title, line, action, right, children, first = false, big = false }: {
+export function Section({ title, line, action, children, first = false, big = false }: {
   title: string;
   line?: string;
   action?: { label: string; spoken?: string; onPress: () => void };
-  /** Words at the right in the action's place. */
-  right?: React.ReactNode;
   children: React.ReactNode;
   first?: boolean;
   /** C's larger section names. */
@@ -70,7 +68,7 @@ export function Section({ title, line, action, right, children, first = false, b
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={big ? styles.titleBig : styles.title}>{title}</Text>
           {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
         </View>
-        {action ? <ActionWord {...action} /> : right}
+        {action ? <ActionWord {...action} /> : null}
       </View>
       {children}
     </View>

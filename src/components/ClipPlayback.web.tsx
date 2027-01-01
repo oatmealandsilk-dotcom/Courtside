@@ -5,6 +5,7 @@ import React, { useContext, useEffect, useRef, useState, memo } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fontFamily } from '@/theme';
 import { onSpaceBar } from '@/features/feed/keyboard';
+import { onSide } from '@/features/feed/holdSides';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
@@ -32,7 +33,7 @@ const OPEN_TAP_MS = 300;
 /** The feed's top shade (see TOP_SHADE) as a browser gradient. */
 const TOP_SHADE_CSS = `linear-gradient(${TOP_SHADE.colors.map((c, i) => `${c} ${TOP_SHADE.locations[i] * 100}%`).join(', ')})`;
 
-function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload = false, warmOnly = false, next = false, onSteady, onDoubleTap, fit = 'cover', trimStart = 0, trimEnd, speed, volume, silent = false, bare = false, discInk, discPinned = false, letterbox = false, onReady, crop, held = false, onStage = false, onPaused }: {
+function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload = false, warmOnly = false, next = false, onSteady, onDoubleTap, fit = 'cover', trimStart = 0, trimEnd, speed, volume, silent = false, bare = false, stilled = false, discInk, discPinned = false, letterbox = false, onReady, crop, held = false, onStage = false, onPaused }: {
   uri: string; poster?: string; active: boolean; preload?: boolean; onDoubleTap?: () => void; fit?: 'cover' | 'contain'; trimStart?: number; trimEnd?: number; silent?: boolean;
   /**
    * The swipe followed (features/feed/swipeFollow): the Feed would play this clip were it the page
@@ -54,6 +55,8 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
   speed?: number; volume?: number;
   /** Nothing over the picture at all: no sound disc, no length line. */
   bare?: boolean;
+  /** Held still by its page for as long as a finger rests on it (an Instant): not a pause the viewer chose, so no play mark. */
+  stilled?: boolean;
   /**
    * Colour of the sound icon; with it the disc wears the page colour, like the
    * mark's tile. Only the feed passes it, and only the feed has the mark and
@@ -120,7 +123,7 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
   pausedNow.current = paused;
   // A pause the viewer chose (a tap, the space bar), never one the browser forced (autoplay refused).
   const togglePause = () => { const next = !pausedNow.current; pausedNow.current = next; setPaused(next); onPausedRef.current?.(next); };
-  // Hold the right side of a clip and it plays at double speed until you let
+  // Hold either side of a clip and it plays at double speed until you let
   // go, the way Instagram's Reels do. A drag (the feed scrolling) cancels it.
   const [fast, setFast] = useState(false);
   const hold = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
@@ -224,13 +227,13 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
   useEffect(() => {
     const el = video.current;
     if (!el) return;
-    onScreen.current = active && !paused;
+    onScreen.current = active && !paused && !stilled;
     // Time away from the page is not load time: a landing while the page is away does not start the clock.
     waitFrom.current = onScreen.current && !pageAway() && el.readyState < 3 ? Date.now() : 0;
     stallFrom.current = 0;
     steady.current = false;
     let place: (() => void) | null = null;
-    if (active && !paused) {
+    if (active && !paused && !stilled) {
       if (fromHere.current) { fromHere.current = false; forgetLeft(uri); }
       else {
         const at = takeLeft(uri) ?? trimStart;
@@ -275,7 +278,7 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
       el.pause();
     }
     return () => { if (place) el.removeEventListener('loadedmetadata', place); el.pause(); };
-  }, [active, paused, trimStart, onTop, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, paused, stilled, trimStart, onTop, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
   // Waiting off screen, a trimmed clip waits on its first kept frame, the one its poster is: the file's own first frame
   // (cut by its author) would show for a moment as it came on screen.
   const waitAtStart = (el: HTMLVideoElement) => {
@@ -335,7 +338,7 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
     <button aria-label={paused ? 'Play clip' : 'Pause clip'}
       onPointerDown={(e) => {
         const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        if (paused || e.clientX - box.left < box.width * 0.66) return;
+        if (paused || !onSide(e.clientX - box.left, box.width)) return;
         const start = { x: e.clientX, y: e.clientY };
         hold.current = { ...start, timer: setTimeout(() => { swallowClick.current = true; setFast(true); }, 250) };
       }}

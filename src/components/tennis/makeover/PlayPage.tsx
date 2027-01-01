@@ -102,7 +102,7 @@ export function PlayPage({ user }: { user: User }) {
 }
 
 /** The last seven days as bars, today last, each with its day's letter under it and today's in green. */
-export function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
+function DayBars({ days }: { days: ReturnType<typeof weekDays> }) {
   const styles = useThemedStyles(styleDefinitions);
   const tones = useMonthTones();
   const most = Math.max(60, ...days.map((d) => d.minutes));
