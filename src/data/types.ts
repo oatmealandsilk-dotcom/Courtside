@@ -2089,6 +2089,16 @@ export type MapAlertKind = 'map-friend-hit' | 'map-new-hit' | 'map-new-player' |
 /** One switch each in Settings for those alerts (user_state push_map_friends, push_map_hits, push_map_players, push_courts). On unless turned off. */
 export interface MapAlertPrefs { pushMapFriends: boolean; pushMapHits: boolean; pushMapPlayers: boolean; pushCourts: boolean }
 
+/** When someone is usually free to hit ("When are you free?", migration 307): theirs alone, never shown to anyone else. */
+export interface FreeTimes {
+  /** day * 3 + part: Monday 0 to Sunday 6; morning 0, afternoon 1, evening 2 (features/hits/freeTimes). */
+  slots: number[];
+  /** Every week, or only for the 7 days from when they were saved. */
+  everyWeek: boolean;
+  /** The last day they count for ("2027-01-05"), when not every week. */
+  untilDay?: string;
+}
+
 /** "Looking for a hit": someone wants a game, and says when, where and at what level (migration 43). */
 export interface HitRequest {
   id: ID;

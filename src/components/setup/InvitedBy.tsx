@@ -114,17 +114,20 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
       // The invite link's own code: its owner is picked already (the link chose them).
       const exact = list.find((m) => m.handle === code || m.code === code);
       if (fromLink && exact) { pick(exact, false); return; }
+      // A group's code is only ever one person's, and was given to them: nobody to choose between.
+      // (The keyboard stays: put away by itself, it slid Continue down from under a finger already on its way there.)
+      if (list.length === 1 && list[0].group) { pick(list[0], true, false); return; }
       setMatches(list);
       if (!list.length && code.length >= 3) setError(ERRORS['not-found']);
     }, fromLink ? 0 : 320);
     return () => clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pick = (m: InviteMatch, felt = true) => {
+  const pick = (m: InviteMatch, felt = true, away = true) => {
     setFound(m);
     setMatches([]);
     setError(null);
-    input.current?.blur();
+    if (away) input.current?.blur();
     if (felt) haptics.landed();
   };
 
@@ -146,7 +149,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
       haptics.reward();
       const name = found ? firstName(found) : `@${r.handle}`;
       // The follow that comes with it is said here too (the claim shows no toast over this page).
-      setSaved({ name, lead: !r.followed || r.asked === undefined ? 'They get the credit for bringing you.' : r.asked ? 'They get the credit for bringing you, and you asked to follow them.' : 'They get the credit for bringing you, and you follow them now.' });
+      const team = found?.group && found.code === code ? `Your invite to ${found.group} is saved.` : null;
+      setSaved({ name, lead: team ? team : !r.followed || r.asked === undefined ? 'They get the credit for bringing you.' : r.asked ? 'They get the credit for bringing you, and you asked to follow them.' : 'They get the credit for bringing you, and you follow them now.' });
       input.current?.blur();
       setTimeout(() => onDone(r), still ? 600 : 1500);
       return;
@@ -176,7 +180,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
               <Avatar uri={m.avatarUrl} name={m.name || m.handle} seed={m.id} size={40} quiet />
               <View style={[styles.rowWords, i > 0 && styles.rowLine]}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{m.name || `@${m.handle}`}</Text>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={1}>@{m.handle}{m.code && m.code !== m.handle ? ` · code ${m.code}` : ''}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={1}>{m.group ? `Invited you to ${m.group}` : `@${m.handle}${m.code && m.code !== m.handle ? ` · code ${m.code}` : ''}`}</Text>
               </View>
             </Pressable>
           ))}
@@ -187,18 +191,20 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
           entering={still ? FadeIn : FadeInDown.duration(320).easing(Easing.out(Easing.exp))}
           style={styles.person}
           accessible
-          accessibilityLabel={`${found.name ? `${found.name}, ` : ''}@${found.handle}${saved ? ', saved as who invited you' : ''}`}
+          accessibilityLabel={`${found.name ? `${found.name}, ` : ''}@${found.handle}${found.group ? `, invited you to ${found.group}` : ''}${saved ? ', saved as who invited you' : ''}`}
         >
           <Avatar uri={found.avatarUrl} name={found.name || found.handle} seed={found.id} size={40} quiet />
           <View style={styles.personWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{found.name || `@${found.handle}`}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={1}>@{found.handle}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personHandle} numberOfLines={found.group ? 2 : 1}>{found.group ? `Invited you to ${found.group}` : `@${found.handle}`}</Text>
           </View>
           <Animated.View entering={still ? undefined : FadeIn.delay(200).duration(240)} style={styles.tick}>
             <Ionicons name="checkmark" size={14} color={colors.brandInk} />
           </Animated.View>
         </Animated.View>
-      ) : error ? (
+      ) : null}
+      {/* Said under someone picked as well: saving them can fail (no connection). */}
+      {error && !saved ? (
         <Animated.Text entering={FadeIn.duration(200)} maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Animated.Text>
       ) : null}
     </View>

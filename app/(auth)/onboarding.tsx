@@ -20,7 +20,7 @@ import { Wash } from '@/components/Wash';
 import { InvitedBy } from '@/components/setup/InvitedBy';
 import type { SidewaysSwipe } from '@/components/PageSwipeBack';
 import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
-import { threeAsks } from '@/features/three/three';
+import { FORCED as THREE_FORCED, threeAsks } from '@/features/three/three';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
@@ -768,6 +768,8 @@ function OnboardingSteps() {
     const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
     // Joined from a shared link: straight on to what they opened (see useShareLanding), not the first-move page.
     if (params.from === 'profile') goBack('/(tabs)/profile');
+    // (The demo's ?three=: its player has posted, and setup still ends on the page a new one ends on.)
+    else if (THREE_FORCED && !peekShareTarget()) router.replace('/three');
     else if (hasPosted || peekShareTarget()) replaceWithStart();
     // The photo page first (Dec 22, owner: "push for pfp"), then Log your tennis automatically, which steps on to
     // the first-move page itself. The photo page steps straight past itself for anyone who already has a photo.
@@ -1107,7 +1109,7 @@ function OnboardingSteps() {
     <InvitedBy
       // Naming someone lets them skip the two invites at the end (features/three). Said as a plus here, not as a rule, so
       // nobody who came on their own is put off this early.
-      lead={threeAsks(currentUser) ? 'Add their code or @username. It lets you skip a step later.' : undefined}
+      lead={Platform.OS !== 'web' ? 'Add their group code, code or @username.' : threeAsks(currentUser) ? 'Add their code or @username. It lets you skip a step later.' : undefined}
       initial={prefilled}
       search={actions.searchInviteCodes}
       preview={actions.previewInviteCode}
