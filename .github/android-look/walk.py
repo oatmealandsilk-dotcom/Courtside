@@ -11,6 +11,6 @@ share-app user/u-sam post/p-dev-photo comments?id=p-dev-photo share-card?id=p-de
 ai-coach shop help about goals city-board workouts tips account privacy-center hits-near open-to-hit players-near day-one""".split()
 for p in PAGES:
     go(p); time.sleep(20 if p == 'map' else 0); step(p, no=['Unmatched', 'not found', 'Something went wrong'], wait=1)
-    if p == 'messages/new' or p == 'search': back()   # the keyboard first
+    if p in ('messages/new', 'search', 'group-form'): back()   # the keyboard first
     back()
 step('back out of every page', ['Profile'])
