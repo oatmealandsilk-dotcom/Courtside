@@ -77,4 +77,4 @@ jobs:
           elif [ "$SUBMIT" = "true" ]; then
             echo "::warning::Only a Google Play (.aab) build can be sent to Google Play. Building the test file without sending it."
           fi
-          npx eas-cli@latest build --platform android --profile "$profile" --non-interactive --no-wait $extra
+          npx eas-cli@28.5.0 build --platform android --profile "$profile" --non-interactive --no-wait $extra

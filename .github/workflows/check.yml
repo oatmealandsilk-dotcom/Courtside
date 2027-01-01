@@ -15,6 +15,10 @@ on:
   push:
     branches-ignore: [gh-pages]
 
+# These checks only read the code, so that is all they may do.
+permissions:
+  contents: read
+
 concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
@@ -33,7 +37,7 @@ jobs:
 
       # Installed the same way the deploy installs them.
       - name: Install
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       # Needs about 2.6 GB by now, more than Node takes by itself here (2 GB):
       # it stopped halfway, "heap out of memory", now and then.
@@ -92,7 +96,7 @@ jobs:
           cache: npm
 
       - name: Install
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       # The build's working files (Metro's cache, demo-only), kept between runs
       # so a build only redoes the files that changed. Saved only by a run that
