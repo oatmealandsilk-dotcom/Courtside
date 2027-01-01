@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
@@ -28,6 +28,9 @@ export interface WheelItem {
 export const WHEEL_ROW = 46;
 export const WHEEL_ROWS = 3;
 const PAD = WHEEL_ROW * Math.floor(WHEEL_ROWS / 2);
+/** The rows made with the wheel, this many each side of the middle; the other sixty a moment later, so the tap that opens it answers at once. */
+const NEAR = 4;
+const REST_MS = 420;
 
 export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
   items: WheelItem[];
@@ -44,6 +47,9 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
   const styles = useThemedStyles(styleDefinitions);
   const ref = useAnimatedRef<Animated.ScrollView>();
   const n = items.length;
+  const first = useRef(index).current;
+  const [all, setAll] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setAll(true), REST_MS); return () => clearTimeout(t); }, []);
   // Where it opens, once: a new contentOffset moves a phone's scroll view there at once, under the finger. Later moves are scrollTo's.
   const opensAt = useRef({ x: 0, y: index * WHEEL_ROW }).current;
   const y = useSharedValue(index * WHEEL_ROW);
@@ -115,9 +121,9 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
       <Animated.ScrollView ref={ref} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}
         snapToOffsets={offsets} decelerationRate="normal" contentOffset={opensAt}
         contentContainerStyle={styles.content} nestedScrollEnabled overScrollMode="never">
-        {items.map((it, i) => (
-          <WheelRow key={it.key} i={i} text={it.label} y={y} gone={i < min} onPress={() => go(i)} />
-        ))}
+        {items.map((it, i) => (all || Math.abs(i - first) <= NEAR
+          ? <WheelRow key={it.key} i={i} text={it.label} y={y} gone={i < min} onPress={() => go(i)} />
+          : <View key={it.key} style={styles.row} />))}
       </Animated.ScrollView>
     </View>
   );

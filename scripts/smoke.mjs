@@ -3073,7 +3073,7 @@ const STEPS = [
       await page.tap({ text: 'Done · 4 added' });
       await page.gone({ text: 'Done · 4 added' });
     },
-    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) saved for .+ until / }],
+    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) held for .+ (until |for 3 hours)/ }],
     after: async (page) => {
       // People picked: closing asks first, as with anything written in it (Dec 29).
       await page.tap({ label: 'Close' });
@@ -3106,7 +3106,7 @@ const STEPS = [
       await page.tap({ text: 'Done · 2 added' });
       await page.gone({ text: 'Done · 2 added' });
     },
-    expect: [{ text: 'Schedule and invite 2' }, { text: 'The spot is saved. Tap + to add one for Ben.' }, { label: 'Theo Park, will be invited, and 1 more' }],
+    expect: [{ text: 'Schedule and invite 2' }, { text: 'The spot is held. Tap + to add one for Ben.' }, { label: 'Theo Park, will be invited, and 1 more' }],
     after: async (page) => {
       await page.tap({ label: 'Close' });
       await page.waitFor({ text: 'Discard this hit?' });

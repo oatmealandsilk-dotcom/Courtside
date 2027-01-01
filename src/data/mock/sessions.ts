@@ -41,7 +41,9 @@ const W_MIRA_3 = weekAgo(3, 1);
 
 export const demoSessions: PracticeSession[] = [
   // Two tiebreaks (Oct 10): the first set's, 7-6(5), and a match tiebreak instead of a third set, so the demo shows "7–6(5) 3–6 (10–7)".
-  { id: 'ses-demo-1', userId: CURRENT_USER_ID, day: dayAgo(1), minutes: 90, kind: 'match', won: true, sets: [[7, 6, 5], [3, 6], [10, 7]], note: 'At Alder Park', courtId: at(1), createdAt: loggedAt(1, 20) },
+  // (Logged at 8pm, or before Mira's finished hit began, hits.ts's hit-demo-6: after midnight that hit is yesterday's too, and
+  // a log made since it started stood for it, so the demo never asked "Did you hit with Mira?" until half past two.)
+  { id: 'ses-demo-1', userId: CURRENT_USER_ID, day: dayAgo(1), minutes: 90, kind: 'match', won: true, sets: [[7, 6, 5], [3, 6], [10, 7]], note: 'At Alder Park', courtId: at(1), createdAt: [loggedAt(1, 20), new Date(Date.now() - 391 * 60_000).toISOString()].sort()[0] },
   // Logged for you by the server from the Watch's session (migration 185, Oct 24): "Logged for you · Apple Watch", Not tennis? Remove.
   // Its length can be set on its Edit page (migration 220, Dec 14): nobody has yet (trackerMinutes null).
   { id: 'ses-demo-2', userId: CURRENT_USER_ID, day: dayAgo(2), minutes: 62, kind: 'practice', activityId: 'act-demo-2', autoLogged: true, trackerMinutes: null, createdAt: loggedAt(2, 19) },
