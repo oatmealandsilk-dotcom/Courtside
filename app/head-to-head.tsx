@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Reanimated, { FadeInDown, FadeInLeft, FadeInRight, FadeOutUp, ZoomIn } from 'react-native-reanimated';
+import Reanimated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeOutUp, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui';
@@ -42,6 +42,8 @@ type Person = { key: string; name: string; user?: User };
  * the Head to head card on a player's page with ?with=, where its button is Rematch.
  *
  * Doubles has both pairs, and the match's own score in the middle: the record is kept between two players, not two pairs.
+ * Which pair won is seen before anything is read (Jan 1, Robert: "doubles need to specify who won a bit better"): their names turn
+ * green with a trophy, the other pair's photos faded, and each set's games on its own pair's side.
  * Only you see this page.
  */
 export default function HeadToHead() {
@@ -113,7 +115,7 @@ export default function HeadToHead() {
     ...(!menuHalf.h.mine && menuHalf.p.user ? [{ icon: 'flag-outline' as const, label: 'Report this photo', danger: true, onPress: () => { const u = menuHalf.p.user!; confirmReport('photo', () => afterReport(actions.reportUser(u.id, `profile:${u.id}`, 'Their match photo, on the head to head screen'), u, actions), true); } }] : []),
   ] : [];
   const half = (p: Person, h: ReturnType<typeof useHalfPhoto>, stacked: boolean, side: 'left' | 'right') => (
-    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} stacked={stacked} side={side} bare={bare} top={insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => slid(p, h, photo) : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
+    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} stacked={stacked} side={side} result={single || !settled ? undefined : winner === (side === 'left') ? 'won' : 'lost'} bare={bare} top={insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => slid(p, h, photo) : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
   );
 
   // What they have both confirmed, from the server; "failed" when it can't be had.
@@ -144,6 +146,15 @@ export default function HeadToHead() {
     return () => clearTimeout(t);
   }, [turns]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Doubles: the score stands a moment, then who won it shows.
+  const pairs = !single && counted;
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!pairs) return undefined;
+    const t = setTimeout(() => { setSettled(true); if (winner) haptics.reward(); else haptics.tick(); }, TURN_AT);
+    return () => clearTimeout(t);
+  }, [pairs]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!them.length || !currentUser) return <Nobody ink={ink} dark={dark} top={insets.top} />;
 
   const shown = record ? (turns && !turned ? record.was : record) : null;
@@ -159,7 +170,7 @@ export default function HeadToHead() {
     : winner === undefined ? score
     : winner ? `${won} ${score}` : `${they} won ${scoreText(flipSets(session.sets!))}`;
   // From a hit, they are asked from the post page that Continue opens, not before.
-  const asked = params.next !== 'post' || sessionTags.some((t) => t.sessionId === session?.id);
+  const asked = !params.hit || sessionTags.some((t) => t.sessionId === session?.id);
   const first = !!record && counted && record.was.wins + record.was.losses === 0;
   const line = !session ? (last ? `Last: ${last.won ? 'Won' : 'Lost'} ${scoreText(last.sets)}, ${dayWords(last.day)}` : ' ')
     : !scored ? (single ? `Add it and this match counts against ${they}.` : 'Add it and it goes with this match.')
@@ -191,14 +202,19 @@ export default function HeadToHead() {
           </Reanimated.View>
           {shown || (!answering && score) ? (
             <View pointerEvents="none" style={[styles.middle, bare && styles.middleBare]}>
-              <Reanimated.View entering={ZoomIn.delay(220).duration(300).easing(EASE_OUT)} accessible accessibilityLabel={spoken} style={styles.pill}>
+              <Reanimated.View entering={ZoomIn.delay(220).duration(300).easing(EASE_OUT)} accessible accessibilityLabel={spoken} style={[styles.pill, pairs && styles.board]}>
                 {shown ? (
                   <>
                     <Turning value={shown.wins} />
                     <Text maxFontSizeMultiplier={1} style={styles.number}>–</Text>
                     <Turning value={shown.losses} />
                   </>
-                ) : <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.score}>{score}</Text>}
+                ) : pairs ? session!.sets!.map(([a, b], i) => (
+                  <View key={i} style={styles.set}>
+                    <Text maxFontSizeMultiplier={1} style={[styles.games, b > a && styles.fewer]}>{a}</Text>
+                    <Text maxFontSizeMultiplier={1} style={[styles.games, a > b && styles.fewer]}>{b}</Text>
+                  </View>
+                )) : <Text maxFontSizeMultiplier={1} numberOfLines={1} style={styles.score}>{score}</Text>}
               </Reanimated.View>
             </View>
           ) : null}
@@ -230,7 +246,7 @@ export default function HeadToHead() {
 const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** One player's half: their match photo, or their profile picture on a soft ground. */
-function Half({ person, isMe, photo, waiting, stacked, side, bare, top, onPress, onSlid, onBroken }: { person: Person; isMe: boolean; photo: PickedPhoto | null; waiting: boolean; stacked: boolean; side: 'left' | 'right'; bare: boolean; top: number; onPress: () => void; /** Yours to move: where it was slid to. */ onSlid?: (photo: PickedPhoto) => void; onBroken: (uri: string) => void }) {
+function Half({ person, isMe, photo, waiting, stacked, side, result, bare, top, onPress, onSlid, onBroken }: { person: Person; isMe: boolean; photo: PickedPhoto | null; waiting: boolean; stacked: boolean; side: 'left' | 'right'; /** Doubles: how this half's pair did, once it shows. */ result?: 'won' | 'lost'; bare: boolean; top: number; onPress: () => void; /** Yours to move: where it was slid to. */ onSlid?: (photo: PickedPhoto) => void; onBroken: (uri: string) => void }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   // A sideways slide moves the photo inside its half, and is kept as the finger lifts.
   const [moved, setMoved] = useState<{ uri: string; x: number } | null>(null);
@@ -260,12 +276,18 @@ function Half({ person, isMe, photo, waiting, stacked, side, bare, top, onPress,
     onPanResponderRelease: () => { const { photo: p, onSlid: done, x: at } = now.current; if (p && done) done({ ...p, focus: { ...p.focus, x: at } }); },
     onPanResponderTerminationRequest: () => false,
   }), []);
-  const name = <View style={styles.tag}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.tagText}>{person.name}</Text></View>;
+  const won = result === 'won';
+  const name = (
+    <Reanimated.View key={won ? 'won' : 'name'} entering={won ? ZoomIn.duration(260).easing(EASE_OUT) : undefined} style={[styles.tag, won && styles.tagWon]}>
+      {won ? <Ionicons name="trophy" size={15} color={SOFT.base} /> : null}
+      <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.tagText, won && styles.tagWonText]}>{person.name}</Text>
+    </Reanimated.View>
+  );
   return (
     <View {...slide.panHandlers} style={styles.cell}>
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${person.name}. ${photo ? 'Change' : 'Add'} ${isMe ? 'your photo' : 'their photo'}`}
+      accessibilityLabel={`${person.name}${won ? ', won' : ''}. ${photo ? 'Change' : 'Add'} ${isMe ? 'your photo' : 'their photo'}`}
       onPress={onPress}
       onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w !== box.w || h !== box.h) setBox({ w, h }); }}
       style={styles.inside}
@@ -278,6 +300,7 @@ function Half({ person, isMe, photo, waiting, stacked, side, bare, top, onPress,
           {bare ? name : null}
         </View>
       )}
+      {result === 'lost' ? <Reanimated.View pointerEvents="none" entering={FadeIn.duration(360)} style={[StyleSheet.absoluteFill, styles.faded]} /> : null}
       <View style={[styles.camera, stacked && side === 'right' ? styles.cameraRight : styles.cameraLeft, { top: (stacked ? 0 : top) + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
       {bare ? null : <View style={[styles.tagRow, stacked && (side === 'left' ? styles.tagLeft : styles.tagRight)]}>{name}</View>}
     </Pressable>
@@ -330,8 +353,8 @@ const styles = StyleSheet.create({
   camera: { position: 'absolute', width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: SOFT.base, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.14)' },
   tagRow: { position: 'absolute', left: spacing.sm, right: spacing.sm, bottom: spacing.lg, alignItems: 'center' },
   // In doubles the number is where four photos meet, so the names keep to the outer edges.
-  tagLeft: { alignItems: 'flex-start' },
-  tagRight: { alignItems: 'flex-end' },
+  tagLeft: { alignItems: 'flex-start', right: 64 },
+  tagRight: { alignItems: 'flex-end', left: 64 },
   tag: { maxWidth: '100%', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: SOFT.base, boxShadow: '0px 2px 10px rgba(0, 0, 0, 0.12)' },
   tagText: { ...font('600'), fontSize: 16, color: SOFT.ink },
   middle: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
@@ -340,6 +363,14 @@ const styles = StyleSheet.create({
   turning: { overflow: 'visible' },
   number: { ...font('500'), fontSize: 48, lineHeight: 56, letterSpacing: -2, color: SOFT.ink, fontVariant: ['tabular-nums'] },
   score: { ...font('500'), fontSize: 26, letterSpacing: -0.8, color: SOFT.ink, fontVariant: ['tabular-nums'] },
+  // Each set a line, each pair's games on its own side.
+  board: { flexDirection: 'column', minWidth: 116, height: 'auto', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 26 },
+  set: { flexDirection: 'row' },
+  games: { ...font('600'), width: 44, fontSize: 32, lineHeight: 40, letterSpacing: -1, textAlign: 'center', color: SOFT.ink, fontVariant: ['tabular-nums'] },
+  fewer: { ...font('400'), color: SOFT.words, opacity: 0.6 },
+  tagWon: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: SOFT.green },
+  tagWonText: { flexShrink: 1, color: SOFT.base },
+  faded: { backgroundColor: SOFT.base, opacity: 0.55 },
   foot: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.lg },
   words: { alignItems: 'center', gap: 4 },
   title: { ...font('600'), fontSize: 24, lineHeight: 30, letterSpacing: -0.6, textAlign: 'center', fontVariant: ['tabular-nums'] },
