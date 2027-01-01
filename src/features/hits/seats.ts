@@ -34,7 +34,7 @@ export function needWords(hit: HitRequest, first: string | undefined, me: ID | n
   if (me && hit.joinedIds.includes(me)) return 'You’re in';
   if (hit.title) return hit.title;
   const left = spotsFor(hit, me);
-  if (left <= 0) return 'This one’s full';
+  if (left <= 0) return joinedCount(hit) < hit.spots ? 'This spot is saved' : 'This one’s full';
   if (hit.format === 'doubles') return left === 1 ? 'One more for doubles' : `${left} more for doubles`;
   if (left > 1) return first ? `${first} needs ${left} more` : `${left} spots open`;
   return !first ? 'One spot open' : hit.format === 'hit' ? `${first} wants to hit` : `${first} needs a partner`;

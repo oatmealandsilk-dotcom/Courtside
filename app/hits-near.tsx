@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { HitStage, STAGE_INK, StageButton, youSeat } from '@/components/hits/HitStage';
 import { InkButton, TextAction } from '@/components/plain/Plain';
+import { StillComing } from '@/components/StillComing';
 import { audienceLine, hitPlayed, spotsFor } from '@/features/hits/audience';
 import { clocksDiffer } from '@/features/hits/courtClock';
 import { isAnytime } from '@/features/hits/anytime';
@@ -72,6 +73,21 @@ export default function HitsNear() {
   // The page turned or was resized: the same hit stays in view.
   const place = useRef(0);
   place.current = here;
+  // A hit that leaves the list (called off, over) takes its page with it: the one you were on stays in view. When it was that
+  // one, the next slides in under your finger, so "I'm in" waits a moment (steady) and never joins one you didn't see.
+  const inView = useRef<{ filter: typeof filter; id?: string }>({ filter });
+  const moved = useRef(0);
+  const steady = useRef(() => Date.now() - moved.current > 700).current;
+  useLayoutEffect(() => {
+    const was = inView.current.filter === filter ? inView.current.id : undefined;
+    const to = was ? pages.findIndex((x) => x.hit.id === was) : -1;
+    // On the last page, with a new one come in its place: the same wait.
+    if (!was && inView.current.filter === filter && pages[place.current]) moved.current = Date.now();
+    if (!was || to === place.current) return;
+    moved.current = Date.now();
+    if (to >= 0) { setAt(to); row.current?.scrollTo({ x: to * size.w, animated: false }); }
+  }, [pages, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { inView.current = { filter, id: pages[here]?.hit.id }; }, [pages, filter, here]);
   useEffect(() => { if (size.w) row.current?.scrollTo({ x: place.current * size.w, animated: false }); }, [size.w]);
 
   const top = insets.top + 12;
@@ -83,12 +99,12 @@ export default function HitsNear() {
   return (
     <View style={styles.page}>
       <View {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object) : {})} style={styles.column} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); const h = Math.round(e.nativeEvent.layout.height); setSize((s) => (s.w === w && s.h === h ? s : { w, h })); }}>
-        {loading || !size.w ? <View style={styles.loading}><CourtSpinner size={32} /></View> : (
+        {loading || !size.w ? <View style={styles.loading}>{arriving ? <StillComing /> : <CourtSpinner size={32} />}</View> : (
           <ScrollView ref={row} horizontal pagingEnabled bounces={count > 1} showsHorizontalScrollIndicator={false} scrollEventThrottle={16} accessibilityLabel={`Hits near you, ${here + 1} of ${count}`}
             onScroll={(e) => { const i = Math.max(0, Math.min(count - 1, Math.round(e.nativeEvent.contentOffset.x / size.w))); if (i !== at) { setAt(i); haptics.tick(); } }} style={StyleSheet.absoluteFill}>
             {pages.map((x, i) => (
               <View key={x.hit.id} aria-hidden={i !== here} accessibilityElementsHidden={i !== here} importantForAccessibility={i === here ? 'auto' : 'no-hide-descendants'} style={{ width: size.w, height: size.h, overflow: 'hidden' }}>
-                {Math.abs(i - here) <= 1 ? <HitPage listed={x} width={size.w} height={size.h} top={top + 52} foot={foot} panelH={panelH} onPanel={grow} live={i === here} /> : null}
+                {Math.abs(i - here) <= 1 ? <HitPage listed={x} width={size.w} height={size.h} top={top + 52} foot={foot} panelH={panelH} onPanel={grow} live={i === here} steady={steady} /> : null}
               </View>
             ))}
             <View aria-hidden={here !== pages.length} accessibilityElementsHidden={here !== pages.length} importantForAccessibility={here === pages.length ? 'auto' : 'no-hide-descendants'} style={{ width: size.w, height: size.h, overflow: 'hidden' }}>
@@ -121,7 +137,7 @@ function Panel({ children, panelH, onPanel }: { children: React.ReactNode; panel
   return <View onLayout={(e) => onPanel(Math.round(e.nativeEvent.layout.height))} style={[styles.panel, { minHeight: panelH || undefined, paddingBottom: Math.max(insets.bottom, spacing.md) + 6 }]}>{children}</View>;
 }
 
-function HitPage({ listed: { hit, miles }, width, height, top, foot, panelH, onPanel, live }: { listed: ListedHit; width: number; height: number; top: number; foot: number; panelH: number; onPanel: (h: number) => void; live: boolean }) {
+function HitPage({ listed: { hit, miles }, width, height, top, foot, panelH, onPanel, live, steady }: { listed: ListedHit; width: number; height: number; top: number; foot: number; panelH: number; onPanel: (h: number) => void; live: boolean; steady: () => boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn, freeTimesReady } = useApp();
   const { busy, join } = useJoinHere(hit);
@@ -155,7 +171,7 @@ function HitPage({ listed: { hit, miles }, width, height, top, foot, panelH, onP
           {inIt ? <InkButton tone="brand" label={chat ? 'Open the chat' : 'See the hit'} onPress={() => { if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); else open(); }} />
             : barred ? <InkButton tone="brand" label={wayIn ? wayIn.label : 'See the hit'} onPress={() => { if (wayIn) router.push(wayIn.href); else open(); }} />
               : closed ? <InkButton label="See the hit" tone="quiet" onPress={open} />
-                : <InkButton tone="brand" label="I’m in" loading={busy} onPress={() => { haptics.commit(); void join(); }} />}
+                : <InkButton tone="brand" label="I’m in" loading={busy} onPress={() => { if (!steady()) return; haptics.commit(); void join(); }} />}
         </View>
         {/* In: the same place under the button, so it doesn't move as you join. */}
         {inIt ? (chat ? <TextAction small tone="brand" label="See the hit" onPress={open} style={styles.second} /> : null)
