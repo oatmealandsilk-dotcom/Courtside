@@ -35,8 +35,7 @@ import { TilePin } from '@/components/TilePin';
 import { TileRemoved } from '@/features/moderation/RemovedNote';
 import { SuggestedPlayers } from '@/components/SuggestedPlayers';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
-import { notKnownAdult } from '@/features/players/age';
-import { isOfficial } from '@/features/players/official';
+import { useMayAsk } from '@/features/players/useMayAsk';
 import { askToHit } from '@/features/players/courtLink';
 import { HeadToHeadCard } from '@/components/HeadToHeadCard';
 import { PartnerStreakCard, PartnerStreakLine } from '@/components/PartnerStreak';
@@ -194,8 +193,7 @@ function UserProfile() {
   // Nothing posted yet (Dec 28, owner, of a new player's page: "looks like super plain"): their Posts say how to meet them,
   // with players you may know under it. Only for someone the hit form
   // itself would invite (its mayAsk): one you may message, and following each other unless you are known to be an adult.
-  const mayAsk = !!userId && userId !== currentUserId && !blockedIds.includes(userId) && !blockedMeIds.includes(userId) && !isOfficial(userId) && actions.canMessage(userId)
-    && !!currentUser && (!notKnownAdult(currentUser) || (followEdges.some((e) => e.followerId === currentUserId && e.followingId === userId) && followEdges.some((e) => e.followerId === userId && e.followingId === currentUserId)));
+  const mayAsk = useMayAsk(userId);
   // That page has its own row of players, so Follow opens no second one.
   const emptyPosts = loads.state === 'done' && !lists.Posts.length;
   const firstName = user?.name.split(' ')[0] ?? '';

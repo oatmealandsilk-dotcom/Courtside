@@ -6,7 +6,6 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import {
   AnchorContext, RowTimeContext, TIME_COLUMN, TIME_SLOP, bothRefs, roomBeside, slideFor, timeOpacity, travelFor, type Spot,
 } from './timeSwipe';
-import { MessageSpotContext } from './replySwipe';
 
 /*
  * Swipe a chat to the left to see when each message was sent, in a browser
@@ -247,11 +246,9 @@ function TimedRow({ time, mine, style, children }: { time: string; mine: boolean
   const rowRef = useRef<View>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
   const [rowWidth, setRowWidth] = useState(0);
-  const tellSwipe = useContext(MessageSpotContext);
   const report = useCallback((next: Spot) => {
-    tellSwipe?.(next);
     setSpot((now) => (now && now.x === next.x && now.y === next.y && now.w === next.w && now.h === next.h ? now : next));
-  }, [tellSwipe]);
+  }, []);
   const anchor = useMemo(() => ({ row: rowRef, report }), [report]);
   const rowTime = useMemo(() => ({ time, mine }), [time, mine]);
   // Someone else's message moves only as far as its time needs: the room beside it goes on the row for the stylesheet.

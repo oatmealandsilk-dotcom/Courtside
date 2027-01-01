@@ -30,7 +30,8 @@ export function demoHitsToo(hits: HitRequest[]): HitRequest[] {
   if (kind === 'group') return hits.map((h) => (h.id === PAST ? { ...h, format: 'doubles' as const, spots: 3, joinedIds: [CURRENT_USER_ID, 'u-dev', 'u-priya'] } : h));
   if (kind !== 'now' && kind !== 'on') return hits;
   const c = DEMO_PARK(1);
-  const at = new Date(Date.now() + (kind === 'on' ? -75 : 10) * 60_000).toISOString();
+  // On a whole minute, as every set start is: opened in a minute's last second it read as Anytime (features/hits/anytime), and was asked about as over.
+  const at = new Date(Math.floor(Date.now() / 60_000 + (kind === 'on' ? -75 : 10)) * 60_000).toISOString();
   return [...hits.filter((h) => h.id !== PAST), { id: 'hit-demo-now', authorId: 'u-mira', startsAt: at, place: { id: c.id, name: c.name ?? 'Public courts', lat: c.lat, lng: c.lng }, format: 'hit', spots: 1, createdAt: new Date(Date.now() - 86_400_000).toISOString(), joinedIds: [CURRENT_USER_ID] }];
 }
 
