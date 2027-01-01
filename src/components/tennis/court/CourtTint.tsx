@@ -8,19 +8,19 @@ import { useTheme, type ThemeName } from '@/theme/ThemeProvider';
 /*
  * The page's tint under the court (owner, Dec 31: "Less gradient too much", "Gradient should be like YouTube's once I
  * scroll down", "Shouldn't look dead"; then, of four: "Green into peach but a bit more peach less green"). A breath of
- * green where the court ends, warming to peach, gone by 64% of the screen: about as strong as YouTube's. Once the court
+ * green where the court ends, warming to peach, gone by 64% of the screen; weaker than YouTube's ("a bit too strong", the same evening). Once the court
  * has gone up it stays at the top of the screen, the page moving over it. One layer, as two crossing ones left rings.
  */
 type Tint = readonly [r: number, g: number, b: number, alpha: number];
-const COURTSIDE = [[46, 140, 84, 0.1], [232, 146, 96, 0.15]] as const;
+const COURTSIDE = [[46, 140, 84, 0.058], [232, 146, 96, 0.087]] as const;
 const TINTS: Record<ThemeName, readonly [from: Tint, into: Tint]> = {
   default: COURTSIDE,
   clean: COURTSIDE,
-  night: [[111, 180, 131, 0.11], [214, 142, 106, 0.14]],
-  ao: [[30, 122, 196, 0.12], [52, 190, 205, 0.13]],
-  'roland-garros': [[198, 116, 67, 0.13], [240, 190, 60, 0.13]],
-  wimbledon: [[78, 138, 74, 0.12], [206, 196, 84, 0.13]],
-  'us-open': [[92, 140, 214, 0.18], [208, 138, 94, 0.1]],
+  night: [[111, 180, 131, 0.064], [214, 142, 106, 0.081]],
+  ao: [[30, 122, 196, 0.07], [52, 190, 205, 0.075]],
+  'roland-garros': [[198, 116, 67, 0.075], [240, 190, 60, 0.075]],
+  wimbledon: [[78, 138, 74, 0.07], [206, 196, 84, 0.075]],
+  'us-open': [[92, 140, 214, 0.104], [208, 138, 94, 0.058]],
 };
 /** It comes in over the court's own fade, this far above where the court ends. */
 export const TINT_LEAD = 84;
