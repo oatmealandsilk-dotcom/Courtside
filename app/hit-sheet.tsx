@@ -196,6 +196,11 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
   const [asked, setAsked] = useState(false);
   const [prefill] = useState(() => (hit ? prefillFor(hit, me, users) : null));
   const fromHit = useHitPlayers(prefill, session?.kind);
+  // Doubles: the app can't know who was on your side, so it asks; the others were across the net.
+  const [partner, setPartner] = useState<ID | null>(null);
+  const beside = partner ?? fromHit.find((p) => p.role === 'partner')?.id ?? null;
+  const teams = match && fromHit.length > 1 && !(session && tagsOnSession(sessionTags, session.id, me, true).length);
+  const sides = teams ? fromHit.map((p) => ({ ...p, role: p.id === beside ? 'partner' as const : 'opponent' as const })) : fromHit;
   if (!session) return <Gone />;
   const next = async (leave: (to?: Href) => void) => {
     if (busy) return;
@@ -215,7 +220,7 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
     if (hit) keepHitPrefill(prefillFor(hit, me, users));
     // Who was across the net: whoever is on the session already, else the hit's own people, asked to accept as ever.
     const ever = tagsOnSession(sessionTags, session.id, me, true);
-    const players = ever.length ? ever.filter(isActive).map((t) => ({ id: t.taggedId, role: t.role })) : fromHit;
+    const players = ever.length ? ever.filter(isActive).map((t) => ({ id: t.taggedId, role: t.role })) : sides;
     if (match && !ever.length && players.length) {
       void actions.setSessionPlayers(session.id, players).then((refused) => sayNotTagged(refused, (id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'They')).catch(() => undefined);
     }
@@ -229,6 +234,11 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
             <Section title="Score (optional)">
               <ScoreField value={score} onChange={(next) => { setAsked(false); setScore(next); }} />
               {asked && typed.problem ? <Text accessibilityRole="alert" maxFontSizeMultiplier={TextScale.CARD} style={{ ...typography.small, color: colors.danger }}>{typed.problem}</Text> : null}
+            </Section>
+          ) : null}
+          {teams ? (
+            <Section title="Who was your partner?">
+              <Chips soft fill={fromHit.length < 4} options={fromHit.map((p) => { const name = users.find((u) => u.id === p.id)?.name.split(' ')[0] ?? 'Player'; return { value: p.id, label: name, a11y: name }; })} value={beside ?? undefined} onChange={(v) => { if (v) setPartner(v); }} label="Who was your partner?" />
             </Section>
           ) : null}
           <Section title="How long did you play?"><LengthPicker minutes={minutes} onChange={setMinutes} /></Section>
