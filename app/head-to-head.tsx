@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeInDown, FadeInLeft, FadeInRight, FadeOutUp, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,8 +11,13 @@ import { Submit } from '@/components/sheet/SheetForm';
 import type { HeadToHead as Known, User } from '@/data/types';
 import { dayWords } from '@/features/activity/format';
 import { flipSets, recordLine, scoreText, setsWinner, spokenScore } from '@/features/activity/score';
-import { useMatchPhoto, type MatchPhoto } from '@/features/headToHead/photos';
+import { setTheirHalf, useHalfPhoto } from '@/features/headToHead/photos';
 import { headToHeadOpen, recordAgainst, recordAgainstName, type RecordNow } from '@/features/headToHead/record';
+import { CutPhoto, pickFromBank, setMatchPhoto, type PickedPhoto } from '@/features/photoBank';
+import { afterReport } from '@/features/moderation/reportThanks';
+import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
+import { afterMenu, confirmReport } from '@/lib/confirm';
+import { show as showToast } from '@/lib/toast';
 import { startRematch } from '@/features/hits/rematch';
 import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
@@ -63,12 +67,35 @@ export default function HeadToHead() {
 
   // Each half's photo. With none at all, the faces and the number sit together in the middle instead.
   const [broken, setBroken] = useState<string[]>([]);
-  const own = [useMatchPhoto(us[0]?.user?.id), useMatchPhoto(us[1]?.user?.id)];
-  const theirs = [useMatchPhoto(them[0]?.user?.id), useMatchPhoto(them[1]?.user?.id)];
-  const good = (photo: MatchPhoto | null) => (photo && !broken.includes(photo.uri) ? photo : null);
-  const bare = single && !good(own[0]) && !good(theirs[0]);
-  const half = (p: Person, photo: MatchPhoto | null, stacked: boolean, side: 'left' | 'right') => (
-    <Half key={p.key} person={p} photo={good(photo)} stacked={stacked} side={side} bare={bare} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
+  const own = [useHalfPhoto(us[0]?.key, us[0]?.user?.id), useHalfPhoto(us[1]?.key, us[1]?.user?.id)];
+  const theirs = [useHalfPhoto(them[0]?.key, them[0]?.user?.id), useHalfPhoto(them[1]?.key, them[1]?.user?.id)];
+  const good = (photo: PickedPhoto | null) => (photo && !broken.includes(photo.uri) ? photo : null);
+  const bare = single && !good(own[0].photo) && !good(theirs[0].photo);
+
+  // Whose half was tapped while it holds a photo with more than one thing to do about it.
+  const [menuFor, setMenuFor] = useState<Person | null>(null);
+  const [menuUp, setMenuUp] = useState(false);
+  const change = async (p: Person) => {
+    const mine = p.user?.id === me;
+    const photo = await pickFromBank({ title: mine ? 'Your photo' : `Photo for ${p.name}` });
+    if (!photo || !me) return;
+    if (!mine) { setTheirHalf(me, p.key, photo); return; }
+    try { await setMatchPhoto(photo); } catch (e) { showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
+  };
+  const tapped = (p: Person, h: ReturnType<typeof useHalfPhoto>) => {
+    if (p.user?.id === me || !good(h.photo)) { void change(p); return; }
+    setMenuFor(p);
+    setMenuUp(true);
+  };
+  const menuHalf = menuFor ? [...us.map((p, i) => ({ p, h: own[i] })), ...them.map((p, i) => ({ p, h: theirs[i] }))].find((x) => x.p.key === menuFor.key) : undefined;
+  const menu: MenuSheetItem[] = menuHalf && me ? [
+    { icon: 'images-outline', label: 'Use one of my photos', note: 'Only you see it here', onPress: () => afterMenu(() => { void change(menuHalf.p); }) },
+    ...(menuHalf.h.mine ? [{ icon: 'close-circle-outline' as const, label: 'Take my photo off', onPress: () => setTheirHalf(me, menuHalf.p.key, null) }] : []),
+    // A photo they chose themselves: it can be reported from where it is seen.
+    ...(!menuHalf.h.mine && menuHalf.p.user ? [{ icon: 'flag-outline' as const, label: 'Report this photo', danger: true, onPress: () => { const u = menuHalf.p.user!; confirmReport('photo', () => afterReport(actions.reportUser(u.id, `profile:${u.id}`, 'Their match photo, on the head to head screen'), u, actions), true); } }] : []),
+  ] : [];
+  const half = (p: Person, h: ReturnType<typeof useHalfPhoto>, stacked: boolean, side: 'left' | 'right') => (
+    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} stacked={stacked} side={side} bare={bare} top={insets.top} onPress={() => tapped(p, h)} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
   );
 
   // What they have both confirmed, from the server; "failed" when it can't be had.
@@ -169,6 +196,7 @@ export default function HeadToHead() {
             : <Submit label={session ? 'Continue' : 'Done'} onPress={go} />}
         </View>
       </View>
+      <MenuSheet visible={menuUp} onClose={() => setMenuUp(false)} title={menuFor?.name} items={menu} />
       {!session ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={() => goBack()} style={({ pressed }) => [styles.close, { top: insets.top + 8 }, pressed && styles.pressed]}>
           <Ionicons name="close" size={22} color={SOFT.ink} />
@@ -180,32 +208,29 @@ export default function HeadToHead() {
 
 const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
 
-/** Where a whole photo sits in its half so the point the player chose is as near the middle as its edges let it be. */
-function keepInView(photo: MatchPhoto, box: { w: number; h: number }) {
-  const scale = Math.max(box.w / photo.width, box.h / photo.height);
-  const at = (focus: number, whole: number, room: number) => {
-    const spare = whole * scale - room;
-    return spare < 1 ? 50 : Math.round(Math.min(1, Math.max(0, (focus * whole * scale - room / 2) / spare)) * 100);
-  };
-  return { left: `${at(photo.focus.x, photo.width, box.w)}%`, top: `${at(photo.focus.y, photo.height, box.h)}%` } as const;
-}
-
 /** One player's half: their match photo, or their profile picture on a soft ground. */
-function Half({ person, photo, stacked, side, bare, onBroken }: { person: Person; photo: MatchPhoto | null; stacked: boolean; side: 'left' | 'right'; bare: boolean; onBroken: (uri: string) => void }) {
+function Half({ person, isMe, photo, waiting, stacked, side, bare, top, onPress, onBroken }: { person: Person; isMe: boolean; photo: PickedPhoto | null; waiting: boolean; stacked: boolean; side: 'left' | 'right'; bare: boolean; top: number; onPress: () => void; onBroken: (uri: string) => void }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   const name = <View style={styles.tag}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.tagText}>{person.name}</Text></View>;
   return (
-    <View onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w !== box.w || h !== box.h) setBox({ w, h }); }} style={styles.cell}>
-      {photo ? (
-        <ExpoImage source={{ uri: photo.uri }} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={keepInView(photo, box)} transition={160} onError={() => onBroken(photo.uri)} />
-      ) : (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${person.name}. ${photo ? 'Change' : 'Add'} ${isMe ? 'your photo' : 'their photo'}`}
+      onPress={onPress}
+      onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w !== box.w || h !== box.h) setBox({ w, h }); }}
+      style={styles.cell}
+    >
+      {photo && box.w ? (
+        <CutPhoto photo={photo} width={box.w} height={box.h} style={StyleSheet.absoluteFill} onError={() => onBroken(photo.uri)} />
+      ) : waiting || photo ? null : (
         <View style={[styles.face, stacked ? styles.faceStacked : bare ? styles.faceBare : null]}>
           <Avatar name={person.user?.name ?? person.name} seed={person.user?.avatarSeed ?? person.name} uri={person.user?.avatarUrl} size={stacked ? 88 : 116} />
           {bare ? name : null}
         </View>
       )}
+      <View style={[styles.camera, { top: (stacked ? 0 : top) + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
       {bare ? null : <View style={[styles.tagRow, stacked && (side === 'left' ? styles.tagLeft : styles.tagRight)]}>{name}</View>}
-    </View>
+    </Pressable>
   );
 }
 
@@ -247,6 +272,8 @@ const styles = StyleSheet.create({
   faceBare: { bottom: '42%' },
   faceStacked: { top: 0, bottom: 0, marginBottom: 0, justifyContent: 'center', paddingBottom: spacing.xl },
   // The names sit low on each half, as on 98, clear of the number in the middle.
+  // Says the half can be tapped for another photo.
+  camera: { position: 'absolute', left: 12, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: SOFT.base, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.14)' },
   tagRow: { position: 'absolute', left: spacing.sm, right: spacing.sm, bottom: spacing.lg, alignItems: 'center' },
   // In doubles the number is where four photos meet, so the names keep to the outer edges.
   tagLeft: { alignItems: 'flex-start' },

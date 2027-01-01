@@ -2673,3 +2673,18 @@ export interface MerchItem {
   /** Shown, but not for sale yet: "Coming soon" in place of the price and no Buy. */
   soon?: boolean;
 }
+
+/** The point of a photo to keep in sight when it is cut to a tall shape: 0 to 1 from its top left. */
+export interface PhotoFocus { x: number; y: number }
+
+/** One photo of a player's own photo bank (migration 312). Only they see it, apart from the one marked as their match photo. */
+export interface BankPhoto {
+  id: ID;
+  /** Where it is kept on the private shelf; in the demo, the picture itself. */
+  path: string;
+  width: number;
+  height: number;
+  focus: PhotoFocus;
+  /** Their half of a head to head: shown to people they have a confirmed match with. One at most. */
+  match: boolean;
+}

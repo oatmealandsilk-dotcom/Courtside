@@ -282,6 +282,8 @@ function RootStack() {
       <Stack.Screen name="edit-hit" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* "Add session stats" from a new Post or Clip: a sheet over the post, with its own rise (DragSheet). */}
       <Stack.Screen name="pick-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="pick-photo" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="bank-photo" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* The question page grows out of the Coaching tab's box itself (see ask-coach), so no stock animation. */}
       <Stack.Screen name="ask-coach" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* New message (Dec 28, Robert: "When I click top right I'm not huge fan of animation", then picked "comes up from the

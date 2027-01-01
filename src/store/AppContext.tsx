@@ -5547,6 +5547,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hits: s.stories.filter((st) => st.authorId === me),
       following: s.followingIds,
       saved: s.saved,
+      photoBank: 'Your photo bank is not in this file. Your photos are in Profile, Photo bank.',
       messages: s.messages.filter((m) => s.conversations.some((c) => c.id === m.conversationId && me && c.participantIds.includes(me))),
       coachingRequests: s.coachingRequests.filter((r) => r.userId === me),
       integrations: s.integrations.filter((i) => i.connected).map((i) => i.provider),
