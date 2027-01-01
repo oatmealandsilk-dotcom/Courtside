@@ -213,12 +213,13 @@ export const ZoomableMedia = forwardRef<ZoomableMediaHandle, ZoomableMediaProps>
     const s = settle.value;
     const radius = home?.radius ?? 14;
     const rounding = Math.max(s, pushing.value);
-    // Fully open, the box is pinned to the edges rather than given numbers,
-    // so when the phone turns the system's own rotation carries it in one
-    // move instead of waiting for a new measurement.
+    // Fully open, the box is all of the screen as a share of it, never numbers, so when the phone turns the system's own
+    // rotation carries it in one move instead of waiting for a new measurement. The same four are said in both: left out
+    // once open, an iPhone could keep the last ones from the way in, the picture then sitting at the top of the screen in
+    // a box as tall as its spot on the page (simulated iPhone, Dec 31).
     const box = home && s > 0.001
-      ? { left: home.x * s, top: home.y * s, right: undefined, bottom: undefined, width: width.value - (width.value - home.width) * s, height: height.value - (height.value - home.height) * s, borderRadius: radius * rounding }
-      : { left: 0, top: 0, right: 0, bottom: 0, width: undefined, height: undefined, borderRadius: radius * rounding };
+      ? { left: home.x * s, top: home.y * s, width: width.value - (width.value - home.width) * s, height: height.value - (height.value - home.height) * s, borderRadius: radius * rounding }
+      : { left: 0, top: 0, width: '100%' as const, height: '100%' as const, borderRadius: radius * rounding };
     return { ...box, overflow: 'hidden' as const, transform: [{ translateX: dx }, { translateY: dy }, { scale: scale.value }], opacity: home ? 1 : 0.35 + 0.65 * backdrop.value };
   });
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdrop.value }));

@@ -63,6 +63,12 @@ export function useMerch(fresh = false): { items: MerchItem[] | null; failed: bo
   return now;
 }
 
+/** Whether there are pieces, as far as is known: it never asks. A guest is refused the list, and a refusal is not asked again. */
+export function useMerchKnown(): boolean {
+  const allowed = useMerchAllowed();
+  return !!useSyncExternalStore(subscribe, snapshot, snapshot).items?.length && allowed;
+}
+
 let lastOpen = { url: '', at: 0 };
 
 /**
