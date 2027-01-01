@@ -302,6 +302,10 @@ export interface PracticeSession {
    */
   kcal?: number;
   avgHr?: number;
+  /** The hit it was (migration 309), when it is one. Absent before it runs. */
+  hitId?: ID;
+  /** Logged on someone else's word ("Yes, we played"), and not yet said or changed by you. */
+  hitAuto?: boolean;
   createdAt: string;
 }
 
@@ -830,6 +834,146 @@ export interface GroupHours {
   /** The most minutes in a week, and the most days, each person's own counted. */
   bestWeek: { week: string; n: number } | null;
   mostDays: { week: string; n: number } | null;
+}
+
+/** Where a coach's lessons are: a park off the map, or one only typed. */
+export interface LessonPlace { id?: string; name: string; lat?: number; lng?: number }
+
+/** A stretch a coach teaches in, every week: Monday 1 to Sunday 7, minutes after midnight by the clock there. */
+export interface LessonHours { day: number; from: number; to: number }
+
+/**
+ * A length of lesson, and its prices in cents: `price` for one player (null is "ask me"), `duo` and `group` each, for two and
+ * for four who come together (null: not offered). Paid to the coach in person: no money moves in the app.
+ */
+export interface LessonOffer { minutes: number; price: number | null; duo?: number | null; group?: number | null }
+
+/** How many come to a lesson; one of them books. */
+export type LessonPeople = 1 | 2 | 4;
+
+/** How a coach's private lessons are set up (migration 290): theirs alone to read whole. */
+export interface LessonSetup {
+  open: boolean;
+  place: LessonPlace;
+  hours: LessonHours[];
+  tz: string;
+  offers: LessonOffer[];
+  noticeHours: number;
+  /** Dates off, where the coach is ("2027-01-07"). */
+  daysOff: string[];
+  note: string | null;
+}
+
+/** What a coach's page shows of it: the free times of each length, soonest first. Never why another time is not there. */
+export interface LessonPage {
+  coachId: ID;
+  tz: string;
+  noticeHours: number;
+  place: LessonPlace;
+  note: string | null;
+  offers: (LessonOffer & { times: string[] })[];
+}
+
+/** A coach with a free time, for the open hits list. */
+export interface OpenLesson extends LessonOffer {
+  coachId: ID;
+  coachUserId: ID;
+  place: LessonPlace;
+  tz: string;
+  /** The next free times, three at most. */
+  next: string[];
+}
+
+/** A private lesson, as its player and its coach see it (nobody else can). */
+export interface Lesson {
+  id: ID;
+  coachId: ID;
+  coachUserId: ID;
+  /** Null: a time the coach put in for someone who booked outside the app (`heldFor`, for the coach alone). */
+  playerId: ID | null;
+  heldFor: string | null;
+  startsAt: string;
+  endsAt: string;
+  tz: string;
+  people: LessonPeople;
+  /** For all of them together. */
+  price: number | null;
+  place: LessonPlace;
+  forChild: boolean;
+  note: string | null;
+  cancelledBy: 'coach' | 'player' | 'courtside' | null;
+  /** You are its coach. */
+  yours: boolean;
+}
+
+/** One player of a practice, as its coach sees them (migration 289). */
+export interface TeamPracticePlayer {
+  id: ID;
+  /** Null: not answered yet. */
+  coming: boolean | null;
+  /** Why they can't, in their words: only the coach is given it. */
+  why: string | null;
+  /** Whether they were there; null until the coach saves it. */
+  came: boolean | null;
+}
+
+/**
+ * One day of a group's practice (migration 289, my_practices): set by a coach who runs the group, asked of everyone in
+ * it. Not the weekly streak (PracticeGroup), nor a session you logged (PracticeSession).
+ */
+export interface TeamPractice {
+  practiceId: ID;
+  groupId: ID;
+  /** The date where the practice is ("2027-01-07"); with practiceId, which one this is. */
+  day: string;
+  startsAt: string;
+  minutes: number;
+  place: { id?: string; name: string; lat?: number; lng?: number };
+  courts: number | null;
+  maxPlayers: number | null;
+  note: string | null;
+  coachId: ID;
+  /** The plan it comes from: weekdays (Monday 1), minutes after midnight there, first and last date, days ahead it asks. */
+  days: number[];
+  startMin: number;
+  tz: string;
+  from: string;
+  until: string;
+  askDays: number;
+  calledOff: boolean;
+  /** Attendance is saved. */
+  saved: boolean;
+  /** Yours only: when you last reminded the ones who haven't answered. */
+  remindedAt: string | null;
+  /** You are its coach. */
+  yours: boolean;
+  /** Your own answer (a player's), and why not. */
+  answer: boolean | null;
+  why: string | null;
+  /** How many players are asked, and how many are coming. */
+  team: number;
+  coming: number;
+  /** Who is coming, of the people you follow (a player's view). */
+  names: ID[];
+  /** The whole team; null unless you are its coach. */
+  players: TeamPracticePlayer[] | null;
+}
+
+/** A practice as its coach sets it. `id` changes one that is there. */
+export interface TeamPracticePlan {
+  id?: ID;
+  groupId: ID;
+  days: number[];
+  startMin: number;
+  minutes: number;
+  tz: string;
+  from: string;
+  until: string;
+  place: { id?: string; name: string; lat?: number; lng?: number };
+  courts: number | null;
+  maxPlayers: number | null;
+  askDays: number;
+  note: string;
 }
 
 /** What a group's invite link shows before you are in it. */
@@ -1453,8 +1597,8 @@ export interface Message {
   /** Set when kind is 'photo': the pictures, in the order they were picked. The words (`body`) are the caption, if any. */
   photos?: ChatPhoto[];
   /**
-   * The message this one answers (a swipe to the right on a bubble, or Reply
-   * in its menu): the chat draws its words as a small quote above this one.
+   * The message this one answers (Reply in the menu a
+   * hold on it opens): the chat draws its words as a small quote above this one.
    * Migration 75; cleared by the server when the original is unsent.
    */
   replyToId?: ID;
@@ -1663,7 +1807,7 @@ export type NotificationKind =
   | 'referral-flag';
 
 /** 'court': a court you follow, by the map's id for it (migration 60). 'recap': a week, by its Monday (migration 130). */
-export type NotificationTarget = 'post' | 'hit' | 'question' | 'coach-question' | 'coach-reply' | 'coach-application' | 'report' | 'coaching-request' | 'profile' | 'hit-request' | 'activity' | 'court' | 'session-tag' | 'recap' | 'group' | 'referral' | 'user';
+export type NotificationTarget = 'post' | 'hit' | 'question' | 'coach-question' | 'coach-reply' | 'coach-application' | 'report' | 'coaching-request' | 'profile' | 'hit-request' | 'activity' | 'court' | 'session-tag' | 'recap' | 'group' | 'referral' | 'user' | 'lesson';
 
 /** A court a post is tagged with: the map's id for it, its name, and where it is. */
 export interface TaggedCourt { id: string; name: string; lat: number; lng: number }
@@ -1704,6 +1848,28 @@ export interface LiveSession {
   checkInProblem?: string;
   /** When "Still playing?" was last asked (three hours on the clock); asked again two hours after. */
   stillAskedAt?: string;
+  /** The hit it times: one clock for everyone in it (migration 309). Finish logs the hit for all of them. */
+  hitId?: ID;
+  /** How long you said you'd play: the clock stops by itself then. None: until Finish. */
+  plannedMinutes?: number;
+  /** Started as "Something else" while a hit was on: never tied to it. */
+  notHit?: boolean;
+  /** Who started the hit's clock, when it wasn't you. */
+  startedBy?: ID;
+}
+
+/** What became of a hit of yours (migration 309): what you said, its shared clock, and whether it is finished. */
+export interface HitPlay {
+  hitId: ID;
+  /** 'yes': you said so. 'logged': someone else's yes logged it for you. 'out': they said you didn't come. 'no': you said so. */
+  said?: 'yes' | 'logged' | 'out' | 'no';
+  /** Whose word logged it for you. */
+  by?: ID;
+  /** Your session of it. */
+  sessionId?: ID;
+  /** Somebody ended it for everyone, or each of you ended your own. */
+  finished: boolean;
+  clock?: { startedAt: string; /** None: no limit. */ minutes?: number; endedAt?: string; by?: ID };
 }
 
 /** What one player says about a public court on the map. Unsaid is left out. */
@@ -2144,6 +2310,16 @@ export type MapAlertKind = 'map-friend-hit' | 'map-new-hit' | 'map-new-player' |
 
 /** One switch each in Settings for those alerts (user_state push_map_friends, push_map_hits, push_map_players, push_courts). On unless turned off. */
 export interface MapAlertPrefs { pushMapFriends: boolean; pushMapHits: boolean; pushMapPlayers: boolean; pushCourts: boolean }
+
+/** When someone is usually free to hit ("When are you free?", migration 307): theirs alone, never shown to anyone else. */
+export interface FreeTimes {
+  /** day * 3 + part: Monday 0 to Sunday 6; morning 0, afternoon 1, evening 2 (features/hits/freeTimes). */
+  slots: number[];
+  /** Every week, or only for the 7 days from when they were saved. */
+  everyWeek: boolean;
+  /** The last day they count for ("2027-01-05"), when not every week. */
+  untilDay?: string;
+}
 
 /** "Looking for a hit": someone wants a game, and says when, where and at what level (migration 43). */
 export interface HitRequest {

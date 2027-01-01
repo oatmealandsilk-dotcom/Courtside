@@ -29,11 +29,13 @@ import { caloriesEaten } from '@/lib/integrations';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
-import type { AutoLogAudience, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, PracticePlanRow, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { PracticePlanRow, TeamPractice, TeamPracticePlan, Lesson, LessonPage, LessonPeople, LessonSetup, OpenLesson, AutoLogAudience, FreeTimes, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, HitPlay, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
 import { CAROUSEL_MAX } from '@/features/compose/carousel';
+import { hasEmail, shownName, standInName, withoutEmail } from '@/lib/shownName';
+export { standInName };
 import { readinessOf, sessionTagNamesLive, sessionToSend, setSessionTagNamesLive, trustedSession } from './sessionTagGate';
 import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
@@ -41,6 +43,7 @@ import type { HitChanges } from '@/features/hits/editHit';
 import type { Openness } from '@/features/players/age';
 import type { RewardPick, RewardPickInput, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow } from './types';
 import type { HitNoteSaved } from '@/features/players/hitNote';
+import { asFreeTimes } from '@/features/hits/freeTimes';
 import { asHitMiles } from '@/features/players/openToHit';
 import { lookFrom } from '@/features/groups/look';
 import { asKind, asReason } from '@/features/moderation/reasons';
@@ -124,7 +127,7 @@ export type InviteCodeResult =
  * account can no longer pick (an inviter already set, or joined over a day ago). null: the server has no preview yet.
  */
 /** One player the typed letters could mean, to tap ("Who invited you?", migration 262). `code`: their short code, when that is what matched. */
-export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string }
+export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string; /** The group a group's code (migration 311) is for. */ group?: string }
 export type InvitePreview =
   | { ok: true; id: ID; handle: string; name?: string; avatarUrl?: string }
   | { ok?: undefined; error: 'not-found' | 'self' | 'closed' | 'offline' };
@@ -367,7 +370,7 @@ function profileToSend(profile: Partial<PlayerProfile>, withRating = true): Part
 const toUser = (row: ProfileRow, followers: number, following: number): User => ({
   id: row.id,
   handle: row.handle,
-  name: row.name,
+  name: shownName(row.name, row.handle),
   bio: row.bio ?? '',
   location: row.location ?? '',
   cityAt: row.city_lat != null && row.city_lng != null ? { lat: row.city_lat, lng: row.city_lng } : undefined,
@@ -465,7 +468,7 @@ function sessionEntries(data: unknown): { postId: ID; entry: SessionWith }[] {
     const e = r?.entry;
     if (typeof r?.post_id !== 'string' || !UUID_RE.test(r.post_id) || !e || typeof e.id !== 'string' || !UUID_RE.test(e.id)) return [];
     if (e.role !== 'opponent' && e.role !== 'partner') return [];
-    return [{ postId: r.post_id, entry: { id: e.id, handle: typeof e.handle === 'string' ? e.handle : '', name: typeof e.name === 'string' ? e.name : '', role: e.role } }];
+    return [{ postId: r.post_id, entry: { id: e.id, handle: typeof e.handle === 'string' ? e.handle : '', name: typeof e.name === 'string' ? shownName(e.name, typeof e.handle === 'string' ? e.handle : '') : '', role: e.role } }];
   });
 }
 
@@ -736,13 +739,15 @@ function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
   return missingTable(error) || missingColumn(error) || error.code === 'PGRST200' ? [] : undefined;
 }
 
-interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null; tracker_minutes?: number | null }
+interface SessionRow { id: string; user_id: string; day: string; minutes: number; kind: PracticeSession['kind']; won: boolean | null; opponent: string | null; note: string | null; created_at: string; activity_id?: string | null; from_session_id?: string | null; sets?: unknown; set_tiebreaks?: unknown; workout?: string | null; court_id?: string | null; kcal?: number | null; avg_hr?: number | null; auto_logged?: boolean | null; tracker_minutes?: number | null; hit_id?: string | null; hit_auto?: boolean | null }
 const toSession = (r: SessionRow): PracticeSession => {
   // A tennis session's score (migration 91 for a match, 136 for a practice or drills; absent before they run), kept only when it is a good one,
   // with its tiebreak points put back on (migration 158; absent before it runs).
   const sets = canScore(r.kind) ? withTiebreaks(validSets(r.sets), r.set_tiebreaks) : undefined;
   return {
-    id: r.id, userId: r.user_id, day: r.day, minutes: r.minutes, kind: r.kind, won: r.won ?? undefined, opponent: r.opponent ?? undefined, note: r.note ?? undefined,
+    id: r.id, userId: r.user_id, day: r.day, minutes: r.minutes, kind: r.kind, won: r.won ?? undefined, opponent: r.opponent ? withoutEmail(r.opponent) : undefined,
+    // A note on a copy of someone else's session was made by the server from their name; your own is left as you wrote it.
+    note: r.note && r.from_session_id ? withoutEmail(r.note) : r.note ?? undefined,
     activityId: r.activity_id ?? undefined, fromSessionId: r.from_session_id ?? undefined, ...(sets ? { sets } : {}),
     // Logged for you by the server (migration 185; absent before it runs).
     ...(r.auto_logged ? { autoLogged: true } : {}),
@@ -755,9 +760,29 @@ const toSession = (r: SessionRow): PracticeSession => {
     // Calories and average heart rate typed in by hand (migration 154; absent before it runs), never on a tracker's.
     ...(!r.activity_id && keptKcal(r.kcal) ? { kcal: keptKcal(r.kcal) } : {}),
     ...(!r.activity_id && keptAvgHr(r.avg_hr) ? { avgHr: keptAvgHr(r.avg_hr) } : {}),
+    // The hit it was (migration 309; absent before it runs).
+    ...(r.hit_id ? { hitId: r.hit_id } : {}), ...(r.hit_auto ? { hitAuto: true } : {}),
     createdAt: r.created_at,
   };
 };
+
+/** A row of my_hit_plays() (migration 309). */
+interface HitPlayRow { hit: string; said?: HitPlay['said']; by?: string; session?: string; finished?: boolean; clock?: { at: string; minutes?: number; ended?: string; by?: string } }
+const toHitPlay = (r: HitPlayRow): HitPlay => ({
+  hitId: r.hit, finished: !!r.finished, ...(r.said ? { said: r.said } : {}), ...(r.by ? { by: r.by } : {}), ...(r.session ? { sessionId: r.session } : {}),
+  ...(r.clock ? { clock: { startedAt: r.clock.at, ...(r.clock.minutes ? { minutes: r.clock.minutes } : {}), ...(r.clock.ended ? { endedAt: r.clock.ended } : {}), ...(r.clock.by ? { by: r.clock.by } : {}) } } : {}),
+});
+/** Why a hit's clock or its log was refused, as the server says it (migration 309); 'other' for no signal and the rest. */
+export type HitPlayRefusal = 'called_off' | 'nobody_joined' | 'not_yet' | 'too_late' | 'not_in_hit' | 'finished' | 'suspended' | 'off' | 'other';
+const HIT_PLAY_REFUSALS: readonly string[] = ['called_off', 'nobody_joined', 'not_yet', 'too_late', 'not_in_hit', 'finished', 'suspended'];
+async function hitPlayCall(name: string, args: Record<string, unknown>): Promise<HitPlay | HitPlayRefusal> {
+  const { data, error } = await need().rpc(name, args);
+  if (!error && data) return toHitPlay(data as HitPlayRow);
+  if (error && missingFunction(error)) return 'off';
+  const word = HIT_PLAY_REFUSALS.find((w) => error?.message === w);
+  if (!word && error) fail(name)(error);
+  return (word as HitPlayRefusal | undefined) ?? 'other';
+}
 
 /** A row of my_session_tags() (migration 62): a tag and what the tagged person may see of the session. */
 interface SessionTagRow {
@@ -2194,15 +2219,6 @@ async function coachPayments<T>(mode: string, body: Record<string, unknown> = {}
 
 /* --------------------------------------------------------------- writes */
 
-/**
- * The name the sign-up step gives an account it was told no name for: the
- * handle, underscores as spaces, each word capitalised (Postgres's initcap,
- * handle_new_user in migration 34).
- */
-export function standInName(handle: string): string {
-  return handle.replace(/_/g, ' ').toLowerCase().replace(/(^|[^a-z0-9])([a-z])/g, (_m, before: string, letter: string) => before + letter.toUpperCase());
-}
-
 const fail = (what: string) => (error: unknown) => {
   // Words the database refuses (migration 117): said once, in plain words, wherever they were written.
   if (isBlockedWords(error)) { wordsRefused(); return; }
@@ -2380,6 +2396,8 @@ let userStateLacksContactsFindable = false;
 let lacksOpenToHitMiles = false;
 /** This database has no notes while up to hit (migration 270). */
 let lacksHitNotes = false;
+/** This database has no "When are you free?" (migration 307). */
+let lacksFreeTimes = false;
 /** A database without where a session was played (migration 130): not sent again this session. */
 let sessionsLackCourt = false;
 /** The database has no practice_sessions.lights_court yet (before migration 260). */
@@ -2435,7 +2453,12 @@ const toGroup = (row: GroupRow): FeedGroup => ({
 /** The server's word for why a group action said no (migration 67), or 'failed'. */
 const groupWord = (error: { code?: string; message: string }) =>
   missingFunction(error) ? 'not_ready'
-    : /adults_only|their_age|group_limit|their_limit|not_admin|not_found|name_needed|slow_down|bad_photo|bad_look|blocked_words|invite_limit|not_member|suspended|bad_days|bad_week/.exec(error.message)?.[0] ?? 'failed';
+    : /adults_only|their_age|group_limit|their_limit|not_admin|not_found|name_needed|slow_down|bad_photo|bad_look|blocked_words|invite_limit|not_member|suspended|bad_days|bad_week|has_practices|bad_practice|too_many|practice_over|practice_full|too_soon/.exec(error.message)?.[0] ?? 'failed';
+
+/** The server's word for why a lesson action said no (migration 290), or 'failed'. */
+const lessonWord = (error: { code?: string; message: string }) =>
+  missingFunction(error) ? 'not_ready'
+    : /adults_only|not_coach|bad_hours|blocked_words|time_taken|too_many|slow_down|not_found|lesson_over|suspended|own_lesson|offer_gone/.exec(error.message)?.[0] ?? 'failed';
 
 /**
  * Of these messages, the ones your Hidden words hid for you (migration 117).
@@ -3630,7 +3653,7 @@ export const remote = {
     const { error } = await need().from('coach_reviews').insert({ id: review.id, coach_id: review.coachId, author_id: review.authorId, rating: review.rating, body: review.body });
     if (error?.code === '23505') return false;
     // Said in plain words, never the database's own text: too long (its 1,200-character check), or anything else.
-    if (error) { throwRefusal(error); throw new Error(/row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.'); }
+    if (error) { throwRefusal(error); throw new Error(/row-level security/.test(error.message) ? 'You can review a coach once you have had a lesson with them, or they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.'); }
     return true;
   },
   async insertCoachResult(result: CoachResult) {
@@ -3669,7 +3692,7 @@ export const remote = {
       const was = r.approved_rating == null ? NaN : Number(r.approved_rating);
       return [{
         userId: r.user_id,
-        name: typeof r.name === 'string' ? r.name : '',
+        name: typeof r.name === 'string' ? shownName(r.name, typeof r.handle === 'string' ? r.handle : '') : '',
         handle: typeof r.handle === 'string' ? r.handle : '',
         system: asSystem(r.system),
         rating,
@@ -3760,7 +3783,8 @@ export const remote = {
   async myInviter(): Promise<MyInviter | null> {
     const { data, error } = await need().rpc('my_inviter');
     if (error || !data) return null;
-    return data as MyInviter;
+    const r = data as MyInviter;
+    return r.name ? { ...r, name: shownName(r.name, r.handle) } : r;
   },
 
   /** "Who invited you?": the player a code or link would credit, matched as the claim matches it; saves nothing. */
@@ -3768,7 +3792,7 @@ export const remote = {
     const { data, error } = await need().rpc('invite_code_preview', { p_code: code });
     if (error) return missingFunction(error) ? null : { error: 'offline' };
     const r = (data ?? { error: 'not-found' }) as { ok?: boolean; id?: ID; handle?: string; name?: string; avatar_url?: string; error?: string };
-    if (r.ok && r.id && r.handle) return { ok: true, id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined };
+    if (r.ok && r.id && r.handle) return { ok: true, id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined };
     return { error: r.error === 'self' || r.error === 'closed' ? r.error : 'not-found' };
   },
 
@@ -3776,8 +3800,8 @@ export const remote = {
   async searchInviteCodes(q: string): Promise<InviteMatch[] | null> {
     const { data, error } = await need().rpc('invite_code_search', { p_q: q });
     if (error) return missingFunction(error) ? null : [];
-    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
+    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string; group?: string }[])
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined, group: r.group || undefined }));
   },
 
   /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. Rejects when it could not be asked. */
@@ -3786,7 +3810,7 @@ export const remote = {
     if (error && !missingFunction(error)) throw error;
     if (error || data === null) return null;
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; joined_at: string; status?: ReferralCandidate['status'] }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, joinedAt: r.joined_at, status: r.status || undefined }));
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, joinedAt: r.joined_at, status: r.status || undefined }));
   },
 
   /** "I brought them": asks that person whether it's true (migration 263). */
@@ -3815,7 +3839,7 @@ export const remote = {
     const { data, error } = await need().rpc('admin_referral_claims');
     if (error) throw new Error(missingFunction(error) ? 'Run migration 263 first.' : error.message);
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; claims: number; accepted: number; declined: number; pending: number; flagged_at?: string; said_no?: string[] }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, claims: r.claims, accepted: r.accepted, declined: r.declined, pending: r.pending, flaggedAt: r.flagged_at || undefined, saidNo: r.said_no ?? [] }));
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, claims: r.claims, accepted: r.accepted, declined: r.declined, pending: r.pending, flaggedAt: r.flagged_at || undefined, saidNo: r.said_no ?? [] }));
   },
 
   /** "Invited by?" at setup: the inviter's @handle, claimed as an invite link would be (once, never changed). */
@@ -3847,7 +3871,7 @@ export const remote = {
     if (error || !data) return null;
     const result = data as { matches?: ContactMatch[]; error?: string };
     if (result.error === 'limit') return 'limit';
-    return result.matches ?? null;
+    return result.matches?.map((m) => (m.name ? { ...m, name: shownName(m.name, m.handle) } : m)) ?? null;
   },
   /** The phone number linked to this account and confirmed by text, in +digits form, or null. */
   async myPhone(): Promise<string | null> {
@@ -3872,7 +3896,7 @@ export const remote = {
   async fetchMyInvitees(): Promise<Invitee[] | null> {
     const { data, error } = await need().rpc('my_invitees');
     if (error || !Array.isArray(data)) return null;
-    return data as Invitee[];
+    return (data as Invitee[]).map((r) => (r.name ? { ...r, name: shownName(r.name, r.handle) } : r));
   },
   /**
    * My own numbers as an affiliate (migration 147): earned, paid, owed, counted,
@@ -4014,7 +4038,7 @@ export const remote = {
   async fetchInviteSummary(): Promise<InviteSummaryRow[]> {
     const { data, error } = await need().rpc('admin_invite_summary');
     if (error) throw new Error(missingFunction(error) ? 'The Invites page needs migration 71 in Supabase.' : error.message);
-    return ((data ?? []) as (InviteSummaryRow & { link?: unknown })[]).map((r) => ({ ...r, link: readLinkDownloads(r.link) }));
+    return ((data ?? []) as (InviteSummaryRow & { link?: unknown })[]).map((r) => ({ ...r, name: shownName(r.name, r.handle), link: readLinkDownloads(r.link) }));
   },
   /** Admin: what each website link brought in the last `days` days and all time (migration 161). */
   async fetchLinkStats(days: number): Promise<LinkStatRow[]> {
@@ -4074,7 +4098,7 @@ export const remote = {
   async fetchInvitees(referrer: ID): Promise<InviteeRow[]> {
     const { data, error } = await need().rpc('admin_invitees', { referrer });
     if (error) throw new Error(missingFunction(error) ? 'The Invites page needs migration 71 in Supabase.' : error.message);
-    return (data ?? []) as InviteeRow[];
+    return ((data ?? []) as InviteeRow[]).map((r) => ({ ...r, name: shownName(r.name, r.handle) }));
   },
   /**
    * Admin: one payout for an affiliate's players (at their rate) and downloads from their link (50¢
@@ -4924,6 +4948,28 @@ export const remote = {
     return [...new Map(rows.map((r) => [r.id, toHit(r)])).values()]
       .filter((h) => Date.parse(h.startsAt) <= Date.now()).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 20);
   },
+  /** What became of your hits this last week, and their clocks (migration 309). 'off' before it runs; null when it could not be read. */
+  async fetchMyHitPlays(): Promise<HitPlay[] | 'off' | null> {
+    const { data, error } = await need().rpc('my_hit_plays');
+    if (error) return missingFunction(error) ? 'off' : null;
+    return ((data ?? []) as HitPlayRow[]).map(toHitPlay);
+  },
+  /** "Yes, we played", Finish hit and the clock's Finish: logs it for you and everyone in it but `absent`. */
+  /** `alone`: End, for you only; the clock runs on for the others. */
+  hitPlayed: (hit: ID, minutes: number, day: string, absent: ID[], alone = false) => hitPlayCall('hit_played', { hit, mins: minutes, on_day: day, absent, just_me: alone }),
+  hitNotPlayed: (hit: ID) => hitPlayCall('hit_not_played', { hit }),
+  /** Starts the hit's clock, or answers with the one already going. */
+  startHitClock: (hit: ID, minutes: number | null) => hitPlayCall('start_hit_clock', { hit, mins: minutes }),
+  setHitClock: (hit: ID, minutes: number | null) => hitPlayCall('set_hit_clock', { hit, mins: minutes }),
+  async dropHitClock(hit: ID): Promise<void> {
+    const { error } = await need().rpc('drop_hit_clock', { hit });
+    if (error) fail('drop hit clock')(error);
+  },
+  /** The private note on a session of yours. Throws a plain sentence. */
+  async updateSessionNote(id: ID, note: string) {
+    const { error } = await need().from('practice_sessions').update({ note: note || null }).eq('id', id);
+    if (error) { fail('session note')(error); throw new Error('That didn’t save. Try again.'); }
+  },
   /** Your hits of one year that have begun, posted or joined, for Your year in tennis. Empty when they could not be read. */
   async fetchMyHitsOf(me: ID, year: number): Promise<HitRequest[]> {
     if (!UUID_RE.test(me)) return [];
@@ -5267,7 +5313,7 @@ export const remote = {
     return {
       invites: (raw.invites ?? []).map((r) => ({
         groupId: r.groupId, name: r.name, description: r.description ?? undefined, ask: !!r.ask, look: lookFrom(r),
-        memberCount: Number(r.members) || 0, inviterId: r.invitedBy, inviterName: r.inviterName ?? undefined, createdAt: r.createdAt,
+        memberCount: Number(r.members) || 0, inviterId: r.invitedBy, inviterName: r.inviterName ? shownName(r.inviterName, null) : undefined, createdAt: r.createdAt,
       })),
       sent: raw.sent ?? {},
       live: true,
@@ -5285,6 +5331,12 @@ export const remote = {
     if (error) throw new Error(groupWord(error));
     return data as GroupInviteAnswer;
   },
+  /** Your short code for a group you are in (migration 311), which "Who invited you?" takes. Null when there is none to give (an older database, no connection). */
+  async groupInviteCode(id: ID): Promise<string | null> {
+    if (!UUID_RE.test(id)) return null;
+    const { data, error } = await need().rpc('group_invite_code', { g: id });
+    return error || typeof data !== 'string' ? null : data;
+  },
   /** Joins, or asks to. Throws with the server's word ('group_limit', 'not_found', 'slow_down'). */
   async joinFeedGroup(id: ID): Promise<'joined' | 'requested' | 'already'> {
     const { data, error } = await need().rpc('join_feed_group', { g: id });
@@ -5299,6 +5351,88 @@ export const remote = {
     const { data, error } = await need().rpc('my_practice_group', { monday });
     if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }
     return data ? { ...(data as Omit<PracticeGroup, 'week'>), week: monday } : null;
+  },
+  /** A coach's free lesson times (migration 290), visitors too; null when they take none, or on a database without them. Throws when it could not be asked. */
+  async lessonPage(coachId: ID): Promise<LessonPage | null> {
+    const { data, error } = await need().rpc('lesson_page', { p_coach: coachId });
+    if (error) { if (missingFunction(error)) return null; throw new Error(lessonWord(error)); }
+    return (data ?? null) as LessonPage | null;
+  },
+  /** Coaches with a free time, for the open hits list. */
+  async openLessons(): Promise<OpenLesson[]> {
+    const { data, error } = await need().rpc('open_lessons');
+    if (error) { if (missingFunction(error)) return []; throw new Error(lessonWord(error)); }
+    return (data ?? []) as OpenLesson[];
+  },
+  /** Your lessons, as a player and as a coach, and a coach's own setup; 'off' on a database without them. */
+  async myLessons(): Promise<{ setup: LessonSetup | null; lessons: Lesson[] } | 'off'> {
+    const { data, error } = await need().rpc('my_lessons');
+    if (error) { if (missingFunction(error)) return 'off'; throw new Error(lessonWord(error)); }
+    return (data ?? { setup: null, lessons: [] }) as { setup: LessonSetup | null; lessons: Lesson[] };
+  },
+  /** Every one of these throws with the server's word. */
+  async setLessonSetup(s: LessonSetup): Promise<void> {
+    const { error } = await need().rpc('set_lesson_setup', { p_open: s.open, p_place: s.place, p_hours: s.hours, p_tz: s.tz, p_offers: s.offers, p_notice: s.noticeHours, p_note: s.note });
+    if (error) throw new Error(lessonWord(error));
+  },
+  async setLessonDayOff(day: string, off: boolean): Promise<void> {
+    const { error } = await need().rpc('set_lesson_day_off', { p_day: day, p_off: off });
+    if (error) throw new Error(lessonWord(error));
+  },
+  async bookLesson(coachId: ID, start: string, minutes: number, people: LessonPeople, price: number | null, place: string, forChild: boolean, note: string): Promise<ID> {
+    const { data, error } = await need().rpc('book_lesson', { p_coach: coachId, p_start: start, p_minutes: minutes, p_people: people, p_price: price, p_place: place, p_child: forChild, p_note: note });
+    if (error) throw new Error(lessonWord(error));
+    return data as ID;
+  },
+  async holdLessonTime(start: string, minutes: number, heldFor: string): Promise<ID> {
+    const { data, error } = await need().rpc('hold_lesson_time', { p_start: start, p_minutes: minutes, p_for: heldFor });
+    if (error) throw new Error(lessonWord(error));
+    return data as ID;
+  },
+  async cancelLesson(id: ID): Promise<void> {
+    const { error } = await need().rpc('cancel_lesson', { p_lesson: id });
+    if (error) throw new Error(lessonWord(error));
+  },
+  /** Practices in your groups, two weeks on (migration 289); 'off' on a database without them. Throws when it could not be asked. */
+  async teamPractices(): Promise<TeamPractice[] | 'off'> {
+    const { data, error } = await need().rpc('my_practices');
+    if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }
+    return (data ?? []) as TeamPractice[];
+  },
+  /** Sets a practice, or changes one; its id. Every one of these throws with the server's word. */
+  async setTeamPractice(p: TeamPracticePlan): Promise<ID> {
+    const { data, error } = await need().rpc('set_practice', {
+      g: p.groupId, which: p.id ?? null, p_days: p.days, p_start: p.startMin, p_minutes: p.minutes, p_tz: p.tz, p_from: p.from, p_until: p.until,
+      p_place: p.place, p_courts: p.courts, p_max: p.maxPlayers, p_ask: p.askDays, p_note: p.note,
+    });
+    if (error) throw new Error(groupWord(error));
+    return data as ID;
+  },
+  async answerTeamPractice(id: ID, day: string, yes: boolean, why?: string): Promise<void> {
+    const { error } = await need().rpc('answer_practice', { which: id, d: day, yes, p_why: why ?? null });
+    if (error) throw new Error(groupWord(error));
+  },
+  async markTeamPractice(id: ID, day: string, who: ID, yes: boolean): Promise<void> {
+    const { error } = await need().rpc('mark_practice', { which: id, d: day, who, yes });
+    if (error) throw new Error(groupWord(error));
+  },
+  /** How many were reminded. */
+  async remindTeamPractice(id: ID, day: string): Promise<number> {
+    const { data, error } = await need().rpc('remind_practice', { which: id, d: day });
+    if (error) throw new Error(groupWord(error));
+    return Number(data) || 0;
+  },
+  async saveTeamPractice(id: ID, day: string, here: ID[]): Promise<void> {
+    const { error } = await need().rpc('save_practice', { which: id, d: day, here });
+    if (error) throw new Error(groupWord(error));
+  },
+  async callOffTeamPractice(id: ID, day: string): Promise<void> {
+    const { error } = await need().rpc('call_off_practice', { which: id, d: day });
+    if (error) throw new Error(groupWord(error));
+  },
+  async stopTeamPractice(id: ID): Promise<void> {
+    const { error } = await need().rpc('stop_practice', { which: id });
+    if (error) throw new Error(groupWord(error));
   },
   /** Your practice group's hours (migration 272), null when you have none; 'off' on a database without them. Throws when it could not be asked. */
   async groupHours(monday: string): Promise<GroupHours | null | 'off'> {
@@ -5647,6 +5781,31 @@ export const remote = {
     const { data, error } = await need().rpc('hit_notes', { ids: [...new Set(ids)].slice(0, 200) });
     if (error) { if (missingFunction(error)) { lacksHitNotes = true; return 'missing'; } fail('hit notes')(error); return null; }
     return Object.fromEntries(((data ?? []) as { user_id: ID; note: string }[]).map((r) => [r.user_id, r.note]));
+  },
+  /**
+   * When you are free to hit (migration 307): yours alone, with till when your ring is on. `times` null: none saved.
+   * 'missing' on a database without it (the page is not offered then); null when the ask failed.
+   */
+  async fetchFreeTimes(): Promise<{ times: FreeTimes | null } | 'missing' | null> {
+    if (lacksFreeTimes) return 'missing';
+    const { data, error } = await need().rpc('my_free_times');
+    if (error) { if (missingFunction(error)) { lacksFreeTimes = true; return 'missing'; } fail('free times')(error); return null; }
+    return { times: asFreeTimes(data) };
+  },
+  /**
+   * Saves them, on this phone's clock (none at all takes them away). `ring`: till when your ring is on now, as picking a time
+   * that is going on turns it on, and taking off the one it was on for turns it off. False when it did not save.
+   */
+  async saveFreeTimes(slots: number[], everyWeek: boolean, miles: number): Promise<{ times: FreeTimes | null; ring: string | undefined } | false> {
+    const { data, error } = await need().rpc('set_free_times', { p_slots: slots, p_every_week: everyWeek, p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone, p_miles: miles });
+    if (error) { fail('free times')(error); return false; }
+    return { times: asFreeTimes(data), ring: (data as { ring?: string | null } | null)?.ring ?? undefined };
+  },
+  /** How far you'd go for a hit, for the alerts at those times: the filter's own distance. Does nothing for someone with none saved. */
+  async saveFreeMiles(miles: number): Promise<void> {
+    if (lacksFreeTimes) return;
+    const { error } = await need().rpc('set_free_times', { p_slots: null, p_every_week: true, p_tz: null, p_miles: miles });
+    if (error) { if (missingFunction(error)) lacksFreeTimes = true; else fail('free times distance')(error); }
   },
   /** Saves your note, or takes it off (null). The server keeps it only while you are up to hit. */
   async setHitNote(note: string | null): Promise<HitNoteSaved> {
@@ -7561,7 +7720,7 @@ export const auth = {
     // sign-in) goes on the profile while it still holds that stand-in, before the app loads
     // it, so the reviewer and everyone else start with their real name (App Review 4.0, Oct 5).
     const metaName = typeof data.user?.user_metadata?.name === 'string' ? data.user.user_metadata.name.trim() : '';
-    const appleName = cutWords(name || metaName, 60);
+    const appleName = cutWords([name, metaName].find((n) => n && !hasEmail(n)) ?? '', 60);
     // The name put on the profile just now, if any: the app's sign-in listener began loading the
     // account before it got there, so the app puts it on screen itself (see AppContext).
     let applied: string | null = null;
@@ -7569,7 +7728,7 @@ export const auth = {
       try {
         const { data: row } = await client.from('profiles').select('name, handle').eq('id', data.user.id).maybeSingle();
         const p = row as { name?: string; handle?: string } | null;
-        if (p?.handle && p.name && (p.name === standInName(p.handle) || p.name === p.handle) && p.name !== appleName) {
+        if (p?.handle && p.name && (p.name === standInName(p.handle) || p.name === p.handle || hasEmail(p.name)) && p.name !== appleName) {
           const { error: nameError } = await client.from('profiles').update({ name: appleName }).eq('id', data.user.id).eq('name', p.name);
           if (!nameError) applied = appleName;
         }
@@ -7610,6 +7769,11 @@ export const auth = {
     const { data, error } = await need().auth.getUser();
     if (error || !data.user) throw new Error(error?.message ?? 'Not logged in');
     return toAccountInfo(data.user);
+  },
+  /** The username typed on the sign-up form, as this phone's login has it; null for a way in that never asks (Google, Apple). */
+  async typedHandle(): Promise<string | null> {
+    const typed: unknown = (await need().auth.getSession()).data.session?.user.user_metadata?.handle;
+    return typeof typed === 'string' && typed ? typed.toLowerCase() : null;
   },
   /** Sends the "set a new password" email. The link signs them in on the site, where the account page takes the new password. */
   async requestPasswordReset(email: string) {

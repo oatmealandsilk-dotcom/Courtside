@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 import type { HitRequest, ID } from '@/data/types';
 import { spotsFor } from './audience';
 import { isoOrder } from '@/lib/isoOrder';
@@ -13,7 +15,17 @@ export const isMyHit = (hit: Pick<HitRequest, 'authorId' | 'joinedIds'>, me: ID 
  */
 const heldInPlace = new Set<ID>();
 export const holdInPlace = (hitId: ID) => { heldInPlace.add(hitId); };
-export const letGoOfPlace = (hitId: ID) => { heldInPlace.delete(hitId); };
+/** Let go of: the lists are put in order again (useHitsClock), or a hit just joined stayed buried among the others until something else changed. */
+export const letGoOfPlace = (hitId: ID) => {
+  if (!heldInPlace.delete(hitId)) return;
+  letGo += 1;
+  listeners.forEach((hear) => hear());
+};
+let letGo = 0;
+const listeners = new Set<() => void>();
+const listen = (hear: () => void) => { listeners.add(hear); return () => { listeners.delete(hear); }; };
+/** Counts the hits let go of: whatever keeps a list in order has it among what it goes by. */
+export const useLetGoCount = (): number => useSyncExternalStore(listen, () => letGo, () => letGo);
 
 /** Yours, and so at the head of the list. */
 export const leadsList = (hit: HitRequest, me: ID | null): boolean => isMyHit(hit, me) && !heldInPlace.has(hit.id);

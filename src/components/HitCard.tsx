@@ -16,11 +16,13 @@ import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexi
 import { FORMAT_LABEL, hitCalled, hitDay, hitTimeParts, levelText } from '@/features/hits/format';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import type { HitTip } from '@/features/hits/hitTips';
+import { FINISH_FROM, finishWay, finishable, lateIn } from '@/features/hits/plays';
 import { repeatWords } from '@/features/hits/repeat';
 import { useJoinHere } from '@/features/hits/useJoinHere';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { usePaneRested } from '@/features/navigation/usePaneRested';
 import { notKnownAdult } from '@/features/players/age';
+import { useOpenClock } from '@/features/players/useOpenClock';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
 import { tipWaiting, useTip } from '@/features/tips/tips';
@@ -38,7 +40,7 @@ import { TextScale } from '@/theme/textScale';
  * An open hit in a list (Dec 29, owner's pick of the layouts drawn: the time on the left, "but put the pfp of person under
  * the time"). Down the left: the time, large, and the poster's picture under it, big enough to know them by. On the right: what the hit
  * is called, its court, the game, level and distance in one line, then who is in, how much room is left and the ONE
- * thing to do: I'm in, or Chat once you are in it, or Edit on your own with nobody in it yet.
+ * thing to do: I'm in, or Chat once you are in it (Finish hit from half an hour after its start), or Edit on your own with nobody in it yet.
  *
  * Everything else is on the hit's own page, which a tap opens (HitSeats, HitDetailCard): the note, sending it to a chat,
  * reporting it, who was invited, Can't make it and Call off. Your own hit with no court yet has Set court where its place is.
@@ -131,7 +133,11 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   // Opened from that chat (its Details' link to the hit): back to it, never a second copy on top.
   const chat = hit.conversationId;
   const openChat = () => { if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); };
-  const action = mine
+  // Half an hour into one of yours, Finish hit takes the button (its page has the chat).
+  useOpenClock(mine || inIt ? [lateIn(hit, FINISH_FROM)] : []);
+  const finish = !!app.hitPlaysOn && finishable(hit, app.hitPlays, currentUserId);
+  const action = finish ? button('Finish hit', () => router.push(finishWay(hit.id, app.liveSession)), { ink: true })
+    : mine
     ? myChat ? button('Chat', openChat, { a11y: 'Chat with who’s in' })
       : canEditHit(hit, currentUserId) ? button('Edit', () => router.push({ pathname: '/edit-hit', params: { id: hit.id } }), { a11y: 'Edit this hit' }) : null
     : inIt ? (chat ? button('Chat', openChat, { a11y: 'You’re in. Open the hit’s chat' }) : null)
@@ -143,7 +149,7 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
     <Press ref={cardRef} accessible accessibilityRole="link" onPress={() => router.push(`/hit-request/${hit.id}`)} style={[styles.card, fill && styles.cardFill, flat && styles.cardFlat]}>
       <View style={styles.when}>
         {underDay ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>{hitDay(hit.startsAt)}</Text>}
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}<Text style={styles.half}>{` ${half}`}</Text></Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}{half ? <Text style={styles.half}>{` ${half}`}</Text> : null}</Text>
         {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>your time</Text> : null}
         <View style={styles.poster}>
           <FaceLink userId={author?.id} name={author?.name}><Avatar grey name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={POSTER} /></FaceLink>
@@ -221,8 +227,8 @@ const styleDefinitions = StyleSheet.create({
   cardFlat: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, paddingHorizontal: 0, paddingVertical: 18 },
   // `fill`: the slot's full height, the foot held to the bottom.
   cardFill: { flex: 1 },
-  // Wide enough for "12:30pm", so every card's words start on the same line down the list.
-  when: { minWidth: 82, alignItems: 'flex-start' },
+  // Wide enough for "12:30pm" and "Anytime", so every card's words start on the same line down the list.
+  when: { minWidth: 84, alignItems: 'flex-start' },
   day: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
   time: { ...font('700'), fontSize: 22, lineHeight: 26, letterSpacing: -1, color: colors.text },
   half: { ...font('500'), fontSize: 13, letterSpacing: -0.1, color: colors.textMuted },
