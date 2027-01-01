@@ -3666,9 +3666,10 @@ const STEPS = [
     },
     expect: [{ text: /^Good hit, / }, { label: /days? on court this week$/ }, { text: 'Continue' }],
     after: async (page) => {
-      // Today's tick grows into the streak's flame (features/streak/FlameRise), by itself or with Continue; then the sheet.
+      // Today's tick grows into the streak's flame (features/streak/FlameMoment), by itself or with Continue; then the sheet.
       try { await page.tap({ text: 'Continue' }, 3000); } catch { /* it went on by itself */ }
-      await page.waitFor({ text: /days? going$/ }, 20000);
+      // (It stands a few seconds and goes back to its place, leaving "10-day streak" under the week: either one is it.)
+      await page.waitForAny([{ text: /days? going$/ }, { text: /^\d+-day streak$/ }], 20000);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'How was it?' }, 20000);
       await page.tap({ text: 'Next' });
