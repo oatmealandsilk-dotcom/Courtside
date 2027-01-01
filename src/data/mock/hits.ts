@@ -32,7 +32,7 @@ export const demoHits: HitRequest[] = [
   // a hit leaves them an hour after it starts. Well clear of the demo's
   // WHOOP session (act-demo-1, three hours ago): one that overlapped would
   // be logged as that session instead, so it shows the hit filled in by hand.
-  { id: 'hit-demo-6', authorId: 'u-mira', startsAt: minutesAgo(390), place: at(1), format: 'hit', spots: 1, createdAt: hoursFromNow(-26), joinedIds: [CURRENT_USER_ID] },
+  { id: 'hit-demo-6', authorId: 'u-mira', startsAt: new Date(Math.floor(Date.now() / 60_000 - 390) * 60_000).toISOString(), place: at(1), format: 'hit', spots: 1, createdAt: hoursFromNow(-26), joinedIds: [CURRENT_USER_ID] },
   // Sam's hit that you were in, which Sam has just called off (migration
   // 150): no list shows it, and its alert and the line in its chat say so.
   { id: 'hit-demo-7', authorId: 'u-sam', startsAt: laterToday(2), place: at(1), format: 'singles', spots: 1, createdAt: hoursFromNow(-6), joinedIds: [CURRENT_USER_ID], conversationId: 'cv-hit-demo-7', cancelled: true },
