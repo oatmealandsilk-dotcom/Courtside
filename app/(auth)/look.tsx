@@ -6,6 +6,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
+import { useStaysPut } from '@/components/setup/StepSwipe';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { useSetupCount } from '@/features/onboarding/setupCount';
@@ -46,6 +47,7 @@ export default function LookStep() {
   const setupCount = useSetupCount('look', true);
   // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
   useBrowserBack(() => true);
+  useStaysPut();
   const { setTheme } = useTheme();
   const auto = useAutoDark();
   const court = useCourtUnderneath();

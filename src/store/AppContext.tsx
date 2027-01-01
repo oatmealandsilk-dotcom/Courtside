@@ -68,6 +68,7 @@ import { OPPONENT_MAX, REFUSALS, andList, maxTagsFor, canTagKind, firstName, isA
 import { duration } from '@/lib/format';
 import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
 import { forgetReferrer, forgetTyped, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer, peekTyped } from '@/features/invite/referral';
+import { groupCodeIn } from '@/lib/shareLink';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
@@ -136,7 +137,8 @@ import { emptyCourtLife, useCourtLife, type CourtLifeActions, type CourtLifeStat
 import { forgetLinkPreviews } from '@/features/messages/linkPreview';
 import { groupInviteText } from '@/features/groups/inviteMessage';
 import { KIND_WORD } from '@/features/moderation/reasons';
-import { emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
+import { emptyLessons, useLessons, type LessonsActions, type LessonsState } from '@/store/lessons';
+import { DEMO_GROUP_CODE, emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
 import type {
   DailyHealth,
@@ -553,7 +555,7 @@ export interface Prefs {
 export type PrefKey = keyof Prefs;
 const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, pushTrackerHelp: true, autoLog: true };
 
-interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessionState {
+interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LessonsState, LiveSessionState {
   ready: boolean;
   /** Health came from this account's own connections, not the demo; a reload must keep it. */
   healthIsReal?: boolean;
@@ -974,7 +976,7 @@ function signedOut(prev: AppState): AppState {
   return {
     ...prev, ...withoutUnsent(prev), currentUserId: null, freshShown: false, restComing: false, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
-    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
+    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
     autoLogSharing: isSupabaseConfigured ? undefined : prev.autoLogSharing,
     ...freshAccountSettings(),
@@ -984,7 +986,7 @@ function signedOut(prev: AppState): AppState {
 /** What is on screen as `me` comes up on it: with another account still there (switched in another tab), without anything of that one's. */
 const leftBehind = (prev: AppState, me: ID): AppState => (prev.currentUserId && prev.currentUserId !== me ? signedOut(prev) : prev);
 
-interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionActions {
+interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions, LiveSessionActions {
   /* Location */
   setLocationEnabled: (enabled: boolean) => Promise<string | null>;
   /** "Can friends see your check-ins?": takes effect at once ('none' also checks you out). Resolves false when it could not be saved. */
@@ -2213,6 +2215,8 @@ function unknownPeople(s: AppState): ID[] {
   for (const h of s.hitRequests) { by(h.authorId); h.joinedIds.forEach(by); }
   // Your groups: who is in them, and who is asking to be.
   for (const g of s.feedGroups) { g.members.forEach((m) => by(m.id)); g.requests.forEach(by); }
+  if (Array.isArray(s.lessons)) for (const l of s.lessons) { by(l.coachUserId); by(l.playerId ?? undefined); }
+  s.openLessons?.forEach((l) => by(l.coachUserId));
   if (s.practiceGroup && s.practiceGroup !== 'off') s.practiceGroup.rows.forEach((r) => by(r.id));
   for (const list of [s.posts, s.comments, s.stories, s.questions, s.answers]) for (const x of list) by(x.authorId);
   return [...out];
@@ -2419,8 +2423,9 @@ const PARTS = {
   coachReviews: 1, conversations: 1, messages: 1, notifications: 1, detectedActivities: 1, courtFacts: 1,
   courtFollows: 1, courtNow: 1, courtRegulars: 1, courtRings: 1, courtToday: 1, myCourtReviews: 1, followedCourts: 1,
   courtExtras: 1, feedGroups: 1, feedGroupsAsked: 1, feedGroupsOn: 1, feedGroupsLooks: 1, feedGroupInvites: 1,
-  feedGroupInvitesLive: 1, feedGroupSentInvites: 1, practiceGroup: 1, groupHours: 1, practicePlans: 1, liveSession: 1,
+  feedGroupInvitesLive: 1, feedGroupSentInvites: 1, practiceGroup: 1, groupHours: 1, teamPractices: 1, practicePlans: 1, liveSession: 1,
   liveSessionRead: 1, yourPosts: 1, ties: 1, freshShown: 1, restComing: 1,
+  lessons: 1, lessonSetup: 1, lessonPages: 1, openLessons: 1,
 } satisfies Record<keyof AppContextValue, 1>;
 const PART_KEYS = Object.keys(PARTS) as (keyof AppContextValue)[];
 /** What a part says outside <AppProvider>. */
@@ -3422,6 +3427,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pinnedQuestion: null,
     ...emptyCourtLife,
     ...emptyFeedGroups,
+    ...emptyLessons,
     ...emptyLiveSession,
     hitRequests: [],
     locationEnabled: readFlag(LOCATION_KEY),
@@ -4262,6 +4268,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadInvitesRef = useRef<(() => Promise<void>) | null>(null);
   /** Your groups, read again on coming back, and when a group's chat says you are out of it (set the same way). */
   const loadGroupsRef = useRef<(() => Promise<void>) | null>(null);
+  const demoCodeJoinRef = useRef<(() => void) | null>(null);
   /** Your practice group's week and hours, read again once a session is saved or gone (set below, the same way). */
   const groupWeekRef = useRef<() => void>(() => undefined);
   /**
@@ -5535,6 +5542,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hitRequests: s.hitRequests.filter((h) => h.authorId === me),
       coachQuestions: s.coachQuestions.filter((q) => q.authorId === me),
       sessionTags: s.sessionTags.filter((t) => t.taggerId === me),
+      // Not read yet: left out, never "none".
+      ...(Array.isArray(s.lessons) ? { lessons: s.lessons, lessonHours: s.lessonSetup } : {}),
       blocked: s.blockedIds,
       muted: s.mutedIds,
       hiddenWords: s.hiddenWords,
@@ -9316,7 +9325,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const noteDayOne = useCallback((answer: DayOneAnswer) => {
     const me = stateRef.current.currentUserId;
-    if (live(me)) void remote.updateProfile(me!, { firstMove: answer }).catch(() => undefined);
+    // Tapped, not done yet: 'ask' and 'post' would count as asked and posted in the admins' numbers.
+    if (live(me) && answer !== 'ask' && answer !== 'post') void remote.updateProfile(me!, { firstMove: answer }).catch(() => undefined);
   }, []);
   const keepPhoto = useCallback(async ({ uri, label, orientation }: { uri: string; label: string; orientation?: Post['orientation'] }, day: Date): Promise<ID | null> => {
     const me = requireUser();
@@ -13044,7 +13054,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const claimInviteCode = useCallback(async (code: string, quiet?: boolean, as?: ID): Promise<InviteCodeResult> => {
     const me = stateRef.current.currentUserId;
     if (as && as !== me) return { error: 'offline' };
-    if (!live(me)) return demoApi.demoInviteOpen() ? demoApi.demoClaimInvite(code) : { error: 'offline' };
+    if (!live(me)) {
+      if (!demoApi.demoInviteOpen()) return { error: 'offline' };
+      const said = await demoApi.demoClaimInvite(code);
+      // The demo's group code (migration 311) brings its player into Mira's group, as the server does.
+      if ('ok' in said && handleFromText(code) === DEMO_GROUP_CODE) demoCodeJoinRef.current?.();
+      return said;
+    }
     const r = await remote.claimInviteCode(code).catch((): InviteCodeResult => ({ error: 'offline' }));
     // Answered, whatever it was: a name of theirs still kept for this (referral.ts) is done with.
     if (r.error !== 'offline') void forgetTyped(me!);
@@ -13054,6 +13070,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (stateRef.current.currentUserId !== me) return { error: 'offline' };
     // A code counted on its own (referral.ts), typed rather than tapped: its sign-up counted too, once per account.
     const typed = handleFromText(code);
+    // A group's code can have put them in it already (migration 311): their groups are read again.
+    if (r.ok && groupCodeIn(typed)) void loadGroupsRef.current?.().catch(() => undefined);
     if (r.ok && isTrackedCode(typed)) void remote.noteSignupSource(typed);
     if (r.ok && r.followed) return { ...r, asked: showInviterFollow(r.id, r.handle, quiet) };
     return r;
@@ -13647,9 +13665,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }), [loadPostsOf, loadFollowsOf, loadCourtInfo]); // eslint-disable-line react-hooks/exhaustive-deps
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live, { doing, readAt: postReadAt, meet });
+  // Private lessons (migration 290): their actions are written in store/lessons.
+  const lessons = useLessons(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;
   // (Asked for on the server's word that they changed, or a chat of theirs went: one already on its way may be from before.)
   loadGroupsRef.current = () => feedGroups.loadFeedGroups({ fresh: true });
+  demoCodeJoinRef.current = () => { void feedGroups.loadFeedGroups().then(() => setTimeout(() => { void feedGroups.joinFeedGroup('g-silverlake').catch(() => undefined); }, 60)); };
   // Your practice group's week and hours, counted by the server: read again once it has a session (or no longer has it).
   groupWeekRef.current = () => {
     const { practiceGroup } = stateRef.current;
@@ -13662,6 +13683,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       ...courtLife,
       ...feedGroups,
+      ...lessons,
       ...liveSessionActions,
       addCoachResult,
       deleteCoachResult,
@@ -13962,6 +13984,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       courtLife,
       feedGroups,
+      lessons,
       liveSessionActions,
       addCoachResult,
       deleteCoachResult,
@@ -14523,7 +14546,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // What every screen reads while a guest: guest mode's own lists, and every
   // other list empty, so nothing of the demo's or anyone's own ever shows.
   const guestValue = useMemo(() => (!isGuest ? null : {
-    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession,
+    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession,
     users: guest?.users ?? [], posts: guest?.posts ?? [], comments: guest?.comments ?? [],
     // The Question of the week rides beside the list (it can be older than the list reaches): in the threads only once.
     questions: guest?.pinned && !guest.questions.some((q) => q.id === guest.pinned!.question.id) ? [...guest.questions, guest.pinned.question] : guest?.questions ?? [],
@@ -14535,7 +14558,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   } satisfies Partial<AppState>), [isGuest, guest]);
   const value = useMemo<AppContextValue>(
     () => (guestValue
-      ? { ...held, ...guestValue, yourPosts: NO_POSTS, ties: NO_TIES, ready: held.ready && held.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest, guestPostsFailed }
+      ? { ...held, ...guestValue, yourPosts: NO_POSTS, ties: NO_TIES, ready: held.ready && held.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest, guestPostsFailed, /* A coach's free times are for visitors too (lesson_page). */ lessonPages: held.lessonPages }
       : { ...held, notifications, yourPosts, ties, posts: shownPosts, stories: shownStories, hitRequests: shownHits, questions: shownQuestions, answers: shownAnswers, comments: shownComments.list, coachQuestions: shownCoachQuestions, coachReplies: shownCoachReplies, tips: shownTips, feedGroupInvites: shownInvites, ready: held.ready && held.authResolved, currentUser: you, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false, guestPostsFailed: false }),
     [held, notifications, yourPosts, ties, shownPosts, shownStories, shownHits, shownQuestions, shownAnswers, shownComments, shownCoachQuestions, shownCoachReplies, shownTips, shownInvites, you, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest, guestPostsFailed],
   );

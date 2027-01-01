@@ -1,7 +1,7 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import { WELCOME_PATH, useGroupsWelcome } from '@/features/groupsWelcome/groupsWelcome';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
-import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
+import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree, useThreeOnOpen } from '@/features/three/three';
 import { needGroupOn, openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
 import { NeedGroupNotice } from './NeedGroupNotice';
 import { PracticeDaysAsk } from './PracticeDaysAsk';
@@ -98,9 +98,9 @@ const routes = Object.keys(paths).map(name => ({ key: name, name }));
  * The comments close themselves on Escape, with their own animation (see
  * DragSheet.web), so they are not here: a second step back closed the page under them too.
  */
-const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session']);
+const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/lesson', '/lesson-hours', '/add-lesson', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session', '/schedule-practice']);
 /** The sheets that close themselves on Escape. They rise over the phone's bar the same way (risesOverBar). */
-const OWN_SHEETS = new Set(['/comments', '/session-stats', '/who-played', '/invite', '/flyby', '/health-share', '/shop-item']);
+const OWN_SHEETS = new Set(['/comments', '/session-stats', '/who-played', '/invite', '/share-app', '/flyby', '/health-share', '/shop-item']);
 const TAB_ORDER: string[] = Object.values(paths);
 /** What the browser's own tab says on each, the names the bar has (NavBar). */
 const TAB_NAMES: Record<string, string> = { [paths.discuss]: 'Community', [paths.index]: 'Feed', [paths.coaches]: 'Coaching', [paths.profile]: 'Profile' };
@@ -378,7 +378,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // hide it everywhere.
   // The full map (owner, Oct 8: "without the feed community profile etc.") runs without it too:
   // the map fills the screen and its own Back (or the edge swipe) leaves it.
-  const phoneOnlyHide = ['/map', '/compose', '/edit-post', '/post-photos', '/group-memory', '/group-week', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/invite', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
+  const phoneOnlyHide = ['/map', '/group-week', '/team-practice', '/schedule-practice', '/compose', '/edit-post', '/post-photos', '/group-memory', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/book-lesson', '/lesson', '/lesson-hours', '/add-lesson', '/invite', '/share-app', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
   // The page the phone's bar sits over: the one on show, or, while a page that takes the bar away is
   // up (the Create box and a clip's comments among them, which leave the bar under them), the one it
   // was over. The quiet pill turns dark over a clip only on the Feed itself (TabBarLooks): a page
@@ -580,6 +580,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Asked on every draw, not only once the wait is known: the link is used up before then.
   const linkFirst = groupLinkWaiting(pathname);
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
+  // The phone apps never hold anyone there: once, with Skip, as the app opens (useThreeOnOpen).
+  const showsThree = useThreeOnOpen(!mustSignIn && !needsBirthday && !needsTerms && !!currentUserId && !isGuest && onboardingComplete && !onSplash && !dayOneComing && !tourOpen && !linkFirst, three.waiting, pathname, isTabPage(pathname));
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
   // Setup not done, on one of the tabs (the browser's Back out of setup, a tab's address opened): back to setup, by the very
@@ -587,7 +589,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
   // The welcome to Groups, once, as the app opens (features/groupsWelcome): after everything that has to be answered, never over a link.
   const welcoming = useGroupsWelcome(!mustSignIn && !needsBirthday && !needsTerms && !needsSetup && !needsThree && !lacksGroup && !!currentUserId && !isGuest && onboardingComplete && three.waiting === false && !linkFirst && !onSplash, pathname);
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : welcoming ? WELCOME_PATH : null;
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree || showsThree ? '/three' : lacksGroup ? '/need-group' : welcoming ? WELCOME_PATH : null;
   // Signed in, with nothing of the account here yet: a page opened from a link or an alert, or reloaded, on a device with no
   // saved copy. Every page would read as empty ("No messages yet", "No sessions yet") about things not read yet, so the wheel
   // stands over it, or "Couldn't load this" with Try again (sweep, Dec 29). Not over sign-up and the pages kept to themselves,

@@ -1,3 +1,4 @@
+-- Not after step 311 (group codes), which replaced this function.
 -- Undo 284: the list opens from 3 letters again (migration 262's function, word for word).
 create or replace function public.invite_code_search(p_q text)
 returns jsonb

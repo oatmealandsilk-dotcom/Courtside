@@ -9,16 +9,16 @@ import { takeSwipeLanding } from '@/features/navigation/swipeLanding';
 /** The four tab roots. Moving between them is a swipe, so they only fade. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Splash → sign-in → setup → home: a fade in and out, never a slide (setup's pages fade into one another on the phone too). */
-const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/photo', '/look', '/auto-log', '/first-move', '/day-one', '/three', '/need-group', '/groups-welcome']);
+const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/username', '/photo', '/look', '/auto-log', '/first-move', '/day-one', '/three', '/need-group', '/groups-welcome']);
 /** Sign-up's pages (ASK_PAGES): the page stays where it is from one to the next, and only its words change. */
-const COURT = new Set(ASK_PAGES ? ['/birthday', '/onboarding', '/photo', '/look', '/auto-log', '/first-move'] : []);
+const COURT = new Set(ASK_PAGES ? ['/birthday', '/onboarding', '/username', '/photo', '/look', '/auto-log', '/first-move'] : []);
 // "Let your watch log it" before a session (features/activity/sessionNudge) fades as setup's own watch page does.
 AUTH.add('/watch-nudge');
 /**
  * See-through sheets over the current page. The page underneath stays put,
  * so animating the content here would make it flash behind the sheet.
  */
-const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/ask', '/ask-coach', '/comments', '/session-stats', '/who-played', '/post-menu', '/edit-post', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/health-share']);
+const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/lesson', '/lesson-hours', '/add-lesson', '/ask', '/ask-coach', '/comments', '/session-stats', '/who-played', '/post-menu', '/edit-post', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/health-share', '/schedule-practice']);
 /** New message comes up over the inbox by itself: a box on a computer, the whole page on a phone (app/messages/new.tsx). */
 SHEETS.add('/messages/new');
 // A court's own two sheets ("Add what you know", "How is it right now?") sit over its page or card the same way.
@@ -43,6 +43,7 @@ SHEETS.add('/hit-note');
 SHEETS.add('/tennis-sheet');
 // Invite, Flyby's list of who is at the park and "Ask for a review" are sheets over the page too.
 SHEETS.add('/invite');
+SHEETS.add('/share-app');
 SHEETS.add('/flyby');
 SHEETS.add('/review-request');
 

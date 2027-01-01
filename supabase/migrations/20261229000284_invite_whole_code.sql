@@ -5,7 +5,9 @@
 -- answers only with the player whose affiliate code or @username is exactly what was typed. A username always wins over
 -- a code spelled the same, as affiliate_code_owner says. Everything else is as in migration 262: who may ask (joined in
 -- the last day, nobody saved yet), never yourself, never someone suspended or blocked either way. Works with the apps
--- already installed: they show the shorter list. Saves nothing and changes no data. Safe to run more than once.
+-- already installed: they show the shorter list. Saves nothing and changes no data. Safe to run more than once (before 311).
+-- LIVE since Dec 28. Step 311 (group codes) has since replaced this function and keeps the whole-code rule: don't run
+-- this or its undo again after 311, or group codes stop being found.
 -- Undo: supabase/rollback/284_undo.sql.
 
 do $$

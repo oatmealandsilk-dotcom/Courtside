@@ -6,6 +6,7 @@
  * or a Supabase query and the UI does not change.
  */
 
+import { shownName } from '@/lib/shownName';
 import { achievements } from './mock/achievements';
 import { SIM_NO_ONE_OPEN } from './mock/simTown';
 import { coaches, coachingRequests, coachResults, coachReviews } from './mock/coaching';
@@ -32,6 +33,7 @@ import { surfaceRun, type VotedSurface } from '@/features/places/courtSurface';
 import { DEMO_PARK } from './mock/courts';
 import { demoLastSeen } from './mock/presence';
 import { DEMO_FOLLOWERS, DEMO_FOLLOWING, DEMO_MAP_ALERTS } from './mock/courtLife';
+import { demoYear, demoYearOn } from './mock/fullYear';
 import { demoSessionTagNotifications, demoSessionTags, demoSessions } from './mock/sessions';
 import { DEMO_COURT_REGULARS, DEMO_COURT_WINS, DEMO_FLYBY } from './mock/strava';
 import { demoRatingChecks } from './mock/ratingChecks';
@@ -221,27 +223,33 @@ export function demoInviteOpen(): boolean {
 /** Who the demo account said invited it (only while ?invite=1 plays). */
 let demoInviter: { id: string; handle: string } | null = null;
 /** The demo's "who invited you": open while ?invite=1 plays and nobody is picked yet. */
-export function demoMyInviter(): { id?: string; handle?: string; canSet: boolean } | null {
+export async function demoMyInviter(): Promise<{ id?: string; handle?: string; canSet: boolean } | null> {
   if (!demoInviteOpen()) return null;
+  // ?invite-wait=2500: the answer that late, as on a slow phone (the auto-tester's check that no court shows before the question).
+  const wait = Number(new URLSearchParams(window.location.search).get('invite-wait')) || 0;
+  if (wait) await new Promise((r) => setTimeout(r, wait));
   return demoInviter ? { ...demoInviter, canSet: false } : { canSet: true };
 }
 const demoHandleOf = (code: string) => code.trim().toLowerCase().replace(/^.*ref=/, '').replace(/[@\s]/g, '');
+const DEMO_CODE = 'k7q2m';
 /** The demo's preview: a demo player by @handle. */
 export async function demoPreviewInvite(code: string): Promise<{ ok: true; id: string; handle: string; name?: string; avatarUrl?: string } | { error: 'not-found' | 'self' | 'closed' }> {
   await new Promise((r) => setTimeout(r, 260));
   if (demoInviter) return { error: 'closed' };
   const want = demoHandleOf(code);
-  const u = users.find((x) => x.handle.toLowerCase() === want);
+  const u = users.find((x) => (want === DEMO_CODE ? x.id === 'u-mira' : x.handle.toLowerCase() === want));
   if (!u) return { error: 'not-found' };
   if (u.handle === 'you') return { error: 'self' };
   return { ok: true, id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined };
 }
 /** The demo's answer: the demo player whose whole @handle was typed (migration 284). */
-export async function demoSearchInvites(q: string): Promise<{ id: string; handle: string; name?: string; avatarUrl?: string }[]> {
+export async function demoSearchInvites(q: string): Promise<{ id: string; handle: string; name?: string; avatarUrl?: string; code?: string; group?: string }[]> {
   await new Promise((r) => setTimeout(r, 220));
   if (demoInviter) return [];
   const want = demoHandleOf(q);
   if (!/^[a-z0-9_]{2,24}$/.test(want)) return [];
+  // The demo's one group code (migration 311): Mira's.
+  if (want === DEMO_CODE) return users.filter((u) => u.id === 'u-mira').map((u) => ({ id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined, code: DEMO_CODE, group: 'Silver Lake sunrise' }));
   return users
     .filter((u) => u.handle !== 'you' && u.handle.toLowerCase() === want)
     .map((u) => ({ id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined }));
@@ -340,6 +348,8 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
     : integrations;
   // A watch with nothing in from it yet: its sessions are logged by hand only.
   const ownSessions = watchOnly ? demoSessions.map(({ activityId: _a, autoLogged: _l, ...x }) => x) : demoSessions;
+  // ?fullyear=…: the demo's player with a whole year behind them, for Your year in tennis.
+  const yours = demoYear({ sessions: ownSessions, sessionTags: demoSessionTags, posts: [...simClips(), ...demoClips(), ...posts.filter((p) => p.kind !== 'clip' || !!p.court), ...(supabase ? [] : demoGroupPosts)] });
   return delay(
     // coachingDemo (?coaching=…): the states the Coaching tab can be in, for the auto-tester and its pictures. Nothing with a server.
     clone(coachingDemo({
@@ -350,10 +360,10 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       // and so does the one clip tagged at a demo court, for its page and reel.
       // (The simulator's proof only, simSeed: a few clips with real video from the Mac; nothing anywhere else.)
       // (And the auto-tester's own, ?clips=1: demoClips.)
-      posts: [...simClips(), ...demoClips(), ...posts.filter((p) => p.kind !== 'clip' || !!p.court), ...(supabase ? [] : demoGroupPosts)],
+      posts: yours.posts,
       // Nobody's live Instants either; only your own old ones, past their day
       // or put away, so the Archive has something to show.
-      stories: stories.filter((s) => s.authorId === CURRENT_USER_ID && (s.archived || Date.parse(s.expiresAt) <= Date.now())),
+      stories: demoYearOn() ? [] : stories.filter((s) => s.authorId === CURRENT_USER_ID && (s.archived || Date.parse(s.expiresAt) <= Date.now())),
       comments,
       // The simulator's proof only (simSeed): one long thread with photos; nothing anywhere else.
       questions: [...simLongThread().questions, ...questions],
@@ -378,7 +388,7 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       achievements,
       // Only without a database: with one, these come from the server, and an
       // account's real hits must never be covered by the demo's.
-      ...(supabase ? {} : { hitRequests: fresh ? demoHits.filter((h) => !DEMO_HITS_OF_YOURS.includes(h.id)) : demoHits, lastSeen: fresh ? {} : demoLastSeen, followingIds: fresh ? [] : DEMO_FOLLOWING, followEdges: fresh ? [] : DEMO_FOLLOWERS.map((id) => ({ followerId: id, followingId: CURRENT_USER_ID })), sessions: ownSessions, sessionTags: demoSessionTags }),
+      ...(supabase ? {} : { hitRequests: fresh || demoYearOn() ? demoHits.filter((h) => !DEMO_HITS_OF_YOURS.includes(h.id)) : demoHits, lastSeen: fresh ? {} : demoLastSeen, followingIds: fresh ? [] : DEMO_FOLLOWING, followEdges: fresh ? [] : DEMO_FOLLOWERS.map((id) => ({ followerId: id, followingId: CURRENT_USER_ID })), sessions: yours.sessions, sessionTags: yours.sessionTags }),
     })),
   );
 }
@@ -1292,7 +1302,7 @@ export async function fetchDemotedList(): Promise<DemotedPost[] | 'not_ready' | 
 /* ------------------------------ Shared links ------------------------------ */
 
 /** Someone on a shared link's page, named as everywhere on the signed-out website: by first name (guestPerson). */
-const byFirstName = (p: SharePerson): SharePerson => ({ ...p, name: p.name?.trim().split(/\s+/)[0] || p.handle });
+const byFirstName = (p: SharePerson): SharePerson => ({ ...p, name: p.name ? shownName(p.name, p.handle).trim().split(/\s+/)[0] || p.handle : p.handle });
 
 /**
  * The read-only look a link shared outside the app gives someone with no
@@ -1409,7 +1419,7 @@ export async function fetchPeekHits(near?: { lat: number; lng: number } | null, 
       return [{
         id, startsAt, format, spotsLeft: num(r.spots_left) ?? 0, levelMin: num(r.level_min), levelMax: num(r.level_max), skillSystem: system,
         court: { id: text(r.court_id), name: text(r.court_name) || 'A court', area: text(r.area) },
-        km: num(r.km), hostFirst: text(r.host_first) || '',
+        km: num(r.km), hostFirst: shownName(text(r.host_first) || '', null),
       }];
     });
   }

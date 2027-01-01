@@ -15,6 +15,7 @@ import { openLegal, TERMS_VERSION } from '@/lib/legal';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 import { useGateSpace } from '@/lib/useGateSpace';
+import { useStaysPut } from '@/components/setup/StepSwipe';
 import { useAndroidBack } from '@/lib/androidBack';
 import { StatusShade } from '@/components/StatusShade';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -61,6 +62,7 @@ export default function Agree() {
   // Android's Back leaves the app, as on any first page: popping this gate only
   // showed the page under it for a moment before the gate came back.
   useAndroidBack(() => { BackHandler.exitApp(); return true; });
+  useStaysPut();
 
   // Already agreed (a stale link, or the back button): nothing to do here.
   if (termsVersion === TERMS_VERSION && !busy) return <Redirect href="/" />;

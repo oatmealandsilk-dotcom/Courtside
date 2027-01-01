@@ -36,7 +36,7 @@ const READ_MS = 12_000;
  */
 const OWN_TOP: Record<string, boolean> = {
   '/compose': true, '/ask-coach': true, '/post-photos': true, '/pick-location': true, '/edit-profile': true, '/coach-apply': true, '/messages/new': true,
-  '/ask': false, '/edit-post': false, '/hit-request/new': false, '/edit-hit': false, '/group-form': false, '/group-invite': false,
+  '/ask': false, '/edit-post': false, '/hit-request/new': false, '/edit-hit': false, '/schedule-practice': false, '/group-form': false, '/group-invite': false,
   '/log-session': false, '/session-tag': false, '/start-session': false, '/new-session': false, '/who-played': false, '/tennis-sheet': false,
   '/pick-court': false, '/set-court': false, '/pick-group': false, '/pick-session': false, '/court-report': false, '/review-request': false,
 };
