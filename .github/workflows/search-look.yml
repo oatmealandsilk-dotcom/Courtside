@@ -1,0 +1,55 @@
+# Temporary (Jan 1): tries Community's search in a simulated iPhone. Demo data only. Taken out again right after.
+name: Search look
+on:
+  push:
+    branches: [claude/project-thread-7bbx6l]
+    paths: ['.github/search-look/**', '.github/workflows/search-look.yml']
+permissions:
+  contents: read
+  checks: write
+concurrency:
+  group: search-look-finger
+  cancel-in-progress: true
+jobs:
+  swipe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mac: macos-26, what: search, ref: c67d46827f12dd42ba29c30f2d9e9f12b0878d53, phone: iPhone 17 Pro, life: busy }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WHICH: ${{ matrix.what }}
+      PHONE: ${{ matrix.phone }}
+      EXPO_PUBLIC_SIM_DRIVER: '1'
+      EXPO_PUBLIC_SIM_SIGNED_IN: '1'
+      EXPO_PUBLIC_SIM_TOWN: 'Raleigh, NC'
+      EXPO_PUBLIC_SIM_LIFE: ${{ matrix.life }}
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: test }
+      - run: mkdir -p /tmp/test && cp -R test/.github/search-look/. /tmp/test/ && rm -rf test
+      - uses: actions/checkout@v4
+        with: { ref: '${{ matrix.ref }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Build the demo app with this code
+        run: |
+          git apply /tmp/test/phone.patch
+          python3 /tmp/test/patch.py
+          npm ci --no-audit --no-fund 2>&1 | tail -3
+          mkdir -p out built
+          npx expo prebuild -p ios > out/prebuild.log 2>&1 || { tail -40 out/prebuild.log; exit 1; }
+          ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1 || { grep "error:" out/xcodebuild.log | head -20; exit 1; }
+          cp -R dd/Build/Products/Release-iphonesimulator/*.app built/
+      - name: Walk through
+        timeout-minutes: 80
+        run: python3 /tmp/test/run.py
+
