@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -9,8 +9,6 @@ import { SheetTitle, formBody } from '@/components/sheet/SheetForm';
 import { activityDay } from '@/features/activity/format';
 import { isTennisActivity } from '@/features/activity/workouts';
 import { localDay } from '@/features/practice/stats';
-import { HitNow } from '@/features/sessionChooser/HitNow';
-import { useHitOn } from '@/features/hits/useYourHits';
 import { useSessionSheetLook } from '@/features/session/sessionSheetLook';
 import { SessionSheetBody } from '@/features/sessionChooser/looks';
 import { ByHandRow, PartHead, StartHero, WaitingRow, WeekStrip } from '@/features/sessionChooser/parts';
@@ -62,8 +60,6 @@ function NewSession({ nudged }: { nudged: boolean }) {
   // Today's look, or the refined A, B or C (SESSION_SHEET_LOOK, features/session/sessionSheetLook).
   const look = useSessionSheetLook();
   const { waiting, court, streak, week, weekMinutes } = useSessionChoices();
-  // A hit of yours on now (or about to be) takes Start a session's place: its clock, or finishing it.
-  const hitOn = useHitOn();
   const [closeSignal, setCloseSignal] = useState(0);
   // How tall the contents are, so the sheet opens just that tall (as Start a session does), never with an empty half.
   const [contentH, setContentH] = useState(0);
@@ -124,7 +120,6 @@ function NewSession({ nudged }: { nudged: boolean }) {
             onStart={() => go(() => goStart(pass))}
             onLog={(id) => go(() => goLogTracker(id))}
             onByHand={() => go(() => goLogByHand(pass))}
-            hero={hitOn ? <HitNow hit={hitOn} go={(to) => go(() => router.replace(to))} /> : undefined}
           />
         ) : (
           <>

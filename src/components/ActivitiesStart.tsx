@@ -10,7 +10,6 @@ import { LevelPill } from '@/components/LevelPill';
 import { Avatar } from '@/components/ui';
 import { Wash } from '@/components/Wash';
 import type { User } from '@/data/types';
-import { livePage } from '@/features/hits/plays';
 import { connectLine, useConnectRow, useConnectTap } from '@/features/activity/autoLog';
 import { setConnectCardOnShow } from '@/features/activity/afterLogConnect';
 import { WATCH_TIP, useWatchTip } from '@/features/activity/watchTip';
@@ -156,7 +155,7 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
         <SwipePressable
           accessibilityRole="button"
           accessibilityLabel={!liveNow ? 'Start a session' : liveNow === 'finished' ? 'Log your finished session' : 'Session in progress. Open it'}
-          onPress={() => (!liveNow ? router.push('/start-session') : liveNow === 'finished' && liveSession ? finishLive(liveSession, actions) : router.push(livePage(liveSession)))}
+          onPress={() => (!liveNow ? router.push('/start-session') : liveNow === 'finished' && liveSession ? finishLive(liveSession, actions) : router.push('/live-session'))}
           style={({ pressed }) => [styles.row, !!card && styles.rowLine, pressed && styles.pressed]}
         >
           {LESS_AI && !liveNow ? null : <View style={styles.tile}><Ionicons name={liveNow ? 'radio-button-on' : 'play'} size={16} color={liveNow ? colors.open : colors.brand} /></View>}
