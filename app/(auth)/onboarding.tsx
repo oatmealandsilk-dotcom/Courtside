@@ -485,7 +485,7 @@ function OnboardingSteps() {
   const claimFriend = async (): Promise<boolean> => {
     // Reloaded with a name typed, and Finish tapped before the server had said whether one can still be given: waited for,
     // never for good. The box opens then, for them to be tapped.
-    if (asksFoundVia && asksInviter && foundVia === 'friend' && friendText.trim() && !inviterKnown) {
+    if (asksFoundVia && asksInviter && foundVia === 'friend' && friendText.trim() && !inviterKnown && !handleFromText(inviteCode)) {
       setClaiming(true);
       const answer = await Promise.race([inviterAsk.current, inviterWait()]);
       setClaiming(false);
@@ -540,7 +540,7 @@ function OnboardingSteps() {
       // Nobody by that name: said in a note, as setup has gone on and the box may be behind you (it was dropped without a word).
       else {
         sayNobodyInvited(r?.error, code);
-        if (r?.error === 'already' || r?.error === 'too-late') setInviter({ canSet: false });
+        if (r?.error === 'already' || r?.error === 'too-late') setInviter(r.handle ? { handle: r.handle, canSet: false } : { canSet: false });
         // Nobody by that name: as if none had been given, so "A friend" can still ask.
         else if (r && r.error !== 'offline' && given === undefined && handleFromText(inviteNow.current) === code) setInviteCode('');
       }
@@ -679,6 +679,15 @@ function OnboardingSteps() {
     void kept.then((k) => { if (live) putBack(k); });
     return () => { live = false; };
   }, [onePage, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // A name given earlier that nobody is waiting on any more (turned down while the page was away, or one that can't be kept
+    // to ask again): as if none had been given, so "A friend" can still ask which one.
+    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor !== currentUserId) return undefined;
+    if (BEATS[beat] !== 'game' || claiming || !inviterKnown || !inviter?.canSet || !inviteCode) return undefined;
+    let live = true;
+    void peekTyped(currentUserId).then((waiting) => { if (live && !waiting) setInviteCode(''); });
+    return () => { live = false; };
+  }, [onePage, currentUserId, keptFor, beat, claiming, inviterKnown, inviter, inviteCode, foundVia]);
   useEffect(() => {
     // Not before they were put back, or the page's empty start would be written over them; nor once Finish is pressed.
     if (!onePage || !keptFor || keptFor !== currentUserId || leaving.current) return;
