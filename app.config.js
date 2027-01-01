@@ -233,6 +233,8 @@ module.exports = {
       ['expo-secure-store', { faceIDPermission: false }],
       // Android only: lets the app see Instagram, for Share to Instagram Stories (plugins/withInstagramQueries.js).
       './plugins/withInstagramQueries',
+      // Android only: leaves unused code out of the released app, as Google Play asks from February 15 (plugins/withAndroidShrink.js).
+      './plugins/withAndroidShrink',
       'expo-apple-authentication',
       // No playing on in the background: nothing in the app is meant to be
       // heard once you leave it (clips and voice notes both stop), and without

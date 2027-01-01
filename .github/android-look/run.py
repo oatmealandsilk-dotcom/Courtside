@@ -79,6 +79,7 @@ for i in range(6): pics.append(d.screenshot()); time.sleep(.5)
 for i in (0, 2, 5): n += 1; post(f'opening {i}', '', pics[i])
 step('first page', wait=25)
 exec(open('.github/android-look/walk.py').read())
+if PHONE == 'Android 16' and os.path.exists('.github/android-look/store.py'): exec(open('.github/android-look/store.py').read())
 n += 1
 print('NOT RIGHT:', bad, flush=True); post('finished', 'NOT RIGHT: ' + ', '.join(bad) if bad else 'everything opened', None, not bad)
 sys.exit(1 if bad else 0)
