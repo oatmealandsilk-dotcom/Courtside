@@ -127,7 +127,7 @@ export type InviteCodeResult =
  * account can no longer pick (an inviter already set, or joined over a day ago). null: the server has no preview yet.
  */
 /** One player the typed letters could mean, to tap ("Who invited you?", migration 262). `code`: their short code, when that is what matched. */
-export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string }
+export interface InviteMatch { id: ID; handle: string; name?: string; avatarUrl?: string; code?: string; /** The group a group's code (migration 311) is for. */ group?: string }
 export type InvitePreview =
   | { ok: true; id: ID; handle: string; name?: string; avatarUrl?: string }
   | { ok?: undefined; error: 'not-found' | 'self' | 'closed' | 'offline' };
@@ -3780,8 +3780,8 @@ export const remote = {
   async searchInviteCodes(q: string): Promise<InviteMatch[] | null> {
     const { data, error } = await need().rpc('invite_code_search', { p_q: q });
     if (error) return missingFunction(error) ? null : [];
-    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string }[])
-      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
+    return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string; group?: string }[])
+      .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined, group: r.group || undefined }));
   },
 
   /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. Rejects when it could not be asked. */
@@ -5288,6 +5288,12 @@ export const remote = {
     const { data, error } = await need().rpc('answer_feed_group_invite', { g: id, accept });
     if (error) throw new Error(groupWord(error));
     return data as GroupInviteAnswer;
+  },
+  /** Your short code for a group you are in (migration 311), which "Who invited you?" takes. Null when there is none to give (an older database, no connection). */
+  async groupInviteCode(id: ID): Promise<string | null> {
+    if (!UUID_RE.test(id)) return null;
+    const { data, error } = await need().rpc('group_invite_code', { g: id });
+    return error || typeof data !== 'string' ? null : data;
   },
   /** Joins, or asks to. Throws with the server's word ('group_limit', 'not_found', 'slow_down'). */
   async joinFeedGroup(id: ID): Promise<'joined' | 'requested' | 'already'> {
