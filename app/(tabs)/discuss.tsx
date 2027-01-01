@@ -83,6 +83,7 @@ import { confirmUnfollow } from '@/lib/confirm';
 import { useHitsClock } from '@/features/hits/useHitsClock';
 import { useHitsStillOn } from '@/features/hits/useYourHits';
 import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
+import { leadsList } from '@/features/hits/order';
 import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
 import { labelOf, looksPublic } from '@/features/places/courtName';
@@ -98,6 +99,8 @@ import { useMyCity } from '@/features/players/useMyCity';
 import { useTownPlayers } from '@/features/players/nearMe';
 import { useFindable } from '@/features/people/findable';
 import { isOpenToHit as isOpenToHitNow } from '@/features/players/openToHit';
+import { AppPageRows } from '@/features/search/AppPageRows';
+import { useAppPages } from '@/features/search/appPages';
 import { holds, plain, sought } from '@/features/search/words';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { START_SECTION, START_TAB } from '@/features/navigation/startTab';
@@ -682,6 +685,14 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     handPlace(p);
     router.push({ pathname: '/map', params: { place: '1' } });
   };
+  // CourtSide's own pages, when that is what was meant ("username", "dark mode"): under the players, over the courts.
+  const appPages = useAppPages(search);
+  const appPagesPanel = appPages.length ? (
+    <>
+      <View style={styles.playersHead}><Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.playersTitle}>In the app</Text></View>
+      <AppPageRows pages={appPages} />
+    </>
+  ) : null;
   const searchWords = useMemo(() => plain(search).split(' ').filter(Boolean), [search]);
   // Android's Back on the page the app opens on: out of a search first (the
   // keyboard goes on the first Back by itself, the search on the next, as
@@ -991,14 +1002,17 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     else from(0);
   };
   const homeHitsRow = () => {
-    const { items: near, starts: nearDays } = byDay(homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    // Yours under a title of their own, over everyone else's: a hit you're in is a plan, not one still open to you.
+    const { items: mineHits, starts: mineDays } = byDay(listedHits.filter((x) => leadsList(x.hit, currentUserId)), (x) => x.hit);
+    const others = listedHits.filter((x) => !leadsList(x.hit, currentUserId));
+    const { items: near, starts: nearDays } = byDay(homeHitsOpen ? others : others.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
-    const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
-    const rest = listedHits.length - near.length + listedFurther.length - far.length;
-    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length - stillOn.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
+    const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : others.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
+    const rest = others.length - near.length + listedFurther.length - far.length;
+    const label = homeHitsOpen ? 'Show fewer' : others.length > HOME_HITS_SHOWN ? `See all ${others.length} open hits` : others.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
     // "find a way to show the people in more"). Never you, nor anyone blocked either way.
-    const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
+    const behind = homeHitsOpen ? [] : [...others.slice(near.length), ...listedFurther.slice(far.length)];
     const inThem = [...new Set(behind.flatMap(({ hit }) => [hit.authorId, ...hit.joinedIds]))]
       .filter((id) => id !== currentUserId && !blockedIds.includes(id) && !blockedMeIds.includes(id))
       .flatMap((id) => { const u = byId(users).get(id); return u ? [u] : []; });
@@ -1007,17 +1021,23 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
     const lessonsRow = nearLessons.length ? (
-      <View style={listedHits.length || listedFurther.length ? styles.homeLessons : undefined}>
+      <View style={others.length || listedFurther.length ? styles.homeLessons : undefined}>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Lessons with a coach</Text>
         <View style={styles.homeHits}>{nearLessons.slice(0, LESSONS_SHOWN).map((l, i) => <View key={l.key} style={line(i)}><LessonCard flat open={l.open} lesson={l.lesson} miles={l.miles} /></View>)}</View>
         {allCoaches}
       </View>
     ) : null;
     // No hit anywhere, only lessons: they are the row.
-    if (!listedHits.length && !listedFurther.length) return lessonsRow;
+    if (!mineHits.length && !others.length && !listedFurther.length) return lessonsRow;
     return (
       <View ref={homeHitsRef} collapsable={false}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
+        {mineHits.length ? (
+          <View style={styles.homeMine}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Your hits</Text>
+            <View style={styles.homeHits}><FoldList items={mineHits} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={mineDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} /></View>
+          </View>
+        ) : null}
+        {others.length || listedFurther.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text> : null}
         {/* The rest fold in and out under the first two, rather than the page jumping to its new length. */}
         <View style={styles.homeHits}>
           <FoldList items={near} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={nearDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} />
@@ -1248,7 +1268,8 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
         {/* Hits: someone wants a game, yours first, then near you. Posting one is right here. */}
         {!search && !home ? <FirstReveal order={openHits.length ? 1 : 3}>{hitsSection()}</FirstReveal> : null}
         {home ? null : courtsAt(false)}
-        {search && (foundPlayers.length || courtMatches.length || placeMatches.length) ? <SearchPanel on={frosted} gap={HEAD_GAP}><View style={styles.playersHead}>
+        {search && appPages.length && !foundPlayers.length ? <SearchPanel on={frosted} gap={HEAD_GAP}>{appPagesPanel}</SearchPanel> : null}
+        {search && (foundPlayers.length || (!appPages.length && (courtMatches.length || placeMatches.length))) ? <SearchPanel on={frosted} gap={HEAD_GAP}><View style={styles.playersHead}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Players</Text>
           {/* Players first (Oct 22 sweep, item 6): they are known the moment you type, so nothing that arrives later lands above them. A court matched but no one did: one quiet line, not a big empty state under the court that was found. */}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : restComing ? '' : `No players named “${search.trim()}”`}</Text>
@@ -1261,6 +1282,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} style={styles.playerChevron} />
         </Pressable>)}</SearchPanel> : null}
+        {search && appPages.length && foundPlayers.length ? <SearchPanel on={frosted} gap={16}>{appPagesPanel}</SearchPanel> : null}
         {/* Courts by name, under the players, once two letters are typed. Courts from further away come a beat
             later: below the players, they only ever add rows under the one you were about to tap (Oct 22 sweep, item 6). */}
         <Fold open={!!search && courtMatches.length > 0} appear gap={16}>
@@ -1304,7 +1326,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
             ))}
           </SearchPanel>
         </Fold>
-        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}>{restComing ? <StillComing /> : <EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} />}</SearchPanel> : null}
+        {search && !appPages.length && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}>{restComing ? <StillComing /> : <EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} />}</SearchPanel> : null}
         {/* Near you: friends checked in within 30 miles (only friends since migration 189), with how far, then the players
             whose profile town is yours (migration 190), by their town only: the same "near" as the map's Near me. */}
         {!search && !home && (nearPlayers.length || townNear.length) ? nearSection() : null}
@@ -1617,6 +1639,7 @@ const styleDefinitions = StyleSheet.create({
   // Open hits as a row among the activity (homeHitsRow): its title as People you may know's, the hits on hairlines
   // running to the screen's edges, the words in the page's margins, and one full-width row that opens the rest.
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  homeMine: { paddingBottom: spacing.xl },
   homeLessons: { paddingTop: spacing.xl },
   lessons: { gap: spacing.md, paddingTop: spacing.sm },
   lessonsTitle: { ...typography.bodyStrong, ...font('700'), fontSize: 17, lineHeight: 22, letterSpacing: -0.4, color: colors.text },
