@@ -1839,6 +1839,27 @@ const STEPS = [
     },
     expect: [{ text: 'Up to hit' }],
   },
+  {
+    // Jan 1, owner, of a search for "Jjk" that listed a school, a hamlet and a road in three other states: "Has to be better".
+    name: 'community-search',
+    title: 'Community: the search opens on a tap, lists one kind under another, and says when there is nothing',
+    async run(page) {
+      const box = { label: 'Search players, courts or places' };
+      await page.reveal(box, 20000);
+      await page.tap(box);
+      await page.waitFor({ label: 'Cancel search' });
+      await page.waitFor({ text: 'Players to find' });
+      await page.type('park');
+      await page.waitFor({ text: 'Courts' });
+      const order = await page.eval(`['Players', 'Courts'].map((t) => [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent === t && e.getBoundingClientRect().height > 0)?.getBoundingClientRect().top ?? null)`);
+      if (order.some((y) => y === null) || order[0] >= order[1]) throw new Error(`players should be listed over courts (${JSON.stringify(order)})`);
+      await page.tap({ label: 'Clear search' });
+      await page.type('zzqx');
+    },
+    // (Its button, Invite a friend, waits for the world's map to answer, which a test machine may not reach.)
+    expect: [{ text: 'Nothing for “zzqx”' }],
+    after: async (page) => { await page.tap({ label: 'Cancel search' }); await page.waitFor({ label: MAP_CARD }); },
+  },
   // (Only while Community has its two sections: with Discussions under the Feed alone, community-one-page below.)
   ...(ONE_COMMUNITY ? [] : [{
     name: 'community-discussions',

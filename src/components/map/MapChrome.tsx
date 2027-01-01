@@ -2283,7 +2283,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
       {copy && topInset ? (
         <Animated.View pointerEvents="none" style={[styles.searchCopy, { height: topInset - 8 }, labelsOut]}>
           <Ionicons name="search" size={17} color={colors.textFaint} />
-          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.searchCopyText}>Search players, courts or places</Text>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.searchCopyText}>Players, courts or places</Text>
         </Animated.View>
       ) : null}
       {checkIn ? (
