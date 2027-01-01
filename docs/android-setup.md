@@ -104,11 +104,11 @@ Steps 2 and 3 can be done while Google checks your ID in step 1.
 
 ## The order matters
 
-1. **Make every Android build from main.** The iPhone and Android builds take
-   the same instant updates (they share version 1.0.0). An Android build made
-   from anywhere else would have its Android fixes taken away by the next
-   `npm run update` from main. **Flag: merging into main also publishes the
-   website** (every push to main does).
+1. **Make every Android build from main.** Android has its own line of
+   instant updates (since Jan 1; its name in the code is `android-1.0.0`), so
+   an update made for iPhones from older code never reaches Android phones.
+   Updates for Android are made from main too. **Flag: merging into main also
+   publishes the website** (every push to main does).
 2. Step 2 (Firebase file) and step 3 (the FCM V1 key) **before** the first
    build. A build made with the Firebase file but before the key is on Expo
    saves Android push addresses that can never receive anything, and nobody
@@ -619,15 +619,9 @@ the first Android release.
 Both were found by reading the code, not on a phone, and only Android phones
 have them. They are for Claude to fix; nothing for you to do.
 
-- **A see-through picture turns black behind.** A logo or a cut-out saved
-  with a clear background (a PNG or WebP file) gets a black background when it
-  is picked as a profile picture, a group's picture, a chat photo or a post.
-  The website and iPhones give it a white one. For Claude: Android's own JPEG
-  writer drops the clear part, and the photo tool has no setting for the color
-  behind (`src/lib/shrinkPhoto.ts`, `src/features/compose/photoEdit.ts`,
-  `src/components/CircleCrop.tsx`, `src/features/compose/shrinkPhoto.ts`). Lay
-  it on white in one shared helper before it is saved; the chats' storage takes
-  only JPEG, so saving it as WebP instead won't do there.
+- **Fixed Jan 1: a see-through picture turned black behind.** It gets white
+  now, as on iPhones and the website (a small patch to the photo tool's
+  Android half, `patches/expo-image-manipulator+57.0.20.patch`).
 - **A photo or video just taken for a post can be lost.** A phone short of
   memory may close CourtSide while its camera is on top. A chat then finds the
   picture again; Create does not. For Claude: `captureFromCamera` in

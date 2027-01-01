@@ -1,0 +1,86 @@
+# Tries the app on a pretend Android phone (an emulator), on GitHub's own computers: no Android toolkit on the Mac, nothing
+# sent to Expo, no build used up (Jan 1). It makes the demo app (made-up players, no live database) from the branch's code,
+# walks through it (.github/android-look/run.py) and fails on a crash, a red error or a page that does not open. Each step's
+# picture is on the commit's checks. By hand: Actions → "Try on Android" → Run workflow. It also runs when its own files change.
+name: Try on Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main, gh-pages]
+    paths: ['.github/android-look/**', '.github/workflows/android-look.yml']
+
+permissions:
+  contents: read
+  checks: write
+
+concurrency:
+  group: android-look-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-read-only: false }
+      - name: Install
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Make the demo app
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          # Demo mode: no live database.
+          EXPO_PUBLIC_SUPABASE_URL: ''
+          EXPO_PUBLIC_SUPABASE_KEY: ''
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" --console=plain > /tmp/gradle.log 2>&1 \
+            || { grep -nE "^e: |error:|FAILURE|What went wrong" -A6 /tmp/gradle.log | head -80; tail -40 /tmp/gradle.log; exit 1; }
+          grep -E "Sdk|from source|image-manipulator" /tmp/gradle.log | head -20
+          cp app/build/outputs/apk/release/app-release.apk /tmp/courtside.apk; ls -la /tmp/courtside.apk
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/aapt2" dump badging /tmp/courtside.apk | grep -E "^package|^sdkVersion|^targetSdkVersion|uses-permission"
+          "$bt/zipalign" -c -P 16 4 /tmp/courtside.apk && echo "16 KB pages: fine" || echo "::warning::not lined up for 16 KB pages"
+      - uses: actions/upload-artifact@v4
+        with: { name: demo-apk, path: /tmp/courtside.apk, retention-days: 5 }
+
+  walk:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 36, target: google_apis, profile: pixel_7, name: Android 16 }
+          - { api: 29, target: google_apis, profile: pixel_3a, name: Android 10 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: demo-apk, path: /tmp }
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install --quiet uiautomator2 pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PHONE: ${{ matrix.name }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          cores: 4
+          ram-size: 4096M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          script: python3 .github/android-look/run.py

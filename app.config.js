@@ -104,7 +104,14 @@ module.exports = {
       package: 'co.courtside.app',
       // Play's build number. Expo's build service keeps the real count and adds one per
       // production build (appVersionSource "remote" + autoIncrement in eas.json); this is only where it starts.
-      versionCode: 1,
+      // From 2 (Jan 1): the launch-screen code treats 1 as a build with the old white picture (src/lib/splashLook.ts), and
+      // none was ever made with it. Every Android build carries the beige one.
+      versionCode: 2,
+      // Android's own line of instant updates (Jan 1). Updates for iPhones are often made from the code those phones
+      // already have, which is older than main, and each is sent to both platforms: on the same '1.0.0' as the iPhone it
+      // would have put that older code on every Android phone. Named apart, an Android phone only ever takes an update
+      // made from code with this line in it (main). The iPhone keeps '1.0.0' (runtimeVersion, below), untouched.
+      runtimeVersion: 'android-1.0.0',
       // The refined icon (Oct 6): the green mark on the icon's cream. Android crops icons to a
       // circle or a squircle, so this copy of the mark is drawn smaller to sit inside Android's
       // safe zone. The Android 13+ "themed icon" gets the same mark without its soft shadow
