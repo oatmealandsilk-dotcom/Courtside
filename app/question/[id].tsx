@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { useSimTrace } from '@/lib/simTrace';
 import { useArrived } from '@/lib/useArrived';
 import { useGoes } from '@/lib/useGoes';
@@ -370,7 +371,7 @@ function QuestionDetail() {
         {/* Who asked, up top and at full size — the way a reply shows its author. */}
         <View style={styles.askerRow}>
           <Press accessibilityRole="link" accessibilityLabel={asker ? `Open ${asker.name}'s profile` : undefined} onPress={() => asker && openPlayer(asker.id, currentUserId)} style={styles.asker}>
-            <Avatar name={asker?.name ?? '?'} seed={asker?.avatarSeed ?? question.authorId} uri={asker?.avatarUrl} size={32} />
+            <HoldFace nested onPress={() => asker && openPlayer(asker.id, currentUserId)}><Avatar name={asker?.name ?? '?'} seed={asker?.avatarSeed ?? question.authorId} uri={asker?.avatarUrl} size={32} /></HoldFace>
             <View style={{ flex: 1 }}>
               <View style={styles.askerNameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askerName, styles.shrink]} numberOfLines={1}>{asker ? shownName(asker) : 'Unknown'}</Text><OfficialCheck userId={asker?.id} size={13} /></View>
               {/* The name above is the only name: no @handle here (Dec 15, real names everywhere). */}

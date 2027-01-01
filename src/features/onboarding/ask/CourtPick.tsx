@@ -1,12 +1,15 @@
 import React, { useRef } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { plainFoot } from '@/components/plain/Plain';
+import type { SidewaysSwipe } from '@/components/PageSwipeBack';
+import { EDGE } from '@/components/setup/StepSwipe';
 import { AskProgress, ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
-import { useCourtNear } from '@/features/onboarding/ask/CourtStage';
+import { useCourtNear, useOnCourt } from '@/features/onboarding/ask/CourtStage';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import type { SurfacePreference } from '@/data/types';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -23,7 +26,7 @@ const DRAG = 44;
  * or with a sideways swipe. Each surface has a place of its own. The words stand on the near end of the court, where the
  * picture is one plain colour, so the place above them is left alone.
  */
-export function CourtPick({ count, title, lead, options, value, onChange, onContinue }: {
+export function CourtPick({ count, title, lead, options, value, onChange, onContinue, onBack, swipe }: {
   count: SetupCount | null;
   title: string;
   lead: string;
@@ -31,6 +34,10 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
   value: SurfacePreference | undefined;
   onChange: (next: SurfacePreference) => void;
   onContinue: () => void;
+  /** The chevron at the top left, as on the pages after it; none with nothing to go back to. */
+  onBack?: () => void;
+  /** An iPhone's sideways swipes come from the page around this one (StepSwipe), which has the finger. */
+  swipe: React.RefObject<SidewaysSwipe | null>;
 }) {
   const space = useGateSpace();
   const still = useReducedMotion();
@@ -42,14 +49,26 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
   go.current = (by) => {
     const next = options[options.findIndex((o) => o.value === shown) + by];
     if (next) onChange(next.value);
+    // An iPhone: a swipe to the right with no court before this one is the way back, as on the pages after it.
+    else if (by < 0 && Platform.OS === 'ios') onBack?.();
+  };
+  // An iPhone: from the screen's left edge it is the way back, whichever court is up.
+  // Not while a page, or the wait before the first one, covers the court: the picture would change unseen.
+  const front = useOnCourt();
+  swipe.current = (by, from) => {
+    if (!front) return;
+    if (by < 0 && from < EDGE && onBack) onBack();
+    else go.current(by);
   };
   const drag = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
-    onPanResponderRelease: (_e, g) => { if (Math.abs(g.dx) > DRAG) go.current(g.dx < 0 ? 1 : -1); },
+    onPanResponderRelease: (_e, g) => {
+      if (Math.abs(g.dx) > DRAG) go.current(g.dx < 0 ? 1 : -1);
+    },
   })).current;
 
   return (
-    <View style={styles.root} {...drag.panHandlers}>
+    <View style={styles.root} {...(Platform.OS === 'ios' ? null : drag.panHandlers)}>
       {/* The phone's own clock and battery, light over the sky. */}
       <StatusBar style="light" animated />
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -80,8 +99,16 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
         </View>
       </ScrollView>
       {/* How far along, over the picture. */}
-      <View style={[styles.bar, { top: space.header - spacing.sm }]} pointerEvents="none">
+      <View style={[styles.bar, { top: space.header - spacing.sm }]} pointerEvents="box-none">
+        <View style={styles.side} pointerEvents="box-none">
+          {onBack ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={onBack} style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}>
+              <Ionicons name="chevron-back" size={24} color={CREAM} />
+            </Pressable>
+          ) : null}
+        </View>
         {count ? <AskProgress count={count} onPhoto /> : null}
+        <View style={styles.side} pointerEvents="none" />
       </View>
     </View>
   );
@@ -95,7 +122,10 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   shadeTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 130 },
   shadeFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '52%' },
-  bar: { position: 'absolute', left: 0, right: 0, height: 40, flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, marginHorizontal: 'auto', paddingHorizontal: spacing.xl + 44 },
+  bar: { position: 'absolute', left: 0, right: 0, height: 40, flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, marginHorizontal: 'auto', paddingHorizontal: spacing.xl },
+  // As AskPage's own bar: the same room at both ends, the chevron's point on the words' left edge.
+  side: { width: 44, height: 40, justifyContent: 'center' },
+  back: { width: 44, height: 40, marginLeft: -9, justifyContent: 'center' },
   scroll: { flexGrow: 1 },
   column: { flexGrow: 1, justifyContent: 'flex-end', width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
   title: { ...typography.display, fontSize: 34, lineHeight: 40, color: CREAM },

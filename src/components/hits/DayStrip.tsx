@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
+import { useFormInk } from './formTone';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale, colors, font, spacing } from '@/theme';
@@ -31,6 +32,7 @@ const GAP = 6;
 export function DayStrip({ days, day, onDay }: { days: DayItem[]; day: number; onDay: (i: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const still = useReducedMotion();
+  const tone = useFormInk();
   const scroller = useRef<ScrollView>(null);
   const width = useRef(0);
   const bring = (animated: boolean) => {
@@ -47,9 +49,9 @@ export function DayStrip({ days, day, onDay }: { days: DayItem[]; day: number; o
         return (
           <Pressable key={d.key} accessibilityRole="radio" accessibilityLabel={d.a11y} accessibilityState={{ checked: on }} aria-checked={on}
             onPress={() => { if (!on) { haptics.untap(); onDay(i); } }}
-            style={({ pressed }) => [styles.day, on && styles.on, pressed && !on && styles.dim]}>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.top, on && styles.topOn]}>{d.top}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.date, on && styles.dateOn]}>{d.date}</Text>
+            style={({ pressed }) => [styles.day, on && [styles.on, tone.green && { backgroundColor: tone.fill, borderColor: tone.fill }], pressed && !on && styles.dim]}>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.top, on && styles.topOn, on && tone.green && { color: tone.ink }]}>{d.top}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.date, on && styles.dateOn, on && tone.green && { color: tone.ink }]}>{d.date}</Text>
           </Pressable>
         );
       })}

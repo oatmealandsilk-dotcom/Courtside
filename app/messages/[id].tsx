@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -2087,9 +2088,9 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
   // last bubble of each run, a name over the first. Both open their profile.
   const sender = gutter ? ctx.faceOf(message.senderId) : undefined;
   const leading = !gutter ? undefined : item.face && sender ? (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${sender.name}'s profile`} hitSlop={8} onPress={() => router.push(`/user/${sender.id}`)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+    <HoldFace accessibilityRole="link" accessibilityLabel={`${sender.name}'s profile`} hitSlop={8} onPress={() => router.push(`/user/${sender.id}`)}>
       <Avatar name={sender.name} seed={sender.avatarSeed} uri={sender.avatarUrl} size={FACE} />
-    </Pressable>
+    </HoldFace>
   ) : <View style={styles.faceSpace} />;
   const who = item.name ? (
     <View style={styles.senderLink}>

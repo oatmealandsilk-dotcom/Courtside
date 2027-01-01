@@ -1,5 +1,7 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { GroupWeekCard } from '@/features/groupWeek/GroupWeekCard';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type ViewToken } from 'react-native';
+import { HoldFace } from '@/components/HoldFace';
 import { PickBox } from '@/components/PickEase';
 import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -556,7 +558,7 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
       {/* Their real name, on every card (Dec 15, owner: one name everywhere, the @handle on their profile): the card and
           its reel read as one person, and the words on screen are the words a screen reader says. */}
       <Press onPress={toProfile} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" {...courtAction} style={[styles.who, menu && styles.whoScore]}>
-        <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} />
+        <HoldFace nested onPress={toProfile}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} /></HoldFace>
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, menu && styles.nameScore]}>{shownName(author)}</Text>
@@ -1783,9 +1785,9 @@ const FACE_WEB = webHitArea(FACE_REACH);
 const faceWords = (u: User, me: string | null) => (u.id === me ? 'Open your profile' : `Open ${u.name?.trim() || firstName(u)}'s profile`);
 function RowFace({ user: u, me }: { user: User; me: string | null }) {
   return (
-    <Pressable onPress={() => openPlayer(u.id, me)} hitSlop={FACE_REACH} accessibilityRole="link" accessibilityLabel={faceWords(u, me)} style={({ pressed }) => [FACE_WEB, pressed && DIMMED]}>
+    <HoldFace onPress={() => openPlayer(u.id, me)} hitSlop={FACE_REACH} accessibilityRole="link" accessibilityLabel={faceWords(u, me)} style={FACE_WEB}>
       <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
-    </Pressable>
+    </HoldFace>
   );
 }
 /** A screen reader on a phone hears a session row as one button, the face inside it not on its own: the face is its second action. */
@@ -3419,7 +3421,7 @@ export function ActivitiesList({ posts, rollup = false, showStart, nearCount, ne
         data={rows}
         keyExtractor={(r) => r.key}
         renderItem={renderItem}
-        ListHeaderComponent={<View style={{ height: top }} />}
+        ListHeaderComponent={<><View style={{ height: top }} /><GroupWeekCard shown={!paused} /></>}
         ListFooterComponent={footer}
         onEndReached={onEnd}
         onViewableItemsChanged={onViewable}

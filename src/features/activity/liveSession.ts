@@ -250,6 +250,12 @@ export function liveTracker(s: LiveSession, activities: DetectedActivity[], { me
   return { waiting: fullest(same.filter((a) => a.status === 'new' || auto(a))), logged: fullest(same.filter((a) => a.status === 'logged' && !auto(a))) };
 }
 
+/** When a clock with a length stops by itself (pauses push it back); null with no length, paused or finished. */
+export function plannedEnd(s: LiveSession | null): number | null {
+  if (!s?.plannedMinutes || liveState(s) !== 'running') return null;
+  return Date.parse(s.startedAt) + (s.pausedMs || 0) + s.plannedMinutes * 60_000;
+}
+
 /* ------------------------------------------------ "Still playing?" */
 
 /** A session whose clock has run this long is asked about (Oct 6, owner): Finish, or Keep going. */
@@ -265,7 +271,8 @@ export const STILL_PLAYING_ALERT = 'courtside-still-playing';
  * after that. Null while paused or finished: there is nothing to ask then.
  */
 export function stillPlayingAt(s: LiveSession | null): number | null {
-  if (!s || liveState(s) !== 'running') return null;
+  // One with a length stops by itself then: nothing to ask.
+  if (!s || liveState(s) !== 'running' || s.plannedMinutes) return null;
   const atThree = Date.parse(s.startedAt) + (s.pausedMs || 0) + STILL_PLAYING_MS;
   const again = s.stillAskedAt ? Date.parse(s.stillAskedAt) + STILL_PLAYING_AGAIN_MS : 0;
   return Math.max(atThree, Number.isFinite(again) ? again : 0);

@@ -72,10 +72,10 @@ const DEMO_OWN = new Set(['g-wakefield', 'g-jv']);
 
 const OPEN_PAGES = new Set([
   '/need-group', '/groups', '/find-groups', '/group-form', '/group-invite', '/notifications', '/invite', '/people', '/search',
-  '/sign-in', '/birthday', '/agree', '/onboarding', '/photo', '/look', '/auto-log', '/first-move', '/three',
+  '/sign-in', '/birthday', '/agree', '/onboarding', '/username', '/photo', '/look', '/auto-log', '/first-move', '/day-one', '/three',
   '/settings', '/account', '/accounts', '/privacy-center', '/blocked', '/help', '/about', '/guidelines', '/privacy', '/terms', '/theme',
   // Coaching someone has paid for is never held back.
-  '/coach-bookings', '/coach-inbox', '/coach-studio', '/coach-questions', '/booking-done', '/payments',
+  '/coach-bookings', '/coach-inbox', '/coach-studio', '/coach-page', '/coach-questions', '/booking-done', '/payments',
 ]);
 
 /** The pages open while someone has no group (not the Feed, whose address '/' is the splash's too): finding, joining or starting one, their chats, their account, paid coaching. */

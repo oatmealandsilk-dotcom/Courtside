@@ -4,10 +4,12 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
+import { HoldFace } from '@/components/HoldFace';
 import { Avatar } from '@/components/ui';
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { FaceLink } from '@/components/FaceLink';
 import { PaneFade } from '@/components/PickEase';
+import { HitPlayBar } from '@/components/hits/HitPlayBar';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { surfaceTint } from '@/components/place/SurfaceTag';
@@ -21,6 +23,7 @@ import { dayMoment } from '@/features/hits/anytime';
 import { hitWhenHere } from '@/features/hits/courtClock';
 import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
 import { InvitePlayersPage } from '@/features/hits/InvitePlayers';
+import { sendHitInvites } from '@/features/hits/sendInvites';
 import { RepeatLine } from '@/features/hits/RepeatLine';
 import { confirmCallOff } from '@/features/hits/repeat';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -70,7 +73,9 @@ const NOBODY: ID[] = [];
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn, hitPlays } = useApp();
+  // Said to be played (HitPlayBar): nothing left to edit, call off or drop out of.
+  const finished = !!hitPlays[hit.id]?.finished;
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -81,7 +86,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
   const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
-  const canLeave = canLeaveHit(hit, currentUserId);
+  const canLeave = canLeaveHit(hit, currentUserId) && !finished;
   const total = joinedCount(hit);
   const left = spotsFor(hit, currentUserId);
   // Kept for invited players a while ("Save a spot").
@@ -185,22 +190,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     if (!failed && same) closeList();
     return failed;
   };
-  const tryInvites = async (): Promise<string> => {
-    const to = picked;
-    const names = (ids: ID[]) => { const first = ids.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'A player'); return first.length === 1 ? first[0] : first.length === 2 ? `${first[0]} and ${first[1]}` : `${first.length} players`; };
-    try {
-      const took = await actions.inviteToHit(hit.id, to);
-      if (!took.length) return `${to.length === 1 ? names(to) : 'The people you picked'} can’t be invited to this hit.`;
-      // It lands in your chat with each of them too, as when you schedule one.
-      actions.shareToChats({ userIds: took }, { kind: 'hit-request', id: hit.id });
-      showToast({ title: `${names(took)} invited`, body: took.length < to.length ? `${took.length} of ${to.length} were invited.` : undefined, icon: 'paper-plane-outline' });
-      return '';
-    } catch (e) {
-      // They may have gone and only the answer been lost: the hit is asked for again, so the list says who is invited.
-      void actions.refreshHits().catch(() => false);
-      return e instanceof Error ? e.message : 'The invites didn’t go. Try again.';
-    }
-  };
+  const tryInvites = () => sendHitInvites(hit.id, picked, users, actions);
 
   const seats: User[] = [...(author ? [author] : []), ...joined];
   // Every seat not taken: the free ones, then the ones saved for someone else (an invited player's own is theirs to take).
@@ -213,7 +203,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       {/* Who posted it, and when; the paper plane sends it to a chat. */}
       <View style={styles.head}>
         <Pressable accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name}. Open profile` : undefined} disabled={!openPoster} onPress={openPoster} style={({ pressed }) => [styles.headWho, pressed && openPoster && styles.pressed]}>
-          <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} />
+          <HoldFace nested onPress={openPoster}><Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} /></HoldFace>
           <View style={styles.headWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, mine && styles.nameMine]} numberOfLines={1}>{mine ? 'Your hit' : author?.name ?? 'A player'}</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small} numberOfLines={1}>Posted {agoInWords(hit.createdAt).replace(/^Just now$/, 'just now')}</Text>
@@ -349,6 +339,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       </LayoutAnimationConfig>
       {unnamed ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.unnamed}>{`and ${unnamed} more ${unnamed === 1 ? 'player' : 'players'}`}</Text> : null}
 
+      {/* The clock, Finish hit, and what became of it, for anyone in it. */}
+      <HitPlayBar hit={hit} />
       {/* The one thing to do (as you join or drop out, the next one fades in). */}
       <PaneFade of={canJoin ? 'join' : wayIn ? 'group' : mine ? 'mine' : canLeave ? 'leave' : 'chat'}>
       {canJoin ? (
@@ -373,15 +365,17 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openChatText}>Chat</Text>
             </Pressable>
           ) : null}
-          {canEditHit(hit, currentUserId) ? (
+          {canEditHit(hit, currentUserId) && !finished ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Edit this hit" onPress={() => router.push({ pathname: '/edit-hit', params: { id: hit.id } })} style={({ pressed }) => [styles.wide, styles.secondary, pressed && styles.shrink]}>
               <Ionicons name="pencil-outline" size={17} color={colors.text} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Edit</Text>
             </Pressable>
           ) : null}
-          <Pressable accessibilityRole="button" onPress={callOff} style={({ pressed }) => [styles.wide, styles.quietButton, pressed && styles.shrink]}>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.quietText}>Call off</Text>
-          </Pressable>
+          {finished ? null : (
+            <Pressable accessibilityRole="button" onPress={callOff} style={({ pressed }) => [styles.wide, styles.quietButton, pressed && styles.shrink]}>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.quietText}>Call off</Text>
+            </Pressable>
+          )}
         </View>
       ) : canLeave ? (
         <View style={styles.pair}>

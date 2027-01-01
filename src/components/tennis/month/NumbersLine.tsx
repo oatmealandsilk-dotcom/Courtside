@@ -6,7 +6,8 @@ import type { User } from '@/data/types';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
-import { TextScale } from '@/theme/textScale';
+import { TextScale, oneLine } from '@/theme/textScale';
+import { useMonthTones } from './tones';
 
 /** The numbers said on the line, from the same strip the player card shows, so the two never differ. */
 export interface LineNumber { key: string; figure: string; word: string; spoken: string }
@@ -20,10 +21,20 @@ export function lineNumbers(user: Pick<User, 'stats' | 'profile'>, week: PerWeek
 }
 
 /** One quiet line of totals, "24–17 record", "128 hours", "9 days in a row"; what there is none of is left out. Yours opens Your sessions, where they come from. */
-export function NumbersLine({ numbers, onPress }: { numbers: LineNumber[]; onPress?: () => void }) {
+export function NumbersLine({ numbers, onPress, large = false }: { numbers: LineNumber[]; onPress?: () => void; /** The court page: each number large in the court's color, its word under it, in even columns. */ large?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
+  const tones = useMonthTones();
   if (!numbers.length) return null;
-  const line = (
+  const line = large ? (
+    <View style={styles.large}>
+      {numbers.map((x) => (
+        <View key={x.key} style={styles.column}>
+          <Text {...oneLine(TextScale.CARD)} style={[styles.figureLarge, { color: tones.link }]}>{x.figure}</Text>
+          <Text {...oneLine(TextScale.CARD)} style={styles.wordLarge}>{x.word.replace(/^./, (c) => c.toUpperCase())}</Text>
+        </View>
+      ))}
+    </View>
+  ) : (
     <View style={[styles.line, numbers.length < 3 && styles.few]}>
       {numbers.map((x) => (
         <Text key={x.key} maxFontSizeMultiplier={TextScale.CARD} style={styles.word}><Text style={styles.figure}>{x.figure}</Text> {x.word}</Text>
@@ -41,5 +52,9 @@ const styleDefinitions = StyleSheet.create({
   // One or two of them start at the left, as words do, not pushed to the two edges.
   few: { justifyContent: 'flex-start', columnGap: 28 },
   word: { fontSize: 13, lineHeight: 20, color: colors.textMuted },
+  large: { flexDirection: 'row', gap: 12, paddingVertical: 10 },
+  column: { flex: 1, minWidth: 0 },
+  figureLarge: { ...font('600'), fontSize: 22, lineHeight: 27, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  wordLarge: { fontSize: 13, lineHeight: 18, color: colors.textMuted },
   figure: { ...font('600'), fontSize: 15, color: colors.text, fontVariant: ['tabular-nums'] },
 });

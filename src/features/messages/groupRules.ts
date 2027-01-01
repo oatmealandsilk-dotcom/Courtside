@@ -1,3 +1,4 @@
+import { withoutEmail } from '@/lib/shownName';
 import { dayThen, tightTimes } from '@/lib/format';
 import { handlesIn } from '@/lib/mentions';
 import type { Conversation, FeedGroup, HitRequest, ID, Message, Post, User } from '@/data/types';
@@ -260,7 +261,8 @@ const names = (ids: ID[], users: User[], me: ID | null) => nameList(ids.map((id)
  */
 export function eventText(m: Message, users: User[], me: ID | null): string {
   const e = m.event;
-  if (m.kind !== 'system' || !e) return m.body;
+  if (m.kind !== 'system') return m.body;
+  if (!e) return withoutEmail(m.body);
   const actor = who(m.senderId, users, me, true);
   const targets = names(e.targetIds ?? [], users, me);
   switch (e.type) {
@@ -276,7 +278,7 @@ export function eventText(m: Message, users: User[], me: ID | null): string {
     // The poster called the hit off (migration 151): said in the chat everyone in it already has.
     case 'called-off': return `${actor} called off this hit`;
     case 'hit-changed': return e.title ? `${actor} changed the hit: ${tightTimes(dayThen(e.title, m.createdAt))}` : `${actor} changed the hit`;
-    default: return m.body;
+    default: return withoutEmail(m.body);
   }
 }
 

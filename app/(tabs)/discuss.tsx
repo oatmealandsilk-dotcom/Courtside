@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { useSimTrace } from '@/lib/simTrace';
 import { useFloatTopOn, useTopFadeOn } from '@/features/topBar/topFade';
 import { PRESS_DIM } from '@/theme/press';
@@ -42,6 +43,8 @@ import { DayHeading } from '@/features/hits/DayHeading';
 import { byDay } from '@/features/hits/byDay';
 import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
 import { HitCard } from '@/components/HitCard';
+import { LessonCard } from '@/features/lessons/LessonCard';
+import { useNearLessons } from '@/features/lessons/useNearLessons';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { Highlighted } from '@/components/CourtSearch';
@@ -78,6 +81,7 @@ import { IN_TOWN_MILES, measureFrom } from '@/features/players/mapModel';
 import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useHitsClock } from '@/features/hits/useHitsClock';
+import { useHitsStillOn } from '@/features/hits/useYourHits';
 import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
 import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
@@ -119,6 +123,8 @@ const asSection = (value: string): Section => (value === 'discussions' ? 'discus
 /** Open hits shown before "More open hits": the rest are a tap away, never dropped. */
 const HITS_SHOWN = 5;
 /** The iPhone's first page (HOME_FEED): Open hits is one row among the activity, so two hits, the rest a tap away in place. */
+/** Lessons shown under the open hits before "See all coaches". */
+const LESSONS_SHOWN = 3;
 const HOME_HITS_SHOWN = 2;
 /**
  * The iPhone's first page (HOME_FEED): where the parts that sat under the map go among the activity, after this many of
@@ -459,12 +465,16 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // first, wherever they are (one far off no longer waits folded under "Further away"), then the
   // ones with a spot, then the full ones. Only the order: which hits show, and the map's count of
   // them, are worked out above as before.
+  // Yours still being played, over an hour in, lead it until they are finished (useHitsStillOn): in the list, never in a count of open hits.
+  const stillOn = useHitsStillOn();
   const { listedHits, listedFurther } = useMemo(() => {
     const { listed, further } = inListOrder({ near: openHits, further: furtherHits }, currentUserId);
-    return { listedHits: listed, listedFurther: further };
-  }, [openHits, furtherHits, currentUserId]);
+    return { listedHits: stillOn.length ? [...stillOn.map((hit) => ({ hit, miles: undefined })), ...listed] : listed, listedFurther: further };
+  }, [openHits, furtherHits, currentUserId, stillOn]);
   const [furtherOpen, setFurtherOpen] = useState(false);
   const [moreHitsOpen, setMoreHitsOpen] = useState(false);
+  // Lessons among them (migration 290): yours this week, then coaches near you with a free time.
+  const nearLessons = useNearLessons(youAt);
   const moreHits = Math.max(0, listedHits.length - HITS_SHOWN);
   // Which ones show is picked in that order (yours first), then they are laid out under their days.
   const { items: shownHits, starts: shownDays } = byDay(moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN), (x) => x.hit);
@@ -884,6 +894,11 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     </View>
   ) : null;
   // Hits: someone wants a game, yours first, then near you. Posting one is right here.
+  const allCoaches = nearLessons.length > LESSONS_SHOWN ? (
+    <Pressable accessibilityRole="link" onPress={() => router.push('/coaches')} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, pressed && { opacity: PRESS_DIM }]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>See all coaches</Text>
+    </Pressable>
+  ) : null;
   const hitsSection = () => (
     <View style={styles.hits}>
       <View style={styles.hitsHead}>
@@ -935,6 +950,13 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
           )} />
         </>
       ) : null}
+      {nearLessons.length ? (
+        <View style={styles.lessons}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.lessonsTitle}>Lessons with a coach</Text>
+          {nearLessons.slice(0, LESSONS_SHOWN).map((l) => <LessonCard key={l.key} open={l.open} lesson={l.lesson} miles={l.miles} />)}
+          {allCoaches}
+        </View>
+      ) : null}
     </View>
   );
   // The iPhone's first page (HOME_FEED): Open hits as one row among the activity, read the way its rows read: the first
@@ -973,7 +995,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
     const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     const rest = listedHits.length - near.length + listedFurther.length - far.length;
-    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
+    const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length - stillOn.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
     // "find a way to show the people in more"). Never you, nor anyone blocked either way.
     const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
@@ -984,6 +1006,15 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
     const more = inThem.length - firsts.length;
     const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
+    const lessonsRow = nearLessons.length ? (
+      <View style={listedHits.length || listedFurther.length ? styles.homeLessons : undefined}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Lessons with a coach</Text>
+        <View style={styles.homeHits}>{nearLessons.slice(0, LESSONS_SHOWN).map((l, i) => <View key={l.key} style={line(i)}><LessonCard flat open={l.open} lesson={l.lesson} miles={l.miles} /></View>)}</View>
+        {allCoaches}
+      </View>
+    ) : null;
+    // No hit anywhere, only lessons: they are the row.
+    if (!listedHits.length && !listedFurther.length) return lessonsRow;
     return (
       <View ref={homeHitsRef} collapsable={false}>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
@@ -1007,6 +1038,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
             <Ionicons name={homeHitsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
           </Pressable>
         ) : null}
+        {lessonsRow}
       </View>
     );
   };
@@ -1020,7 +1052,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
       </View>
       {nearPlayers.map(({ user, miles, seenAt, rough }, index) => (
         <Pressable key={user.id} accessibilityRole="link" accessibilityLabel={`${user.name}, ${formatSpotMiles(miles, rough)}, open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-          <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+          <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
           <View style={[styles.playerBody, styles.playerFollowBody, index > 0 && styles.playerLine]}>
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
@@ -1033,7 +1065,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
       {/* In your town by their profile: the town where a friend's row says how far; Show all unfolds the rest. */}
       <FoldList items={nearOpen ? townNear : townNear.slice(0, NEW_SHOWN)} keyOf={townRowKey} render={({ user, town }, index) => (
         <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, ${town}, open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-          <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+          <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
           <View style={[styles.playerBody, styles.playerFollowBody, (index > 0 || nearPlayers.length > 0) && styles.playerLine]}>
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
@@ -1070,7 +1102,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
           {/* Show all unfolds the rest, Fewer folds them away (Oct 22 sweep, item 7). */}
           <FoldList items={newOpen ? newPlayers : newPlayers.slice(0, NEW_SHOWN)} keyOf={userKey} render={(user, index) => (
             <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, ${joinedLabel(user.joinedAt).toLowerCase()}, open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-              <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+              <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
               <View style={[styles.playerBody, styles.playerFollowBody, index > 0 && styles.playerLine]}>
                 <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                   <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
@@ -1095,9 +1127,9 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   const courtsShown = (!!youAt && nearCourts.rows.length > 0) || (courtExtras !== false && !!followedCourts?.length);
   // Open hits, kept as it is while nothing it shows changes: this page is drawn again with every page of posts that lands
   // while you scroll, and the row with its cards was laid out afresh each time.
-  const hitsInHome = home && !search && listedHits.length + listedFurther.length > 0;
+  const hitsInHome = home && !search && listedHits.length + listedFurther.length + nearLessons.length > 0;
   const homeHitsNode = useMemo(() => (hitsInHome ? homeHitsRow() : null),
-    [hitsInHome, homeHitsOpen, listedHits, listedFurther, users, currentUserId, blockedIds, blockedMeIds, insets.top, styles, colors]); // eslint-disable-line react-hooks/exhaustive-deps
+    [hitsInHome, homeHitsOpen, listedHits, listedFurther, nearLessons, users, currentUserId, blockedIds, blockedMeIds, insets.top, styles, colors]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSlots: FeedSlot[] = home && !search ? [
     ...(homeHitsNode ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsNode }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
@@ -1222,7 +1254,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : restComing ? '' : `No players named “${search.trim()}”`}</Text>
         </View>
         {foundPlayers.map((user, index) => <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-          <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+          <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
           <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
             <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>@{user.handle}</Text>
@@ -1585,6 +1617,9 @@ const styleDefinitions = StyleSheet.create({
   // Open hits as a row among the activity (homeHitsRow): its title as People you may know's, the hits on hairlines
   // running to the screen's edges, the words in the page's margins, and one full-width row that opens the rest.
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  homeLessons: { paddingTop: spacing.xl },
+  lessons: { gap: spacing.md, paddingTop: spacing.sm },
+  lessonsTitle: { ...typography.bodyStrong, ...font('700'), fontSize: 17, lineHeight: 22, letterSpacing: -0.4, color: colors.text },
   hitUnderDay: { gap: spacing.sm },
   homeDay: { paddingTop: spacing.lg },
   // Edge to edge, so a row folding in is not cut at the sides.
