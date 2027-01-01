@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeInDown, FadeInLeft, FadeInRight, FadeOutUp, ZoomIn } from 'react-native-reanimated';
@@ -75,12 +75,19 @@ export default function HeadToHead() {
   // Whose half was tapped while it holds a photo with more than one thing to do about it.
   const [menuFor, setMenuFor] = useState<Person | null>(null);
   const [menuUp, setMenuUp] = useState(false);
+  // Just picked: says it can be slid until it has been (most photos are wide, and a half is tall).
+  const [justPicked, setJustPicked] = useState(false);
+  const save = async (p: Person, photo: PickedPhoto) => {
+    if (!me) return;
+    if (p.user?.id !== me) { setTheirHalf(me, p.key, photo); return; }
+    try { await setMatchPhoto(photo); } catch (e) { showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
+  };
   const change = async (p: Person) => {
     const mine = p.user?.id === me;
     const photo = await pickFromBank({ title: mine ? 'Your photo' : `Photo for ${p.name}` });
-    if (!photo || !me) return;
-    if (!mine) { setTheirHalf(me, p.key, photo); return; }
-    try { await setMatchPhoto(photo); } catch (e) { showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' }); }
+    if (!photo) return;
+    setJustPicked(true);
+    await save(p, photo);
   };
   const tapped = (p: Person, h: ReturnType<typeof useHalfPhoto>) => {
     if (p.user?.id === me || !good(h.photo)) { void change(p); return; }
@@ -90,12 +97,12 @@ export default function HeadToHead() {
   const menuHalf = menuFor ? [...us.map((p, i) => ({ p, h: own[i] })), ...them.map((p, i) => ({ p, h: theirs[i] }))].find((x) => x.p.key === menuFor.key) : undefined;
   const menu: MenuSheetItem[] = menuHalf && me ? [
     { icon: 'images-outline', label: 'Use one of my photos', note: 'Only you see it here', onPress: () => afterMenu(() => { void change(menuHalf.p); }) },
-    ...(menuHalf.h.mine ? [{ icon: 'close-circle-outline' as const, label: 'Take my photo off', onPress: () => setTheirHalf(me, menuHalf.p.key, null) }] : []),
+    ...(menuHalf.h.mine ? [{ icon: 'close-circle-outline' as const, label: 'Take my photo off', onPress: () => { setJustPicked(false); setTheirHalf(me, menuHalf.p.key, null); } }] : []),
     // A photo they chose themselves: it can be reported from where it is seen.
     ...(!menuHalf.h.mine && menuHalf.p.user ? [{ icon: 'flag-outline' as const, label: 'Report this photo', danger: true, onPress: () => { const u = menuHalf.p.user!; confirmReport('photo', () => afterReport(actions.reportUser(u.id, `profile:${u.id}`, 'Their match photo, on the head to head screen'), u, actions), true); } }] : []),
   ] : [];
   const half = (p: Person, h: ReturnType<typeof useHalfPhoto>, stacked: boolean, side: 'left' | 'right') => (
-    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} stacked={stacked} side={side} bare={bare} top={insets.top} onPress={() => tapped(p, h)} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
+    <Half key={p.key} person={p} isMe={p.user?.id === me} photo={good(h.photo)} waiting={h.waiting} stacked={stacked} side={side} bare={bare} top={insets.top} onPress={() => tapped(p, h)} onSlid={p.user?.id === me || h.mine ? (photo) => { setJustPicked(false); void save(p, photo); } : undefined} onBroken={(uri) => setBroken((was) => (was.includes(uri) ? was : [...was, uri]))} />
   );
 
   // What they have both confirmed, from the server; "failed" when it can't be had.
@@ -146,6 +153,7 @@ export default function HeadToHead() {
     : winner === undefined ? 'Nobody won this one, so your record stays as it is.'
     : [first ? (record?.waiting ? 'Your first match.' : `Your first match against ${they}.`) : '', record?.waiting ? `${they} will be asked to confirm it.` : ''].filter(Boolean).join(' ') || (single && record ? recordLine(record, they) ?? ' ' : ' ');
 
+  const note = justPicked ? 'Slide the photo sideways to fit.' : line;
   const go = () => {
     if (params.next === 'post' && session) router.replace({ pathname: '/compose', params: { session: session.id, ...(params.hit ? { hit: params.hit } : {}) } });
     else if (params.next === 'share' && params.post) router.replace({ pathname: '/share-session', params: { post: params.post, posted: '1' } });
@@ -185,7 +193,7 @@ export default function HeadToHead() {
         <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
           <View style={styles.words}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.title, { color: ink.ink }]}>{title}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.line, { color: ink.words }]}>{line}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.line, { color: ink.words }]}>{note}</Text>
           </View>
           {session && !scored ? (
             <>
@@ -209,19 +217,48 @@ export default function HeadToHead() {
 const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 /** One player's half: their match photo, or their profile picture on a soft ground. */
-function Half({ person, isMe, photo, waiting, stacked, side, bare, top, onPress, onBroken }: { person: Person; isMe: boolean; photo: PickedPhoto | null; waiting: boolean; stacked: boolean; side: 'left' | 'right'; bare: boolean; top: number; onPress: () => void; onBroken: (uri: string) => void }) {
+function Half({ person, isMe, photo, waiting, stacked, side, bare, top, onPress, onSlid, onBroken }: { person: Person; isMe: boolean; photo: PickedPhoto | null; waiting: boolean; stacked: boolean; side: 'left' | 'right'; bare: boolean; top: number; onPress: () => void; /** Yours to move: where it was slid to. */ onSlid?: (photo: PickedPhoto) => void; onBroken: (uri: string) => void }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
+  // A sideways slide moves the photo inside its half, and is kept as the finger lifts.
+  const [moved, setMoved] = useState<{ uri: string; x: number } | null>(null);
+  const from = useRef(0);
+  const now = useRef({ photo, box, onSlid, x: 0.5 });
+  const x = photo ? (moved?.uri === photo.uri ? moved.x : photo.focus.x) : 0.5;
+  now.current = { photo, box, onSlid, x };
+  const spare = () => {
+    const { photo: p, box: b } = now.current;
+    return p && p.width && p.height ? { whole: p.width * Math.max(b.w / p.width, b.h / p.height), half: b.w } : null;
+  };
+  const slide = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => { const s = spare(); return !!now.current.onSlid && !!s && s.whole > s.half + 2 && Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy); },
+    onPanResponderGrant: () => {
+      const s = spare();
+      if (!s) return;
+      // From where it is drawn: past an edge, the saved point can be further out than the photo can go.
+      const edge = s.half / 2 / s.whole;
+      from.current = Math.min(1 - edge, Math.max(edge, now.current.x));
+    },
+    onPanResponderMove: (_, g) => {
+      const s = spare();
+      if (!s || !now.current.photo) return;
+      const edge = s.half / 2 / s.whole;
+      setMoved({ uri: now.current.photo.uri, x: Math.min(1 - edge, Math.max(edge, from.current - g.dx / s.whole)) });
+    },
+    onPanResponderRelease: () => { const { photo: p, onSlid: done, x: at } = now.current; if (p && done) done({ ...p, focus: { ...p.focus, x: at } }); },
+    onPanResponderTerminationRequest: () => false,
+  }), []);
   const name = <View style={styles.tag}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.tagText}>{person.name}</Text></View>;
   return (
+    <View {...slide.panHandlers} style={styles.cell}>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${person.name}. ${photo ? 'Change' : 'Add'} ${isMe ? 'your photo' : 'their photo'}`}
       onPress={onPress}
       onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w !== box.w || h !== box.h) setBox({ w, h }); }}
-      style={styles.cell}
+      style={styles.inside}
     >
       {photo && box.w ? (
-        <CutPhoto photo={photo} width={box.w} height={box.h} style={StyleSheet.absoluteFill} onError={() => onBroken(photo.uri)} />
+        <CutPhoto photo={{ ...photo, focus: { ...photo.focus, x } }} width={box.w} height={box.h} style={StyleSheet.absoluteFill} onError={() => onBroken(photo.uri)} />
       ) : waiting || photo ? null : (
         <View style={[styles.face, stacked ? styles.faceStacked : bare ? styles.faceBare : null]}>
           <Avatar name={person.user?.name ?? person.name} seed={person.user?.avatarSeed ?? person.name} uri={person.user?.avatarUrl} size={stacked ? 88 : 116} />
@@ -231,6 +268,7 @@ function Half({ person, isMe, photo, waiting, stacked, side, bare, top, onPress,
       <View style={[styles.camera, { top: (stacked ? 0 : top) + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
       {bare ? null : <View style={[styles.tagRow, stacked && (side === 'left' ? styles.tagLeft : styles.tagRight)]}>{name}</View>}
     </Pressable>
+    </View>
   );
 }
 
@@ -266,6 +304,7 @@ const styles = StyleSheet.create({
   full: { width: '100%' },
   photos: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 5 },
   half: { flex: 1, minWidth: 0, gap: 5 },
+  inside: { flex: 1 },
   cell: { flex: 1, minHeight: 0, overflow: 'hidden' },
   // Just over the number, which is in the middle; lower when there are no photos, so the faces and it sit together.
   face: { position: 'absolute', left: 0, right: 0, bottom: '50%', marginBottom: 58, alignItems: 'center', gap: spacing.md },
