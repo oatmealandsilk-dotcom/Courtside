@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 import type { Post } from '@/data/types';
 import { notePlayRefused } from '@/features/feed/clipsPlay';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { setSoundMuted, useCardSoundMuted } from '@/features/feed/sound';
+import type { WebClipHandle } from './WebCardClip';
 import { noteClipLoad } from '@/lib/netSpeed';
 
 /** A frame this close to the first kept one is that frame (players land a hair before or after where they are sent). */
@@ -22,8 +23,12 @@ const NEAR_S = 0.05;
  * it, another section: neither of the two), it stays on the frame it stands on and carries on from there. One the browser
  * cannot load (its file gone, a format it has no player for) says so (`onFailed`): the list passes it over.
  */
-export function WebCardClip({ post, live, ahead, onShown, onFailed }: { post: Post; live: boolean; ahead: boolean; onShown: () => void; onFailed: () => void }) {
+export function WebCardClip({ handle, post, live, ahead, onShown, onFailed }: { handle?: React.MutableRefObject<WebClipHandle | null>; post: Post; live: boolean; ahead: boolean; onShown: () => void; onFailed: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  useImperativeHandle(handle, () => ({
+    time: () => video.current?.currentTime ?? 0,
+    seek: (seconds) => { if (video.current) video.current.currentTime = seconds; },
+  }), []);
   const uri = post.videoUrl;
   const from = post.trimStart ?? 0;
   const to = post.trimEnd;
