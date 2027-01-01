@@ -113,7 +113,7 @@ export default function Ask() {
       closeSignal={closeSignal}
       onDismissed={() => (posted ? router.replace(`/question/${posted}`) : goBack())}
       beforeClose={() => guard.current()}
-      header={<SheetTitle title="Ask the community" line="Players and coaches can answer. Everyone sees it." lines={2} onClose={() => { if (guard.current()) close(); }} />}
+      header={<SheetTitle title="Ask the room" line="Players and coaches can answer. Everyone sees it." lines={2} onClose={() => { if (guard.current()) close(); }} />}
     >
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>

@@ -31,7 +31,7 @@ const VIDEO_MS = 12000;
 
 /**
  * Full-screen story viewer for one player. Tap the right side to move on, the
- * left to go back, hold to keep it still; the last one closes. Opened from the archive with ?story=,
+ * left to go back; the last one closes. Opened from the archive with ?story=,
  * it shows that one story on its own, live or not.
  *
  * Its ••• opens the same menu as an Instant's ••• in the feed (post-menu,
@@ -70,10 +70,6 @@ function StoryViewer() {
   const shown = list[Math.min(index, list.length - 1)];
   const current = held && !focused ? (stories.find((st) => st.id === held.story.id) ?? held.story) : shown;
   const progress = useRef(new Animated.Value(0)).current;
-  // A finger resting on it holds it still, its bar and its words away, until it lifts (Instagram's stories: Dec 31, owner,
-  // "Everything exactly like Instagram"). A quick tap still moves on or back.
-  const [resting, setResting] = useState(false);
-  const rest = { delayLongPress: 200, onLongPress: () => setResting(true), onPressOut: () => setResting(false) };
   // Bumped by a tap back on the first Instant: its bar starts over and runs again. setValue stops the run under way
   // (its end never comes), and nothing else would start a new one, so the bar sat empty and the viewer never moved on.
   const [rerun, setRerun] = useState(0);
@@ -91,7 +87,7 @@ function StoryViewer() {
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
   useEffect(() => {
-    if (!current || !focused || resting) return;
+    if (!current || !focused) return;
     let stopped = false;
     let run: Animated.CompositeAnimation | undefined;
     progress.stopAnimation((value) => {
@@ -105,7 +101,7 @@ function StoryViewer() {
       });
     });
     return () => { stopped = true; run?.stop(); };
-  }, [current?.id, index, list.length, focused, resting, progress, rerun]);
+  }, [current?.id, index, list.length, focused, progress, rerun]);
   // Back from the ••• menu: an Instant that went meanwhile (deleted, reported) or was put away
   // (archived from the rail's viewer) is left behind, the way it was when these lived on the viewer
   // itself: the next one slides into its place, or the viewer closes when there is none.
@@ -157,7 +153,7 @@ function StoryViewer() {
     <View style={styles.root}>
       <View style={styles.media}>
         {current.videoUrl ? (
-          <ClipPlayback uri={current.videoUrl} poster={current.thumbnailUrl} active={focused} stilled={resting} preload />
+          <ClipPlayback uri={current.videoUrl} poster={current.thumbnailUrl} active={focused} preload />
         ) : current.imageUrl ? (
           <ExpoImage accessibilityIgnoresInvertColors source={{ uri: current.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
         ) : (
@@ -168,10 +164,10 @@ function StoryViewer() {
       </View>
 
       {/* Tap zones: a third on the left goes back, the rest goes forward. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Previous Instant" onPress={() => step(-1)} {...rest} style={styles.zoneLeft} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Next Instant" onPress={() => step(1)} {...rest} style={styles.zoneRight} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Previous Instant" onPress={() => step(-1)} style={styles.zoneLeft} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Next Instant" onPress={() => step(1)} style={styles.zoneRight} />
 
-      <View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + 8 }, resting && styles.away]}>
+      <View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + 8 }]}>
         <View style={styles.bars}>
           {list.map((s, i) => (
             <View key={s.id} style={styles.barTrack}>
@@ -196,7 +192,7 @@ function StoryViewer() {
         </View>
       </View>
 
-      <View pointerEvents="box-none" style={[styles.bottom, { paddingBottom: insets.bottom + 16 }, resting && styles.away]}>
+      <View pointerEvents="box-none" style={[styles.bottom, { paddingBottom: insets.bottom + 16 }]}>
         {/* Taken down by an admin (migration 108): only its author and admins get here, and see why. */}
         {current.removed ? <RemovedNote removed={current.removed} align="start" onMedia item={{ kind: 'hit', id: current.id, authorId: current.authorId }} /> : null}
         {current.caption ? <Text style={styles.caption}>{current.caption}</Text> : null}
@@ -232,7 +228,6 @@ const HEAD_SHADE = { textShadowColor: '#0009', textShadowRadius: 4 } as const;
 
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#0B0F0C' },
-  away: { opacity: 0 },
   close: { alignSelf: 'flex-end', padding: spacing.md },
   gone: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl },
   goneTitle: { ...typography.heading, color: '#FFFFFF', textAlign: 'center' },
