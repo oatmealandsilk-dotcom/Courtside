@@ -168,7 +168,10 @@ async function pickFeedSection(page, label, timeout) {
 async function openSignedIn(page, address) {
   for (let attempt = 1; ; attempt += 1) {
     await page.goto(address);
-    const opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
+    let opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000);
+    // The sign-in page can show for a moment on the way to Community: a tap meant for Log in then lands on whoever is
+    // under it there (Omar's face, and the full map opened). So it is looked at again a moment later.
+    if (opened.index === 1) { await sleep(900); opened = await page.waitForAny([ON_COMMUNITY, { label: 'Log in' }], 45000); }
     if (opened.index === 0) break;
     try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
     let next;
@@ -239,16 +242,22 @@ async function tapLine(page, spec) {
  */
 async function revealCities(page) {
   const CITIES = /^Cities( this month| in [A-Z][a-z]+)?$/;
-  if (PHONE_COMMUNITY) {
+  const scrollToIt = async () => {
     await page.waitUntil(() => page.call((source) => {
+      // At the end without it: passed on the way down (the list takes what is far off the screen away), so from the top again.
       const re = new RegExp(source);
       const drawn = [...document.querySelectorAll('div, span, h1, h2, h3')].some((e) => e.childElementCount === 0 && re.test((e.textContent || '').trim()) && e.getBoundingClientRect().height > 0);
       if (drawn) return true;
       let scroller = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
       while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 20 && ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
-      if (scroller) scroller.scrollTop += Math.round(innerHeight * 0.7);
+      if (scroller) scroller.scrollTop = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 ? 0 : scroller.scrollTop + Math.round(innerHeight * 0.7);
       return false;
     }, CITIES.source), 20000, 'the city board, Community scrolled down to it');
+  };
+  // Seen, then gone again before it could be brought into view (a slow machine still drawing the last step down, Dec 31): looked for once more.
+  if (PHONE_COMMUNITY) {
+    await scrollToIt();
+    try { await page.reveal({ text: CITIES }, 5000); return; } catch { await scrollToIt(); }
   }
   await page.reveal({ text: CITIES }, 20000);
 }
@@ -3328,6 +3337,86 @@ const STEPS = [
       await page.gone({ text: 'How long' });
       // An ordinary player again for anything after this.
       await page.eval("sessionStorage.removeItem('courtside-demo-new'); true");
+    },
+  },
+  {
+    // Hits that log themselves (Dec 31, Robert: "if you do a hit with someone it should automatically log as a session"):
+    // after a hit the app asks once (?hits=ask), Yes opens "Good hit", then how long and a note, then its post page.
+    name: 'good-hit',
+    title: 'After a hit: "Did you hit with Mira?", Yes, "Good hit", how long and a note, then its post page',
+    async run(page) {
+      // (An earlier step may have been asked about this hit already, and nobody is asked twice on one device.)
+      await page.eval("localStorage.removeItem('courtside-hit-asked:u-you'); true");
+      // (Not openSignedIn: the question can open before Community is ever the page on top.)
+      const ASKED = { text: 'Did you hit with Mira?' };
+      await page.goto('/sign-in?hits=ask');
+      if ((await page.waitForAny([ASKED, { label: 'Log in' }], 45000)).index === 1) {
+        try { await page.tap({ label: 'Log in' }, 5000); } catch { /* it went on to the app by itself */ }
+        const next = await page.waitForAny([{ text: /^Demo build — no accounts, no database/ }, ASKED], 45000);
+        if (next.index === 0) { try { await page.tap({ text: 'Enter' }, 5000); } catch { /* it went on to the app by itself */ } }
+      }
+      await page.waitFor(ASKED, 30000);
+      await page.tap({ text: 'Yes, we played' });
+      await page.waitFor({ text: /^Good hit, / }, 20000);
+    },
+    expect: [{ text: /^Good hit, / }, { label: /days? on court this week$/ }, { text: 'Continue' }],
+    after: async (page) => {
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'How was it?' }, 20000);
+      await page.tap({ text: 'Next' });
+      await page.waitFor({ label: 'Post session' }, 20000);
+      await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true");
+    },
+  },
+  {
+    // Finishing a hit is where people look for it (Dec 31, Robert: "is every function intuitive and findable"): over an
+    // hour in (?hits=on), it still leads Community's list with Finish hit, and + → Session leads with it too.
+    name: 'finish-hit',
+    title: 'During a hit: Finish hit on Community, and first in the Session sheet',
+    async run(page) {
+      await page.goto('/discuss?as=you&hits=on');
+      await page.reveal({ text: 'Finish hit' }, 45000);
+      await page.tap({ text: 'Finish hit' });
+      await page.waitFor({ text: 'Finish your hit with Mira?' }, 20000);
+      await page.tap({ text: 'Still playing' });
+      await page.gone({ text: 'Finish your hit with Mira?' });
+      await page.goto('/new-session?as=you');
+      await page.waitFor({ text: 'Your hit with Mira' }, 45000);
+    },
+    expect: [{ text: 'Finish your hit' }, { text: 'Start something else' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true"); },
+  },
+  {
+    // The clock of a hit fills the screen (Dec 31, Robert: "it should be a big screen ... with the timer in the middle and
+    // a small way to go back into the app"), with a way back to it, End, and End for all, which asks first.
+    name: 'hit-clock',
+    title: 'The full-screen timer of a hit: back to the app, back to the timer, and End for all asks first',
+    async run(page) {
+      await page.goto('/hit-request/hit-demo-now?as=you&hits=on');
+      await page.waitFor({ text: 'Start the clock instead' }, 45000);
+      await page.tap({ text: 'Start the clock instead' });
+      await page.waitFor({ text: 'Start your hit' }, 20000);
+      await page.tap({ text: 'Start the clock' });
+      await page.waitFor({ text: 'End for all' }, 20000);
+      await page.tap({ label: 'Back to app. The clock keeps going' });
+      await page.gone({ text: 'End for all' });
+      await page.tap({ label: 'Back to timer' });
+      await page.waitFor({ text: 'End for all' }, 20000);
+      // Forty minutes in, as a session under five is only ever asked about.
+      await page.eval("(() => { const k = Object.keys(localStorage).find((x) => x.startsWith('courtside-live-session')); const s = JSON.parse(localStorage.getItem(k)); const back = (o) => { if (o && typeof o === 'object') for (const f of Object.keys(o)) { if (f === 'startedAt') o[f] = new Date(Date.parse(o[f]) - 2400000).toISOString(); else back(o[f]); } }; back(s); localStorage.setItem(k, JSON.stringify(s)); return true; })()");
+      // Opened again: its clock comes up by itself.
+      await page.goto('/profile?as=you');
+      await page.waitFor({ text: 'End for all' }, 45000);
+      await page.tap({ text: 'End for all' });
+      await page.waitFor({ text: 'End for everyone?' }, 20000);
+      await page.tap({ text: 'Keep playing' });
+      await page.gone({ text: 'End for everyone?' });
+    },
+    expect: [{ text: 'Hit with Mira' }, { label: 'End for you only' }, { text: 'End for all' }],
+    after: async (page) => {
+      await page.tap({ label: 'End for you only' });
+      await page.waitFor({ text: /^Good hit, / }, 20000);
+      await page.eval("sessionStorage.removeItem('courtside-demo-hits'); true");
     },
   },
   // A video on a post (Dec 14, owner: "Videos on post should not display thumbnail they should display first frame and
