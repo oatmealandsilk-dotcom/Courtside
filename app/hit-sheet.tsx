@@ -10,7 +10,7 @@ import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet
 import { ScoreField } from '@/components/session/ScoreField';
 import { readScore, scoreText } from '@/features/activity/score';
 import { isActive, tagsOnSession } from '@/features/activity/sessionTags';
-import { headToHeadAfter, typedNames } from '@/features/headToHead/record';
+import { headToHeadAfter } from '@/features/headToHead/record';
 import type { HitRequest, ID, SessionPlayer, User } from '@/data/types';
 import { hitWhenHere } from '@/features/hits/courtClock';
 import { keepHitPrefill, prefillFor } from '@/features/hits/followUp';
@@ -41,6 +41,9 @@ export default function HitSheet() {
   if (!hit) return <Gone />;
   return params.step === 'start' ? <Start hit={hit} me={currentUserId} /> : <Ask hit={hit} me={currentUserId} on={params.step === 'finish'} />;
 }
+
+/** Who was unticked as not coming, for this run of the app: never offered as your partner or your opponent after. */
+const didntCome = new Map<ID, ID[]>();
 
 const REFUSED: Partial<Record<string, string>> = {
   called_off: 'This hit was called off.', nobody_joined: 'Nobody else is in this hit.', not_yet: 'It hasn’t started yet.',
@@ -94,6 +97,7 @@ function Ask({ hit, me, on }: { hit: HitRequest; me: ID; on: boolean }) {
     const said = await actions.playHit(hit.id, { minutes: guessMinutes(hit, hitPlays[hit.id]), absent });
     setBusy(false);
     if (!said.ok) { refused(said.why); return; }
+    didntCome.set(hit.id, absent);
     leave(goodHit(hit.id));
   };
   const no = async (leave: (to?: Href) => void) => {
@@ -195,10 +199,9 @@ function After({ hitId, hit, me }: { hitId: ID; hit?: HitRequest; me: ID }) {
   const score = typedScore ?? saved;
   const typed = readScore(score);
   const [asked, setAsked] = useState(false);
-  // Who was there: the hit's people, but anyone unticked as not coming, whose name the log doesn't have.
-  const came = typedNames(session?.opponent).map((n) => n.toLowerCase());
-  const there = match && hit ? matesOf(hit, me, [...blockedIds, ...blockedMeIds]).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u)
-    .filter((u) => !came.length || came.includes(first(u).toLowerCase())) : [];
+  // Who was there: the hit's people, but anyone unticked as not coming.
+  const gone = didntCome.get(hitId) ?? [];
+  const there = match && hit ? matesOf(hit, me, [...blockedIds, ...blockedMeIds]).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u).filter((u) => !gone.includes(u.id)) : [];
   // Doubles: the app can't know who was on your side, so it asks. Nothing is picked for you: a guess would hand someone the wrong result.
   const ever = session ? tagsOnSession(sessionTags, session.id, me, true) : [];
   const teams = match && !ever.length && there.length > 1 && there.length < 4;

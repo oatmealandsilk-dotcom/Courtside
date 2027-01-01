@@ -274,7 +274,7 @@ function Half({ person, isMe, photo, waiting, stacked, side, bare, top, onPress,
           {bare ? name : null}
         </View>
       )}
-      <View style={[styles.camera, { top: (stacked ? 0 : top) + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
+      <View style={[styles.camera, stacked && side === 'right' ? styles.cameraRight : styles.cameraLeft, { top: (stacked ? 0 : top) + 12 }]}><Ionicons name={photo ? 'camera-outline' : 'add'} size={photo ? 17 : 20} color={SOFT.ink} /></View>
       {bare ? null : <View style={[styles.tagRow, stacked && (side === 'left' ? styles.tagLeft : styles.tagRight)]}>{name}</View>}
     </Pressable>
     </View>
@@ -321,7 +321,9 @@ const styles = StyleSheet.create({
   faceStacked: { top: 0, bottom: 0, marginBottom: 0, justifyContent: 'center', paddingBottom: spacing.xl },
   // The names sit low on each half, as on 98, clear of the number in the middle.
   // Says the half can be tapped for another photo.
-  camera: { position: 'absolute', left: 12, width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: SOFT.base, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.14)' },
+  cameraLeft: { left: 12 },
+  cameraRight: { right: 12 },
+  camera: { position: 'absolute', width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: SOFT.base, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.14)' },
   tagRow: { position: 'absolute', left: spacing.sm, right: spacing.sm, bottom: spacing.lg, alignItems: 'center' },
   // In doubles the number is where four photos meet, so the names keep to the outer edges.
   tagLeft: { alignItems: 'flex-start' },
