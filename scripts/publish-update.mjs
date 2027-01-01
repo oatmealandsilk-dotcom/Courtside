@@ -14,14 +14,20 @@ if (!env.EXPO_PUBLIC_SUPABASE_URL || !env.EXPO_PUBLIC_SUPABASE_KEY) {
   console.error('eas.json has no Supabase address and key in build.production.env; not publishing.');
   process.exit(1);
 }
+const platform = process.env.PLATFORM || 'all';
+if (!['all', 'ios', 'android'].includes(platform)) {
+  console.error(`PLATFORM is "${platform}": it can be ios, android or all; not publishing.`);
+  process.exit(1);
+}
 const message = process.argv.slice(2).join(' ').trim() || 'Fixes';
 // --clear-cache (Nov 12): Metro's cache is shared by every worktree (one node_modules), and expo-router's
 // cached page list can point at another worktree's app/ folder; a fresh bundle always uses this one's.
 // Both platforms (Oct 5). Publishing Android before any Android build exists does
 // no harm: no phone is asking for it yet. Publish from main, the branch the
 // Android build is made from, or an update would take its Android fixes away
-// (both platforms share runtime 1.0.0; see app.config.js).
-const run = spawnSync('npx', ['eas-cli@latest', 'update', '--channel', channel, '--environment', 'production', '--platform', 'all', '--message', message, '--non-interactive', '--clear-cache'], {
+// (Android has its own runtime, 'android-1.0.0', so an update made from older, iPhone-only code never reaches it; see
+// app.config.js). PLATFORM=android (or ios) sends to one of the two only.
+const run = spawnSync('npx', ['eas-cli@latest', 'update', '--channel', channel, '--environment', 'production', '--platform', platform, '--message', message, '--non-interactive', '--clear-cache'], {
   stdio: 'inherit',
   env: { ...process.env, ...env, EXPO_BASE_URL: '' },
 });

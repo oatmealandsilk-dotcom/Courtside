@@ -59,7 +59,8 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        # npm ci, never npm install: that one rewrites package-lock.json, and Expo then refuses the build (iPhone builds 32 to 35).
+        run: npm ci --legacy-peer-deps
 
       # Hands the build to Expo and finishes (--no-wait): follow it at expo.dev → courtside → Builds.
       - name: Start the Android build on Expo

@@ -329,6 +329,17 @@ function ThemedStatusBar() {
     }
   }, [theme]);
   useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    // The three buttons some Android phones keep along the bottom (back, home, recents): dark on a light
+    // page, white on a dark one, like the clock at the top. White on beige could not be seen. Android only.
+    try {
+      const { NavigationBar } = require('expo-navigation-bar') as typeof import('expo-navigation-bar');
+      NavigationBar.setStyle(style);
+    } catch {
+      // Not in this build: the buttons follow the phone's own light or dark mode.
+    }
+  }, [style]);
+  useEffect(() => {
     // iPhone builds with the green launch look (Nov 27): the root behind the app is the launch screen's
     // dark green (app.config.js backgroundColor) only for the launch; once the app is up it goes back to
     // white, as it always was, so nothing after the launch changes. Through the app's own module, not
