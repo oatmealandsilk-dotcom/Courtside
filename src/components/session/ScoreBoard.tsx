@@ -103,18 +103,17 @@ const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
 /**
  * The board's two sides for a session: the poster on top, the other side
  * under. Singles by full name; doubles (a partner, or two opponents) by
- * first names, "Alex / June" over "Mira / Dev". A practice with a score has
- * the people it was with under you.
+ * first names, "Alex / June" over "Mira / Dev". A practice with a score
+ * says "Opponent": nobody said which of the people there it was against.
  */
 export function boardSides(s: SessionDetail, author: string, hidden: ID[] = [], people?: { name: string; role: 'opponent' | 'partner' }[]): { you: string; them: string } {
+  // A practice only says who was there, never who was across the net: with a name under you, the score said you
+  // lost to everyone there (Robert, Jan 1: "I didn't lose to all these guys"). Who came is on its own "with" line.
+  if (s.kind !== 'match') return { you: author, them: 'Opponent' };
   // The composer's preview names the players picked (people), before anyone has accepted.
   const { opponents, partners } = people
-    ? (s.kind === 'match' ? { opponents: people.filter((p) => p.role === 'opponent'), partners: people.filter((p) => p.role !== 'opponent') } : { opponents: [], partners: people })
+    ? { opponents: people.filter((p) => p.role === 'opponent'), partners: people.filter((p) => p.role !== 'opponent') }
     : sessionPeople(s, hidden);
-  if (s.kind !== 'match') {
-    const all = [...opponents, ...partners];
-    return { you: author, them: all.length > 1 ? all.map((p) => firstName(p.name)).join(' / ') : all[0]?.name || 'Opponent' };
-  }
   // Nobody named on the other side: the board says so in words (owner, Oct 23: "just say opponent instead of leaving it blank").
   if (!partners.length && opponents.length <= 1) return { you: author, them: opponents[0]?.name || 'Opponent' };
   return { you: [author, ...partners.map((p) => p.name)].map(firstName).join(' / '), them: opponents.length ? opponents.map((o) => firstName(o.name)).join(' / ') : 'Opponents' };
