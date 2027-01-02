@@ -204,10 +204,11 @@ function RootStack() {
           when a tab was tapped, and slid when Back or Save was used). */}
       <Stack.Screen name="edit-profile" options={{ animation: 'slide_from_right' }} />
       {/* Every see-through sheet below (transparentModal) is also listed in SEE_THROUGH in src/lib/goBack.ts, so the Feed keeps the bottom bar as it was under it. */}
-      {/* The Create box brings its own entrance (see compose.tsx); the page itself just fades. A sheet handing over to a
+      {/* The Create box brings its own entrance and dim (see compose.tsx), so its page comes at once: a fade of the page on top
+          of them only made the box late. Opened straight on a form, the page just fades. A sheet handing over to a
           session's "Log it" page (the Session sheet, Oct 16) has its dim and surface up already, so then the page shows at
           once and the sheet growing into it is the whole motion (sheetHandOver); a fade there would dip it. */}
-      <Stack.Screen name="compose" options={() => ({ presentation: 'transparentModal', animation: arrivingHeight() ? 'none' : 'fade', contentStyle: { backgroundColor: 'transparent' } })} />
+      <Stack.Screen name="compose" options={({ route }) => ({ presentation: 'transparentModal', animation: arrivingHeight() || !Object.keys(route.params ?? {}).length ? 'none' : 'fade', contentStyle: { backgroundColor: 'transparent' } })} />
       <Stack.Screen name="ask" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       <Stack.Screen name="comments" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* A session's stats: the comments' stage from a clip's pill, the plain sheet from a post (session-stats.tsx). */}
@@ -234,6 +235,7 @@ function RootStack() {
       {/* A hit's clock and "Good hit": ordinary pages that fade in. As fullScreenModal an iPhone lost taps on Back to app (Jan 1). */}
       <Stack.Screen name="good-hit" options={{ animation: 'fade', gestureEnabled: false }} />
       <Stack.Screen name="hit-clock" options={{ animation: 'fade', gestureEnabled: false }} />
+      <Stack.Screen name="head-to-head" options={{ animation: 'fade', gestureEnabled: false }} />
       {/* "Let your watch log it", before a session page for a player with no watch connected (features/activity/sessionNudge):
           a whole page that fades in, as setup's pages do. No swipe back: on an iPhone Apple's Health sheet comes next, and
           nothing may close the page before it (Apple 5.1.1(iv)); elsewhere its Not now is the way on. */}
@@ -281,6 +283,9 @@ function RootStack() {
       <Stack.Screen name="edit-hit" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* "Add session stats" from a new Post or Clip: a sheet over the post, with its own rise (DragSheet). */}
       <Stack.Screen name="pick-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="pick-photo" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="bank-photo" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+      <Stack.Screen name="player-photo" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* The question page grows out of the Coaching tab's box itself (see ask-coach), so no stock animation. */}
       <Stack.Screen name="ask-coach" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* New message (Dec 28, Robert: "When I click top right I'm not huge fan of animation", then picked "comes up from the

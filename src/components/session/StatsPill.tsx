@@ -7,7 +7,7 @@ import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSe
 
 import { Tappable } from '@/components/Tappable';
 import type { ID, SessionDetail } from '@/data/types';
-import { pillPieces, resultWord, spokenDuration } from '@/features/activity/format';
+import { headSource, pillPieces, resultWord, spokenDuration } from '@/features/activity/format';
 import { spokenScore } from '@/features/activity/score';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { localDay } from '@/features/practice/stats';
@@ -52,7 +52,7 @@ export function StatsPill({ session, hidden = [], onPress, scale = 1, active = f
   const p = pillPieces(session, hidden);
   const result = resultWord(session);
   // The pill shows a match's score beside the result (pillPieces, migration 91); said here as "6 to 4".
-  const spoken = `Session stats: ${[spokenDuration(session.minutes), result?.toLowerCase(), session.kind === 'match' && session.sets?.length ? spokenScore(session.sets) : null, session.maxHr ? `max heart rate ${session.maxHr}` : p.third].filter(Boolean).join(', ')}`;
+  const spoken = `Session stats: ${[spokenDuration(session.minutes), result?.toLowerCase(), session.kind === 'match' && session.sets?.length ? spokenScore(session.sets) : null, session.maxHr ? `max heart rate ${session.maxHr}${headSource(session) ? ` from ${headSource(session)}` : ''}` : p.third].filter(Boolean).join(', ')}`;
   // The room there is, so pieces drop out whole rather than being cut: heart
   // rate (or the player) first, then the result. The time and "See stats" stay.
   // Each version (all pieces, without the last, without both) is laid out

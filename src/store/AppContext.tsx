@@ -17,6 +17,7 @@ import { AppState as DeviceState, Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
 import { setPressV2Admin, tapFastOn } from '@/features/navigation/pressV2';
+import { demoMatches } from '@/features/contacts/demoContacts';
 import { setQuickStartAdmin } from '@/features/feed/quickStart';
 import { setMoveInAdmin } from '@/features/motion/moveIn';
 import { computeStats, localDay, publicStreak, streakAtRisk } from '@/features/practice/stats';
@@ -5547,6 +5548,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hits: s.stories.filter((st) => st.authorId === me),
       following: s.followingIds,
       saved: s.saved,
+      photoBank: 'Your photo bank is not in this file. Your photos are in Profile, Photo bank.',
       messages: s.messages.filter((m) => s.conversations.some((c) => c.id === m.conversationId && me && c.participantIds.includes(me))),
       coachingRequests: s.coachingRequests.filter((r) => r.userId === me),
       integrations: s.integrations.filter((i) => i.connected).map((i) => i.provider),
@@ -13212,7 +13214,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // The demo player is an affiliate with people of their own (src/data/mock/invites.ts); anyone else in the demo has none.
   // Only a build with no database plays the demo's part: a real build never shows made-up money.
   const countReferrals = useCallback(async () => { const me = stateRef.current.currentUserId; return live(me) ? remote.countReferrals(me!) : !isSupabaseConfigured && me ? demoApi.countReferrals(me) : 0; }, []);
-  const matchContacts = useCallback(async (phones: string[], emails: string[]) => { const me = stateRef.current.currentUserId; return live(me) ? remote.matchContacts(phones, emails) : []; }, []);
+  const matchContacts = useCallback(async (phones: string[], emails: string[]) => { const me = stateRef.current.currentUserId; return live(me) ? remote.matchContacts(phones, emails) : isSupabaseConfigured ? [] : demoMatches(phones); }, []);
   const myPhone = useCallback(async () => { const me = stateRef.current.currentUserId; return live(me) ? remote.myPhone() : null; }, []);
   const startPhoneLink = useCallback(async (phone: string) => { await remote.startPhoneLink(phone); }, []);
   const confirmPhoneLink = useCallback(async (phone: string, code: string) => { await remote.confirmPhoneLink(phone, code); }, []);

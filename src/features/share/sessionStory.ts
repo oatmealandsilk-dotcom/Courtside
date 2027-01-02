@@ -1,5 +1,5 @@
 import type { DetectedActivity, ID, MediaCrop, Post, PracticeSession, SessionDetail, User } from '@/data/types';
-import { sessionFromLogged, sessionTitle, statsSourceOf, whatWord } from '@/features/activity/format';
+import { sessionFromLogged, sessionTitle, sourceOf, whatWord } from '@/features/activity/format';
 import { autoTitleOf, postWords } from '@/features/activity/postTitle';
 import { isTennisActivity } from '@/features/activity/workouts';
 import { inviteLink } from '@/features/invite/referral';
@@ -97,7 +97,7 @@ export function storyFromPost(post: Post, me: User | undefined): SessionStory | 
 export function storyFromLog(s: PracticeSession, me: User | undefined, activity?: DetectedActivity): SessionStory {
   const session: SessionDetail = {
     ...sessionFromLogged(s),
-    ...(activity ? { activityId: activity.id, source: statsSourceOf(activity) } : {}),
+    ...(activity ? { activityId: activity.id, ...sourceOf(activity) } : {}),
     ...(activity && !isTennisActivity(activity) && s.kind === 'fitness' && s.workout && activity.distanceM ? { distanceM: activity.distanceM } : {}),
   };
   // A session logged from a hit keeps where it was in its note: "At Alder Park".

@@ -917,6 +917,11 @@ function OnboardingSteps() {
   // Your name moves over the page after it, going on and coming back (NamePage). Each visit is a page of its own.
   const [nameMove, setNameMove] = useState<'on' | 'back' | null>(null);
   const [nameVisit, setNameVisit] = useState(0);
+  const nameVisitNow = useRef(nameVisit);
+  // The town's page is in already, under the name still being looked at: its map may start, and Back is straight back to the name.
+  const [mapAhead, setMapAhead] = useState(false);
+  const nameHolds = useRef(false);
+  nameVisitNow.current = nameVisit;
   const townPage = useRef<React.ReactNode>(null);
   const nameCount = useRef<typeof setupCount | undefined>(undefined);
   // Its video, one for each court, is fetched while the court is being picked.
@@ -928,28 +933,31 @@ function OnboardingSteps() {
   /** What Continue waits for on your name, before the camera goes down. */
   const nameCheck = async () => {
     if (settling() || askToJoin()) return false;
+    const visit = nameVisit;
     moving.current = true;
     try {
       if (asksInviter && !(await claimCode())) return false;
-      // Back was tapped while the friend's username was looked up so it stays where that led (sweep Dec 30).
-      if (beatNow.current !== beat) return false;
+      // Back was tapped while the friend's username was looked up so it stays where that led (sweep Dec 30), this page again included.
+      if (beatNow.current !== beat || nameVisitNow.current !== visit) return false;
       haptics.tap();
       return true;
     } finally {
       moving.current = false;
     }
   };
-  const nameDone = () => {
+  const nameDone = (early: boolean) => {
     if (beatNow.current !== beat) return;
     nameRolled.current = `${courtPicked} ${name.trim()}`;
     cameBack.current = false;
     movedAt.current = Date.now();
+    nameHolds.current = early;
+    setMapAhead(early);
     setNameMove('on');
     setBeat(beat + 1);
     moveTo(0);
   };
   // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
-  const beatBack = () => { backs.current += 1; if (BEATS[beat] === 'town') { if (townTyping) { leaveTownTyping(); return; } townTurn.current += 1; setTownFinding(false); } if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; movedAt.current = Date.now(); setClaiming(false); setNameMove(BEATS[beat - 1] === 'about' ? 'back' : null); setNameVisit((n) => n + 1); setBeat(beat - 1); setStep(0); };
+  const beatBack = () => { backs.current += 1; if (BEATS[beat] === 'town') { if (townTyping) { leaveTownTyping(); return; } townTurn.current += 1; setTownFinding(false); } if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; movedAt.current = Date.now(); setClaiming(false); setNameMove(BEATS[beat - 1] === 'about' && !nameHolds.current ? 'back' : null); nameHolds.current = false; setNameVisit((n) => n + 1); setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
@@ -1393,8 +1401,8 @@ function OnboardingSteps() {
           // Asked for, never required.
           onSkip={townPart === 'ask' || townPart === 'typing' ? () => { if (townPart === 'typing') leaveTownTyping(); void beatOn(); } : undefined}
           onBack={beat > 0 ? beatBack : undefined}
-          // The map waits for your name to have moved off: starting it held that up for half a second.
-          behind={page === 'town' && nameMove !== 'on' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} zoom={townZoom} near={townNear} places={townPlaces} picked={placePicked} covered={townTyping} picker={townPicker} /> : undefined}
+          // The map starts while the name is at rest over it, or waits for it to have moved off: starting it holds that up for half a second.
+          behind={page === 'town' && (nameMove !== 'on' || mapAhead) ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} zoom={townZoom} near={townNear} places={townPlaces} picked={placePicked} covered={townTyping} picker={townPicker} /> : undefined}
           bleed={townPart === 'town' || townPart === 'ask' ? <TownTaps picker={townPicker} onPick={(i) => { const p = townPlaces?.[i]; if (p) lookAt(p.id); else if (placePicked) lookAt(null); }} /> : undefined}
           foot={(under) => (townPart === 'ask' ? <TownFoot ask={{ finding: townFinding, onLocate: () => void findTown(), onSearch: openTownTyping }} />
             : townPart === 'typing' ? <TownFoot typing={{ ready: !!location.trim(), onDone: doneTownTyping }} />
@@ -1445,6 +1453,7 @@ function OnboardingSteps() {
             rolledFor={nameRolled.current.startsWith(`${courtPicked} `) ? nameRolled.current.slice(courtPicked.length + 1) : ''}
             check={nameCheck}
             onDone={nameDone}
+            onGoing={() => { nameHolds.current = false; movedAt.current = Date.now(); }}
             onBack={beatBack}
             coming={nameMove === 'back'}
             leaving={page !== 'about'}

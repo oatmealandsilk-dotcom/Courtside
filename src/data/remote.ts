@@ -29,7 +29,7 @@ import { caloriesEaten } from '@/lib/integrations';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
-import type { PracticePlanRow, TeamPractice, TeamPracticePlan, Lesson, LessonPage, LessonPeople, LessonSetup, OpenLesson, AutoLogAudience, FreeTimes, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, HitPlay, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { PracticePlanRow, TeamPractice, TeamPracticePlan, Lesson, LessonPage, LessonPeople, LessonSetup, OpenLesson, AutoLogAudience, FreeTimes, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, HitPlay, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia, BankPhoto, PhotoFocus } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -5183,6 +5183,97 @@ export const remote = {
       ...(r.last && sets && typeof r.last.won === 'boolean' && r.last.sessionId ? { last: { sessionId: r.last.sessionId, day: String(r.last.day ?? '').slice(0, 10), won: r.last.won, sets } } : {}),
     };
   },
+  /** Your photo bank, newest first. Null before the database has one (migration 312); throws when it could not be read. */
+  async photoBank(me: ID): Promise<BankPhoto[] | null> {
+    const { data, error } = await need().from('photo_bank').select('id, path, w, h, focus_x, focus_y, is_match, hidden_at').eq('user_id', me).order('created_at', { ascending: false }).limit(300);
+    if (error) {
+      if (missingTable(error)) return null;
+      fail('photo bank')(error);
+      throw new Error('Couldn’t load your photo bank.');
+    }
+    return (data ?? []).map((r) => toBankPhoto(r as BankPhotoRow));
+  },
+  /** Whether others may see your bank, and whether that is only mutual friends until you turn it on again (your age group changed). Throws when it could not be read: it is never guessed. */
+  async myPhotoBankOpen(): Promise<{ open: boolean; friendsOnly: boolean }> {
+    const { data, error } = await need().rpc('my_photo_bank_open');
+    if (error) { fail('photo bank switch')(error); throw new Error('Couldn’t load your photo bank.'); }
+    const r = data as { open?: boolean; friends_only?: boolean } | null;
+    return { open: r?.open === true, friendsOnly: r?.friends_only === true };
+  },
+  async setPhotoBankOpen(open: boolean) {
+    const { error } = await need().rpc('set_photo_bank_open', { p_open: open });
+    if (error) { fail('photo bank switch')(error); throw new Error('Check your connection and try again.'); }
+  },
+  /** Another player's bank, newest first: empty when it isn't yours to see, or before migration 312. Throws when it could not be asked. */
+  async photoBankOf(userId: ID): Promise<BankPhoto[]> {
+    if (!UUID_RE.test(userId)) return [];
+    const { data, error } = await need().rpc('photo_bank_of', { p_user: userId });
+    if (error) {
+      if (missingFunction(error)) return [];
+      fail('their photo bank')(error);
+      throw new Error('Couldn’t load their photos.');
+    }
+    return ((data ?? []) as BankPhotoRow[]).map(toBankPhoto);
+  },
+  /** Admins: one photo out of everyone else's sight, or back. */
+  async hideBankPhoto(id: ID, hide: boolean) {
+    const { error } = await need().rpc('admin_hide_bank_photo', { p_id: id, p_hide: hide });
+    if (error) { fail('hide bank photo')(error); throw new Error('Check your connection and try again.'); }
+  },
+  /** Takes a photo out of your bank for good: its files first, so a failure never leaves one behind unseen. */
+  async removeBankPhoto(photo: BankPhoto) {
+    const { error: kept } = await need().storage.from(PHOTO_BANK).remove([photo.path, smallBankPath(photo.path)]);
+    if (kept) { fail('bank photo remove')(kept); throw new Error('Couldn’t delete that photo. Try again.'); }
+    const { error } = await need().from('photo_bank').delete().eq('id', photo.id);
+    if (error) { fail('bank photo remove')(error); throw new Error('Couldn’t delete that photo. Try again.'); }
+  },
+  /** Marks one of your photos as your match photo, in place of the last; null leaves you with none. */
+  async setMatchPhoto(id: ID | null, focus?: PhotoFocus) {
+    const { error } = await need().rpc('set_match_photo', { p_id: id, ...(focus ? { p_x: focus.x, p_y: focus.y } : {}) });
+    if (error) { fail('match photo')(error); throw new Error('Couldn’t save that. Try again.'); }
+  },
+  /** Another player's match photo, when the database lets you see it (match_photo, migration 312). Null for none; throws when it could not be asked. */
+  async matchPhotoOf(userId: ID): Promise<Omit<BankPhoto, 'id' | 'match'> | null> {
+    if (!UUID_RE.test(userId)) return null;
+    const { data, error } = await need().rpc('match_photo', { p_user: userId });
+    if (error) {
+      if (missingFunction(error)) return null;
+      fail('their match photo')(error);
+      throw new Error('Couldn’t load that photo.');
+    }
+    const r = data as BankPhotoRow | null;
+    if (!r?.path) return null;
+    const { path, width, height, focus } = toBankPhoto(r);
+    return { path, width, height, focus };
+  },
+  /** Two doubles partners' one photo, when the database lets you see it (pair_photo, migration 314). Null for none; 'off' before the step has run. */
+  async pairPhoto(one: ID, two: ID): Promise<(Omit<BankPhoto, 'match'> & { by: ID }) | null | 'off'> {
+    if (!UUID_RE.test(one) || !UUID_RE.test(two)) return null;
+    const { data, error } = await need().rpc('pair_photo', { p_one: one, p_two: two });
+    if (error) {
+      if (missingFunction(error)) return 'off';
+      fail('pair photo')(error);
+      throw new Error('Couldn’t load that photo.');
+    }
+    const r = data as (BankPhotoRow & { by: string }) | null;
+    if (!r?.path) return null;
+    const { id, path, width, height, focus } = toBankPhoto(r);
+    return { id, path, width, height, focus, by: r.by };
+  },
+  /** One of your bank photos for you and a doubles partner; null takes theirs or yours off. */
+  async setPairPhoto(partner: ID, id: ID | null, focus?: PhotoFocus) {
+    const { error } = await need().rpc('set_pair_photo', { p_partner: partner, p_id: id, ...(focus ? { p_x: focus.x, p_y: focus.y } : {}) });
+    if (error) { fail('pair photo')(error); throw new Error('Couldn’t save that. Try again.'); }
+  },
+  /** Links that open bank photos for the next hour, by where each is kept. One that won't open is missing. Null: no answer. */
+  async signBankPhotos(paths: string[]): Promise<Record<string, string> | null> {
+    if (!paths.length) return {};
+    const { data, error } = await need().storage.from(PHOTO_BANK).createSignedUrls(paths, CHAT_PHOTO_LINK_SECONDS);
+    if (error) { fail('bank photo links')(error); return null; }
+    const out: Record<string, string> = {};
+    for (const row of data ?? []) if (row.path && row.signedUrl && !row.error) out[row.path] = row.signedUrl;
+    return out;
+  },
   /**
    * Your weekly streaks with hitting partners (my_partner_streaks, migration
    * 180): only live ones of 2+ weeks, with people the teen rules let you see.
@@ -7438,6 +7529,46 @@ export async function uploadChatPhoto(me: ID, conversationId: ID, picked: ChatPh
   } catch (error) {
     fail('chat photo upload')(error);
     throw new Error(error instanceof Error ? error.message : String(error));
+  }
+}
+
+/* ---------------------------------------------------------- photo bank */
+
+/** The private shelf of every player's photo bank (migration 312). */
+const PHOTO_BANK = 'photo-bank';
+/** A bank photo's long edge: it fills a whole story picture, so it is kept bigger than a post's. */
+const BANK_PHOTO_EDGE = 2160;
+/** Where a photo's small copy for the grid is kept, beside it. */
+export const smallBankPath = (path: string) => path.replace(/\.jpg$/, '-s.jpg');
+
+interface BankPhotoRow { id: string; path: string; w: number; h: number; focus_x: number; focus_y: number; is_match?: boolean; hidden_at?: string | null; hidden?: boolean }
+const toBankPhoto = (r: BankPhotoRow): BankPhoto => ({ id: r.id, path: r.path, width: r.w, height: r.h, focus: { x: Number(r.focus_x), y: Number(r.focus_y) }, match: !!r.is_match, ...(r.hidden || r.hidden_at ? { hidden: true } : {}) });
+
+/** A photo drawn afresh for the bank, which leaves behind what the camera wrote into it (where it was taken). Throws if it can't be. */
+export async function drawBankPhoto(original: string): Promise<{ uri: string; width: number; height: number }> {
+  const drawn = await shrinkPhotoSized(original, BANK_PHOTO_EDGE, 0.85);
+  if (!drawn.width || !drawn.height || drawn.uri === original) throw new Error(CHAT_PHOTO_UNREADABLE);
+  return drawn;
+}
+
+/** Puts one photo in your bank. Throws with plain words if it cannot; a photo that is not listed takes its files back. */
+export async function uploadBankPhoto(me: ID, drawn: { uri: string; width: number; height: number }): Promise<BankPhoto> {
+  const db = need();
+  const path = `${me.toLowerCase()}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.jpg`;
+  try {
+    await uploadWithProgress(path, drawn.uri, 'image/jpeg', undefined, PHOTO_BANK, CHAT_PHOTO_LINK_SECONDS);
+    // Without its small copy the grid shows the photo itself.
+    const small = await shrinkCover(drawn.uri);
+    if (small) await uploadWithProgress(smallBankPath(path), small, 'image/jpeg', undefined, PHOTO_BANK, CHAT_PHOTO_LINK_SECONDS).catch(() => undefined);
+    const { data, error } = await db.from('photo_bank').insert({ path, w: drawn.width, h: drawn.height }).select('id, path, w, h, focus_x, focus_y, is_match').single();
+    if (error) throw error;
+    return toBankPhoto(data as BankPhotoRow);
+  } catch (error) {
+    // The row too: it may have gone in with only its answer lost, and would be a blank tile without its files.
+    void db.from('photo_bank').delete().eq('path', path).then(() => db.storage.from(PHOTO_BANK).remove([path, smallBankPath(path)]));
+    fail('bank photo upload')(error);
+    const message = error instanceof Error ? error.message : String((error as { message?: string })?.message ?? '');
+    throw new Error(/row-level security|bank is full/i.test(message) ? 'Your bank is full, or you’ve added a lot today. Delete some, or try again tomorrow.' : 'Couldn’t add that photo. Check your connection and try again.');
   }
 }
 

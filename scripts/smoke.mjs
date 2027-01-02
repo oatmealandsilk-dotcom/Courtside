@@ -2387,6 +2387,17 @@ const STEPS = [
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.reveal({ text: 'Edit profile' }); await page.waitFor({ text: 'Edit profile' }); },
   },
   {
+    name: 'photo-bank',
+    title: 'Photo bank (your photos for the big pictures)',
+    async run(page) {
+      await page.reveal({ label: /^Photo bank/ });
+      await page.tap({ label: /^Photo bank/ });
+    },
+    // The switch that turns your bank off for others leads the page, before any photo is in it.
+    expect: [{ label: 'Show on my profile' }, { text: 'Add photos' }, { text: 'From your posts' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ text: 'Edit profile' }); },
+  },
+  {
     name: 'settings',
     title: 'Settings',
     async run(page) {
@@ -3073,13 +3084,45 @@ const STEPS = [
       await page.tap({ text: 'Done · 4 added' });
       await page.gone({ text: 'Done · 4 added' });
     },
-    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) saved for .+ until / }],
+    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) held for .+ (until |for 3 hours)/ }],
     after: async (page) => {
       // People picked: closing asks first, as with anything written in it (Dec 29).
       await page.tap({ label: 'Close' });
       await page.waitFor({ text: 'Discard this hit?' });
       await page.tap({ text: 'Discard' });
       await page.gone({ text: 'Schedule and invite 4' });
+      if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Community' });
+    },
+  },
+  {
+    // Dec 31, owner: "Yes, plus phone numbers": Look in my contacts, in Invite players. The demo's own made-up contacts: Theo
+    // is a player here, Ben isn't and gets a text once the hit is up. Closed again, nothing posted, no text opened.
+    name: 'hit-contacts',
+    title: 'Schedule a hit: look in my contacts',
+    async run(page) {
+      await openHitSheet(page);
+      await page.waitFor({ text: /^Schedule$/ });
+      await sheetSettled(page);
+      await page.tap({ label: 'Open spot. Invite a player' });
+      await page.tap({ label: 'Look in my contacts' });
+      await page.waitFor({ text: 'See who’s already here' });
+      await sleep(600); // the page slides in
+      await page.tap({ label: 'Check my contacts' });
+      await page.waitFor({ text: 'Not on CourtSide yet' });
+      await sleep(600);
+      await page.tap({ label: /^Invite Theo Park, / });
+      await page.tap({ label: 'Invite Ben Holt by text' });
+      await page.waitFor({ text: 'Gets your text once it’s up' });
+      await page.tap({ text: 'Done · 2 added' });
+      await page.gone({ text: 'Done · 2 added' });
+    },
+    expect: [{ text: 'Schedule and invite 2' }, { text: 'The spot is held. Tap + to add one for Ben.' }, { label: 'Theo Park, will be invited, and 1 more' }],
+    after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.waitFor({ text: 'Discard this hit?' });
+      await page.tap({ text: 'Discard' });
+      await page.gone({ text: 'Schedule and invite 2' });
       if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
       await page.waitFor({ label: 'Community' });
     },
@@ -3779,6 +3822,31 @@ const STEPS = [
     },
   },
   {
+    // You against them (Jan 1, 2027, Robert: "Everytime you log a match against someone it will show up"): the record
+    // turns over to count the match just logged, Continue goes on to its post page, and it isn't shown twice.
+    name: 'head-to-head',
+    title: 'A match logged against Mira: the two of them side by side, 2-0 turning to 3-0, then its post page',
+    async run(page) {
+      await page.goto('/log-session?nudged=1&hand=1&as=you');
+      await page.waitFor({ text: 'How long' }, 45000);
+      await page.tap({ text: 'Match' });
+      await page.tap({ label: /^Score, your games first/ });
+      await page.type('6-4 3-6 10-7');
+      // The box being typed in is brought back into view a moment after: the list is scrolled to once that is done.
+      await sleep(700);
+      await page.reveal({ text: 'Mira Okafor' });
+      await page.tap({ text: 'Mira Okafor' });
+      await page.reveal({ text: 'Save' });
+      await page.tap({ text: 'Save' });
+      await page.waitFor({ label: 'You 3, Mira 0' }, 20000);
+    },
+    expect: [{ label: 'You 3, Mira 0' }, { text: /^You won 6–4 3–6/ }, { text: 'Mira will be asked to confirm it.' }, { text: 'Continue' }],
+    after: async (page) => {
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ label: 'Post session' }, 20000);
+    },
+  },
+  {
     // Finishing a hit is where people look for it (Dec 31, Robert: "is every function intuitive and findable"): over an
     // hour in (?hits=on), it still leads Community's list with Finish hit, and + → Session leads with it too.
     name: 'finish-hit',
@@ -3858,12 +3926,37 @@ const STEPS = [
       await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
       if (await page.eval('window.__smokeClips.cards[2].silent')) throw new Error('Demo clip 2 is silent though the sound was turned on at clip 1: it stays on for the next video (src/features/feed/sound.ts)');
+      // A clip full screen: held on either side it plays at double speed until let go, and never in the middle (Reels').
+      await page.tap({ label: 'June\'s clip, Demo clip 2' });
+      await page.waitFor({ label: 'Pause clip' }, 20000);
+      const speeds = await page.eval(`(async () => {
+        const rest = (ms) => new Promise((r) => setTimeout(r, ms));
+        const b = [...document.querySelectorAll('button[aria-label="Pause clip"]')].find((x) => { const r = x.getBoundingClientRect(); return r.top < 300 && r.bottom > 300; });
+        const box = b.getBoundingClientRect();
+        const fastest = () => Math.max(...[...document.querySelectorAll('video')].map((v) => v.playbackRate));
+        const out = [];
+        for (const at of [0.1, 0.5, 0.9]) {
+          const where = { bubbles: true, clientX: box.left + box.width * at, clientY: 400 };
+          b.dispatchEvent(new PointerEvent('pointerdown', where));
+          await rest(450);
+          out.push(fastest());
+          b.dispatchEvent(new PointerEvent('pointerup', where));
+          await rest(80);
+          out.push(fastest());
+        }
+        return out.join(' ');
+      })()`);
+      if (speeds !== '2 1 1 1 2 1') throw new Error(`A hold on a full-screen clip's left, middle and right (held, let go) played at ${speeds}, not 2 1 1 1 2 1 (src/features/feed/holdSides.ts)`);
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'June\'s clip, Demo clip 2' }, 10000);
       // A carousel's videos play the same way (the owner's screenshot, Dec 26: a still with a big play mark): its first
-      // page, nothing on the photo's, then its third; a tap on one turns its sound off, and never opens anything.
+      // page, nothing on the photo's, then its third. A tap on one turns its sound off and on, as on
+      // Instagram. The button beside its speaker opens it full screen with its sound still on, playing on from there
+      // (Dec 31, owner: "Should be a way to view this in full screen without muting the clip"); a tap there pauses it, the speaker there is the sound's, and closed the card plays on.
       const now = () => page.eval(`(() => {
         const v = [...document.querySelectorAll('video')].filter((x) => !x.paused);
         const slide = v[0]?.closest('[aria-label^="Demo carousel, video"]');
-        return { playing: v.length, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
+        return { playing: v.length, at: v[0]?.currentTime ?? null, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
       })()`);
       const until = (want, what) => page.waitUntil(async () => { const c = await now(); return Object.entries(want).every(([k, x]) => c[k] === x); }, 10000, what);
       const turnTo = (i) => page.waitUntil(() => page.eval(`(() => {
@@ -3891,6 +3984,24 @@ const STEPS = [
       await page.tap({ label: 'Demo carousel, video 3 of 3' });
       await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: true }, 'a tap on the carousel\'s video to turn its sound off');
       await page.waitFor({ label: 'Unmute video' }, 5000);
+      await sleep(400); // Past the double tap's window: two quick ones are a like.
+      await page.tap({ label: 'Demo carousel, video 3 of 3' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'a second tap to turn it back on');
+      await page.tap({ label: 'Watch full screen' });
+      await page.waitFor({ label: 'Video 3 of 3. Pause it' }, 10000);
+      await until({ playing: 1, slide: null, silent: false }, 'the video opened full screen to play there, alone, with its sound still on');
+      await page.waitFor({ label: 'Turn sound off' }, 5000);
+      await page.tap({ label: 'Video 3 of 3. Pause it' });
+      await until({ playing: 0 }, 'a tap on the video full screen to pause it');
+      await page.tap({ label: 'Video 3 of 3. Play it' });
+      await until({ playing: 1, slide: null, silent: false }, 'a second tap to play it on, its sound still on');
+      await page.tap({ label: 'Turn sound off' });
+      await until({ playing: 1, slide: null, silent: true }, 'the speaker full screen to turn its sound off');
+      await page.tap({ label: 'Turn sound on' });
+      await until({ playing: 1, slide: null, silent: false }, 'the speaker full screen to turn its sound back on');
+      await page.tap({ label: 'Close' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the card to play on once the video is closed, its sound still on');
+      await page.waitFor({ label: 'Mute video' }, 5000);
     },
     expect: [{ label: 'Demo carousel, video 3 of 3' }],
     after: async (page) => {

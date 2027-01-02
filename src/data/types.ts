@@ -559,6 +559,8 @@ export interface SessionDetail {
   activityId?: ID;
   /** Where the numbers came from, for the label under them. */
   source?: StatsSource;
+  /** The Garmin watch's model ("Venu 3"), which Garmin wants named beside its numbers: only on a session from Garmin's own connection, written by the server (migration 308). */
+  model?: string;
   /** Only when the author chose to share heart rate (any age once migration 72 runs; adults only before). */
   maxHr?: number;
   avgHr?: number;
@@ -2416,7 +2418,8 @@ export interface SharePreview {
     /** Demo posts carry a court card instead of a picture. */
     mediaLabel?: string;
     likes: number; comments: number; courtName?: string; courtId?: string; location?: string;
-    session?: { minutes?: number; focus?: string; kind?: PracticeSession['kind'] };
+    /** `source` and `model` only for a Garmin's session (migration 308). */
+    session?: { minutes?: number; focus?: string; kind?: PracticeSession['kind']; source?: 'garmin'; model?: string };
   };
   profile?: {
     bio?: string; followers: number; posts: number; skillSystem?: SkillSystem; rating?: number;
@@ -2672,4 +2675,21 @@ export interface MerchItem {
   buyUrl?: string;
   /** Shown, but not for sale yet: "Coming soon" in place of the price and no Buy. */
   soon?: boolean;
+}
+
+/** The point of a photo to keep in sight when it is cut to a tall shape: 0 to 1 from its top left. */
+export interface PhotoFocus { x: number; y: number }
+
+/** One photo of a player's own photo bank (migration 312). Everyone who can see their posts sees it, unless they switched their bank off. */
+export interface BankPhoto {
+  id: ID;
+  /** Where it is kept on the private shelf; in the demo, the picture itself. */
+  path: string;
+  width: number;
+  height: number;
+  focus: PhotoFocus;
+  /** Their half of a head to head: shown to people they have a confirmed match with even when the bank is off. One at most. */
+  match: boolean;
+  /** Taken out of everyone else's sight by an admin. */
+  hidden?: boolean;
 }

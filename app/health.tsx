@@ -2,7 +2,6 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import Reanimated, { LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import { goBack } from '@/lib/goBack';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -39,6 +38,7 @@ import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import type { Integration, User } from '@/data/types';
 import { PaneFade } from '@/components/PickEase';
+import { openLegal } from '@/lib/legal';
 import { buttonShape, font, colors, radius, spacing, typography } from '@/theme';
 
 /** What each source is, in a line, and how it connects. */
@@ -307,7 +307,7 @@ export default function Health() {
     const spinner = loading && !(tennisCard && !i.readsWorkouts) && !reconnectHere && !offerBusy;
     return (
       // A row eases to its new height when what is in it comes and goes (Oct 22 sweep).
-      <Reanimated.View key={i.provider} layout={ROW_GLIDE} style={index > 0 && styles.rowLine}>
+      <View key={i.provider} style={index > 0 && styles.rowLine}>
         {/* Connect's row turning into the connected one (and back) fades over. */}
         <PaneFade of={i.connected ? 'on' : 'off'}>
         {i.connected ? (
@@ -335,6 +335,10 @@ export default function Health() {
               {blocked ? null : <Text style={styles.line}>{about.line}</Text>}
               {needsBuild ? <Text style={styles.line}>{inExpoGo() ? 'Available in the App Store version of CourtSide.' : 'Coming in the next app update.'}</Text>
                 : !blocked && !SIGNS_IN.has(i.provider) ? <Text style={styles.how}>{about.how}</Text> : null}
+              {/* The terms' "If you connect Garmin" part, agreed to by connecting. */}
+              {i.provider === 'garmin' && garminDirect ? (
+                <Text style={styles.how}>By connecting, you agree to our <Text accessibilityRole="link" onPress={() => openLegal('terms')} style={styles.link}>Terms</Text>.</Text>
+              ) : null}
             </View>
             {spinner ? <CourtSpinner size={26} />
               // Not something to press: quiet words in the button's place.
@@ -434,7 +438,7 @@ export default function Health() {
           </View>
         ) : null}
         </Words>
-      </Reanimated.View>
+      </View>
     );
   };
 
@@ -461,12 +465,9 @@ export default function Health() {
       {healthHistory.length ? limits : null}
 
       <Text accessibilityRole="header" onLayout={(e) => { trackersY.current = e.nativeEvent.layout.y; }} style={[styles.sectionTitle, styles.sectionGap]}>Trackers</Text>
-      {/* Rows there on arrival just show; what changes afterwards fades and glides. */}
-      <LayoutAnimationConfig skipEntering>
       <View>
         {trackerRows.map(row)}
       </View>
-      </LayoutAnimationConfig>
 
       {healthHistory.length ? null : limits}
 
@@ -476,11 +477,9 @@ export default function Health() {
         <FoodSection userId={currentUserId} rowsBelow={foodRows.length > 0} />
       </View>
       {foodRows.length ? (
-        <LayoutAnimationConfig skipEntering>
         <View style={styles.foodRows}>
           {foodRows.map(row)}
         </View>
-        </LayoutAnimationConfig>
       ) : null}
 
       {/* Says what the server does: WHOOP's numbers go on disconnect only once its switch is on. Who else
@@ -540,15 +539,13 @@ function Limits({ user }: { user: User }) {
 }
 
 /*
- * A row eases to its new height when its buttons or cards come and go. On a phone the
- * row itself glides (a layout transition). In a browser Reanimated does that by
- * scaling the row, which stretches its words, so there the words column changes its
- * real height instead (GlideHeight) and the row follows.
+ * A row eases to its new height when its buttons or cards come and go: the words column changes its real height
+ * (GlideHeight), and everything under it follows. Never a layout transition on the rows (an iPhone's had one until Jan 1):
+ * it also ran when something above them grew (the Food card, as the page opens), and when the phone stuttered for as long
+ * as it lasted, its end was lost and the row stayed where it had been, its words over the card's.
  */
-const ROW_GLIDE = Platform.OS === 'web' ? undefined : LinearTransition.duration(220);
 function Words({ style, contentStyle, children }: { style: StyleProp<ViewStyle>; contentStyle: StyleProp<ViewStyle>; children: React.ReactNode }) {
-  if (Platform.OS === 'web') return <GlideHeight style={style} contentStyle={contentStyle} duration={220}>{children}</GlideHeight>;
-  return <View style={[style, contentStyle]}>{children}</View>;
+  return <GlideHeight style={style} contentStyle={contentStyle} duration={220}>{children}</GlideHeight>;
 }
 
 const styleDefinitions = StyleSheet.create({

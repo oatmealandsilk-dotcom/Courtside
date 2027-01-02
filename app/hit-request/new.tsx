@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type TextInput } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type TextInput } from 'react-native';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { FoldChevron } from '@/components/ui/FoldChevron';
@@ -10,6 +10,8 @@ import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID, User } from '@/data/types';
 import { firstDaySays } from '@/features/dayOne/dayOne';
+import type { PhoneContact } from '@/features/contacts/phoneContacts';
+import { firstName, textToHit } from '@/features/contacts/textContact';
 import { EVERYONE_FRIENDS_LINE, HIT_FRIENDS, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { groupBars } from '@/features/hits/groupHit';
@@ -24,16 +26,16 @@ import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
-import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
+import { courtRows, fetchCourts, isClosedCourt, peekCourts, type Court } from '@/features/players/courts';
 import { useCourtHits } from '@/features/places/useCourtHits';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { Collapse } from '@/components/ui/Collapse';
-import { Fold, useFoldTogether } from '@/components/ui/Fold';
+import { Fold, useFoldTogether, useFoldTrack, type FoldTrack } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { HitCourt, useCourtRoom } from '@/components/hits/HitCourt';
 import { otherClockLine } from '@/features/hits/courtClock';
-import { Cells, CourtClock, GameTabs, JoinInstead, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { Cells, GameTabs, JoinInstead, LINE_MS, Line, Options, WhenPanel, WhereList, WordsRow, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HitNameField } from '@/components/hits/HitNameField';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
@@ -56,6 +58,7 @@ import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
+import { useKeysUp } from '@/lib/useKeysUp';
 import { useApp, useReach } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
@@ -103,6 +106,13 @@ const soonestToday = () => {
 const onWheel = (mins: number) => Math.min(LAST_MIN, Math.max(FIRST_MIN, Math.round(mins / STEP_MIN) * STEP_MIN));
 /** How far ahead the sheet's first guess at a time is: the next evening at least this far off (look 1). */
 const GUESS_AHEAD_MS = 3 * 3_600_000;
+/** The courts near you that a hit may be at. The same list for the same courts, so asking for them again changes nothing on the page. */
+const offered = new WeakMap<Court[], Court[]>();
+const openCourts = (list: Court[]): Court[] => {
+  const open = offered.get(list) ?? list.filter((c) => !isClosedCourt(c));
+  offered.set(list, open);
+  return open;
+};
 /** A court further than this from you is not offered as your court (you're away from home). */
 const YOUR_COURT_MILES = 30;
 
@@ -245,6 +255,11 @@ export default function NewHit() {
   // The players from "Ask to hit" start ticked, once they are known.
   const seeded = useRef(false);
   useEffect(() => { if (!seeded.current && askedIds.length) { seeded.current = true; setPicked((p) => [...askedIds, ...p.filter((id) => !askedIds.includes(id))].slice(0, HIT_INVITE_MAX)); } }, [askedIds]);
+  // People in your contacts who aren't on CourtSide: each gets a text you send, once the hit is up (features/hits/ContactPanes).
+  // Only on a hit anyone can join: a link to one for invites, or for a group, would let nobody new in. They come back if it opens up again.
+  const [textPicks, setTexts] = useState<PhoneContact[]>([]);
+  const canText = look === '1' && !groupOnly && (audience === 'everyone' || audience === 'save_spot');
+  const texting = canText ? textPicks : [];
   const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const [withGroups, setWithGroups] = useState(false);
   // "My groups" is for someone known to be an adult. Groups are for everyone
@@ -271,9 +286,6 @@ export default function NewHit() {
     return { ...(isMapCourtId(params.courtId) ? { id: params.courtId } : {}), name: cutWords(name, 120), lat, lng };
   });
   const [typed, setTyped] = useState('');
-  const [courts, setCourts] = useState<Court[]>([]);
-  // So an empty Where says why: still on their way, or couldn't load.
-  const [courtsState, setCourtsState] = useState<CourtsState>('loading');
   // A typed town ("Cary, NC") is looked up first, as the map does, so the courts are never another city's in the same state.
   // Not known to be an adult: a hit reaches only the friends who follow you back (hits/visible), and the sheet says so.
   const forFriends = !!currentUser && notKnownAdult(currentUser);
@@ -284,6 +296,11 @@ export default function NewHit() {
   const standIn = !!currentUser && homeIsStandIn(currentUser, detectedCoords, town);
   const from = standIn ? null : home;
   const lost = useNoHomeLine(currentUser, !!home && standIn);
+  // Already on the phone (the map asks for the same ones), the courts are in from the first drawing.
+  const [onPhone] = useState(() => (from ? peekCourts(from) : undefined));
+  const [courts, setCourts] = useState<Court[]>(() => (onPhone ? openCourts(onPhone) : []));
+  // So an empty Where says why: still on their way, or couldn't load.
+  const [courtsState, setCourtsState] = useState<CourtsState>(onPhone ? 'ready' : 'loading');
   // "Flexible" (no court yet): offered only when where you are is really known (this phone's spot, the
   // spot you last shared, or your profile's town), never the guess the courts list falls back on,
   // so the hit is never put in a city you aren't in. The town it says it is near is the one beside that
@@ -306,7 +323,7 @@ export default function NewHit() {
   useEffect(() => {
     if (!from) { setCourts((had) => (had.length ? [] : had)); setCourtsState('loading'); return undefined; }
     let on = true;
-    fetchCourts(from).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
+    fetchCourts(from).then((list) => { if (on) { setCourts(openCourts(list)); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
     return () => { on = false; };
   }, [from]);
   // Asking one player who'd rather hit nearer than you are (migration 120): the same friendly line as their card, where you pick the court.
@@ -390,6 +407,7 @@ export default function NewHit() {
     if (groupOnlyId && !groupOnly) { setError('You’re not in that group anymore. Pick who can join again.'); return; }
     // It goes up as it is now: until the answer the form takes no more words or taps, which closed with it, unsaid (sweep Dec 30).
     Keyboard.dismiss();
+    setOpenLine(null);
     setSaving(true);
     setError('');
     const going = (async () => {
@@ -430,7 +448,8 @@ export default function NewHit() {
     if ((look === 'E' || look === '1') && posted.current) {
       setScheduled(true);
       haptics.reward();
-      scheduledTimer.current = setTimeout(() => setCloseSignal((n) => n + 1), look === '1' ? HIT_UP_MS : 560);
+      // More than one text to send: it stays, with a button for each.
+      if (texting.length < 2) scheduledTimer.current = setTimeout(() => setCloseSignal((n) => n + 1), look === '1' ? HIT_UP_MS : 560);
       return;
     }
     setCloseSignal((n) => n + 1);
@@ -440,11 +459,15 @@ export default function NewHit() {
 
   // Away first, then the note: its "Send to a chat" opens the Send-to sheet over the page, never over this sheet on its way out.
   // Closed while Post was still saving: the note comes once it has (or, if it didn't post, the words the sheet would have said).
+  const navigation = useNavigation();
   const done = () => {
     if (finished.current) return;
     finished.current = true;
     clearTimeout(scheduledTimer.current);
-    goBack();
+    // From the Create box on a phone, its page is still under this one, clear (compose's openSheet): the two go as one.
+    const { routes, index } = navigation.getState() as { routes: { name: string }[]; index: number };
+    if (Platform.OS !== 'web' && routes[index]?.name === 'hit-request/new' && routes[index - 1]?.name === 'compose') router.dismiss(2);
+    else goBack();
     const then = afterClose.current;
     afterClose.current = null;
     if (then) { then(); return; }
@@ -460,7 +483,11 @@ export default function NewHit() {
   };
 
   // "Your hit is scheduled" (or "Sent to Sam"), with a way on: Send to a chat, or Open chat.
+  const anyTexted = useRef(false);
+  const textAbout = (c: PhoneContact, id: string) => { anyTexted.current = true; if (currentUser) void textToHit(c, { id, startsAt: start.toISOString() }, currentUser.handle, notKnownAdult(currentUser)); };
   const noteUp = (id: string) => {
+    // The one text you asked for opens as the sheet goes, ready for you to send.
+    if (texting.length === 1) textAbout(texting[0], id);
     // Its card, back on the list, may say "We'll tell you when someone's in" (the first hit only: features/hits/hitTips).
     markJustPosted(id);
     const to = sentTo.current;
@@ -475,6 +502,8 @@ export default function NewHit() {
     const none = !!took && !took.length && to.length > 0;
     const body = none ? `${to.length === 1 ? `${namesOf(to)} can’t` : 'The people you picked can’t'} be invited.${audience === 'invite_only' && !groupsOn ? ' Nobody else can see it.' : ''}`
       : took && took.length < to.length ? `${took.length} of ${to.length} were invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
+    // Gone before any of several texts was opened: where they are still a tap away.
+    if (texting.length > 1 && !anyTexted.current) { showToast({ title: 'Your hit is scheduled', body: `${body ? `${body} ` : ''}Your texts haven’t been sent.`, icon: 'chatbubble-outline', href: popUp.hitUp(id) }); return; }
     // Back on a new player's first page, which says it itself (features/dayOne). Someone left out is still said.
     if (!body && firstDaySays()) return;
     if (forChat) { showToast({ title: `Sent to ${chatName}`, body, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
@@ -517,7 +546,7 @@ export default function NewHit() {
   // Closing with a name or a note written, or people picked to invite, asks before it is thrown away (as Ask the room does).
   // Nothing of yours in it, already posting or up, it closes at once.
   const mayClose = (then: () => void = () => setCloseSignal((n) => n + 1)): boolean => {
-    const written = !!hitTitle.trim() || note.trim() !== cutWords(params.note ?? '', 280).trim() || picked.some((id) => !askedIds.includes(id));
+    const written = !!hitTitle.trim() || note.trim() !== cutWords(params.note ?? '', 280).trim() || picked.some((id) => !askedIds.includes(id)) || textPicks.length > 0;
     if (!written || saving || scheduled || posted.current || posting.current) return true;
     confirm({ title: 'Discard this hit?', message: 'It hasn’t been scheduled yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
     return false;
@@ -602,6 +631,13 @@ export default function NewHit() {
   const [overflow, setOverflow] = useState(false);
   const measured = () => { const { h, c } = scrollAt.current; if (h && c) setOverflow(c > h + 1); };
   const together = useFoldTogether();
+  // How open each line is: the court gives them their room (HitCourt's useCourtRoom).
+  const whenT = useFoldTrack(); const whereT = useFoldTrack(); const levelT = useFoldTrack(); const whoT = useFoldTrack(); const noteT = useFoldTrack();
+  const repeatT = useFoldTrack(); const repeatSaysT = useFoldTrack(); const repeatMineT = useFoldTrack();
+  const tracks = useMemo(() => [whenT, whereT, levelT, whoT, repeatT, repeatSaysT, repeatMineT, noteT], [whenT, whereT, levelT, whoT, repeatT, repeatSaysT, repeatMineT, noteT]);
+  const repeatTracks = useMemo((): [FoldTrack, FoldTrack, FoldTrack] => [repeatT, repeatSaysT, repeatMineT], [repeatT, repeatSaysT, repeatMineT]);
+  // Typing: the boxes have the room, and the button waits behind Done (or the keyboard's own key).
+  const keysUp = useKeysUp();
   const nameRef = useRef<TextInput>(null);
   // Counted up when Schedule asks you to choose where: the court search takes the keyboard.
   const [findCourt, setFindCourt] = useState(0);
@@ -643,8 +679,9 @@ export default function NewHit() {
     for (let d = 0; d < WHEEL_DAYS; d++) if (atMinutes(days[d], at).getTime() >= Date.now() + GUESS_AHEAD_MS) return { day: d, mins: at };
     return { day: 1, mins: at };
   }, [days]);
-  useEffect(() => {
-    if (look !== '1' || filled || memory === undefined) return;
+  // Set while the page is being drawn, not after it: with what you scheduled last already known (the Create box reads it
+  // ahead) the sheet comes up with its lines in it, drawn once.
+  if (look === '1' && !filled && memory !== undefined) {
     if (!seed1) {
       const next = nextFree(last1?.minutes ?? 18 * 60);
       setDay(next.day);
@@ -654,13 +691,13 @@ export default function NewHit() {
     // (A game the page was opened with, a rematch's singles, is kept.)
     if (last1 && params.format !== 'singles' && params.format !== 'doubles' && params.format !== 'hit') { setFormat(last1.format); setSpots(last1.spots); }
     setFilled(true);
-  }, [look, filled, memory]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
   // Where: your court (the last hit's, else one you follow), else the nearest. The courts you follow are asked for once;
   // after a moment without them the nearest is used.
   useEffect(() => { if (look === '1' && currentUserId && followedCourts === null) void actions.loadFollowedCourts(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [followWaitOver, setFollowWaitOver] = useState(false);
-  useEffect(() => { if (look !== '1') return undefined; const t = setTimeout(() => setFollowWaitOver(true), 1200); return () => clearTimeout(t); }, [look]);
-  const whereSet = useRef(!!place);
+  const [whereSet, setWhereSet] = useState(!!place);
+  useEffect(() => { if (look !== '1' || whereSet) return undefined; const t = setTimeout(() => setFollowWaitOver(true), 1200); return () => clearTimeout(t); }, [look, whereSet]);
   const nearHome = useCallback((p: { lat?: number; lng?: number }) => typeof p.lat !== 'number' || typeof p.lng !== 'number' || !from || milesBetween(from, { lat: p.lat, lng: p.lng }) <= YOUR_COURT_MILES, [from]);
   const yourCourts = useMemo(() => {
     if (look !== '1') return [] as HitRequest['place'][];
@@ -670,21 +707,26 @@ export default function NewHit() {
     for (const c of followedCourts ?? []) if (!out.some((p) => p.id === c.courtId) && nearHome(c)) out.push({ id: c.courtId, name: c.name ?? 'Tennis courts', lat: c.lat, lng: c.lng });
     return out;
   }, [look, last1, followedCourts, nearHome]);
-  useEffect(() => {
-    if (look !== '1' || whereSet.current || place || memory === undefined) return;
-    if (last1?.place.flexible && flexible) { whereSet.current = true; setPlace(flexiblePlace(flexible.near, flexible.hint)); return; }
+  /** The court to start with, once it can be told; `guess` when it is only the nearest one. */
+  const firstCourt = (): { at: HitRequest['place']; guess?: boolean } | null => {
+    if (last1?.place.flexible && flexible) return { at: flexiblePlace(flexible.near, flexible.hint) };
     const lp = last1?.place;
-    if (lp && !lp.flexible && nearHome(lp)) { whereSet.current = true; setPlace(lp); return; }
-    if (followedCourts === null && !followWaitOver) return;
-    if (yourCourts[0]) { whereSet.current = true; setPlace(yourCourts[0]); return; }
-    if (courtsState === 'loading') return;
+    if (lp && !lp.flexible && nearHome(lp)) return { at: lp };
+    if (followedCourts === null && !followWaitOver) return null;
+    if (yourCourts[0]) return { at: yourCourts[0] };
     // (Only ever round where you really are: with your town not known no courts are loaded, so none is picked for you.)
-    const near = courtRows(courts, from)[0];
-    if (!near) return;
-    whereSet.current = true;
-    setPlace({ id: near.c.id, name: labelOf(near.c), lat: near.c.lat, lng: near.c.lng });
-    setGuessWhere(!returning);
-  }, [look, memory, last1, followedCourts, followWaitOver, yourCourts, courtsState, courts, from, place, flexible, nearHome, returning]);
+    const near = courtsState === 'loading' ? undefined : courtRows(courts, from)[0];
+    return near ? { at: { id: near.c.id, name: labelOf(near.c), lat: near.c.lat, lng: near.c.lng }, guess: true } : null;
+  };
+  // (As the page is drawn too.)
+  const starts = look === '1' && !whereSet && !place && memory !== undefined ? firstCourt() : null;
+  if (starts) {
+    setWhereSet(true);
+    setPlace(starts.at);
+    if (starts.guess) setGuessWhere(!returning);
+  }
+  // The keyboard comes up with the line, not after it.
+  useEffect(() => { if (look === '1' && openLine === 'note') (hitTitle.trim() ? noteRef : nameRef).current?.focus(); }, [look, openLine]); // eslint-disable-line react-hooks/exhaustive-deps
   // An opened line is brought into view once it has unfolded (and the court has made room for it).
   useEffect(() => {
     if (look !== '1' || !openLine) return undefined;
@@ -733,7 +775,6 @@ export default function NewHit() {
       setTyped('');
       const opening = openLine !== l;
       setOpenLine(opening ? l : null);
-      if (opening && l === 'note') setTimeout(() => (hitTitle.trim() ? noteRef : nameRef).current?.focus(), 300);
     };
     const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
     // Each line's place on the page: its group's, and its own inside it.
@@ -809,9 +850,15 @@ export default function NewHit() {
 
     // Under the button, only what picking someone adds: the spot kept for them.
     const kept = Math.min(spots, picked.length);
-    const savedLine = audience === 'everyone' || audience === 'save_spot' ? (groupOnly ? `Everyone sees it. Only ${groupOnly.name} can join.` : kept ? `${kept === 1 ? 'A spot is' : `${kept} spots are`} saved for ${recipientNames} until ${savedText}.` : '') : fine;
+    const invites = picked.length + texting.length;
+    // Every spot kept for someone ticked: whoever you text would be turned away, so say so before, not to them.
+    const noRoom = texting.length > 0 && picked.length >= spots;
+    const textLine = noRoom ? `${spots === 1 ? 'The spot is' : 'Every spot is'} held${spots < MAX_SPOTS ? `. Tap + to add one for ${texting.length === 1 ? firstName(texting[0]) : 'who you text'}` : ', so who you text can’t join yet'}.` : texting.length === 1 ? `Your text to ${firstName(texting[0])} opens next.` : texting.length ? 'You send each text yourself, right after.' : textPicks.length ? `Only people on CourtSide can join this one, so ${textPicks.length === 1 ? `${firstName(textPicks[0])} gets no text` : 'nobody gets a text'}.` : '';
+    // (Said as how long they have, not the clock: at half past one at night "until 4:31am" read like a mistake.)
+    const held1 = Date.parse(savedUntilFor(start.toISOString())) - Date.now() > 3 * 3_600_000 - 60_000 ? 'for 3 hours' : `until ${savedText}`;
+    const savedLine = audience === 'everyone' || audience === 'save_spot' ? (groupOnly ? `Everyone sees it. Only ${groupOnly.name} can join.` : kept ? `${kept === 1 ? 'A spot is' : `${kept} spots are`} held for ${picked.length > 2 && !whole ? 'them' : recipientNames} ${held1}.` : '') : fine;
     // How it reaches the people picked (a card in your chat with each), or the chat it was started from.
-    const fine1 = forChat ? alsoSent : groupOnlyChat ? 'It goes in the group’s chat too.' : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
+    const fine1 = textLine ? textLine : forChat ? alsoSent : groupOnlyChat ? 'It goes in the group’s chat too.' : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
       : audience === 'everyone' && where?.flexible ? fine : '';
 
     // Someone's hit already up at this court within an hour of the time picked (or that day, when either is Anytime), the
@@ -844,23 +891,26 @@ export default function NewHit() {
       { key: 'repeat' as const, label: 'Repeat', value: repeatShort(repeats), says: repeatWords(repeats, start), wide: 0.75 },
     ];
     const cellsOpen = openLine === 'level' || openLine === 'who' || openLine === 'repeat' ? openLine : null;
+    const clockLine = otherClockLine(start.toISOString(), place);
+    // About how much of the court the open line takes, before it is measured: two or a few answers, or a good deal more.
+    const giving = scheduled || !openLine ? 0 : openLine === 'level' ? 104 : openLine === 'who' ? 16 + 44 * whoList.length : openLine === 'repeat' ? 192 : 400;
     const groupsAsked = inviting && !!groupCount && audience !== 'save_spot';
     return (
       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={1} slideOpen coverHeader
-        header={<Court1 title={title} place={place} me={currentUser} asked={scheduled ? pickedUsers.filter((u) => invited.current?.includes(u.id)) : pickedUsers} spots={spots} onSpots={pickSpots}
-          onSpot={() => { haptics.untap(); Keyboard.dismiss(); setInvitePage(true); }} small={!!openLine && !scheduled} up={scheduled} locked={saving} onClose={askClose}
-          more={(showJoin ? 84 : 0) + (savedLine ? 28 : 0) + (fine1 ? 22 : 0) + (otherClockLine(start.toISOString(), place) ? 20 : 0) + (past || error ? 34 : 0) + (repeats ? 72 : 0) + (groupsAsked ? 64 : 0)} />}>
-        <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
+        header={<Court1 title={title} place={place} me={currentUser} asked={scheduled ? pickedUsers.filter((u) => invited.current?.includes(u.id)) : pickedUsers} texted={texting.map((c) => ({ id: c.id, name: c.name, avatarSeed: c.id }))} spots={spots} onSpots={pickSpots}
+          onSpot={() => { haptics.untap(); Keyboard.dismiss(); setInvitePage(true); }} tracks={tracks} keys={keysUp} giving={giving} up={scheduled} locked={saving} onClose={askClose}
+          more={(showJoin ? 84 : 0) + (savedLine ? 28 : 0) + (fine1 ? 22 : 0) + (clockLine ? 20 : 0) + (past || error ? 34 : 0) + (groupsAsked ? 64 : 0)} />}>
+        {/* (Up: "Your hit is up" covers the form, and its own taps count.) */}
+        <View style={styles.body} pointerEvents={saving && !scheduled ? 'none' : 'auto'}>
           {scroller(filled ? (
             <>
               <View onLayout={inGroup('head')}>
                 <Line name="When" says={whenTitle} big state={lineState('when')} together={together} onToggle={() => toggle('when')} onLayout={placed('when')}
-                  title={whenTitle.replace(' at ', ', ')} nudged={nudged === 'when'}>
+                  title={whenTitle.replace(' at ', ', ')} hint={clockLine} track={whenT} nudged={nudged === 'when'}>
                   <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
                 </Line>
-                <CourtClock startsAt={start.toISOString()} place={place} />
                 <Line name="Where" state={lineState('where')} together={together} onToggle={() => toggle('where')} onLayout={placed('where')}
-                  title={whereTitle} after={milesHere !== null && !narrow ? formatMiles(milesHere) : undefined} hint={place ? null : lost} nudged={nudged === 'where'}>
+                  title={whereTitle} after={milesHere !== null && !narrow ? formatMiles(milesHere) : undefined} track={whereT} hint={place ? null : lost} nudged={nudged === 'where'}>
                   {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{farLine}</Text> : null}
                   <CourtSearch pillOnly pillOnSurface focusSignal={findCourt} home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={null}
                     onChoose={pickWhere} typed={typed} onType={setTyped} flexible={flexible} />
@@ -872,23 +922,24 @@ export default function NewHit() {
                 <View onLayout={(e) => { for (const l of ['level', 'who', 'repeat'] as const) placed(l)(e); }}>
                   <Cells items={cells} open={cellsOpen} onToggle={toggle} />
                   {levelRange1 ? (
-                    <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+                    <Collapse open={openLine === 'level'} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={levelT}>
                       <Options label="Level" options={levelOptions(levelRange1)} value={level} onChange={pickLevel} onDone={fold} />
                     </Collapse>
                   ) : null}
-                  <Collapse open={openLine === 'who'} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+                  <Collapse open={openLine === 'who'} duration={LINE_MS} closeDuration={LINE_MS} together={together} track={whoT}>
                     <Options label="Who can join" options={whoList} value={whoNow} onChange={(v) => { haptics.untap(); const g = groupOfWho(v); if (g) pickGroupOnly(g); else pickAudience(v as HitAudience); }} onDone={fold} />
                   </Collapse>
-                  <RepeatPanel value={repeats} start={start} onChange={(v) => { haptics.untap(); setRepeats(v); }} open={openLine === 'repeat'} together={together} onDone={fold} />
+                  <RepeatPanel value={repeats} start={start} onChange={(v) => { haptics.untap(); setRepeats(v); }} open={openLine === 'repeat'} together={together} tracks={repeatTracks} onDone={fold} />
                 </View>
                 {groupsAsked ? <GroupsLine tint={colors.text} on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
-                <WordsRow title={hitTitle} note={note} open={openLine === 'note'} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')}>
-                  <HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />
+                <WordsRow title={hitTitle} note={note} open={openLine === 'note'} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')} track={noteT}
+                  name={<HitNameField inputRef={nameRef} value={hitTitle} onChange={setHitTitle} />}>
                   <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
                 </WordsRow>
               </View>
             </>
           ) : null)}
+          <Fold open={!keysUp} duration={LINE_MS} closeDuration={LINE_MS}>
           <View style={[styles.footer, styles.footer1, overflow && styles.footer1Rule]}>
             <Fold open={showJoin} together={together} gap={spacing.lg} duration={LINE_MS} closeDuration={LINE_MS}>
               {twin1 ? (
@@ -898,14 +949,15 @@ export default function NewHit() {
             </Fold>
             {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Submit radius={28} label={scheduled ? 'Scheduled' : showJoin ? 'Schedule mine' : picked.length ? `Schedule and invite ${picked.length}` : 'Schedule'} onPress={post} done={scheduled}
+            <Submit radius={28} label={scheduled ? 'Scheduled' : showJoin ? 'Schedule mine' : !picked.length && texting.length === 1 ? `Schedule and invite ${firstName(texting[0])}` : invites ? `Schedule and invite ${invites}` : 'Schedule'} onPress={post} done={scheduled}
               disabled={(!ready || !filled) && !scheduled} busy={saving && !scheduled} waiting={waiting1} onWaiting={guide1} />
-            {savedLine ? <Fine>{savedLine}</Fine> : null}
             {fine1 ? <Fine>{fine1}</Fine> : null}
+            {savedLine ? <Fine>{savedLine}</Fine> : null}
           </View>
-          {scheduled ? <HitUp name={cleanHitName(hitTitle)} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+          </Fold>
+          {scheduled ? <HitUp name={cleanHitName(hitTitle)} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} when={whenTitle} where={whereTitle} said={texting.length === 1 && !pickedUsers.length ? `Your text to ${firstName(texting[0])} opens now.` : undefined} texts={texting.length > 1 ? { list: texting, onText: (c) => { if (posted.current) textAbout(c, posted.current); } } : undefined} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
-        <InvitePlayersPage visible={invitePage && !saving} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
+        <InvitePlayersPage visible={invitePage && !saving} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} texts={{ picked: textPicks, onPicked: setTexts, can: canText }} />
       </DragSheet>
     );
   }
@@ -1245,8 +1297,8 @@ export default function NewHit() {
 const LINES_1 = 320;
 
 /** Look 1's court, with its room worked out here, so a line opening moves the court alone and not the whole page with it. */
-function Court1({ small, more, ...court }: Omit<React.ComponentProps<typeof HitCourt>, 'room'> & { small: boolean; /** What else is under the lines or the button just now. */ more: number }) {
-  return <HitCourt {...court} room={useCourtRoom(LINES_1 + more, small)} />;
+function Court1({ tracks, giving, keys, more, ...court }: Omit<React.ComponentProps<typeof HitCourt>, 'room'> & { tracks: FoldTrack[]; giving: number; keys: boolean; /** What else is under the lines or the button just now. */ more: number }) {
+  return <HitCourt {...court} room={useCourtRoom(LINES_1 + more, tracks, giving, keys)} />;
 }
 
 const styleDefinitions = StyleSheet.create({
