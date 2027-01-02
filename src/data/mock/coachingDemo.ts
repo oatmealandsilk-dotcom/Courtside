@@ -70,6 +70,7 @@ export function coachingDemo<T extends Demo>(all: T): T {
     case 'starting': return {
       ...base,
       users: base.users.map((u) => (u.id === CURRENT_USER_ID ? { ...u, isCoach: true } : u)),
+      coachApplications: [{ userId: CURRENT_USER_ID, id: 'ca-1', status: 'approved', createdAt: hoursAgo(50), specialties: ['serve'] } as unknown as CoachApplication],
       coaches: [...base.coaches, { ...base.coaches[0], id: 'co-you', userId: CURRENT_USER_ID, headline: '', credentials: [], specialties: [], services: [], yearsCoaching: 0, ratingAvg: 0, ratingCount: 0, responseTimeHours: 48, listed: false, payoutsReady: false }],
     };
     case 'coach': return {

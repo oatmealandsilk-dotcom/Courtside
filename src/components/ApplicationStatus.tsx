@@ -48,6 +48,12 @@ const stepsFor = (paid: boolean) => [
   { title: 'Listed on CourtSide', note: paid ? 'Your studio opens and players can book you' : 'Your studio opens and players can find you' },
 ];
 
+/** Approved, but the page isn't turned on: it said "Listed on CourtSide" with a tick while no player could see them (Dec 31). */
+const NOT_SHOWN = {
+  lead: (first: string) => `Welcome to CourtSide coaching, ${first}. One thing is left: players can’t see you yet. Check your page in your studio, then let players find you.`,
+  step: { title: 'Let players find you', note: 'You turn this on in your studio' },
+};
+
 const enter = (i: number) => FadeInDown.delay(60 + i * 70).duration(420).easing(EASE_OUT);
 
 /**
@@ -65,7 +71,7 @@ const enter = (i: number) => FadeInDown.delay(60 + i * 70).duration(420).easing(
 export function ApplicationStatus({ application, me, justSent = false, fromApp = false, onApplyAgain }: { application?: CoachApplication; me?: User | null; justSent?: boolean; fromApp?: boolean; onApplyAgain: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const status: Status = application?.status ?? 'submitted';
-  const { actions, notifications } = useApp();
+  const { actions, notifications, coaches } = useApp();
   const refresh = actions.refresh;
   const undecided = status === 'submitted' || status === 'in-review';
   const [asking, setAsking] = useState(undecided && !justSent && !fromApp);
@@ -102,11 +108,13 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
   const words = WORDS[status];
   const why = status === 'rejected' ? application?.reviewNote?.trim() : undefined;
   const paid = usePaidBooking();
-  const STEPS = stepsFor(paid);
+  // Only when their coach page has come and says so: until then, the words that are true either way.
+  const notShown = status === 'approved' && !!me && coaches.some((c) => c.userId === me.id && c.listed === false);
+  const STEPS = notShown ? [...stepsFor(paid).slice(0, 3), NOT_SHOWN.step] : stepsFor(paid);
   const first = (me?.name ?? application?.fullName ?? 'there').split(' ')[0];
   // Steps ticked off, and the one happening now (none once it is decided).
-  const doneUpTo = ({ submitted: 1, 'in-review': 2, approved: 4, rejected: 1 } as const)[status];
-  const nowAt = status === 'submitted' ? 2 : status === 'in-review' ? 3 : 0;
+  const doneUpTo = notShown ? 3 : ({ submitted: 1, 'in-review': 2, approved: 4, rejected: 1 } as const)[status];
+  const nowAt = status === 'submitted' ? 2 : status === 'in-review' ? 3 : notShown ? 4 : 0;
   const filed = application?.createdAt ? new Date(application.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Today';
   const facts = [application?.utr ? `UTR ${application.utr}` : null, application?.ntrp ? `NTRP ${application.ntrp}` : null, application?.yearsCoaching ? `${application.yearsCoaching} ${application.yearsCoaching === 1 ? 'yr' : 'yrs'} coaching` : null].filter(Boolean).join(' · ');
 
@@ -117,7 +125,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
       <View style={styles.page}>
         <Reanimated.View entering={enter(0)} style={styles.head}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{words.title}</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{words.lead(first, paid)}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{notShown ? NOT_SHOWN.lead(first) : words.lead(first, paid)}</Text>
           {/* Why, said here, and only when a reason was given: it used to send everyone to the notification for one (sweep Dec 29). */}
           {why ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why}>Why: {why}</Text> : null}
         </Reanimated.View>
