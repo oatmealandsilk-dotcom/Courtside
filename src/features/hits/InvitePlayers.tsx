@@ -132,7 +132,7 @@ function PersonRow({ choice, on, locked, onPress, children }: { choice: InviteCh
  * the list itself), or why they didn't. `taken`: who can't be picked again, and why ("Already in"). `line`: what an
  * invite does, over the button.
  */
-export type InviteSend = { send: () => Promise<string>; taken: Map<ID, string>; line?: string; /** Sends the hit's link outside the app, for someone who isn't on CourtSide. */ link?: () => void; /** Opens your text to someone in your contacts who isn't on CourtSide, with the hit's link. */ text?: (c: PhoneContact) => void };
+export type InviteSend = { send: () => Promise<string>; taken: Map<ID, string>; line?: string; /** What the button says, for people picked before there is a hit to invite them to. */ act?: string; /** What the people put first are, said over them ("Near you"), when they are not all people you follow. */ firstTitle?: string; /** Sends the hit's link outside the app, for someone who isn't on CourtSide. */ link?: () => void; /** Opens your text to someone in your contacts who isn't on CourtSide, with the hit's link. */ text?: (c: PhoneContact) => void };
 
 /** A hit not up yet: who in your contacts gets a text once it is. `can`: whether someone new could join it at all. */
 export type LaterTexts = { picked: PhoneContact[]; onPicked: React.Dispatch<React.SetStateAction<PhoneContact[]>>; can: boolean };
@@ -293,7 +293,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
   const foot = asks ? (
     <>
       {asks.line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quiet, styles.sendLine]}>{asks.line}</Text> : null}
-      <InkButton label={sending ? 'Inviting…' : picked.length ? `Invite ${picked.length} ${picked.length === 1 ? 'player' : 'players'}` : 'Invite'} disabled={!picked.length} loading={sending} onPress={() => { void send(); }} />
+      <InkButton label={asks.act ?? (sending ? 'Inviting…' : picked.length ? `Invite ${picked.length} ${picked.length === 1 ? 'player' : 'players'}` : 'Invite')} disabled={!picked.length} loading={sending} onPress={() => { void send(); }} />
     </>
   ) : <InkButton label={added ? `Done · ${added} added` : 'Done'} onPress={onClose} />;
   const list = (
@@ -338,7 +338,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
             {groups.map(groupRow)}
           </View>
         ) : null}
-        {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
+        {term ? part('Players', found) : <>{asks?.firstTitle ? part(asks.firstTitle, following.filter((c) => first.includes(c.user.id))) : null}{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', asks?.firstTitle ? following.filter((c) => !first.includes(c.user.id)) : following)}</>}
         {nothing && restComing ? <StillComing /> : nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
         {term ? contactsRow : null}
         {asks?.link ? (

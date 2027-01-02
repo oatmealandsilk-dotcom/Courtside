@@ -23,8 +23,10 @@ export const ASK_MEASURE = 460;
  * One page of sign-up (ASK_PAGES): the way back and how far along at the top, one question in large type, its answer on the
  * plain page, one button across the foot. `step` names the question: a new one comes in from the side as the last one goes.
  */
-export function AskPage({ count, step, part = '', hello, title, aside, lead, onBack, onSkip, behind, bleed, children, foot }: {
+export function AskPage({ count, calm = false, step, part = '', hello, title, aside, lead, onBack, onSkip, behind, bleed, children, foot }: {
   count: SetupCount | null;
+  /** The whole page is sliding in: its words come with it. */
+  calm?: boolean;
   step: string;
   /** Where the one question has got to (asked, being typed, answered): its words change with a soft fade, in place. */
   part?: string;
@@ -57,7 +59,7 @@ export function AskPage({ count, step, part = '', hello, title, aside, lead, onB
   const first = useRef({ step, part });
   if (first.current.step !== step) first.current = { step, part };
   const moved = first.current.part !== part;
-  const rise = (i: number) => (still ? undefined : moved ? FadeIn.duration(320).easing(EASE_OUT) : (way > 0 ? FadeInRight : FadeInLeft).delay(i * 60).duration(420).easing(EASE_OUT));
+  const rise = (i: number) => (still || calm ? undefined : moved ? FadeIn.duration(320).easing(EASE_OUT) : (way > 0 ? FadeInRight : FadeInLeft).delay(i * 60).duration(420).easing(EASE_OUT));
   // Where the words end, from the page's top, and the foot's height.
   const [barTall, setBarTall] = useState(0);
   const [wordsTall, setWordsTall] = useState(0);
