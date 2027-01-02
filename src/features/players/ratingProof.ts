@@ -15,6 +15,10 @@
  * while it waits, marked "Not verified", and marked Verified once an admin approves it (migration 250 sets the two
  * markers, ratingUnverified and ratingVerified). The link is still asked for and checked exactly as before. NTRP (and
  * ITF) above the line still shows no number until approved: SHOWN_UNVERIFIED says which scales are shown.
+ *
+ * Dec 31, owner: UTR shows its decimals only to people who pay for it, so a UTR is checked by its whole number alone
+ * (they give 10.5, their UTR page says 10: verified). UTR drops the decimals and never rounds up, so 10.99 is a 10
+ * there. The mark names just the part that was checked ("10 verified"): the decimal is the player's own word.
  */
 import type { PlayerProfile, RatingClaim, SkillSystem } from '@/data/types';
 
@@ -97,21 +101,27 @@ export const claimWord = (p: Pick<PlayerProfile, 'ratingClaim'>) => (!p.ratingCl
 
 /** The words of the two marks a high UTR wears (migration 250), the same everywhere. */
 export const NOT_VERIFIED = 'Not verified';
-export const VERIFIED = 'Verified';
+export const VERIFIED = 'verified';
+
+/** The part of a UTR anyone can see on its page without paying: the whole number, decimals dropped (10.99 is 10). */
+export const wholeUtr = (rating: number) => Math.floor(rating + 1e-9);
+
+/** An approved high UTR's mark, naming only what was checked: "10 verified". */
+export const verifiedMark = (rating: number) => `${wholeUtr(rating)} ${VERIFIED}`;
 
 /**
- * A high UTR's mark, for anyone who sees it: "Not verified" while no admin has approved it, "Verified" once one has.
+ * A high UTR's mark, for anyone who sees it: "Not verified" while no admin has approved it, "10 verified" once one has (verifiedMark).
  * '' for every other rating (at or below the line, NTRP, ITF), which shows as it always did.
  */
-export function verifyWord(p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ratingUnverified' | 'ratingVerified'>): '' | typeof NOT_VERIFIED | typeof VERIFIED {
+export function verifyWord(p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ratingUnverified' | 'ratingVerified'>): string {
   if (!shownUnverified(p.skillSystem, p.rating)) return '';
   if (p.ratingUnverified) return NOT_VERIFIED;
-  return p.ratingVerified ? VERIFIED : '';
+  return p.ratingVerified ? verifiedMark(p.rating) : '';
 }
 
 /**
  * The small word after a rating: your own open check's ("Checking", "Needs link", only you ever see it), else a high
- * UTR's mark ("Not verified", "Verified"); '' for none.
+ * UTR's mark ("Not verified", "10 verified"); '' for none.
  */
 export const ratingMark = (p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ratingClaim' | 'ratingUnverified' | 'ratingVerified'>) => claimWord(p) || verifyWord(p);
 

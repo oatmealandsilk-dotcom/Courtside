@@ -45,8 +45,14 @@ export const SCALES: Record<'NTRP' | 'UTR', Scale> = {
   },
 };
 
-/** A number rounded to a scale's decimals ("8.5", not "8.4999…"). */
-export const roundRating = (n: number, decimals: number) => Number(n.toFixed(decimals));
+/**
+ * A typed number as it is kept, to its scale's decimals. A UTR is cut, never rounded up, as UTR itself does: 10.99 is
+ * kept as 10.9, not 11.0, so its whole number still matches their UTR page (Dec 31; ratingProof: wholeUtr).
+ */
+export const roundRating = (system: 'NTRP' | 'UTR', n: number) => {
+  const by = 10 ** SCALES[system].decimals;
+  return system === 'UTR' ? Math.floor(n * by + 1e-6) / by : Number(n.toFixed(SCALES[system].decimals));
+};
 
 /** The level words for a rating on its scale ("Club level"). */
 export const ratingBand = (system: 'NTRP' | 'UTR', rating: number) =>
