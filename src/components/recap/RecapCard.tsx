@@ -1,3 +1,4 @@
+import { flameInk } from '@/features/streak/flameColor';
 import { PRESS_DIM } from '@/theme/press';
 import { plainList } from '@/components/plain/settingsCard';
 import React from 'react';
@@ -152,7 +153,7 @@ export function RecapHighlights({ recap, sessions = [], limit, compact = false, 
   }
   if (recap.bestStreak && recap.streakFrom && recap.streakTo) {
     const inWeek = recap.streakFrom < recap.week ? recap.week : recap.streakFrom;
-    rows.push({ key: 'streak', icon: 'flame', tint: colors.clay, title: story ? 'My best streak yet' : 'Best streak yet', line: story ? `${recap.streak} days in a row` : `${recap.streak} days in a row, ${weekdaySpan(inWeek, recap.streakTo)}` });
+    rows.push({ key: 'streak', icon: 'flame', tint: story ? flameInk(recap.streak, false) : flameInk(recap.streak), title: story ? 'My best streak yet' : 'Best streak yet', line: story ? `${recap.streak} days in a row` : `${recap.streak} days in a row, ${weekdaySpan(inWeek, recap.streakTo)}` });
   }
   for (const b of recap.records) {
     if (b.key === 'streak' || b.key === 'week') continue;

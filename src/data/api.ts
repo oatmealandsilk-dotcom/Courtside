@@ -35,6 +35,7 @@ import { demoLastSeen } from './mock/presence';
 import { DEMO_FOLLOWERS, DEMO_FOLLOWING, DEMO_MAP_ALERTS } from './mock/courtLife';
 import { demoHitsToo } from './mock/hitPlays';
 import { demoYear, demoYearOn } from './mock/fullYear';
+import { demoMonthPhotos } from './mock/monthPhotos';
 import { demoSessionTagNotifications, demoSessionTags, demoSessions } from './mock/sessions';
 import { DEMO_COURT_REGULARS, DEMO_COURT_WINS, DEMO_FLYBY } from './mock/strava';
 import { demoRatingChecks } from './mock/ratingChecks';
@@ -347,7 +348,7 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
   // A watch with nothing in from it yet: its sessions are logged by hand only.
   const ownSessions = watchOnly ? demoSessions.map(({ activityId: _a, autoLogged: _l, ...x }) => x) : demoSessions;
   // ?fullyear=…: the demo's player with a whole year behind them, for Your year in tennis.
-  const yours = demoYear({ sessions: ownSessions, sessionTags: demoSessionTags, posts: [...simClips(), ...demoClips(), ...posts.filter((p) => p.kind !== 'clip' || !!p.court), ...(supabase ? [] : demoGroupPosts)] });
+  const yours = demoYear({ sessions: ownSessions, sessionTags: demoSessionTags, posts: demoMonthPhotos([...simClips(), ...demoClips(), ...posts.filter((p) => p.kind !== 'clip' || !!p.court), ...(supabase ? [] : demoGroupPosts)]) });
   return delay(
     // coachingDemo (?coaching=…): the states the Coaching tab can be in, for the auto-tester and its pictures. Nothing with a server.
     clone(coachingDemo({

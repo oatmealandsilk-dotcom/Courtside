@@ -1,3 +1,4 @@
+import { flameInk } from '@/features/streak/flameColor';
 import { PRESS_SHRINK } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
@@ -725,7 +726,7 @@ function Strip({ items, look, size, filled, caps = false, even = false, quiet = 
               {item.unit ? <Text style={[styles.unit, { fontSize: Math.round(size * 0.62) }]}>{` ${item.unit}`}</Text> : null}
             </Text>
             <View style={styles.cellLabel}>
-              {item.key === 'streak' ? <Ionicons name="flame" size={11} color={filled ? look.ink : colors.clay} /> : null}
+              {item.key === 'streak' ? <Ionicons name="flame" size={11} color={filled ? look.ink : flameInk(parseInt(String(item.figure), 10) || 0)} /> : null}
               {item.key === 'next' ? <Ionicons name="trophy-outline" size={11} color={look.muted} /> : null}
               <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, caps && styles.capsLabel, styles.shrink, { color: look.muted }]}>{item.label}</Text>
             </View>

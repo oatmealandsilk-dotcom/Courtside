@@ -3756,6 +3756,10 @@ const STEPS = [
     },
     expect: [{ text: /^Good hit, / }, { label: /days? on court this week$/ }, { text: 'Continue' }],
     after: async (page) => {
+      // Today's tick grows into the streak's flame (features/streak/FlameMoment), by itself or with Continue; then the sheet.
+      try { await page.tap({ text: 'Continue' }, 3000); } catch { /* it went on by itself */ }
+      // (It stands a few seconds and goes back to its place, leaving "10-day streak" under the week: either one is it.)
+      await page.waitForAny([{ text: /days? going$/ }, { text: /^\d+-day streak$/ }], 20000);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'How was it?' }, 20000);
       await page.tap({ text: 'Next' });
@@ -4140,6 +4144,24 @@ const STEPS = [
     },
     expect: [{ text: 'Share your year' }, { text: { re: '^My 20' } }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-year'); true"); },
+  },
+  {
+    // Your streak's flame and your month's mark (features/streak, features/month; Dec 31, owner, of the two pictures: "good
+    // for smth in the app"). ?monthphotos=before: six photos at the end of last month, and today not played.
+    name: 'streak-and-month',
+    title: 'The streak’s flame, pale then lit, and the month’s photos',
+    async run(page) {
+      await page.goto('/streak?as=you&monthphotos=before');
+      await page.waitFor({ text: /days? going$/ }, 45000);
+      await page.waitFor({ text: 'Find a hit today' });
+      await page.goto('/streak?as=you&monthphotos=3');
+      await page.waitFor({ label: 'Share your streak' }, 45000);
+      await page.goto('/month?as=you&monthphotos=3');
+      await page.waitFor({ text: 'Six photos finish it. Three to go.' }, 45000);
+      await page.goto('/month?as=you&monthphotos=6');
+    },
+    expect: [{ text: /^Your [A-Z]/ }, { label: /^Share your / }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-month'); true"); },
   },
   {
     // Groups first (Dec 28, owner's pick; features/messages/GroupCards): a group's card opens its chat, two times are

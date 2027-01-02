@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { flameInk as streakInk } from '@/features/streak/flameColor';
 import { streakLabel } from '@/features/practice/streakFlame';
 import { themes, useTheme } from '@/theme/ThemeProvider';
 import { font } from '@/theme';
@@ -38,10 +39,12 @@ export function StreakFlame({ days, size = 'medium', onMedia = false, silent = f
   const { theme } = useTheme();
   const palette = themes[theme];
   const { flameInk, numberInk } = useMemo(() => {
-    if (onMedia) return { flameInk: palette.clay, numberInk: palette.onMedia };
-    const reads = [palette.bg, palette.surface, palette.bgElevated].every((ground) => contrast(palette.clay, ground) >= 4.5);
-    return { flameInk: palette.clay, numberInk: reads ? palette.clay : palette.text };
-  }, [onMedia, palette]);
+    // The clay, or the color a longer streak has earned (features/streak/flameColor).
+    const clay = streakInk(days, onMedia || contrast(palette.bg, '#000000') < 4.5, palette.clay);
+    if (onMedia) return { flameInk: clay, numberInk: palette.onMedia };
+    const reads = [palette.bg, palette.surface, palette.bgElevated].every((ground) => contrast(clay, ground) >= 4.5);
+    return { flameInk: clay, numberInk: reads ? clay : palette.text };
+  }, [onMedia, palette, days]);
   if (!days) return null;
   const s = SIZES[size];
   return (

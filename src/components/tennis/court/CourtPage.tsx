@@ -23,6 +23,7 @@ import { levelWords, thisWeek } from '@/features/players/makeover/facts';
 import { WEEKS_SHOWN, countDays, lastOnCourt, lastWeeks, openingDay, waitingBefore } from '@/features/players/month/month';
 import { daysTitle, gearValue, healthValue, keyParts, olderWords } from '@/features/players/month/words';
 import { isOfficial } from '@/features/players/official';
+import { MonthCard } from '@/features/month/MonthCard';
 import { shortLength, styleWord, surfaceOf, surfaceWord, weekDays } from '@/features/players/tennisProfile';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
@@ -143,6 +144,9 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
         </Section>
       ) : null}
 
+      {/* This month's photos filling the CourtSide mark (features/month). */}
+      {waiting ? null : <View style={styles.month}><MonthCard /></View>}
+
       {next ? (
         <Section title="Next tournament">
           <View style={[styles.trip, { backgroundColor: mixHex(colors.bg, colors.brandDim, pageIsDark() ? 0.7 : 0.6) }]}><TournamentBlock user={user} /></View>
@@ -174,6 +178,7 @@ const styleDefinitions = StyleSheet.create({
   game: { ...typography.body, lineHeight: 21, color: colors.textMuted, marginTop: 2 },
   week: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   weekFigure: { ...font('600') },
+  month: { marginTop: spacing.xxl },
   numbers: { marginTop: spacing.sm },
   trip: { borderRadius: 16, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 4, marginTop: 4 },
   rows: { marginTop: spacing.xl },

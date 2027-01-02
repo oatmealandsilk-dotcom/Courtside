@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { flameInk } from '@/features/streak/flameColor';
 import { RecapHighlights, spokenWeekDays } from '@/components/recap/RecapCard';
 import type { ID, PracticeSession } from '@/data/types';
 import { spokenDuration } from '@/features/activity/format';
@@ -129,7 +130,7 @@ export function WeekPlainFoot({ recap, sessions }: { recap: WeekRecap; sessions:
     <View>
       <View style={styles.footRule} />
       <View style={styles.streak} accessible accessibilityLabel={`${streakLabel(streak)}${recap.bestStreak ? '. Best streak yet' : ''}`}>
-        <Ionicons name="flame" size={20} color={colors.clay} style={styles.streakIcon} />
+        <Ionicons name="flame" size={20} color={flameInk(streak)} style={styles.streakIcon} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>{streakLabel(streak)}</Text>
           {recap.bestStreak ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>Best streak yet</Text> : null}

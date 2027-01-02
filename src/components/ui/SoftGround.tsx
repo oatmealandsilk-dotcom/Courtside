@@ -15,16 +15,16 @@ export const SOFT = { base: '#FFFEFB', ink: '#0F1419', words: '#46535F', green: 
 /** The same on a dark screen. */
 export const SOFT_DARK = { base: '#0F1412', ink: '#F1F4F2', words: '#A6B1AB', green: '#7ED492' } as const;
 
-const GLOWS = {
+export const GLOWS = {
   light: { peach: '#D98A5B', peachAt: 0.17, green: '#4F9A6B', greenAt: 0.15 },
   dark: { peach: '#C98A6A', peachAt: 0.08, green: '#6FB483', greenAt: 0.1 },
 } as const;
 
 /** From full to nothing on a cosine, so neither glow shows where it stops. */
-const FALL = Array.from({ length: 13 }, (_, i) => ({ at: i / 12, a: 0.5 + 0.5 * Math.cos((Math.PI * i) / 12) }));
+export const FALL = Array.from({ length: 13 }, (_, i) => ({ at: i / 12, a: 0.5 + 0.5 * Math.cos((Math.PI * i) / 12) }));
 
 /** An oval: phones draw rx/ry as one, browsers draw a circle, so the web gets the same oval by a transform. */
-const oval = (cx: number, cy: number, rx: number, ry: number) => (Platform.OS === 'web'
+export const oval = (cx: number, cy: number, rx: number, ry: number) => (Platform.OS === 'web'
   ? { cx: 0, cy: 0, r: 1, gradientTransform: `translate(${cx} ${cy}) scale(${rx} ${ry})` }
   : { cx, cy, rx, ry });
 

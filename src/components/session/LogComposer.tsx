@@ -1,3 +1,4 @@
+import { flameInk } from '@/features/streak/flameColor';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -256,7 +257,7 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
           accessibilityLabel={ticked ? `Saved. ${streakWords}` : grew ? `${streakWords} with this session` : streakWords}
           accessibilityLiveRegion="polite"
         >
-          <Ionicons name="flame" size={16} color={colors.clay} />
+          <Ionicons name="flame" size={16} color={flameInk(streak.now)} />
           {streak.now >= 2 ? (
             <View style={styles.streakWords}>
               <Text style={styles.streakText}>Day </Text>

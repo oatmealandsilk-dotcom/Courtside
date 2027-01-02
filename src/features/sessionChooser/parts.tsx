@@ -1,3 +1,4 @@
+import { flameInk } from '@/features/streak/flameColor';
 import { brandBoxShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import React from 'react';
@@ -188,7 +189,7 @@ export function WeekStrip({ minutes, streak, days }: { minutes: number; streak: 
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.eyebrow, { color: eyebrow }]}>This week</Text>
           {shownStreak ? (
             <View style={[styles.streak, styles.streakStrip]}>
-              <Ionicons name="flame" size={14} color={colors.clay} />
+              <Ionicons name="flame" size={14} color={flameInk(shownStreak)} />
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}>{`Day ${shownStreak} streak`}</Text>
             </View>
           ) : null}

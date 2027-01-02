@@ -98,6 +98,7 @@ import { CourtAhead } from '@/components/hits/HitCourt';
 import { LengthPicker } from '@/components/session/LengthPicker';
 import { DayPicker } from '@/components/session/DayPicker';
 import { localDay } from '@/features/practice/stats';
+import { flameInk } from '@/features/streak/flameColor';
 import { finishLive, openLiveLog } from '@/features/activity/finishLive';
 import { popUp } from '@/features/notifications/whereTo';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
@@ -2459,7 +2460,7 @@ function Compose() {
             ) : null}
             {topPost && streakWords ? (
               <View style={styles.streakLine} accessible accessibilityLabel={ticked ? `Saved. ${streakWords}` : streakWords}>
-                <Ionicons name="flame" size={16} color={colors.clay} />
+                <Ionicons name="flame" size={16} color={flameInk(streakNow?.now ?? 0)} />
                 <Text style={styles.streakLineText} maxFontSizeMultiplier={TextScale.CARD}>{streakWords}</Text>
               </View>
             ) : null}
