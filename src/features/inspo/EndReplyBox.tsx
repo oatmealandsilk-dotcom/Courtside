@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
-import { AttachButton, AttachedPreview, type ReplyAttachment } from '@/components/ReplyMedia';
+import { AttachButton, GifButton, AttachedPreview, type ReplyAttachment } from '@/components/ReplyMedia';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { cancelReply } from '@/lib/confirm';
@@ -96,7 +96,7 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
                 />
                 {media ? <View style={styles.attached}><AttachedPreview media={media} onRemove={() => setMedia(null)} /></View> : null}
               </View>
-              <View style={styles.photo}><AttachButton onPick={setMedia} color={colors.textMuted} size={20} /></View>
+              <View style={styles.photo}><GifButton onPick={setMedia} color={colors.textMuted} size={20} /><AttachButton onPick={setMedia} color={colors.textMuted} size={20} /></View>
             </View>
           ) : (
             // A guest: the same field, and a tap asks them to join (as the Reply button does).
@@ -147,7 +147,7 @@ const styleDefinitions = StyleSheet.create({
   input: { minHeight: FIELD, paddingTop: 10, paddingBottom: 10, color: colors.text, fontSize: 15, lineHeight: 20, letterSpacing: -0.2, textAlignVertical: 'top', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) },
   guestWords: { flex: 1, color: colors.textFaint },
   attached: { paddingBottom: 10 },
-  photo: { height: FIELD, justifyContent: 'center', paddingLeft: spacing.sm },
+  photo: { height: FIELD, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.sm },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16 },
   cancel: { ...typography.smallStrong, color: colors.textMuted },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },

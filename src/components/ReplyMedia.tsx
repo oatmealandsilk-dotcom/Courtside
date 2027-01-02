@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Modal, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,6 +16,10 @@ import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { PICTURE_BUTTON } from '@/lib/spoken';
 import { show as showToast } from '@/lib/toast';
+import { readGif } from '@/features/gifs/gifLink';
+import { GifGlyph, GifView, gifSize } from '@/features/gifs/GifView';
+import { GifSheet } from '@/features/gifs/GifSheet';
+import { gifsOn } from '@/features/gifs/klipy';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
 export type ReplyAttachment = NonNullable<Answer['media']>;
@@ -55,13 +59,27 @@ export function AttachButton({ onPick, disabled, color, size = 22 }: { onPick: (
   );
 }
 
+/** A GIF with the reply, beside the photo button: the GIF takes the photo's place. Nothing where GIFs are off. */
+export function GifButton({ onPick, color, size = 22 }: { onPick: (media: ReplyAttachment) => void; color?: string; size?: number }) {
+  const [open, setOpen] = useState(false);
+  if (!gifsOn) return null;
+  return (
+    <>
+      <Press accessibilityRole="button" accessibilityLabel="Add a GIF" hitSlop={8} onPress={() => { Keyboard.dismiss(); setOpen(true); }}>
+        <GifGlyph size={size} color={color ?? colors.brand} />
+      </Press>
+      <GifSheet visible={open} onClose={() => setOpen(false)} onPick={(url) => onPick({ kind: 'photo', url, thumb: url })} />
+    </>
+  );
+}
+
 export function AttachedPreview({ media, onRemove }: { media: ReplyAttachment; onRemove: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.preview}>
-      {media.thumb ? <ExpoImage source={{ uri: media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, styles.blank]} />}
+      {media.thumb ? <ExpoImage source={{ uri: readGif(media.thumb)?.uri ?? media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, styles.blank]} />}
       {media.kind === 'video' ? <View style={styles.playBadge}><Ionicons name="play" size={12} color="#FFFFFF" /></View> : null}
-      <Press accessibilityRole="button" accessibilityLabel="Remove the photo or video" hitSlop={8} onPress={onRemove} style={styles.remove}>
+      <Press accessibilityRole="button" accessibilityLabel={readGif(media.url) ? 'Remove the GIF' : 'Remove the photo or video'} hitSlop={8} onPress={onRemove} style={styles.remove}>
         <Ionicons name="close" size={14} color="#FFFFFF" />
       </Press>
     </View>
@@ -86,6 +104,7 @@ export function ReplyMediaView({ media, of = 'reply', onLongPress }: { media: Re
   const later = useContext(MediaLaterContext);
   const close = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
   useStandsAside(full, close);
+  const gif = media.kind === 'photo' ? readGif(media.url) : null;
   if (media.kind === 'photo') {
     const open = () => {
       const node = frame.current;
@@ -94,14 +113,14 @@ export function ReplyMediaView({ media, of = 'reply', onLongPress }: { media: Re
     };
     return (
       <>
-        <Press ref={frame} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`Photo ${of === 'thread' ? 'with this thread' : 'in this reply'}. Tap to see it full screen.`} onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
-          {later ? null : <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />}
+        <Press ref={frame} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`${gif ? 'GIF' : 'Photo'} ${of === 'thread' ? 'with this thread' : 'in this reply'}. Tap to see it full screen.`} onPress={open} onLongPress={onLongPress} delayLongPress={350} style={[styles.media, gif && [styles.gif, gifSize(gif.ratio, 260, 240)]]}>
+          {later ? null : gif ? <GifView gif={gif} style={StyleSheet.absoluteFill} /> : <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />}
         </Press>
         <Modal visible={fullShown} transparent animationType="none" statusBarTranslucent onRequestClose={close}><SwipeArea on={false}>
           {/* Its own gesture root: on Android a Modal's pinch and swipe need one (see PostVideo). */}
           <GestureHandlerRootView style={{ flex: 1 }}>
             <ZoomableMedia ref={zoom} home={home} onDismiss={() => { setFull(false); setHome(undefined); }}>
-              <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
+              <ExpoImage source={{ uri: gif?.uri ?? media.url }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomableMedia>
             <Press accessibilityRole="button" accessibilityLabel="Close full screen" onPress={close} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
               <Ionicons name="close" size={22} color="white" />
@@ -129,6 +148,8 @@ const styleDefinitions = StyleSheet.create({
   playBadge: { position: 'absolute', left: 6, bottom: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   remove: { position: 'absolute', top: 5, right: 5, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   media: { width: '100%', maxWidth: 420, aspectRatio: 4 / 3, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.bgElevated, marginTop: spacing.xs, alignItems: 'center', justifyContent: 'center' },
+  // A GIF at its own shape, not the photo's frame.
+  gif: { aspectRatio: undefined, maxWidth: undefined },
   fullClose: { position: 'absolute', right: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   bigPlay: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', paddingLeft: 3 },
 });
