@@ -46,7 +46,7 @@ const DOUBLE_MS = 350;
  * to the scoreboard by its net, lands, and a card turns over to the name. The next question comes after it. A tap anywhere
  * goes on at once; a video that can't play is stood in for by its last picture.
  */
-export function NamePage({ court, count, title, lead, value, onChange, ready, busy, check, rolledFor, onDone, onBack, coming, leaving, onMoved, children }: {
+export function NamePage({ court, count, title, lead, value, onChange, ready, busy, check, rolledFor, onDone, onGoing, onBack, coming, leaving, onMoved, children }: {
   /** The court picked on the page before. */
   court: SurfacePreference;
   count: SetupCount | null;
@@ -60,7 +60,10 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
   check: () => Promise<boolean>;
   /** The name shown on the scoreboard last time: unchanged, it isn't again. */
   rolledFor: string;
-  onDone: () => void;
+  /** On to the next question. `early`: the page still covers it while the name is looked at, so it can get ready under it. */
+  onDone: (early: boolean) => void;
+  /** The page has started to go. */
+  onGoing: () => void;
   onBack?: () => void;
   /** The next question is under it, as it comes back over it from the left, or moves off it; then `onMoved`. */
   coming: boolean;
@@ -104,9 +107,19 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
   const landed = useSharedValue(0);
   const after = useAnimatedStyle(() => ({ opacity: landed.value * interpolate(off.value, [0, 0.5], [0, 1], 'clamp') }));
 
-  const done = useRef(onDone);
-  done.current = onDone;
-  const moveOn = useCallback(() => { if (went.current) return; went.current = true; done.current(); }, []);
+  const calls = useRef({ onDone, onGoing });
+  calls.current = { onDone, onGoing };
+  const handed = useRef(false);
+  const [going, setGoing] = useState(false);
+  const moveOn = useCallback(() => {
+    if (went.current) return;
+    went.current = true;
+    setGoing(true);
+    calls.current.onGoing();
+    if (!handed.current) { handed.current = true; calls.current.onDone(false); }
+  }, []);
+  /** The card is still: the next page comes in under it, so its map has started by the time it is seen. */
+  const handOn = useCallback(() => { if (went.current || handed.current) return; handed.current = true; calls.current.onDone(true); }, []);
   const later = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (later.current) clearTimeout(later.current); }, []);
 
@@ -129,20 +142,20 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
   moved.current = onMoved;
   const back = useRef(coming);
   useEffect(() => {
-    if (!leaving && !back.current) return;
+    if (!(leaving && going) && !back.current) return;
     back.current = false;
     const end = () => moved.current();
     if (still) { end(); return; }
     off.value = withTiming(leaving ? 1 : 0, leaving ? MELT : MELT_BACK, (finished) => { 'worklet'; if (finished) runOnJS(end)(); });
-  }, [leaving, still, off]);
+  }, [leaving, going, still, off]);
 
   const [cameBack] = useState(coming);
   const rise = (i: number) => (still || cameBack ? undefined : FadeInDown.delay(80 + i * 60).duration(420).easing(EASE_OUT));
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, styles.root, page]} pointerEvents={leaving ? 'none' : 'auto'} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setSize((s) => (s.width === w && s.height === h ? s : { width: w, height: h })); }} {...barEdges(cut.edges[0], cut.edges[1])}>
-      <StatusBar style="light" animated />
+    <Animated.View style={[StyleSheet.absoluteFill, styles.root, page]} pointerEvents={going ? 'none' : 'auto'} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setSize((s) => (s.width === w && s.height === h ? s : { width: w, height: h })); }} {...barEdges(cut.edges[0], cut.edges[1])}>
+      {going ? null : <StatusBar style="light" animated />}
       <Animated.View style={[StyleSheet.absoluteFill, drift]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        <BoardStage court={court} name={value} rolling={rolling} held={rolling && still} width={width} height={height} onDone={rested} />
+        <BoardStage court={court} name={value} rolling={rolling} held={rolling && still} width={width} height={height} onSettled={handOn} onDone={rested} />
         {rolling ? <Animated.View style={[StyleSheet.absoluteFill, after]}><Image source={cut.after} style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height }} contentFit="fill" /></Animated.View> : null}
         <Animated.View style={[StyleSheet.absoluteFill, blur]}>
           <Image source={cut.blur} placeholder={{ uri: cut.soft }} placeholderContentFit="fill" style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height }} contentFit="fill" />

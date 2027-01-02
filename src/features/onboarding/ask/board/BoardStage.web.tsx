@@ -12,6 +12,8 @@ const RATE = 60;
 /** The video has this long to start before its last picture stands in for it, and that is looked at this long. */
 const START_MS = 900;
 const HELD_MS = 1500;
+/** As in the phone app's. */
+const SETTLED = 22;
 /** From one line of print to the next, in the card's own measure. */
 const ROW = 170;
 
@@ -21,7 +23,7 @@ let wear: Promise<HTMLImageElement | null> | null = null;
 const wearPicture = () => (wear ??= new Promise((done) => { const im = new window.Image(); im.onload = () => done(im); im.onerror = () => { wear = null; done(null); }; im.src = Asset.fromModule(WEAR as number).uri; }));
 
 /** The browser's twin of BoardStage: a plain video, and a canvas over it that prints the name for the very picture on show. */
-export function BoardStage({ court, name, rolling, held, width, height, onDone }: BoardStageProps) {
+export function BoardStage({ court, name, rolling, held, width, height, onSettled, onDone }: BoardStageProps) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const cut = cutFor(court, width, height);
@@ -31,6 +33,8 @@ export function BoardStage({ court, name, rolling, held, width, height, onDone }
   // Played to its end: a window turned or resized after that only draws the last picture again.
   const over = useRef(false);
   done.current = onDone;
+  const settled = useRef(onSettled);
+  settled.current = onSettled;
   // Asked for ahead, so nothing is waited for on Continue.
   useEffect(() => { void printFont(); void wearPicture(); }, []);
 
@@ -85,13 +89,16 @@ export function BoardStage({ court, name, rolling, held, width, height, onDone }
 
     let ticket = 0;
     let started = false;
+    let calm = false;
     const follow = 'requestVideoFrameCallback' in el;
     // The picture on show says its own time; a browser that can't tell is asked for the time at each of its screens.
     const next = (_: number, meta?: { mediaTime: number }) => {
       if (gone) return;
       const at = (meta?.mediaTime ?? el.currentTime) + 0.002;
       if (at > 0.03) started = true;
-      draw(Math.min(lastFrame, Math.floor(at * RATE)));
+      const f = Math.min(lastFrame, Math.floor(at * RATE));
+      draw(f);
+      if (f >= lastFrame - SETTLED && !calm) { calm = true; settled.current(); }
       ticket = follow ? el.requestVideoFrameCallback(next) : requestAnimationFrame(next as FrameRequestCallback);
     };
     ticket = follow ? el.requestVideoFrameCallback(next) : requestAnimationFrame(next as FrameRequestCallback);
