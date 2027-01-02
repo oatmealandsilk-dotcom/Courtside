@@ -1151,7 +1151,7 @@ function OnboardingSteps() {
     <InvitedBy
       // Naming someone lets them skip the two invites at the end (features/three). Said as a plus here, not as a rule, so
       // nobody who came on their own is put off this early.
-      lead={Platform.OS !== 'web' ? 'Add their group code, code or @username.' : threeAsks(currentUser) ? 'Add their code or @username. It lets you skip a step later.' : undefined}
+      lead={Platform.OS !== 'web' ? 'Add their whole code or @username, or a group’s code.' : threeAsks(currentUser) ? 'Add their whole code or @username. It lets you skip a step later.' : undefined}
       initial={prefilled}
       search={actions.searchInviteCodes}
       preview={actions.previewInviteCode}

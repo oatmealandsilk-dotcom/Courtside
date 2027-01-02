@@ -3667,8 +3667,8 @@ const STEPS = [
       await page.waitFor({ text: 'Edit profile' });
       await page.tap({ label: /^Menu: groups, theme/ });
       await page.tap({ label: 'Shop' });
-      await page.waitFor({ label: 'Hoodie, Green, $67' }, 20000);
-      await page.tap({ label: 'Hoodie, Green, $67' });
+      await page.waitFor({ label: 'Hoodie, Green, $69' }, 20000);
+      await page.tap({ label: 'Hoodie, Green, $69' });
       await page.waitForStill({ text: 'Buy' });
       // Its four pictures, front first (Dec 19, owner: "Should be able to see front of sweatshirt design"): a dot for
       // each, and the second dot moves the strip to the second picture (the back).
@@ -4036,7 +4036,7 @@ const STEPS = [
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to be asked');
       await page.tap({ label: /^Invited by someone/ });
       await page.tap({ label: 'Who invited you' });
-      await page.type('mira');
+      await page.type('miraplays');
       await page.tap({ label: /^Pick Mira/ });
       await page.tap({ label: 'Continue' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after a code');

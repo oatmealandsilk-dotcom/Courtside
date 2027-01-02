@@ -2675,6 +2675,81 @@ export interface MerchItem {
   buyUrl?: string;
   /** Shown, but not for sale yet: "Coming soon" in place of the price and no Buy. */
   soon?: boolean;
+  /** The sizes it can be ordered in with an affiliate's code (migration 282). Absent: no code on this piece. */
+  sizes?: string[];
+}
+
+/** Codes in the Shop (migration 282), as the server says for me: off, or what a code takes off and what shipping costs then. */
+export type ShopDeal = { on: false } | { on: true; discountPercent: number; shippingCents: number };
+
+/** An affiliate's code that works for me: whose it is and what it takes off. */
+export interface ShopCode {
+  code: string;
+  name: string;
+  discountPercent: number;
+}
+
+/** An affiliate's own sales in the Shop (migration 282, my_shop_sales). Never who bought. */
+export interface ShopSales {
+  on: boolean;
+  sold: number;
+  earnedCents: number;
+  paidCents: number;
+  owedCents: number;
+  lastPaidAt?: string;
+  discountPercent?: number;
+  cutPercent?: number;
+  /** On top of the percentage, for each piece. */
+  cutFixedCents?: number;
+}
+
+/** Admin: the switch and the amounts for codes in the Shop. The amounts are null until the owner sets them. */
+export interface ShopSettings {
+  who: 'off' | 'admins' | 'everyone';
+  discountPercent: number | null;
+  cutPercent: number | null;
+  /** Dollars on top of the percentage, for each piece sold. */
+  cutFixedCents: number;
+  shippingCents: number | null;
+}
+
+/** Admin: one paid Shop order. The address is not here: it is on the payment in Stripe. */
+export interface ShopOrder {
+  id: ID;
+  item: string;
+  colour: string;
+  size: string;
+  code: string;
+  listCents: number;
+  priceCents: number;
+  shippingCents: number;
+  totalCents?: number;
+  cutCents: number;
+  /** False: paid with Stripe's pretend money while trying it out. */
+  live: boolean;
+  paymentIntent?: string;
+  paidAt: string;
+  /** Ordered at Printful by hand. */
+  placedAt?: string;
+  /** Given back so far; refundedAt once that covers the piece. */
+  refundedCents?: number;
+  refundedAt?: string;
+  disputedAt?: string;
+  buyer?: string;
+  affiliate?: string;
+}
+
+export interface ShopAdmin {
+  settings: ShopSettings;
+  orders: ShopOrder[];
+  affiliates: { id: ID; handle: string; name: string; sold: number; earnedCents: number; paidCents: number; owedCents: number; /** Paid out more than they have earned (a refund after a payout): comes off what they make next. */ overCents?: number }[];
+}
+
+/** Admin: is Stripe ready to take Shop money? `live` is real money; `webhook`, its messages reach us. */
+export interface ShopPayments {
+  stripe: boolean;
+  live: boolean;
+  webhook: boolean;
 }
 
 /** The point of a photo to keep in sight when it is cut to a tall shape: 0 to 1 from its top left. */

@@ -114,6 +114,11 @@ import type {
   ID,
   FoundVia,
   MerchItem,
+  ShopAdmin,
+  ShopCode,
+  ShopDeal,
+  ShopSales,
+  ShopSettings,
 } from './types';
 import { cutWords } from '@/lib/cutWords';
 
@@ -238,7 +243,7 @@ export async function demoPreviewInvite(code: string): Promise<{ ok: true; id: s
   if (u.handle === 'you') return { error: 'self' };
   return { ok: true, id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined };
 }
-/** The demo's dropdown: demo players whose @handle starts with the letters (3 or more, or the whole handle). */
+/** The demo's answer: the demo player whose whole @handle was typed (migration 284). */
 export async function demoSearchInvites(q: string): Promise<{ id: string; handle: string; name?: string; avatarUrl?: string; code?: string; group?: string }[]> {
   await new Promise((r) => setTimeout(r, 220));
   if (demoInviter) return [];
@@ -247,9 +252,7 @@ export async function demoSearchInvites(q: string): Promise<{ id: string; handle
   // The demo's one group code (migration 311): Mira's.
   if (want === DEMO_CODE) return users.filter((u) => u.id === 'u-mira').map((u) => ({ id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined, code: DEMO_CODE, group: 'Silver Lake sunrise' }));
   return users
-    .filter((u) => u.handle !== 'you' && (u.handle === want || (want.length >= 3 && u.handle.toLowerCase().startsWith(want))))
-    .sort((a, b) => Number(b.handle === want) - Number(a.handle === want) || a.handle.localeCompare(b.handle))
-    .slice(0, 5)
+    .filter((u) => u.handle !== 'you' && u.handle.toLowerCase() === want)
     .map((u) => ({ id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined }));
 }
 /* ---- Referral claims (migration 263), the demo's: kept in memory for the tab. ---- */
@@ -1916,5 +1919,53 @@ export async function fetchMerch(): Promise<MerchItem[] | null> {
   }
   const { none, pictures } = demoMerchAsk();
   if (none) return delay([]);
-  return delay(DEMO_MERCH.map(({ picture, ...item }) => ({ ...item, imageUrl: pictures ? `${pictures.replace(/\/$/, '')}/${picture}.jpg` : undefined })));
+  return delay(DEMO_MERCH.map(({ picture, ...item }) => ({ ...item, sizes: demoSizes[item.id] ?? (item.name === 'Cap' ? ['One size'] : ['S', 'M', 'L', 'XL']), imageUrl: pictures ? `${pictures.replace(/\/$/, '')}/${picture}.jpg` : undefined })));
+}
+
+/* ------------------------------------------- Codes in the Shop (282), demo only ------------------------------------------- */
+
+/**
+ * The demo's codes: off unless the address said ?shopcodes=1 (kept for the visit), as the real ones start. The amounts
+ * are made up so the pages can be looked at; the real ones are the owner's to set.
+ */
+function demoShopCodes(): boolean {
+  try {
+    if (supabase || typeof window === 'undefined' || !window.sessionStorage) return false;
+    const asked = new URLSearchParams(window.location.search).get('shopcodes');
+    if (asked) window.sessionStorage.setItem('courtside-demo-shopcodes', asked);
+    return window.sessionStorage.getItem('courtside-demo-shopcodes') === '1';
+  } catch { return false; }
+}
+const demoSizes: Record<string, string[]> = {};
+const demoHoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+let demoShop: ShopAdmin = {
+  settings: demoShopCodes() ? { who: 'everyone', discountPercent: 10, cutPercent: 10, cutFixedCents: 200, shippingCents: 500 } : { who: 'off', discountPercent: 10, cutPercent: 10, cutFixedCents: 200, shippingCents: null },
+  orders: demoShopCodes() ? [
+    { id: 'demo-shop-1', item: 'Hoodie', colour: 'Cream', size: 'M', code: 'sample', listCents: 6900, priceCents: 6210, shippingCents: 500, totalCents: 6710, cutCents: 821, live: true, paidAt: demoHoursAgo(3), buyer: 'sample_buyer', affiliate: 'sample_partner' },
+    { id: 'demo-shop-2', item: 'Cap', colour: 'Green', size: 'One size', code: 'sample', listCents: 3100, priceCents: 2790, shippingCents: 500, totalCents: 3290, cutCents: 479, live: true, paidAt: demoHoursAgo(50), placedAt: demoHoursAgo(44), buyer: 'sample_buyer_2', affiliate: 'sample_partner' },
+  ] : [],
+  affiliates: demoShopCodes() ? [{ id: 'demo-partner', handle: 'sample_partner', name: 'Sample Partner', sold: 2, earnedCents: 1300, paidCents: 0, owedCents: 1300 }] : [],
+};
+
+export async function fetchShopDeal(): Promise<ShopDeal> {
+  const s = demoShop.settings;
+  return delay(s.who !== 'off' && s.discountPercent ? { on: true, discountPercent: s.discountPercent, shippingCents: s.shippingCents ?? 0 } : { on: false });
+}
+export async function checkShopCode(code: string): Promise<ShopCode | { error: string }> {
+  const typed = code.trim().toLowerCase().replace(/^@/, '');
+  return delay(typed === 'sample' ? { code: 'sample', name: 'Sample Partner', discountPercent: demoShop.settings.discountPercent ?? 0 } : { error: 'not-found' });
+}
+export async function fetchMyShopSales(me: ID): Promise<ShopSales | null> {
+  const s = demoShop.settings;
+  if (!DEMO_AFFILIATES.has(me) || demoNotAffiliate() || s.who === 'off') return delay(null);
+  return delay({ on: true, sold: 2, earnedCents: 1300, paidCents: 0, owedCents: 1300, discountPercent: s.discountPercent ?? undefined, cutPercent: s.cutPercent ?? undefined, cutFixedCents: s.cutFixedCents });
+}
+export async function fetchShopAdmin(): Promise<ShopAdmin> { return delay(demoShop); }
+export async function saveShopSettings(settings: ShopSettings): Promise<void> { demoShop = { ...demoShop, settings }; }
+export async function saveMerchSizes(itemId: string, sizes: string[]): Promise<void> { demoSizes[itemId] = sizes; }
+export async function markShopOrderPlaced(id: ID, placed: boolean): Promise<void> {
+  demoShop = { ...demoShop, orders: demoShop.orders.map((o) => (o.id === id ? { ...o, placedAt: placed ? new Date().toISOString() : undefined } : o)) };
+}
+export async function markShopCutPaid(id: ID, cents: number): Promise<void> {
+  demoShop = { ...demoShop, affiliates: demoShop.affiliates.map((a) => (a.id === id ? { ...a, paidCents: a.paidCents + cents, owedCents: a.owedCents - cents } : a)) };
 }

@@ -22,7 +22,7 @@ import { reportError } from '@/lib/crashReporting';
  * the address. Nothing was waiting for it any more, so it is finished here:
  * the app opens on its splash and the account loads once the login is in.
  */
-const RETURN = /^courtside:\/\/(auth|booking-done|coach-studio|health)?\/?([?#]|$)/;
+const RETURN = /^courtside:\/\/(auth|booking-done|shop-done|coach-studio|health)?\/?([?#]|$)/;
 const GOOGLE_CODE = /^courtside:\/\/auth\/?\?(.*&)?code=/;
 
 /**

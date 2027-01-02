@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PickBox } from '@/components/PickEase';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 
 import { Press } from '@/components/Press';
@@ -11,7 +11,11 @@ import { Chips, Fine, Section, SheetTitle, Submit, formBody } from '@/components
 import { EmptyState } from '@/components/ui';
 import type { MerchItem } from '@/data/types';
 import { MERCH_NOTE, openMerchBuy, refreshMerch, useMerch } from '@/features/merch/merch';
-import { coloursOf, merchPrice } from '@/features/merch/parse';
+import { CodeBox } from '@/features/merch/CodeBox';
+import { buyWithCode, keepCode, keptCode, useShopDeal } from '@/features/merch/codes';
+import { coloursOf, merchPrice, priceWithCode } from '@/features/merch/parse';
+import { show as showToast } from '@/lib/toast';
+import { useApp } from '@/store/AppContext';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { colors, spacing } from '@/theme';
@@ -29,6 +33,10 @@ const WIDEST = 5 / 4;
  * the server's list), and Buy, which opens the print partner's checkout for exactly that colour over the app. A
  * piece coming soon has a quiet "Coming soon" where Buy would be. A piece no longer on the list (an old link) says so,
  * with the way to the Shop; a list that didn't load says that, with Try again. With no Shop at all, it closes.
+ *
+ * An affiliate's code (Dec 28, features/merch/codes): once the owner has switched codes on, and on a piece whose sizes
+ * are set, "Have a code?" sits above Buy. With a code in use the price drops, the size is picked here, and Buy opens our
+ * own Stripe page; without one nothing changes.
  */
 export default function MerchItemSheet() {
   const styles = useThemedStyles(styleDefinitions);
@@ -44,12 +52,46 @@ export default function MerchItemSheet() {
   const colours = items && item ? coloursOf(items, item) : [];
   const noShop = !!items && !items.length;
   useEffect(() => { if (noShop) close(); }, [noShop]);
+  const { currentUser } = useApp();
+  const deal = useShopDeal();
+  const [code, setCode] = useState(() => keptCode(currentUser?.id));
+  const [size, setSize] = useState<string | undefined>(undefined);
+  const [paying, setPaying] = useState(false);
+  // The browser's Back from Stripe can bring this page back just as it was left, so Buy is let go again.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const back = (e: PageTransitionEvent) => { if (e.persisted) setPaying(false); };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   const forSale = !!item && !item.soon && item.price !== undefined && !!item.buyUrl;
-  const price = forSale ? merchPrice(item.price!) : undefined;
+  const sizes = forSale && deal.on ? item.sizes ?? [] : [];
+  const takesCode = sizes.length > 0;
+  const using = takesCode ? code : null;
+  const picked = sizes.length === 1 ? sizes[0] : sizes.find((s) => s === size);
+  const less = using && forSale ? merchPrice(priceWithCode(item.price!, using.discountPercent)) : undefined;
+  const full = forSale ? merchPrice(item.price!) : undefined;
+  const price = less ? <><Text style={styles.was}>{full}</Text>{` ${less}`}</> : full;
+  const useCode = (next: typeof code) => { setCode(next); keepCode(currentUser?.id, next); };
+  const buy = async () => {
+    if (!item?.buyUrl || paying) return;
+    if (!using) { openMerchBuy(item.buyUrl); return; }
+    if (!picked) return;
+    setPaying(true);
+    try {
+      const { outcome, orderId } = await buyWithCode(item.id, picked, using.code);
+      if (outcome === 'back') router.replace({ pathname: '/shop-done', params: { order: orderId ?? '' } });
+      // On the website the page is already on its way to Stripe: the button keeps its wheel until it goes.
+      if (outcome !== 'left') setPaying(false);
+    } catch (e) {
+      setPaying(false);
+      showToast({ title: e instanceof Error ? e.message : 'Payments are unavailable right now. Try again in a minute.', icon: 'alert-circle-outline' });
+    }
+  };
   // One colour only: said in the line under the name, as there is no choice to make. A piece coming soon says so once,
   // on its button, not again under its name.
-  const line = !item ? undefined : forSale ? (colours.length > 1 ? price : `${item.colour} · ${price}`) : colours.length > 1 ? undefined : item.colour;
+  const line = !item ? undefined : forSale ? (colours.length > 1 ? price : <>{`${item.colour} · `}{price}</>) : colours.length > 1 ? undefined : item.colour;
 
   return (
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.92} waitForFit contentHeight={contentH || undefined}
@@ -57,14 +99,20 @@ export default function MerchItemSheet() {
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {item ? (
           <>
-            <Picture key={item.id} item={item} last={last} />
+            <Picture key={item.id} item={item} short={!!using} last={last} />
             {colours.length > 1 ? (
               <Section title="Color">
                 <Chips soft fill label="Color" value={item.id} onChange={(v) => { if (v) setChosen(v); }} options={colours.map((c) => ({ value: c.id, label: c.colour }))} />
               </Section>
             ) : null}
-            <Submit label="Buy" disabled={!forSale} waiting="Coming soon" onPress={() => { if (item.buyUrl) openMerchBuy(item.buyUrl); }} />
-            <Fine>{MERCH_NOTE}</Fine>
+            {using && sizes.length > 1 ? (
+              <Section title="Size">
+                <Chips soft fill={sizes.length < 6} label="Size" value={picked} onChange={(v) => { if (v) setSize(v); }} options={sizes.map((s) => ({ value: s, label: s }))} />
+              </Section>
+            ) : null}
+            {takesCode ? <CodeBox value={using} onChange={useCode} /> : null}
+            <Submit label={less ? `Buy for ${less}` : 'Buy'} disabled={!forSale || (!!using && !picked)} waiting={forSale ? 'Pick a size' : 'Coming soon'} busy={paying} busyLabel="Opening checkout…" onPress={() => void buy()} />
+            <Fine>{using && deal.on ? `${deal.shippingCents ? `Plus ${merchPrice(deal.shippingCents / 100)} shipping` : 'Free shipping'}. ${MERCH_NOTE}` : MERCH_NOTE}</Fine>
           </>
         ) : items?.length ? (
           <EmptyState icon="pricetag-outline" title="This piece isn’t in the Shop anymore" action={wayOn.seeShop} />
@@ -88,7 +136,7 @@ interface Seen { uri?: string; aspect?: number }
  * (held between a tall pair of trousers and a cap, so nothing is cropped much), as wide as the sheet and never taller
  * than 44% of the screen. A new colour starts again on its front.
  */
-function Picture({ item, last }: { item: MerchItem; last: React.RefObject<Seen> }) {
+function Picture({ item, short, last }: { item: MerchItem; /** With a code in use there is more under it (sizes, the code): lower, so Buy stays in view. */ short: boolean; last: React.RefObject<Seen> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [aspect0, setAspect0] = useState<number | undefined>(last.current.aspect);
@@ -109,7 +157,7 @@ function Picture({ item, last }: { item: MerchItem; last: React.RefObject<Seen> 
   const now = pictures[at];
   useEffect(() => { if (loaded) last.current = { uri: now, aspect: aspect0 }; }, [loaded, now, aspect0, last]);
   const aspect = Math.min(WIDEST, Math.max(TALLEST, aspect0 ?? FIRST_ASPECT));
-  const height = Math.round(Math.min(room / aspect, screenH * 0.44));
+  const height = Math.round(Math.min(room / aspect, screenH * (short ? 0.3 : 0.44)));
   const width = Math.round(height * aspect);
   const go = (i: number) => { setAt(i); strip.current?.scrollTo({ x: i * width, animated: true }); };
   // The sheet's width changing (a computer's window) keeps the same picture in view.
@@ -159,6 +207,7 @@ const styleDefinitions = StyleSheet.create({
   // White behind the picture on every court, as in the Shop's grid (app/shop.tsx).
   picture: { alignSelf: 'center', borderRadius: corner(16), overflow: 'hidden', backgroundColor: colors.onMedia },
   waiting: { paddingVertical: spacing.xxxl, alignItems: 'center' },
+  was: { textDecorationLine: 'line-through', color: colors.textFaint },
   dots: { flexDirection: 'row', justifyContent: 'center', paddingTop: spacing.sm },
   dotHit: { paddingHorizontal: 4, paddingVertical: 4 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.borderStrong },

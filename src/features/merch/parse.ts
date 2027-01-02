@@ -54,7 +54,7 @@ export function parseMerch(raw: unknown): MerchItem[] {
     const id = words(r.id, 80) ?? `${name}-${colour}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ id, name, colour, price, imageUrl: https(r.imageUrl ?? r.image_url ?? r.image), images: pictures(r.imageUrls ?? r.image_urls ?? r.images), buyUrl, soon: soon || undefined });
+    out.push({ id, name, colour, price, imageUrl: https(r.imageUrl ?? r.image_url ?? r.image), images: pictures(r.imageUrls ?? r.image_urls ?? r.images), buyUrl, soon: soon || undefined, sizes: sizesOf(r.sizes) });
     if (out.length >= MOST) break;
   }
   return out;
@@ -73,6 +73,19 @@ function pictures(v: unknown): string[] | undefined {
     if (out.length >= MOST_PICTURES) break;
   }
   return out.length ? out : undefined;
+}
+
+/** The sizes, each once, in the list's order; nothing when there is none. */
+function sizesOf(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = [...new Set(v.map((x) => words(x, 20)).filter((x): x is string => !!x))].slice(0, 12);
+  return out.length ? out : undefined;
+}
+
+/** What a piece costs with a code, rounded as the server rounds it (shop_order_start, migration 282), which has the last word. */
+export function priceWithCode(price: number, discountPercent: number): number {
+  const list = Math.round(price * 100);
+  return (list - Math.round((list * discountPercent) / 100)) / 100;
 }
 
 /** "$55", "$54.99". */

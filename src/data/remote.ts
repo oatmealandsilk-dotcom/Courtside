@@ -33,6 +33,7 @@ import type { PracticePlanRow, TeamPractice, TeamPracticePlan, Lesson, LessonPag
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
+import type { ShopAdmin, ShopPayments, ShopCode, ShopDeal, ShopSales, ShopSettings } from './types';
 import { CAROUSEL_MAX } from '@/features/compose/carousel';
 import { hasEmail, shownName, standInName, withoutEmail } from '@/lib/shownName';
 export { standInName };
@@ -2217,6 +2218,18 @@ async function coachPayments<T>(mode: string, body: Record<string, unknown> = {}
   return data as T;
 }
 
+/** Calls the shop-checkout function (an order with an affiliate's code), and throws its plain-English error when it has one. */
+async function shopCheckout<T>(mode: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await need().functions.invoke<PaymentsReply<T>>('shop-checkout', { body: { mode, ...body } });
+  if (data?.error) throw new Error(data.error);
+  if (error) {
+    const context = (error as { context?: Response }).context;
+    const said = context && typeof context.json === 'function' ? await context.json().catch(() => null) as { error?: string } | null : null;
+    throw new Error(said?.error ?? 'Payments are unavailable right now. Try again in a minute.');
+  }
+  return data as T;
+}
+
 /* --------------------------------------------------------------- writes */
 
 const fail = (what: string) => (error: unknown) => {
@@ -3602,6 +3615,47 @@ export const remote = {
     return error || !data ? null : data;
   },
   checkout: (serviceId: ID, question: string, back: string, videoUrl?: string) => coachPayments<{ url: string; requestId: ID }>('checkout', { serviceId, question, back, videoUrl }),
+  /* Codes in the Shop (migration 282). Before it runs, there is no box for a code and no Shop sales. */
+  async fetchShopDeal(): Promise<ShopDeal> {
+    const { data, error } = await need().rpc('shop_code_deal');
+    const d = data as { on?: boolean; discountPercent?: number; shippingCents?: number } | null;
+    return !error && d?.on && d.discountPercent ? { on: true, discountPercent: d.discountPercent, shippingCents: d.shippingCents ?? 0 } : { on: false };
+  },
+  async checkShopCode(code: string): Promise<ShopCode | { error: string }> {
+    const { data, error } = await need().rpc('shop_code_check', { p_code: code });
+    if (error) return { error: 'offline' };
+    const d = data as ({ ok: true } & ShopCode) | { error: string };
+    return 'ok' in d ? { code: d.code, name: d.name, discountPercent: d.discountPercent } : d;
+  },
+  shopCheckout: (itemId: string, size: string, code: string, back: string) => shopCheckout<{ url?: string; paid?: boolean; orderId: ID }>('checkout', { itemId, size, code, back }),
+  shopPayments: () => shopCheckout<ShopPayments>('admin-status', {}),
+  confirmShopOrder: (orderId: ID) => shopCheckout<{ paid: boolean }>('confirm', { orderId }),
+  async fetchMyShopSales(): Promise<ShopSales | null> {
+    const { data, error } = await need().rpc('my_shop_sales');
+    return error ? null : (data as ShopSales | null);
+  },
+  async fetchShopAdmin(): Promise<ShopAdmin> {
+    const { data, error } = await need().rpc('admin_shop');
+    if (error) throw new Error(error.code === 'PGRST202' ? 'Shop codes need their database step (282) first.' : 'Could not load the Shop.');
+    return data as ShopAdmin;
+  },
+  async saveShopSettings(s: ShopSettings): Promise<void> {
+    const { error } = await need().rpc('admin_shop_save', { p_who: s.who, p_discount: s.discountPercent, p_cut: s.cutPercent, p_fixed: s.cutFixedCents, p_shipping: s.shippingCents });
+    if (error) throw new Error(/sizes yet/.test(error.message) ? 'Add the sizes of at least one piece first.' : /all three/.test(error.message) ? 'Fill in the amounts first.' : 'That didn’t save. Try again.');
+  },
+  /** Admin: the sizes a piece can be ordered in with a code; none, and codes don't work on it. */
+  async saveMerchSizes(itemId: string, sizes: string[]): Promise<void> {
+    const { data, error } = await need().from('merch_items').update({ sizes: sizes.length ? sizes : null }).eq('id', itemId).select('id');
+    if (error || !data?.length) throw new Error('Those sizes didn’t save. Try again.');
+  },
+  async markShopOrderPlaced(orderId: ID, placed: boolean): Promise<void> {
+    const { error } = await need().rpc('admin_shop_placed', { p_order: orderId, p_placed: placed });
+    if (error) throw new Error('That didn’t save. Try again.');
+  },
+  async markShopCutPaid(affiliateId: ID, cents: number): Promise<void> {
+    const { error } = await need().rpc('admin_shop_cut_paid', { p_affiliate: affiliateId, p_cents: cents });
+    if (error) throw new Error(/owed/.test(error.message) ? 'What is owed has changed. Pull down to refresh.' : 'That didn’t save. Try again.');
+  },
   confirmPayment: (requestId: ID) => coachPayments<{ paid: boolean }>('confirm', { requestId }),
   refundBooking: (requestId: ID) => coachPayments<{ refunded: boolean }>('refund', { requestId }),
   /** No `url` when payouts are already set up: nothing to send the coach to Stripe for. */
@@ -3796,10 +3850,10 @@ export const remote = {
     return { error: r.error === 'self' || r.error === 'closed' ? r.error : 'not-found' };
   },
 
-  /** "Who invited you?": up to 5 players the letters could mean (migration 262). Null: the server has no list yet. */
+  /** "Who invited you?": who a whole code or @username belongs to (migrations 284, 311). Null: the server has no list yet. Rejects when it could not be asked. */
   async searchInviteCodes(q: string): Promise<InviteMatch[] | null> {
     const { data, error } = await need().rpc('invite_code_search', { p_q: q });
-    if (error) return missingFunction(error) ? null : [];
+    if (error) { if (missingFunction(error)) return null; throw error; }
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string; group?: string }[])
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name ? shownName(r.name, r.handle) : undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined, group: r.group || undefined }));
   },
