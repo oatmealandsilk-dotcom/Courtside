@@ -951,7 +951,7 @@ function OnboardingSteps() {
     cameBack.current = false;
     movedAt.current = Date.now();
     nameHolds.current = early;
-    setMapAhead(early);
+    setMapAhead(false);
     setNameMove('on');
     setBeat(beat + 1);
     moveTo(0);

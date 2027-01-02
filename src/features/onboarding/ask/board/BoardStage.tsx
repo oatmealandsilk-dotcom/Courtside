@@ -54,6 +54,8 @@ export function BoardStage({ court, name, rolling, held, width, height, onSettle
   const [stood, setStood] = useState(false);
   const [moving, setMoving] = useState(false);
   const [endIn, setEndIn] = useState(false);
+  // At rest the last picture lies over the video, so a video that fell behind its own clock never keeps the old card under the name.
+  const [resting, setResting] = useState(false);
   // Made and freed by hand, as every other video of ours is (VideoSurface).
   const player = useMemo(() => {
     try {
@@ -99,7 +101,7 @@ export function BoardStage({ court, name, rolling, held, width, height, onSettle
       frame.value = slow && f < cut.track.lands + SLOW_WAIT ? 0 : f;
       // The card falls into place: felt, once.
       if (f >= cut.track.lands && !landed) { landed = true; haptics.tap(); }
-      if (f >= lastFrame - SETTLED && !calm) { calm = true; settled.current(); }
+      if (f >= lastFrame - SETTLED && !calm) { calm = true; setResting(true); settled.current(); }
       if (f >= lastFrame - 1) { gone = true; frame.value = lastFrame; done.current(); return; }
       ticket = requestAnimationFrame(tick);
     };
@@ -118,7 +120,7 @@ export function BoardStage({ court, name, rolling, held, width, height, onSettle
       {player ? <VideoView player={player} surfaceType={Platform.OS === 'android' ? 'textureView' : undefined} nativeControls={false} allowsPictureInPicture={false} contentFit="fill" style={at} /> : null}
       {/* The first picture stays over the video until it moves: a player not yet ready draws black. */}
       {moving || still ? null : <Image source={cut.start} style={at} contentFit="fill" />}
-      {rolling || still ? <Image source={cut.end} onLoad={() => setEndIn(true)} style={[at, { opacity: still ? 1 : 0 }]} contentFit="fill" /> : null}
+      {rolling || still ? <Image source={cut.end} onLoad={() => setEndIn(true)} style={[at, { opacity: still || resting ? 1 : 0 }]} contentFit="fill" /> : null}
       {(still ? endIn : rolling && moving) ? <BoardName name={name} track={cut.track} box={box} frame={frame} fontIn={fontIn} /> : null}
     </View>
   );
