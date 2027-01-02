@@ -87,6 +87,8 @@ import type {
   ReferralClaimResult,
   ReferralAnswerResult,
   AdminReferralRow,
+  AffiliatePointsMonth,
+  AffiliatePointsRow,
   Post,
   PostKind,
   DemotedPost,
@@ -296,6 +298,27 @@ export async function demoAdminReferralClaims(): Promise<AdminReferralRow[]> {
     { id: c.id, handle: c.handle, name: c.name, avatarUrl: c.avatarUrl || undefined, claims: 3, accepted: 3, declined: 0, pending: 0, saidNo: [] },
   ];
 }
+
+/** Admin → Affiliate points in the demo: three made-up affiliates, scored as migration 278 does. */
+export async function demoAffiliatePoints(month: string): Promise<AffiliatePointsMonth> {
+  await new Promise((r) => setTimeout(r, 300));
+  const [a, b, c] = users.filter((u) => u.id !== CURRENT_USER_ID && u.handle !== 'you');
+  const now = new Date();
+  const current = month === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const row = (u: typeof a, tracker: boolean, partners: number, n: { tracked?: number; confirmed?: number; hosted?: number; sessions?: number; up?: number; posts?: number }, comments: number, messages: number, likes: number, small: number): AffiliatePointsRow => {
+    const { tracked = 0, confirmed = 0, hosted = 0, sessions = 0, up = 0, posts = 0 } = n;
+    const parts = { tracked: { n: tracked, points: tracked * 50 }, confirmed: { n: confirmed, points: confirmed * 20 }, hosted: { n: hosted, points: hosted * 10 }, sessionPosts: { n: sessions, points: Math.min(sessions, tracked) * 20 }, upDays: { n: up, points: Math.min(up, tracked) * 10 }, posts: { n: posts, points: posts * 5 } };
+    return { id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined, tracker, partners, ...parts, small: { comments, messages, likes, points: small }, points: Object.values(parts).reduce((sum, p) => sum + p.points, small) };
+  };
+  const rows = current
+    ? [row(a, true, 5, { tracked: 6, confirmed: 1, hosted: 4, sessions: 5, up: 8, posts: 3 }, 14, 60, 41, 40), row(b, false, 3, { confirmed: 3, sessions: 4, up: 6, posts: 2 }, 8, 22, 30, 32), row(c, false, 0, { up: 12, posts: 4 }, 21, 96, 210, 40)]
+    : [row(b, false, 4, { confirmed: 4, sessions: 3, up: 5, posts: 1 }, 9, 31, 25, 34), row(a, true, 2, { tracked: 2, hosted: 1, sessions: 2, up: 3, posts: 2 }, 6, 40, 18, 30), row(c, false, 0, {}, 0, 0, 0, 0)].sort((x, y) => y.points - x.points);
+  return { values: { tracked: 50, confirmed: 20, hosted: 10, sessionPost: 20, up: 10, post: 5, comment: 2, message: 1, like: 1, samePersonPerMonth: 4, confirmedPerWeek: 2, postsPerWeek: 2, smallPerWeek: 10 }, rows };
+}
+/** The demo affiliate's "my tracker proves my hits" switch: kept in memory for the tab, off to start. */
+let demoTrackerProof = false;
+export async function demoFetchTrackerProof(): Promise<boolean | null> { return demoTrackerProof; }
+export async function demoSetTrackerProof(on: boolean): Promise<boolean> { demoTrackerProof = on; return on; }
 
 /** The demo's claim: kept in memory for the tab. */
 export async function demoClaimInvite(code: string): Promise<{ ok: true; id: string; handle: string; followed: boolean } | { error: 'not-found' | 'self' | 'already' }> {

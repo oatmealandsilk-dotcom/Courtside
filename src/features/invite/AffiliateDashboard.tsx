@@ -24,6 +24,7 @@ import { webHitArea } from '@/lib/webHitArea';
 import { TextScale } from '@/theme/textScale';
 import { earningsGlow, earningsLook } from './earningsLook';
 import { EarningsGlow } from './EarningsGlow';
+import { TrackerProof } from './TrackerProof';
 import { PickAction, stepNote, stepSpoken, stepTitle, useRewardPicks, type RewardPicks } from './RewardPicks';
 
 // The code chip's box on the website: 44 tall round the 30 chip.
@@ -154,6 +155,8 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
       {onClaim ? <ClaimRow people={claimable ?? null} onPress={onClaim} /> : null}
 
       <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} />
+
+      <TrackerProof />
 
       <View style={styles.foot}>
         <Text style={styles.footTitle}>What counts</Text>

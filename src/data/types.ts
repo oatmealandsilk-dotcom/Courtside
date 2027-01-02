@@ -2569,6 +2569,38 @@ export interface AdminReferralRow {
   saidNo: string[];
 }
 
+/** One thing counted for an affiliate's month: how many times, and the points it came to (after the limits). */
+export interface PointCount { n: number; points: number }
+/** One affiliate's month on Admin → Affiliate points (migration 278). */
+export interface AffiliatePointsRow {
+  id: ID;
+  handle: string;
+  name?: string;
+  avatarUrl?: string;
+  points: number;
+  /** How many different people they played, tracked and confirmed together. */
+  partners: number;
+  /** They said yes to their tracker proving their hits. */
+  tracker: boolean;
+  /** Hits their own tracker recorded tennis during. */
+  tracked: PointCount;
+  /** Hits with no tracker, that they and the other player both said happened. */
+  confirmed: PointCount;
+  /** The tracked ones they scheduled themselves. */
+  hosted: PointCount;
+  sessionPosts: PointCount;
+  upDays: PointCount;
+  /** Every other post, and threads started. */
+  posts: PointCount;
+  small: { comments: number; messages: number; likes: number; points: number };
+}
+/** What each thing is worth, as the server says (affiliate_point_values). */
+export interface AffiliatePointValues {
+  tracked: number; confirmed: number; hosted: number; sessionPost: number; up: number; post: number; comment: number; message: number; like: number;
+  samePersonPerMonth: number; confirmedPerWeek: number; postsPerWeek: number; smallPerWeek: number;
+}
+export interface AffiliatePointsMonth { values: AffiliatePointValues; rows: AffiliatePointsRow[] }
+
 export interface AffiliateStats {
   /** Joined through their link or code (not deleted, not suspended). */
   invited: number;

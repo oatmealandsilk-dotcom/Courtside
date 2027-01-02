@@ -131,10 +131,12 @@ export function useHitPlays<S extends HitPlaysState & Reads>(
     const h = hitOf(hitId);
     const going = stateRef.current.liveSession;
     const mine = going?.hitId === hitId ? going : null;
-    if (!me || (!h && !mine)) return { ok: false, why: 'other' };
     const play = stateRef.current.hitPlays[hitId];
-    const minutes = input.minutes ?? guessMinutes(h ?? { startsAt: mine!.startedAt }, play);
-    const day = playDay(h ?? { startsAt: mine!.startedAt }, play);
+    // Logged on someone else's word days ago: the hit itself may not be loaded any more, its session is enough.
+    const logged = h || mine ? undefined : stateRef.current.sessions.find((s) => s.userId === me && (s.id === play?.sessionId || s.hitId === hitId));
+    if (!me || (!h && !mine && !logged)) return { ok: false, why: 'other' };
+    const minutes = input.minutes ?? logged?.minutes ?? guessMinutes(h ?? { startsAt: mine!.startedAt }, play);
+    const day = logged?.day ?? playDay(h ?? { startsAt: mine!.startedAt }, play);
     turn.current += 1;
     let said: HitPlay;
     if (!live(me, hitId)) { if (!h) return { ok: false, why: 'not_in_hit' }; said = demoPlay(me, h, minutes, !!input.alone); } else {
