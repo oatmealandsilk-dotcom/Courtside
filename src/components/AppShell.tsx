@@ -66,7 +66,7 @@ import { recoverChatPick } from '@/features/messages/pendingPick';
 import { setUpNotificationChannels } from '@/features/push/channels';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SECOND_TAP_TOUCHES } from '@/lib/oneTap';
-import { authErrorKept, authErrorNext, authErrorWords, clearAuthErrorAddress, forgetAuthError, keepAuthError } from '@/lib/authError';
+import { authErrorKept, authErrorMatters, authErrorNext, authErrorWords, clearAuthErrorAddress, forgetAuthError, keepAuthError } from '@/lib/authError';
 import { show as showToast } from '@/lib/toast';
 import { TERMS_VERSION } from '@/lib/legal';
 import { colors } from '@/theme';
@@ -570,11 +570,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [isGuest, pathname]);
   // A link that carried someone's handle or code (courtsidebase.com/?ref=… forwards here, Oct 17)
   // still credits them when this guest signs up, wherever it landed.
+  // Opened while logged in, it is not for whoever logs out and joins here next: it goes once the login is sure (one that
+  // turns out to have run out leaves a guest, who keeps it).
   useEffect(() => {
-    if (!isGuest || !landingRef) return;
-    void rememberReferrer(landingRef);
+    if (!landingRef) return;
+    if (isGuest) void rememberReferrer(landingRef);
+    else if (!currentUserId || !authResolved) return;
     landingRef = null;
-  }, [isGuest]);
+  }, [isGuest, currentUserId, authResolved]);
   // The gates — sign in, birthday, terms — are reached by one replace each,
   // with the app left mounted underneath. Swapping the whole app for a
   // redirect unmounted the navigator; when it came back on the page it had
@@ -647,6 +650,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!said) return;
     forgetAuthError();
     clearAuthErrorAddress();
+    if (currentUserId && !authErrorMatters(said)) return;
     showToast({
       title: authErrorWords(said), icon: 'alert-circle-outline', long: true,
       ...(currentUserId ? {} : { body: authErrorNext(said), action: { label: 'Log in', onPress: () => router.push({ pathname: '/sign-in', params: { mode: 'sign-in' } }) } }),
