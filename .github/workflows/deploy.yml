@@ -27,7 +27,7 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       # Only reports versions Expo would update, never changes them: the site is built from the
       # same locked versions the app was tested with. (Oct 12: Expo published newer packages and

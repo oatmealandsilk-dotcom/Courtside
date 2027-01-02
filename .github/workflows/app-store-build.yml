@@ -44,7 +44,7 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm ci --legacy-peer-deps
 
       # Hands the build to Expo and finishes (--no-wait): follow it at expo.dev → courtside → Builds.
       - name: Start the iPhone build on Expo
@@ -54,4 +54,4 @@ jobs:
         run: |
           extra=""
           if [ "$SUBMIT" = "true" ]; then extra="--auto-submit"; fi
-          npx eas-cli@latest build --platform ios --profile production --non-interactive --no-wait $extra
+          npx eas-cli@28.5.0 build --platform ios --profile production --non-interactive --no-wait $extra
