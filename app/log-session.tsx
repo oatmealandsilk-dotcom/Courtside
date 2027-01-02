@@ -11,6 +11,7 @@ import { Chips, FormFold, Section, SheetTitle, Submit, formBody } from '@/compon
 import { WhoYouPlayed } from '@/components/WhoYouPlayed';
 import { KIND_LABEL, activityDay, activityTitle, activityWhen, dayWords, fromWho, loggedLabel, privateLine, sessionEyebrow } from '@/features/activity/format';
 import { showLogged } from '@/features/activity/useTrackerSession';
+import { headToHeadAfter } from '@/features/headToHead/record';
 import { askAfterLogged } from '@/features/activity/askAfterLog';
 import { Duration } from '@/components/session/Duration';
 import { trackerName } from '@/features/activity/lengths';
@@ -28,7 +29,8 @@ import { pickSource, postOf, postedIndex, sourceOn } from '@/features/activity/r
 import { canSetLength, cutShort, wholeLine, withLength } from '@/features/activity/sessionLength';
 import { formatDistance, isTennisActivity, workoutIcon, workoutName } from '@/features/activity/workouts';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
-import { hitPrefill, prefillFor } from '@/features/hits/followUp';
+import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
+import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
 import { popUp } from '@/features/notifications/whereTo';
@@ -100,7 +102,7 @@ const WORKOUT_KINDS: { value: string; label: string }[] = ['run', 'ride', 'swim'
  * "Who was there" (a match or a practice) tags CourtSide players, up to
  * 3 on a match or 20 on a practice, each asked to accept before their name shows on a post; a name
  * typed that isn't on CourtSide stays private, as before (migration 62).
- * From a hit, its people are offered first. Opened on a session already
+ * From a hit, its people are tagged already (Dec 29; useHitPlayers), a tap to take off. Opened on a session already
  * logged (?edit=, a row in Your sessions), the sheet is its score and that
  * part, so people can be tagged after the fact; one logged by hand can also
  * change its length and day there (Oct 6), and one that logged itself its
@@ -205,6 +207,8 @@ function LogSession() {
   const next = useRef<string | null>(null);
   // A session just logged by hand (POST_AFTER_HAND_LOG): its post page, once the sheet has handed over.
   const nextLogged = useRef<string | null>(null);
+  // A match against someone: your head to head with them first (app/head-to-head), which goes on from there.
+  const nextHead = useRef<ReturnType<typeof headToHeadAfter>>(null);
   // Posting is offered only while the server has tennis sessions switched on for its source.
   const flags = useTennisFlags();
   const postable = (x: DetectedActivity) => sourceOn(x, flags);
@@ -260,11 +264,18 @@ function LogSession() {
   const decided = kind === 'match' ? setsWinner(scored.sets) : undefined;
   const shownWon: 'won' | 'lost' | null = decided === undefined ? won : decided ? 'won' : 'lost';
   // Who you played: CourtSide players to tag, and any name typed that isn't on CourtSide.
-  // From a hit, its people are offered to tag; with no tagging yet, their names start in the box.
-  const [players, setPlayers] = useState<SessionPlayer[]>([]);
+  // From a hit, its people are tagged already; with no tagging yet, their names start in the box.
+  const hitPlayers = useHitPlayers(fromHit, kind);
+  const { players, setPlayers, touched: pickedWho } = usePickedPlayers(hitPlayers);
   const [opponent, setOpponent] = useState(fromHit && !sessionTagsReady ? fromHit.who : '');
   // The words it opened with, so closing asks only about words typed here.
   const [hitWords] = useState(opponent);
+  // The hit's names in the title's line, until the list is changed by hand: then the list says who was there.
+  const hitWho = pickedWho ? '' : fromHit?.who ?? '';
+  // Tagging answered after the sheet opened: the hit's people are tagged instead, so their names leave the box (unless it was typed in).
+  useEffect(() => {
+    if (sessionTagsReady && hitWords) setOpponent((now) => (now === hitWords ? '' : now));
+  }, [sessionTagsReady, hitWords]);
   // The day it was played (Oct 6: any of the last four weeks, not just today or yesterday). From a hit, the hit's day; never one still to come.
   const [playedOn, setPlayedOn] = useState(() => {
     const today = localDay(new Date());
@@ -444,7 +455,14 @@ function LogSession() {
       const refused = sessionTagsReady ? await actions.setSessionPlayers(editing.id, wanted) : [];
       for (const r of refused) showToast({ title: `${firstOf(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
       const asked = andList(added.filter((p) => !refused.some((r) => r.id === p.id)).map((p) => firstOf(p.id)));
-      showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
+      // The score or the other player only now: this is when the match is between the two of you.
+      const had = setsWinner(editing.sets) !== undefined;
+      const has = editScoring ? setsWinner(editScored.sets) !== undefined : had;
+      const nobody = !standing.some((t) => t.role === 'opponent') && !(editing.opponent ?? '').trim();
+      if (has && (!had || nobody)) {
+        nextHead.current = headToHeadAfter({ sessionId: editing.id, kind: editing.kind, players: wanted.filter((p) => !refused.some((r) => r.id === p.id)), text: editText, after: { to: 'back' } });
+      }
+      if (!nextHead.current) showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
       close();
     } catch (e) {
       const said = e instanceof Error ? e.message : 'That didn’t save. Try again.';
@@ -467,8 +485,8 @@ function LogSession() {
     if (fresh) setFrozen(fresh);
     // Who you played goes with a match or a practice only.
     const tagging = canTagKind(kind) ? players : [];
-    // From a hit with nobody tagged and nothing typed, its people's names are kept as private words, as before.
-    const typed = canTagKind(kind) ? (opponent.trim() || (fromHit && !tagging.length ? fromHit.who : '')) : '';
+    // From a hit, with nothing typed, anyone who couldn't be tagged for you is kept as private words, as before. Taken off by hand, they weren't there.
+    const typed = canTagKind(kind) ? (opponent.trim() || (fromHit && !pickedWho ? namesLeft(fromHit, tagging, users) : '')) : '';
     try {
       // A score on any tennis session (Oct 6); never on a workout.
       const sets = canScore(kind) ? scored.sets : undefined;
@@ -497,6 +515,7 @@ function LogSession() {
       if (POST_AFTER_HAND_LOG && !fresh && !fromHit) {
         sheetGone.current = true;
         nextLogged.current = id;
+        nextHead.current = headToHeadAfter({ sessionId: id, kind, players: tagging, text: typed, after: { to: 'post' } });
         setHandOver((n) => n + 1);
         return;
       }
@@ -504,6 +523,8 @@ function LogSession() {
       // save went through, and says "Posted" when shared. A toast there would
       // sit over its Share button for a few seconds.
       if (post && fresh) next.current = fresh.id;
+      // A match against someone: the head to head says it, in place of the note.
+      else if ((nextHead.current = headToHeadAfter({ sessionId: id, kind, players: tagging, text: typed, after: { to: 'back' } }))) { /* opened once the sheet has gone (dismissed) */ }
       // The server didn't keep the score (a practice's, before migration 136): said here too, never shown as saved.
       else if (asked) showToast(tookScoreNotKept(id)
         ? { title: 'Logged without the score', body: `Scores aren’t ready yet. ${asked} will be asked to accept.`, icon: 'alert-circle-outline', long: true, href: popUp.sessionSaved(id) }
@@ -555,8 +576,8 @@ function LogSession() {
 
   // ---------------------------------------------------------------- closing without losing anything
   // Asked only when something was really typed or tagged. A kind or result chip, a length (the picker's own 60
-  // included) or a day alone never ask, so the quick two-tap log stays two taps. A hit's own words (hitWords) don't count.
-  const typedNew = !!score.trim() || players.length > 0 || opponent.trim() !== hitWords.trim() || !!kcalText.trim() || !!hrText.trim();
+  // included) or a day alone never ask, so the quick two-tap log stays two taps. A hit's own words (hitWords) and people don't count.
+  const typedNew = !!score.trim() || (pickedWho && (players.length > 0 || hitPlayers.length > 0)) || (opponent.trim() !== hitWords.trim() && !!opponent.trim()) || !!kcalText.trim() || !!hrText.trim();
   const formShown = !edit && !waiting && !done && !gone && !deciding && !choosing;
   // Editing: whatever Save would change (the same tests it uses).
   const sameAs = (x: SessionPlayer[], y: SessionPlayer[]) => x.length === y.length && x.every((p) => y.some((q) => q.id === p.id && q.role === p.role));
@@ -616,7 +637,7 @@ function LogSession() {
   ) : choosing ? (
     <SheetTitle title="Log a session" line="Your tracker picked these up. Pick one, or log one yourself." lines={2} onClose={askClose} />
   ) : fromHit ? (
-    <SheetTitle title="How was the hit?" line={`${fromHit.place ? `${fromHit.place}${fromHit.who ? ` · with ${fromHit.who}` : ''}` : fromHit.who ? `With ${fromHit.who}` : 'Your hit'}. Only you see this.`} lines={2} onClose={askClose} />
+    <SheetTitle title="How was the hit?" line={`${fromHit.place ? `${fromHit.place}${hitWho ? ` · with ${hitWho}` : ''}` : hitWho ? `With ${hitWho}` : 'Your hit'}. ${canTagKind(kind) && players.length ? `${players.length === 1 ? `${firstOf(players[0].id)} is` : 'They’re'} asked to accept when you save.` : 'Only you see this.'}`} lines={2} onClose={askClose} />
   ) : (
     <SheetTitle title="Log a session" line="Counts toward your streak. Only you see it." lines={2} onClose={askClose} />
   );
@@ -624,6 +645,7 @@ function LogSession() {
   const numbers = fresh ? privateLine(fresh) : '';
   // Once the sheet is gone: the new post with this session's stats, in this page's place, or back where it was opened from.
   const dismissed = () => (next.current ? router.replace({ pathname: '/compose', params: { activity: next.current } })
+    : nextHead.current ? router.replace(nextHead.current)
     : nextLogged.current ? router.replace({ pathname: '/compose', params: { session: nextLogged.current } }) : goBack());
 
   return (

@@ -61,7 +61,7 @@ const SEE_THROUGH = new Set([
   'compose', 'ask', 'comments', 'session-stats', 'who-played', 'health-share', 'post-menu', 'invite', 'share-app', 'log-session',
   'session-tag', 'court-report', 'court-now', 'start-session', 'new-session', 'live-session', 'hit-sheet', 'flyby', 'map-visibility', 'auto-log-ask',
   'open-to-hit', 'hit-filter', 'free-times', 'hit-note', 'tennis-sheet', 'review-request', 'hit-request/new', 'edit-post', 'share', 'pick-group', 'find-groups',
-  'group-form', 'group-invite', 'pick-court', 'set-court', 'edit-hit', 'pick-session', 'ask-coach', 'messages/new', 'likes',
+  'group-form', 'group-invite', 'pick-court', 'set-court', 'edit-hit', 'pick-session', 'pick-photo', 'bank-photo', 'player-photo', 'ask-coach', 'messages/new', 'likes',
   'shop-item',
 ]);
 
@@ -476,4 +476,18 @@ export function useOnceInFront(run: () => void): () => void {
       stop.current = () => clearTimeout(next);
     });
   }, [navigation]);
+}
+
+/**
+ * For a page that goes back once the server has answered: whether it is still the one in front by then. Left, or covered by
+ * another page, while the answer was on its way, its late step back closed the page the person had gone to (sweep Dec 29).
+ */
+export function useStillInFront(): () => boolean {
+  const navigation = useNavigation();
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  return useCallback(() => here.current && navigation.isFocused(), [navigation]);
 }

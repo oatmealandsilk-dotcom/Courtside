@@ -2,7 +2,6 @@ import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +19,7 @@ import { AddScore } from '@/components/session/ScoreField';
 import { INSTAGRAM_NOTE, STICKER_COPY, exportStory, stageSize, stickerDensity, storyNoteOk, warmStory, type StoryAction, type StoryLook, type StorySticker } from '@/features/share/storyImage';
 import { closedWithoutSharing, sharedFromScreen } from '@/features/share/afterPost';
 import { mixHex } from '@/features/activity/zones';
+import { pickFromBank } from '@/features/photoBank/pick';
 import { HOME, goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import * as haptics from '@/lib/haptics';
@@ -440,16 +440,13 @@ export default function ShareSession() {
     }
   };
 
+  // From your photo bank or your posts, or a new one from the phone, which joins the bank (Jan 1, owner: "you can pick them").
   const choosePhoto = async () => {
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, exif: false });
-      if (result.canceled || !result.assets[0]) return;
-      setPicked(result.assets[0].uri);
-      // A photo picked is a photo wanted behind it.
-      setPaint('photo');
-    } catch {
-      showToast({ title: 'Your photos could not be opened', icon: 'alert-circle-outline' });
-    }
+    const photo = await pickFromBank({ title: 'Pick a photo' });
+    if (!photo) return;
+    setPicked(photo.uri);
+    // A photo picked is a photo wanted behind it.
+    setPaint('photo');
   };
   choosePhotoRef.current = choosePhoto;
 

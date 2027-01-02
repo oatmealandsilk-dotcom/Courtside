@@ -10,6 +10,7 @@ import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { livePage } from '@/features/hits/plays';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
+import { headToHeadAfter } from '@/features/headToHead/record';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
 import { router, useLocalSearchParams, useNavigation, type Href } from 'expo-router';
 import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -37,7 +38,7 @@ import { hashtagsIn } from '@/features/feed/tags';
 import { AttachSessionStats } from '@/components/AttachSessionStats';
 import { numbersOf, pickCaption, statsOf, type SessionPick } from '@/features/activity/recent';
 import { openSessionPicker } from '@/features/activity/sessionPicker';
-import { firstName, isActive, nextRole, tagsOnSession } from '@/features/activity/sessionTags';
+import { firstName, isActive, nextRole, rolesForMatch, tagsOnSession } from '@/features/activity/sessionTags';
 import { addToBank, getBank } from '@/features/compose/mediaBank';
 import { Avatar } from '@/components/ui';
 import { Chips } from '@/components/sheet/SheetForm';
@@ -59,7 +60,8 @@ import { isTennisActivity, workoutName } from '@/features/activity/workouts';
 import { canTagKind } from '@/features/activity/sessionTags';
 import { shareAction, showLogged, useTrackerSession } from '@/features/activity/useTrackerSession';
 import { openWhoPlayed } from '@/features/activity/whoPlayedPicker';
-import { hitPrefill, prefillFor } from '@/features/hits/followUp';
+import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
+import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
 import { isMapCourtId } from '@/features/places/courtName';
@@ -76,7 +78,7 @@ import { getPosition } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
 import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
-import { goHome, useBrowserBack, useOnceInFront } from '@/lib/goBack';
+import { goHome, useBrowserBack, useOnceInFront, useStillInFront } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
@@ -239,6 +241,7 @@ const PLACE_SHRINKS = false;
 
 function Compose() {
   const styles = useThemedStyles(styleDefinitions);
+  const inFront = useStillInFront();
   const { actions, posts, stories, currentUserId, currentUser, detectedCoords, lastSeen, locationEnabled, detectedActivities, sessions, sessionTags, users, hitRequests, blockedIds, feedGroups, feedGroupsOn, liveSession, manualStatsReady, autoLogSharing } = useApp();
 
   // The story rail opens this straight at the library with ?mode=story.
@@ -765,7 +768,9 @@ function Compose() {
   // tracker's copy too; with no copy, the time the log and the post both take.
   const [logMinutes, setLogMinutes] = useState<number | null>(() => (liveTwins.waiting && liveMins !== liveTwins.waiting.minutes ? liveMins : null));
   const [editLength, setEditLength] = useState(false);
-  const [players, setPlayers] = useState<SessionPlayer[]>([]);
+  // From a hit, its people are tagged already (Dec 29); one logged for you has its own kind, so its sides follow that.
+  const hitPlayers = useHitPlayers(fromHit, openedLog?.kind ?? kind);
+  const { players, setPlayers, touched: pickedWho } = usePickedPlayers(hitPlayers);
   const [opponentText, setOpponentText] = useState('');
   const [busy, setBusy] = useState<null | 'log' | 'share'>(null);
   // Share was tapped and the words are being checked (up to four seconds on a slow connection): the button shows
@@ -927,8 +932,8 @@ function Compose() {
     won: pickedWon,
     ...(scoreSets ? { sets: scoreSets } : {}),
     players: canTagKind(kind) ? players : [],
-    // From a hit with nobody tagged and nothing typed, its people's names are kept as private words, as before.
-    opponent: canTagKind(kind) ? (opponentText.trim() || (fromHit && !players.length ? fromHit.who : '')) : '',
+    // From a hit, with nothing typed, anyone who couldn't be tagged for you is kept as private words, as before. Taken off by hand, they weren't there.
+    opponent: canTagKind(kind) ? (opponentText.trim() || (fromHit && !pickedWho ? namesLeft(fromHit, players, users) : '')) : '',
     // Where it was, as the note ("At Alder Park"): the hit's place, else the court tagged here, so Your sessions names it.
     // From Finish, the place typed at Start when there was no court.
     note: fromHit?.place ? `At ${fromHit.place}` : loggedCourt() ? `At ${loggedCourt()!.name}` : fromLive?.place ? `At ${fromLive.place}` : undefined,
@@ -1000,7 +1005,11 @@ function Compose() {
   // On a session already logged, what is changed here waits for Share; untouched, the list is the session's own.
   const [draft, setDraft] = useState<{ logId: ID; players: SessionPlayer[]; text: string } | null>(null);
   const drafted = !!peopleLog && draft?.logId === peopleLog.id ? draft : null;
-  const whoPlayers: SessionPlayer[] = !groupMode ? [] : peopleLog ? drafted?.players ?? standing.map((t) => ({ id: t.taggedId, role: t.role })) : players;
+  // From "How was the hit?" on a session already logged (one logged for you), its people are on the list already, unless
+  // anyone was ever tagged on it or the list was changed here: then it is the session's own.
+  const hitOnLog = !!peopleLog && peopleLog.id === openedLog?.id && !drafted && !pickedWho && hitPlayers.length > 0
+    && !tagsOnSession(sessionTags, peopleLog.id, currentUserId, true).length;
+  const whoPlayers: SessionPlayer[] = !groupMode ? [] : peopleLog ? drafted?.players ?? (hitOnLog ? hitPlayers : standing.map((t) => ({ id: t.taggedId, role: t.role }))) : players;
   const whoText = !groupMode ? '' : peopleLog ? drafted?.text ?? peopleLog.opponent ?? '' : opponentText;
   const setWho = (next: SessionPlayer[], text: string) => {
     if (peopleLog) setDraft({ logId: peopleLog.id, players: next, text });
@@ -1025,9 +1034,22 @@ function Compose() {
       const back = addedRef.current;
       if (back.length) setTagged((now) => Array.from(new Set([...now, ...back])));
       setDraft(null);
-      setPlayers([]);
+      // The hit's own people come back with a match or a practice; a list changed by hand doesn't.
+      if (pickedWho) setPlayers([]);
     }
   }, [groupKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A practice changed to a match: everyone picked was "with" you, so the sides are worked out again, as the log sheet does
+  // (the hit's own people follow by themselves). Someone who accepted keeps theirs, and so does anyone whose side was
+  // already set while it was a match.
+  const lastPeopleKind = useRef(peopleKind);
+  const sided = useRef<ID[]>([]);
+  useEffect(() => {
+    const was = lastPeopleKind.current;
+    lastPeopleKind.current = peopleKind;
+    if (was === 'match') sided.current = (peopleLog ? drafted?.players : pickedWho ? players : undefined)?.map((p) => p.id) ?? [];
+    if (was !== 'practice' || peopleKind !== 'match' || !groupMode || !(peopleLog ? drafted : pickedWho)) return;
+    setWho(rolesForMatch(whoPlayers, new Set([...sided.current, ...standing.filter((t) => t.status === 'accepted').map((t) => t.taggedId)])), whoText);
+  }, [peopleKind]); // eslint-disable-line react-hooks/exhaustive-deps
   // The card in "Log it" shows them as the post will: anyone not accepted yet, faded.
   const cardPeople: CardPerson[] | undefined = !logMode ? undefined : whoPlayers.flatMap((p) => {
     const u = users.find((x) => x.id === p.id);
@@ -1041,11 +1063,13 @@ function Compose() {
     return whoPlayers.length > 1 ? `${name} +${whoPlayers.length - 1}` : name;
   })();
   const whoAsked = whoPlayers.some((p) => tagStatus[p.id] === 'pending');
+  // Anyone on the list not asked yet is asked by saving, Keep private included: the row says so before it happens.
+  const whoToAsk = whoPlayers.filter((p) => !tagStatus[p.id]);
   const whoAccessory = whoPlayers.length && whoValue ? (
     <View pointerEvents="none" style={styles.who} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {whoFirst ? <Avatar name={whoFirst.name} seed={whoFirst.avatarSeed} uri={whoFirst.avatarUrl} size={24} /> : null}
       <Text style={styles.whoName} numberOfLines={1}>{whoValue}</Text>
-      {whoAsked ? <Text style={styles.whoAsked}>Asked</Text> : null}
+      {whoToAsk.length || whoAsked ? <Text style={styles.whoAsked}>{whoToAsk.length ? 'Will be asked' : 'Asked'}</Text> : null}
     </View>
   ) : null;
   const pickWho = () => openWhoPlayed({
@@ -1064,7 +1088,7 @@ function Compose() {
       label="Who was there"
       value={whoAccessory ? undefined : whoValue}
       accessory={whoAccessory}
-      accessibilityLabel={whoValue ? `Who was there, ${whoValue}${whoAsked ? ', asked to accept' : ''}` : 'Who was there'}
+      accessibilityLabel={whoValue ? `Who was there, ${whoValue}${whoToAsk.length ? ', will be asked to accept when you save' : whoAsked ? ', asked to accept' : ''}` : 'Who was there'}
       chevron
       onPress={pickWho}
     />
@@ -1082,14 +1106,14 @@ function Compose() {
   ) : null;
   // A session's people are tagged on the session, never as post tags; a post without one keeps its Instagram tags.
   const postTags = groupMode || copyRow ? undefined : tagged.length ? tagged : undefined;
-  // On Share: what was changed in the list goes on the session (asking anyone new); a name typed goes in your log.
+  // On Share, or Done: what was changed in the list goes on the session (asking anyone new); a name typed goes in your log.
   const applyWho = () => {
-    if (!groupMode || !peopleLog || !drafted) return;
-    if (drafted.text.trim() !== (peopleLog.opponent ?? '').trim()) void actions.setSessionOpponent(peopleLog.id, drafted.text.trim()).catch(() => undefined);
-    const same = drafted.players.length === standing.length && drafted.players.every((p) => standing.some((t) => t.taggedId === p.id && t.role === p.role));
+    if (!groupMode || !peopleLog || !(drafted || hitOnLog)) return;
+    if (drafted && drafted.text.trim() !== (peopleLog.opponent ?? '').trim()) void actions.setSessionOpponent(peopleLog.id, drafted.text.trim()).catch(() => undefined);
+    const same = whoPlayers.length === standing.length && whoPlayers.every((p) => standing.some((t) => t.taggedId === p.id && t.role === p.role));
     if (same) return;
     const first = (id: ID) => { const u = users.find((x) => x.id === id); return u ? firstName(u.name) : 'They'; };
-    void actions.setSessionPlayers(peopleLog.id, drafted.players).then((refused) => {
+    void actions.setSessionPlayers(peopleLog.id, whoPlayers).then((refused) => {
       for (const r of refused) showToast({ title: `${first(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
     }).catch(() => undefined);
   };
@@ -1179,7 +1203,10 @@ function Compose() {
       const streak = streakPreview ?? tracker.streakWith(day);
       const minutes = input.minutes ?? baseMinutes;
       const next = afterLog(logId, input, day, minutes);
+      // A match against someone: your head to head with them takes this page's place, and says it instead of the note.
+      const head = inFront() ? headToHeadAfter({ sessionId: logId, kind: input.kind, players: input.players, text: input.opponent, after: { to: 'back' } }) : null;
       leaveAfter(() => {
+        if (head && inFront()) { router.replace(head); next.flyby(5500); return; }
         closeMenu();
         // With an Instagram button on it: the session as a story picture. A beaten record is the moment instead.
         showLogged(minutes, { kind: input.kind, won: input.won, sets: input.sets, workout: input.kind === 'fitness' ? workoutSport : undefined }, streak, logId, next.record);
@@ -1210,11 +1237,12 @@ function Compose() {
   };
   // Keep private, or Done when others see it (logged for you already): closes, and a live session it came from is done with.
   const keepPrivate = () => {
-    const go = () => { liveLogged(); slideAway(); };
+    // Who was there goes on the session either way: it is in your log already, and Done keeps what the row says.
+    const go = () => { applyWho(); liveLogged(); slideAway(); };
     if (!added) { go(); return; }
     // What is lost is said first: "Keep private" reads as keeping the photo too, privately (sweep, Dec 14).
     const lost = media ? (media.kind === 'video' ? 'Your clip won’t be kept.' : photoList ? 'Your photos won’t be kept.' : 'Your photo won’t be kept.') : 'Your words won’t be kept.';
-    confirm({ title: 'Discard post?', message: `${lost} ${loggedOpen || autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', destructive: true, onConfirm: go });
+    confirm({ title: 'Discard post?', message: `${lost} ${whoToAsk.length ? `${whoValue} will still be asked to accept. ` : ''}${loggedOpen || autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', destructive: true, onConfirm: go });
   };
   const hideIt = () => {
     // From Finish: the live session thrown away, asked first (a tracker's copy of it stays waiting, as it was).
@@ -1440,8 +1468,14 @@ function Compose() {
     celebrate('share');
     const shareId = shareAfter ? postId : undefined;
     if (shareId) setUploadAside(shareId, true);
+    // A match against someone, logged here or given its other player here: your head to head with them, over the page it
+    // lands on; Continue goes on to the Share session screen when that was next.
+    const nowAcross = !freshLog && !!peopleLog && !standing.some((t) => t.role === 'opponent') && !(peopleLog.opponent ?? '').trim();
+    const head = (freshLog || nowAcross) && inFront()
+      ? headToHeadAfter({ sessionId: logId, kind: freshLog ? shareInput.kind : openedLog?.kind, players: freshLog ? shareInput.players : whoPlayers, text: freshLog ? shareInput.opponent : whoText, after: shareId ? { to: 'share', post: shareId } : { to: 'back' } })
+      : null;
     const posted = { kind: openedClip ? 'clip' : 'note', session: postSession ?? undefined, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label };
-    leaveAfter(() => { landAfterPost(posted); if (shareId) openShareAfterPost(shareId); }, CELEBRATE_SHARE_MS);
+    leaveAfter(() => { landAfterPost(posted); if (head) router.push(head); else if (shareId) openShareAfterPost(shareId); }, CELEBRATE_SHARE_MS);
     const next = afterLog(freshLog ? logId : undefined, shareInput, day, shareInput.minutes ?? baseMinutes);
     const record = freshLog ? next.record : null;
     // Said once the post has actually landed, never while it is still going up (or if it fails).
