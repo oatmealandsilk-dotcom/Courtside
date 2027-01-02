@@ -3538,6 +3538,64 @@ const STEPS = [
     after: async (page) => { await page.tap({ text: 'Finish' }); await page.gone({ text: 'How did you find CourtSide?' }); },
   },
   {
+    // Dec 30 (owner: "If you click a friend on sign up, it should be someway to find who"): "A friend" opens a box for who.
+    // Part of a name shows nobody; the whole @username shows one player, a tap picks them, and Finish saves them.
+    name: 'found-via-friend',
+    title: 'Setup: "A friend" asks which one',
+    async run(page) {
+      await page.goto('/onboarding?as=you&invite=1');
+      await page.waitFor({ text: 'Who invited you?' }, 45000);
+      await sleep(700);
+      await page.tap({ text: 'No one invited me' });
+      await page.waitFor({ text: 'Pick your court' }, 15000);
+      await sleep(900);
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'What’s your name?' }, 15000);
+      await sleep(600);
+      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: /Where do you play\?$|^Your town$/ }, 20000);
+      await sleep(600);
+      // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
+      await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
+      await page.waitFor({ label: 'Town' });
+      await sleep(400);
+      await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' });
+      await page.waitFor({ text: /places to play nearby/ }, 15000);
+      await sleep(600);
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'What’s your level?' });
+      await sleep(900);
+      await page.tap({ label: 'Casual. I can rally and play sets' });
+      await page.waitFor({ text: 'How long have you played?' });
+      await sleep(900);
+      await page.tap({ label: '4–9 years' });
+      await page.waitFor({ text: 'How do you play?' });
+      await sleep(700);
+      await page.reveal({ label: 'A friend' });
+      await page.tap({ label: 'A friend' });
+      await page.waitFor({ label: 'Which friend' });
+      await sleep(600);
+      await page.tap({ label: 'Which friend' });
+      await page.type('samh');
+      await page.waitFor({ text: 'No one with that username. It has to be the whole one.' });
+      if (await page.find({ label: 'Pick Sam Ortiz, @samhits' })) throw new Error('Part of a username showed a player');
+      await page.type('its');
+      await page.waitFor({ label: 'Pick Sam Ortiz, @samhits' });
+      await page.tap({ label: 'Pick Sam Ortiz, @samhits' });
+    },
+    expect: [{ label: /^Sam Ortiz, @samhits, picked/ }, { text: 'Finish' }],
+    after: async (page) => {
+      // Saved, and said so with Follow offered (the demo follows nobody by itself); the next Finish goes on.
+      await page.tap({ text: 'Finish' });
+      await page.waitFor({ text: 'Invited by @samhits' });
+      await sleep(600);
+      await page.tap({ text: 'Finish' });
+      await page.gone({ text: 'How did you find CourtSide?' });
+      await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
+    },
+  },
+  {
     // Setup's username page (Dec 31, owner: "Why don't we have an option to change username", "Somewhere in the setup"):
     // the one they have is filled in, one that is someone's is refused, and a free one is saved on the way on.
     name: 'setup-username',
