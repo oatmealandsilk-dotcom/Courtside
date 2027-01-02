@@ -1345,7 +1345,7 @@ function OnboardingSteps() {
             rolledFor={nameRolled.current.startsWith(`${courtPicked} `) ? nameRolled.current.slice(courtPicked.length + 1) : ''}
             check={nameCheck}
             onDone={nameDone}
-            onGoing={() => { nameHolds.current = false; }}
+            onGoing={() => { nameHolds.current = false; movedAt.current = Date.now(); }}
             onBack={beatBack}
             coming={nameMove === 'back'}
             leaving={page !== 'about'}
