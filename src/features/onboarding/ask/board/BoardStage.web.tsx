@@ -28,6 +28,8 @@ export function BoardStage({ court, name, rolling, held, width, height, onDone }
   const box = coverBox(cut.wide, width, height);
   const [stood, setStood] = React.useState(false);
   const done = useRef(onDone);
+  // Played to its end: a window turned or resized after that only draws the last picture again.
+  const over = useRef(false);
   done.current = onDone;
   // Asked for ahead, so nothing is waited for on Continue.
   useEffect(() => { void printFont(); void wearPicture(); }, []);
@@ -74,8 +76,9 @@ export function BoardStage({ court, name, rolling, held, width, height, onDone }
     const redraw = () => { if (!gone && shown >= 0) draw(shown); };
     void printFont().then(redraw);
     void wearPicture().then((im) => { flecks = im; redraw(); });
-    if (still || !el) {
+    if (still || !el || over.current) {
       draw(lastFrame);
+      if (over.current) return () => { gone = true; };
       const t = held ? undefined : setTimeout(() => done.current(), HELD_MS);
       return () => { gone = true; clearTimeout(t); };
     }
@@ -92,7 +95,7 @@ export function BoardStage({ court, name, rolling, held, width, height, onDone }
       ticket = follow ? el.requestVideoFrameCallback(next) : requestAnimationFrame(next as FrameRequestCallback);
     };
     ticket = follow ? el.requestVideoFrameCallback(next) : requestAnimationFrame(next as FrameRequestCallback);
-    const ended = () => { if (!gone) { draw(lastFrame); done.current(); } };
+    const ended = () => { if (!gone) { over.current = true; draw(lastFrame); done.current(); } };
     const standIn = () => { if (!gone) { el.pause(); setStood(true); } };
     el.addEventListener('ended', ended);
     el.play().catch(standIn);

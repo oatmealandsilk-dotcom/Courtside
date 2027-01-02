@@ -830,6 +830,8 @@ function OnboardingSteps() {
   // Your name moves over the page after it, going on and coming back (NamePage). Each visit is a page of its own.
   const [nameMove, setNameMove] = useState<'on' | 'back' | null>(null);
   const [nameVisit, setNameVisit] = useState(0);
+  const nameVisitNow = useRef(nameVisit);
+  nameVisitNow.current = nameVisit;
   const townPage = useRef<React.ReactNode>(null);
   const nameCount = useRef<typeof setupCount | undefined>(undefined);
   // Its video, one for each court, is fetched while the court is being picked.
@@ -841,11 +843,12 @@ function OnboardingSteps() {
   /** What Continue waits for on your name, before the camera goes down. */
   const nameCheck = async () => {
     if (settling() || askToJoin()) return false;
+    const visit = nameVisit;
     moving.current = true;
     try {
       if (asksInviter && !(await claimCode())) return false;
-      // Back was tapped while the friend's username was looked up so it stays where that led (sweep Dec 30).
-      if (beatNow.current !== beat) return false;
+      // Back was tapped while the friend's username was looked up so it stays where that led (sweep Dec 30), this page again included.
+      if (beatNow.current !== beat || nameVisitNow.current !== visit) return false;
       haptics.tap();
       return true;
     } finally {

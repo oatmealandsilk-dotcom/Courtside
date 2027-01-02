@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useFonts } from 'expo-font';
 import { createVideoPlayer, VideoView } from 'expo-video';
@@ -94,7 +94,7 @@ export function BoardStage({ court, name, rolling, held, width, height, onDone }
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Image source={cut.start} style={at} contentFit="fill" />
-      {player ? <VideoView player={player} nativeControls={false} allowsPictureInPicture={false} contentFit="fill" style={at} /> : null}
+      {player ? <VideoView player={player} surfaceType={Platform.OS === 'android' ? 'textureView' : undefined} nativeControls={false} allowsPictureInPicture={false} contentFit="fill" style={at} /> : null}
       {/* The first picture stays over the video until it moves: a player not yet ready draws black. */}
       {moving || still ? null : <Image source={cut.start} style={at} contentFit="fill" />}
       {rolling || still ? <Image source={cut.end} style={[at, { opacity: still ? 1 : 0 }]} contentFit="fill" /> : null}

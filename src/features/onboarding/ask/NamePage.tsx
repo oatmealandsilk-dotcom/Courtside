@@ -122,7 +122,7 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
     setRolling(true);
     words.value = withTiming(0, { duration: still ? 0 : FOCUS_MS, easing: EASE_OUT });
   };
-  const rested = useCallback(() => { landed.value = 1; later.current = setTimeout(moveOn, SEEN_MS); }, [moveOn, landed]);
+  const rested = useCallback(() => { if (went.current) return; landed.value = 1; later.current = setTimeout(moveOn, SEEN_MS); }, [moveOn, landed]);
   useEffect(() => { if (rolling && still) { const t = setTimeout(moveOn, 1200); return () => clearTimeout(t); } }, [rolling, still, moveOn]);
 
   const moved = useRef(onMoved);

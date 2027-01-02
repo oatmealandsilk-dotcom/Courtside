@@ -30,7 +30,7 @@ const inFont = (ch: string) => { const c = ch.charCodeAt(0); return ch.length ==
 const widthOf = (ch: string) => WIDE[ch] ?? WIDE[ch.normalize('NFD')[0]] ?? 480;
 
 /** Pictures typed in a name (emoji) are not printed. */
-const unpictured = (s: string) => s.replace(/[\u2600-\u27BF\uFE0F\u200D\u20E3]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g, '');
+const unpictured = (s: string) => s.replace(/[\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]|[\uD83C-\uD83E\uDB40][\uDC00-\uDFFF]/g, '');
 
 /** What goes on the card: the first name, in capitals. */
 export function printedName(name: string): string {
