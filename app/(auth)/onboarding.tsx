@@ -864,7 +864,8 @@ function OnboardingSteps() {
     cameBack.current = false;
     movedAt.current = Date.now();
     nameHolds.current = early;
-    setMapAhead(early);
+    // On iPhones the map waits for the name to have moved off: started under it, the page once stood still for nine seconds.
+    setMapAhead(early && Platform.OS === 'web');
     setNameMove('on');
     setBeat(beat + 1);
     moveTo(0);
