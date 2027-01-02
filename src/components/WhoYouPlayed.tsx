@@ -20,6 +20,8 @@ import { colors, font, lift, radius, spacing, typography } from '@/theme';
  * hit’s people, then the people closest to you, as one list to tick down without typing; the sheet scrolls.
  */
 const LISTED = 30;
+/** The room asked for under the box as it is typed in: as many names as fit, never the box itself out of sight. */
+const NAMES_ROOM = 400;
 /** While typing (the keyboard is up on a phone), the closest matches. */
 const LISTED_TYPING = 6;
 const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
@@ -73,8 +75,10 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   useReach();
   const candidates = useMentionCandidates(suggested);
   const box = useRef<TextInput>(null);
-  const block = useRef<View>(null);
   const reveal = useRevealOnFocus();
+  // The box you type in, with as many of the names under it as fit. Asked for whole, the list (up to 30 names) is taller
+  // than the sheet, and its end was brought up instead: the box went out of sight as you tapped it (Jan 2).
+  const showBox = () => reveal(box.current, { want: () => NAMES_ROOM, got: () => undefined });
   const [focused, setFocused] = useState(false);
   const [note, setNote] = useState('');
   // A blur waits a moment, so a tap on a name below the box lands before the list closes.
@@ -120,7 +124,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   // Never without the box in use: the names are there from the start, so this
   // scrolled the whole sheet down to them by itself as it opened (Dec 28).
   const showing = open && (listed.length > 0 || !!query);
-  useEffect(() => { if (showing && focused) reveal(block.current); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (showing && focused) showBox(); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // This phone's quick answer (the server is asked about each person listed, so a lock shows a moment later); the server's own check after each pick has the last word.
   const refusal = (u: User) => actions.tagHint(u.id);
@@ -166,7 +170,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
     : 'Search players or type a name';
 
   return (
-    <View ref={block} style={styles.wrap}>
+    <View style={styles.wrap}>
       {players.length || declined.length ? (
         <View style={styles.chips}>
           {players.map((p) => {
@@ -239,7 +243,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
         autoComplete="off"
         // The names typed here are kept as the session's opponent, which holds 60 characters (a longer one never saved).
         maxLength={OPPONENT_MAX}
-        onFocus={() => { if (closing.current) clearTimeout(closing.current); setFocused(true); reveal(block.current); }}
+        onFocus={() => { if (closing.current) clearTimeout(closing.current); setFocused(true); showBox(); }}
         onBlur={() => { closing.current = setTimeout(() => setFocused(false), 220); }}
       />
 

@@ -8,6 +8,7 @@ import { PracticeDaysAsk } from './PracticeDaysAsk';
 import { catchUpNow } from '@/theme/catchUp';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, View, type GestureResponderEvent } from 'react-native';
+import '@/features/navigation/keysDown';
 import { askBeforeTab, goBack, goHome, openedFromSetup, setRootNavigation, takeEscape, windowOpen } from '@/lib/goBack';
 import { router, useGlobalSearchParams, useNavigationContainerRef, usePathname, useSegments } from 'expo-router';
 import { NavBar, useNavBarPrepare } from './NavBar';
