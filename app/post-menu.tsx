@@ -1,3 +1,4 @@
+import { PRESS_DIM } from '@/theme/press';
 import { PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
@@ -62,6 +63,8 @@ type Tile = {
   waiting?: boolean;
   /** Working on it (a spinner in the circle). */
   busy?: boolean;
+  /** The one that stands out, in the brand's colour. */
+  lead?: boolean;
   onPress: () => void | Promise<void>;
 };
 
@@ -363,24 +366,20 @@ export default function PostMenu() {
   // The ways to share, as round buttons. A hit is a moment, not a keepsake: an Instant has none.
   const tiles: Tile[] = [];
   if (post && !removed) {
+    // Your own post with a session on it: Share, first and in the brand's colour, opens the page with every way to
+    // share it (share-session, whose first button is Instagram). It was "Image", fourth in the row, and nobody found
+    // it: "in a activity you have to tap the activity then share which is not very intuitive" (Jan 2, 2027, owner).
+    // Story beside it is the quick way, a clip or photo straight into Instagram's story editor.
+    const sessionShare = mine && !!post.session;
+    if (sessionShare) tiles.push({ key: 'share', icon: 'arrow-redo-outline', label: 'Share', lead: true, spoken: 'Share your session', onPress: () => router.replace({ pathname: '/share-session', params: { post: post.id } }) });
     // A group-only post goes only to people in that group (the Send sheet lists no one else).
     tiles.push({ key: 'send', icon: 'paper-plane-outline', label: 'Send', spoken: 'Send to someone on CourtSide', onPress: () => router.replace({ pathname: '/share', params: { kind: 'post', id: post.id } }) });
-    // Your own post with a session on it goes to Instagram as the session's story picture (share-session,
-    // whose first button is Instagram Stories), the way Strava does. Said as "Instagram", with its logo,
-    // second in the row (Oct 6 review: Instagram is how the app grows, and "Image" hid it). Where Story
-    // already holds that place (your clip, straight into Instagram's story editor), the session's picture
-    // is "Image" further along instead, so the row never shows two Instagram buttons.
-    const sessionShare = mine && !!post.session;
-    const toSession = () => router.replace({ pathname: '/share-session', params: { post: post.id } });
     if (storyMedia) tiles.push({ key: 'story', icon: 'logo-instagram', label: 'Story', spoken: storyMedia.kind === 'video' ? 'Share your clip to your Instagram story' : 'Share your photo to your Instagram story', busy: working, onPress: toStory });
-    else if (sessionShare) tiles.push({ key: 'instagram', icon: 'logo-instagram', label: 'Instagram', spoken: 'Share your session to Instagram', onPress: toSession });
     // A group-only post stays in its group: no link to it goes outside.
     if (!post.groupId) tiles.push({ key: 'link', icon: 'link-outline', label: 'Link', spoken: 'Share a link to this post', onPress: shareTheLink });
-    // Beside Story, your session's picture; any other post shares as its own card. Settled before the
+    // Any post without your session on it shares as its own card. Settled before the
     // sheet rises (openOutside.ts); still asking, it waits at the end of the row, so nothing moves if the answer is no.
-    if (sessionShare) {
-      if (storyMedia) tiles.push({ key: 'image', icon: 'image-outline', label: 'Image', spoken: 'Share your session to Instagram as a picture', onPress: toSession });
-    } else if (openOutside !== false) tiles.push({ key: 'image', icon: 'image-outline', label: 'Image', spoken: 'Share this post as a picture', waiting: openOutside === null, onPress: () => router.replace({ pathname: '/share-card', params: { id: post.id } }) });
+    if (!sessionShare && openOutside !== false) tiles.push({ key: 'image', icon: 'image-outline', label: 'Image', spoken: 'Share this post as a picture', waiting: openOutside === null, onPress: () => router.replace({ pathname: '/share-card', params: { id: post.id } }) });
     // The original file, for the owner and for CourtSide's own channels (an admin): one tap to the camera roll, then Instagram.
     // Android's share sheet has no "Save to gallery" (a real save needs a new build: docs/android-setup.md), so there it says what it does.
     // Not one pushed to the bottom: it is no candidate for featuring.
@@ -607,8 +606,8 @@ export default function PostMenu() {
               >
                 {({ pressed }) => (
                   <>
-                    <View style={[styles.tileCircle, pressed && styles.tileCirclePressed, tile.waiting && styles.dimmed]}>
-                      {still ? <CourtSpinner size={20} ink={colors.textMuted} /> : <Ionicons name={tile.icon} size={23} color={colors.text} />}
+                    <View style={[styles.tileCircle, tile.lead && styles.tileLead, pressed && (tile.lead ? styles.tileLeadPressed : styles.tileCirclePressed), tile.waiting && styles.dimmed]}>
+                      {still ? <CourtSpinner size={20} ink={colors.textMuted} /> : <Ionicons name={tile.icon} size={23} color={tile.lead ? colors.brandInk : colors.text} />}
                     </View>
                     <Text style={[styles.tileLabel, tile.waiting && styles.dimmed]} numberOfLines={1}>{tile.label}</Text>
                   </>
@@ -711,6 +710,8 @@ const styleDefinitions = StyleSheet.create({
   tile: { alignItems: 'center', gap: 7, paddingVertical: 2 },
   tileCircle: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   tileCirclePressed: { backgroundColor: colors.surfaceAlt },
+  tileLead: { backgroundColor: colors.brand, borderColor: colors.brand },
+  tileLeadPressed: { opacity: PRESS_DIM },
   tileLabel: { ...font('500'), fontSize: 12.5, color: colors.text },
   dimmed: { opacity: 0.45 },
   rule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginHorizontal: spacing.sm, marginVertical: 6 },

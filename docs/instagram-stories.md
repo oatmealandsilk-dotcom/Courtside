@@ -142,7 +142,10 @@ left, not the middle; on the clip, pinching should grab the whole story-sized
 sticker. Try a clip on a session post too: it should carry the same
 signature, with no numbers, on an iPhone and on Android.
 
-## Measuring the sticker (do once, on a phone)
+## Measuring the sticker (iPhone done, Android still to do)
+
+Measured on an iPhone, Jan 2, 2027: Instagram shows it at 75%, so
+`STICKER_SHOWN_AT` is 0.75 there. Android is still assumed to be 1.
 
 Meta does not say how big Instagram shows a shared sticker, and the clip's
 sticker is the size of the whole story (1080 × 1920). The overlay is drawn

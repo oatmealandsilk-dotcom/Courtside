@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Image, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { ShadedMark } from '@/components/share/ShadedMark';
@@ -44,13 +44,18 @@ const OVERLAY_H = HANDLE.line + SUB.line;
 
 /**
  * How big Instagram shows the 1080 × 1920 see-through sticker, as a share of
- * the story: 1 is filling it. Meta does not say; 1 is assumed until it is
- * measured on a phone (docs/instagram-stories.md, "Measuring the sticker").
+ * the story: 1 is filling it. Meta does not say. On an iPhone it is three
+ * quarters, measured on the owner's own share (Jan 2, 2027: the mark, the
+ * words' left edge and their height all gave 0.75). Android's is not measured
+ * yet, so 1 is assumed there (docs/instagram-stories.md, "Measuring the sticker").
  * Set lower, the overlay is drawn bigger and further out on the sticker, so
  * that once Instagram shrinks it about the middle it lands at about the same
  * size and spot (as near the corner as the sticker's own edge allows).
  */
-export const STICKER_SHOWN_AT = 1;
+export const STICKER_SHOWN_AT = Platform.OS === 'ios' ? 0.75 : 1;
+
+/** The least room kept between the overlay and the sticker's own edge, in units of 360: its shadow's reach. */
+const STICKER_EDGE = 14;
 
 /** Instagram's name and progress bar across the top of a story, in units of a 640-high story (12%). */
 const TOP_BAR = 72;
@@ -67,14 +72,18 @@ export function StoryOverlay({ handle, u }: {
 }) {
   // A little deeper and wider than it was, to go with the bigger words on a busy clip.
   const shade: TextStyle = { textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 0.8 * u }, textShadowRadius: 7 * u };
+  // An iPhone cuts a text's shadow off at the text's own box, which showed as a gray rectangle behind each line
+  // (Jan 2, 2027, owner's screenshot). The box is made bigger by the shadow's reach, and the space it takes given back.
+  const reach = 12 * u;
+  const room: TextStyle = { padding: reach, margin: -reach };
   return (
     <View style={{ maxWidth: MAX_W * u }}>
       <View style={[styles.row, { gap: 10 * u }]}>
         {/* Pulled left by the mark's own margin, so the mark itself, not the space round it, starts at the corner. */}
         <View style={{ marginLeft: -(MARK * 0.125) * u }}><ShadedMark size={MARK * u} u={u} color={WHITE} halo="dark" weight={1.45} sideWeight={1.05} /></View>
         <View style={{ flexShrink: 1 }}>
-          <Text allowFontScaling={false} numberOfLines={1} style={[{ ...font('700'), fontSize: HANDLE.size * u, lineHeight: HANDLE.line * u, color: WHITE }, shade]}>@{handle}</Text>
-          <Text allowFontScaling={false} numberOfLines={1} style={[{ ...font('700'), fontSize: SUB.size * u, lineHeight: SUB.line * u, color: SOFT }, shade]}>on CourtSide</Text>
+          <Text allowFontScaling={false} numberOfLines={1} style={[{ ...font('700'), fontSize: HANDLE.size * u, lineHeight: HANDLE.line * u, color: WHITE }, shade, room]}>@{handle}</Text>
+          <Text allowFontScaling={false} numberOfLines={1} style={[{ ...font('700'), fontSize: SUB.size * u, lineHeight: SUB.line * u, color: SOFT }, shade, room]}>on CourtSide</Text>
         </View>
       </View>
     </View>
@@ -138,8 +147,8 @@ export function StoryOverlayCanvas({ width, handle, photo, onPhotoLoad }: {
   // drawn that much bigger and further out (up to the sticker's own edge) to land where it should.
   const k = photo ? 1 : Math.min(1, Math.max(0.5, STICKER_SHOWN_AT));
   const ou = u / k;
-  const left = Math.max(8, 180 - (180 - OVERLAY_INSET.left) / k) * u;
-  const bottom = Math.max(8, 320 - (320 - OVERLAY_INSET.bottom) / k) * u;
+  const left = Math.max(STICKER_EDGE, 180 - (180 - OVERLAY_INSET.left) / k) * u;
+  const bottom = Math.max(STICKER_EDGE, 320 - (320 - OVERLAY_INSET.bottom) / k) * u;
 
   // A photo shown whole when it fits, the full width, between Instagram's top bar and the overlay;
   // filling the story otherwise.
