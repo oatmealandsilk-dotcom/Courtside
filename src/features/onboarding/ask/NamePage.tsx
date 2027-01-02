@@ -4,7 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import Animated, { Easing, FadeInDown, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, FadeInDown, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import type { SurfacePreference } from '@/data/types';
@@ -26,8 +26,15 @@ import { CREAM, DEEP } from './CourtPick';
 
 /** The words and the keyboard leave, and the picture comes into focus. */
 const FOCUS_MS = 480;
-/** The page moves off as any other does (CourtStage). */
-const TURN = { duration: 460, easing: Easing.bezier(0.32, 0.72, 0, 1) } as const;
+/**
+ * The camera never stops dead: still drifting in, the picture goes out of focus and the next page comes up through it, as the
+ * typing page was when it went (owner, Jan 1: "make sure the thing is good transition to next screen"; it used to stop and
+ * be pushed off to the left). Coming back is the same the other way.
+ */
+const MELT = { duration: 760, easing: Easing.bezier(0.45, 0, 0.3, 1) } as const;
+const MELT_BACK = { duration: 420, easing: EASE_OUT } as const;
+/** How much closer the picture has come by the time it is gone. */
+const DRIFT = 0.07;
 /** At rest the name is looked at this long before the next question. */
 const SEEN_MS = 350;
 /** A tap this soon after Continue is the second of a double tap, not one to move on. */
@@ -91,7 +98,11 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
   const wordsStyle = useAnimatedStyle(() => ({ opacity: words.value, transform: [{ translateY: (1 - words.value) * 10 }] }));
   const blur = useAnimatedStyle(() => ({ opacity: words.value }));
   const off = useSharedValue(coming && !still ? 1 : 0);
-  const page = useAnimatedStyle(() => ({ transform: [{ translateX: -off.value * width }] }));
+  const page = useAnimatedStyle(() => ({ opacity: interpolate(off.value, [0.28, 1], [1, 0], 'clamp') }));
+  const drift = useAnimatedStyle(() => ({ transform: [{ scale: 1 + DRIFT * off.value }] }));
+  // Out of focus again only from the card at rest: a tap on the way down just lets the next page through.
+  const landed = useSharedValue(0);
+  const after = useAnimatedStyle(() => ({ opacity: landed.value * interpolate(off.value, [0, 0.5], [0, 1], 'clamp') }));
 
   const done = useRef(onDone);
   done.current = onDone;
@@ -111,7 +122,7 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
     setRolling(true);
     words.value = withTiming(0, { duration: still ? 0 : FOCUS_MS, easing: EASE_OUT });
   };
-  const rested = useCallback(() => { later.current = setTimeout(moveOn, SEEN_MS); }, [moveOn]);
+  const rested = useCallback(() => { landed.value = 1; later.current = setTimeout(moveOn, SEEN_MS); }, [moveOn, landed]);
   useEffect(() => { if (rolling && still) { const t = setTimeout(moveOn, 1200); return () => clearTimeout(t); } }, [rolling, still, moveOn]);
 
   const moved = useRef(onMoved);
@@ -122,7 +133,7 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
     back.current = false;
     const end = () => moved.current();
     if (still) { end(); return; }
-    off.value = withTiming(leaving ? 1 : 0, TURN, (finished) => { 'worklet'; if (finished) runOnJS(end)(); });
+    off.value = withTiming(leaving ? 1 : 0, leaving ? MELT : MELT_BACK, (finished) => { 'worklet'; if (finished) runOnJS(end)(); });
   }, [leaving, still, off]);
 
   const [cameBack] = useState(coming);
@@ -130,14 +141,15 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
   return (
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, page]} pointerEvents={leaving ? 'none' : 'auto'} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setSize((s) => (s.width === w && s.height === h ? s : { width: w, height: h })); }} {...barEdges(cut.edges[0], cut.edges[1])}>
       <StatusBar style="light" animated />
-      <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <Animated.View style={[StyleSheet.absoluteFill, drift]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
         <BoardStage court={court} name={value} rolling={rolling} held={rolling && still} width={width} height={height} onDone={rested} />
+        {rolling ? <Animated.View style={[StyleSheet.absoluteFill, after]}><Image source={cut.after} style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height }} contentFit="fill" /></Animated.View> : null}
         <Animated.View style={[StyleSheet.absoluteFill, blur]}>
           <Image source={cut.blur} placeholder={{ uri: cut.soft }} placeholderContentFit="fill" style={{ position: 'absolute', left: box.x, top: box.y, width: box.width, height: box.height }} contentFit="fill" />
           <View style={styles.dim} />
           <LinearGradient colors={['rgba(8,12,10,0.42)', 'rgba(8,12,10,0)']} style={styles.dimTop} />
         </Animated.View>
-      </View>
+      </Animated.View>
       {rolling ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={() => { if (Date.now() - sentAt.current > DOUBLE_MS) moveOn(); }} style={StyleSheet.absoluteFill} />
       ) : null}

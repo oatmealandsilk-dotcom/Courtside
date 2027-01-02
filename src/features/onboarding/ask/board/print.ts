@@ -59,19 +59,38 @@ export function printOf(name: string): BoardPrint | null {
 export const MIDDLE_X = MIDDLE;
 
 export type Box = { x: number; y: number; width: number; height: number };
-/** Where the card is in the video's picture `frame`: a step along it and a step down it in points, its corner, and the height above which the card being lifted still hides it; null while it hides all of it. */
-export type Placed = [ax: number, ay: number, dx: number, dy: number, x: number, y: number, edge: number];
-export function placeCard(track: BoardTrack, frame: number, box: Box): Placed | null {
+/** One line of print in one picture: a step along it and a step down it in points, and where its middle is. */
+export type Placed = readonly [ax: number, ay: number, dx: number, dy: number, x: number, y: number];
+export const LINES = [0, 1, 2] as const;
+const UNIT = 20000;
+/** How much finer than that the steps are kept (the track's own measure). */
+const FINER = [400, 400, 60, 60, 1, 1];
+
+/** A track's pictures, read once: for each, the six numbers of each of its three lines, one line after the other, as shares of the picture. */
+const read = new Map<BoardTrack, number[][]>();
+export function printAt(track: BoardTrack): number[][] {
+  let all = read.get(track);
+  if (!all) {
+    const sum = new Array<number>(18).fill(0);
+    all = track.lines.split(' ').map((picture) => { picture.split(',').forEach((n, i) => { sum[i] += Number(n); }); return sum.map((n, i) => n / UNIT / FINER[i % 6]); });
+    read.set(track, all);
+  }
+  return all;
+}
+
+/** Where `line` is in the video's picture `frame`; null while the card's face isn't seen. */
+export function placeLine(pictures: number[][], from: number, frame: number, line: number, box: Box): Placed | null {
   'worklet';
-  const i = Math.round(frame) - track.from;
+  const i = Math.round(frame) - from;
   if (i < 0) return null;
-  const at = track.card[Math.min(track.card.length - 1, i)];
-  const x = box.x + at[0] * box.width, y = box.y + at[1] * box.height;
-  return [
-    ((at[2] - at[0]) * box.width) / 818, ((at[3] - at[1]) * box.height) / 818,
-    ((at[4] - at[0]) * box.width) / 684, ((at[5] - at[1]) * box.height) / 684,
-    x, y, box.y + at[6] * box.height,
-  ];
+  const at = pictures[Math.min(pictures.length - 1, i)];
+  const k = line * 6;
+  return [at[k] * box.width, at[k + 1] * box.height, at[k + 2] * box.width, at[k + 3] * box.height, box.x + at[k + 4] * box.width, box.y + at[k + 5] * box.height];
+}
+/** The print is smeared by the card's own speed as it comes down: lighter at first, full once it has landed. */
+export function inkAt(frame: number, from: number, lands: number): number {
+  'worklet';
+  return Math.max(0, Math.min(1, 0.55 + (0.45 * (frame - from)) / Math.max(1, lands - from)));
 }
 
 /** Where a video `wide` over tall is drawn so it covers the page, middle on middle. */

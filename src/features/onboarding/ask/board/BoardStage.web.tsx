@@ -5,13 +5,15 @@ import { Image } from 'expo-image';
 
 import { cutFor, PRINT_FILE, PRINT_FONT, WEAR } from './boardFiles';
 import type { BoardStageProps } from './BoardStage';
-import { CARD, coverBox, INK, placeCard, printOf, ROOM } from './print';
+import { CARD, coverBox, INK, inkAt, placeLine, printAt, printOf, MIDDLE_X, ROOM } from './print';
 
 /** Pictures a second in the video. */
 const RATE = 60;
 /** The video has this long to start before its last picture stands in for it, and that is looked at this long. */
 const START_MS = 900;
 const HELD_MS = 1500;
+/** From one line of print to the next, in the card's own measure. */
+const ROW = 170;
 
 let font: Promise<unknown> | null = null;
 const printFont = () => (font ??= (async () => { const face = new FontFace(PRINT_FONT, `url(${Asset.fromModule(PRINT_FILE).uri})`); await face.load(); document.fonts.add(face); })().catch(() => { font = null; }));
@@ -46,23 +48,27 @@ export function BoardStage({ court, name, rolling, held, width, height, onDone }
       shown = frame;
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, board.width, board.height);
-      const at = print && placeCard(cut.track, frame, place);
-      if (!print || !at) return;
-      const [ax, ay, dx, dy, x, y, edge] = at;
-      pen.save();
-      // Only what the card being lifted has already uncovered.
-      if (edge > 0) { pen.beginPath(); pen.rect(0, edge * dpr, board.width, board.height); pen.clip(); }
-      pen.setTransform(ax * dpr, ay * dpr, dx * dpr, dy * dpr, x * dpr, y * dpr);
-      pen.fillStyle = INK;
-      pen.textBaseline = 'alphabetic';
-      for (const line of print.lines) {
+      if (!print) return;
+      const { from, lands, edge } = cut.track;
+      const pictures = printAt(cut.track);
+      const hides = edge && frame >= from ? (edge[frame - from] ?? 0) / 20000 : 0;
+      pen.globalAlpha = edge ? 1 : inkAt(frame, from, lands);
+      print.lines.forEach((line, i) => {
+        const at = placeLine(pictures, from, frame, i, place);
+        if (!at) return;
+        pen.save();
+        // Only what the card being lifted has already uncovered.
+        if (hides) { pen.beginPath(); pen.rect(0, (box.y + hides * box.height) * dpr, board.width, board.height); pen.clip(); }
+        pen.setTransform(at[0] * dpr, at[1] * dpr, at[2] * dpr, at[3] * dpr, at[4] * dpr, at[5] * dpr);
+        pen.fillStyle = INK;
+        pen.textBaseline = 'alphabetic';
         pen.font = line.whole ? `700 ${print.size * 0.9}px Inter_700Bold, system-ui, sans-serif` : `${print.size}px ${PRINT_FONT}, Inter_700Bold, sans-serif`;
         pen.textAlign = line.whole ? 'center' : 'left';
-        for (const l of line.letters) pen.fillText(l.text, l.x, line.y + 0.35 * print.size, line.whole ? ROOM : undefined);
-      }
-      // The print's wear: flecks of the card showing through it.
-      if (flecks) { pen.globalCompositeOperation = 'source-atop'; pen.drawImage(flecks, 0, 0, CARD.width, CARD.height); }
-      pen.restore();
+        for (const l of line.letters) pen.fillText(l.text, l.x - MIDDLE_X, 0.35 * print.size, line.whole ? ROOM : undefined);
+        // The print's wear: flecks of the card showing through it, on this line alone.
+        if (flecks) { pen.beginPath(); pen.rect(-CARD.width / 2, -ROW / 2, CARD.width, ROW); pen.clip(); pen.globalAlpha = 1; pen.globalCompositeOperation = 'source-atop'; pen.drawImage(flecks, -CARD.width / 2, -line.y, CARD.width, CARD.height); }
+        pen.restore();
+      });
     };
     const lastFrame = cut.track.frames - 1;
     const redraw = () => { if (!gone && shown >= 0) draw(shown); };
